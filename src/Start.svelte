@@ -77,7 +77,7 @@
     {#if work.length > MOST && !all}<p><button class="link" onclick={() => (all = true)}>Show all ({work.length})</button></p>{/if}
     <h3>Start something new</h3>
   {/if}
-  <ul>{#each CHOICES as [k, n, explanation], i}
+  <ul class="choices">{#each CHOICES as [k, n, explanation], i}
     <li><button disabled={!can(k)} onclick={() => open(k)}><span class="nr">{i + 1}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span><span class="shared">{#if !can(k)}Only on {fallback}{:else}{ready[k] ?? ''}{/if}</span></button></li>
   {/each}</ul>
   <p class="muted">Or press the number.</p>
@@ -86,17 +86,17 @@
 
 <style>
   .release { margin-bottom: 18px; }
-  .marker { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; }
+  .marker { display: flex; gap: 12px; align-items: center; margin: 0 0 12px; }
   .marker span { display: grid; } .marker strong { font-size: 19px; }
-  section { overflow-y: auto; flex: 1; padding: 34px 26px; border-top: 1px solid var(--edge); }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 620px; }
+  section { overflow-y: auto; flex: 1; padding: 22px 26px; border-top: 1px solid var(--edge); }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 860px; }
   header select { width: auto; font-size: 14px; }
-  .wiki { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; max-width: 620px; font-size: 14px; }
+  .wiki { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; max-width: 860px; font-size: 14px; }
   .wiki label { flex: 1 1 220px; }
   h2 { font-size: 24px; }
-  ul { list-style: none; margin: 16px 0 10px; padding: 0; max-width: 620px; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+  ul { list-style: none; margin: 16px 0 10px; padding: 0; max-width: 860px; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   li + li { border-top: 1px solid var(--edge); }
-  .block { max-width: 620px; margin-top: 18px; font-size: 14px; }
+  .block { max-width: 860px; margin-top: 18px; font-size: 14px; }
   li button { width: 100%; display: flex; align-items: center; gap: 16px; text-align: start; border: 0; border-radius: 0; padding: 12px 16px; }
   li button:hover:not(:disabled) { background: var(--choose); }
   li button:focus-visible { outline-offset: -3px; }
@@ -106,7 +106,11 @@
   h3 + ul { margin-top: 6px; }
   .work button { padding: 8px 16px; }
   .work strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .work span { flex: none; font-size: 14px; }
+  .work li button > span:nth-child(2) { flex: none; font-size: 14px; }
+  /* Next to each other when there is room, so that everything fits in the window. */
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 8px; border: 0; border-radius: 0; overflow: visible; }
+  .choices li { border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+  .choices li button { height: 100%; padding: 9px 14px; }
   .nr { color: var(--accent); font-weight: 650; font-size: 18px; width: 14px; }
   .shared { font-size: 14px; }
 </style>
