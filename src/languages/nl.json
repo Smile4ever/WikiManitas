@@ -503,7 +503,6 @@
 "Leave an input field": "Een invoerveld verlaten",
 "Bot edits": "Botwijzigingen",
 "List, Edits, Review, Insight": "Lijst, Bewerkingen, Beoordelen, Inzicht",
-"Save task": "Taak opslaan",
 "Calculate proposals": "Voorstellen berekenen",
 "Review": "Beoordelen",
 "Approve, also while typing": "Goedkeuren, ook tijdens het typen",
@@ -1335,5 +1334,7 @@
 "In test mode you cannot revert.": "In proefmodus kun je niet terugdraaien.",
 "Finish the sentence first.": "Maak eerst de zin af.",
 "Put back: {0}": "Terugzetten: {0}",
-"Width of the tabs": "Breedte van de tabbladen"
+"Width of the tabs": "Breedte van de tabbladen",
+"Your changes are saved in the app. Nothing has been published.": "Je wijzigingen zijn bewaard in de app. Er is niets gepubliceerd.",
+"Save changes, without publishing": "Wijzigingen bewaren, zonder te publiceren"
 }

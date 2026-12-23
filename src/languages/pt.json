@@ -502,7 +502,6 @@
 "Leave an input field": "Sair de um campo",
 "Bot edits": "Edições de robô",
 "List, Edits, Review, Insight": "Lista, Edições, Rever, Análise",
-"Save task": "Guardar tarefa",
 "Calculate proposals": "Calcular propostas",
 "Review": "Rever",
 "Approve, also while typing": "Aprovar, também ao escrever",
@@ -1079,5 +1078,7 @@
 "In test mode you cannot revert.": "No modo de teste não pode reverter.",
 "Finish the sentence first.": "Termine primeiro a frase.",
 "Put back: {0}": "Repor: {0}",
-"Width of the tabs": "Largura dos separadores"
+"Width of the tabs": "Largura dos separadores",
+"Your changes are saved in the app. Nothing has been published.": "As suas alterações foram guardadas na aplicação. Nada foi publicado.",
+"Save changes, without publishing": "Guardar as alterações, sem publicar"
 }

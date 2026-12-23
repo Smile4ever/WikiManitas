@@ -146,6 +146,8 @@
     else if (k === 'f5' || (ctrl && k === 'r')) { if (!e.repeat && !(k === 'f5' && tab?.kind === 'workbench')) refresh(tabs.active); }
     else if (ctrl && k === 'w') { if (!e.repeat) closetab(tabs.active); }
     else if (ctrl && e.shiftKey && (k === 'pageup' || k === 'pagedown')) move(tabs.active, tabs.list.findIndex((t) => t.id === tabs.active) + (k === 'pageup' ? -1 : 1));
+    // The screens save themselves; without this the browser offers to save the window as a web page.
+    else if (ctrl && k === 's') { /* only stop the browser */ }
     else if (e.ctrlKey && k === 'tab') shift(e.shiftKey ? -1 : 1);
     else if (e.key === 'F1' || (e.key === '?' && !typing)) help = !help;
     else if (e.key === 'Escape' && typing) e.target.blur();

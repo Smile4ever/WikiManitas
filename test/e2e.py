@@ -584,7 +584,7 @@ def screens():
     a.click("Post on talk page"); a.text("Message posted"); e = a.edits()[-1]; print(e); assert e["title"] == "User talk:Nieuweling" and e["text"].endswith("artikel. ~~~~")
     # tabs: the list stays after switching
     a.newtab("Edit a single page"); a.fill("Title or address", "https://nl.wikipedia.org/wiki/Leuven"); a.click("Open page"); a.wait("!!document.querySelector('textarea')", "bewerkveld")
-    a.fill("New text of the page", "Leuven is een stad in Vlaams-Brabant."); time.sleep(.5); a.shot("s4-pagina"); print(a.tabs())
+    a.fill("New text of the page", "Leuven is een stad in Vlaams-Brabant."); n = len(a.edits()); a.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true,cancelable:true}))"); a.text("Nothing has been published."); assert len(a.edits()) == n and a.db("select 1 from page where draft like '%Vlaams-Brabant%'"); a.shot("s4-pagina"); print(a.tabs())
     a.tab("Vandalism"); a.text("Een bus rijdt op straat."); a.onkey("o"); a.text("No changes in the list"); a.click("Put back: "); a.text("Een bus rijdt op straat."); assert not a.db("select 1 from vandal where decision='fine'"); a.onkey("o"); a.text("No changes in the list"); a.click("Get changes"); a.text("changes fetched.")
     assert "Bus" not in a.js("return document.querySelector('nav ul,main nav').innerText")
     a.tab("Leuven"); a.wait("document.querySelector('textarea')?.value.includes('Vlaams-Brabant')", "draft")

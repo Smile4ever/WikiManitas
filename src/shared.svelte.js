@@ -45,6 +45,8 @@ export async function call(cmd, args = {}) {
 /** Digit key regardless of the layout: on azerty, Ctrl+1 otherwise gives another character. */
 export const digit = (e) => Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1] ?? 0);
 export const isApproveKey = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && e.key === 'Enter' && !e.repeat;
+/** Ctrl+S keeps your changes in the app; it never publishes. */
+export const isSaveKey = (e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !e.repeat && e.key.toLowerCase() === 's';
 /** Single letters can be switched off in Settings. */
 export const letter = (e, which) => !e.repeat && e.key.length === 1 && (shared.inst?.letters ?? true) && which.includes(e.key.toLowerCase());
 export const inField = (e) => e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);

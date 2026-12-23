@@ -3,7 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onDestroy, onMount, untrack } from 'svelte';
-  import { shared, say, call, runCommand } from './shared.svelte.js';
+  import { shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
   import { previewPage } from './preview.js';
   import { alreadyOpen, open } from './tabs.svelte.js';
   import Confirm from './Confirm.svelte';
@@ -68,6 +68,13 @@
   function saveTitle() { clearTimeout(titleTimer); titleTimer = null; call('translate_title', { id: v.id, title: v.title }); }
   function title() { tab.name = v.title || 'Translation'; clearTimeout(titleTimer); titleTimer = setTimeout(saveTitle, 300); }
   onDestroy(() => { if (titleTimer) saveTitle(); });
+  // The sections save themselves on the same key; if that fails, their error comes after this message.
+  function saveKey(e) {
+    if (!isSaveKey(e) || !v) return;
+    e.preventDefault();
+    if (titleTimer) saveTitle();
+    say('Your changes are saved in the app. Nothing has been published.');
+  }
   async function translateAi(parts) { await runCommand('translate_ai', { id: v.id, parts }); }
   async function showExample() {
     if (example) { example = ''; return; }
@@ -92,6 +99,8 @@
     if (r) { say(r); const n = await call('translation', { id: v.id }); if (n) v.placed = n.placed; }
   }
 </script>
+
+<svelte:window onkeydown={saveKey} />
 
 {#if v}
   <div class="role">

@@ -67,7 +67,7 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 ## Editing one page
 
-- Editor with find and replace, difference and preview; Ctrl+Z also undoes what a tool did
+- Editor with find and replace, difference and preview; Ctrl+Z also undoes what a tool did, and Ctrl+S saves your draft without publishing
 - *Template*: fill in parameters with explanation, required fields and choices from TemplateData, or the names from the template's code
 - *Wikidata*, *Clean up markup*, *Repair dead links* and *Ask AI*
 - The AI never changes the text by itself: you see each edit apart and choose whether to apply it

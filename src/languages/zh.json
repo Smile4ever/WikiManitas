@@ -502,7 +502,6 @@
 "Leave an input field": "离开输入框",
 "Bot edits": "机器人编辑",
 "List, Edits, Review, Insight": "列表、编辑、审核、洞察",
-"Save task": "保存任务",
 "Calculate proposals": "计算建议",
 "Review": "审核",
 "Approve, also while typing": "批准，输入时也可用",
@@ -1079,5 +1078,7 @@
 "In test mode you cannot revert.": "测试模式下无法回退。",
 "Finish the sentence first.": "请先把句子写完。",
 "Put back: {0}": "放回：{0}",
-"Width of the tabs": "标签页栏宽度"
+"Width of the tabs": "标签页栏宽度",
+"Your changes are saved in the app. Nothing has been published.": "你的更改已保存在应用中，没有发布任何内容。",
+"Save changes, without publishing": "保存更改，但不发布"
 }

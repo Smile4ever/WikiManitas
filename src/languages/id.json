@@ -502,7 +502,6 @@
 "Leave an input field": "Keluar dari kolom isian",
 "Bot edits": "Suntingan bot",
 "List, Edits, Review, Insight": "Daftar, Suntingan, Tinjau, Wawasan",
-"Save task": "Simpan tugas",
 "Calculate proposals": "Hitung usulan",
 "Review": "Tinjau",
 "Approve, also while typing": "Setujui, juga saat mengetik",
@@ -1079,5 +1078,7 @@
 "In test mode you cannot revert.": "Dalam mode uji Anda tidak dapat mengembalikan suntingan.",
 "Finish the sentence first.": "Selesaikan kalimatnya dahulu.",
 "Put back: {0}": "Kembalikan ke daftar: {0}",
-"Width of the tabs": "Lebar kolom tab"
+"Width of the tabs": "Lebar kolom tab",
+"Your changes are saved in the app. Nothing has been published.": "Perubahan Anda disimpan di aplikasi. Tidak ada yang diterbitkan.",
+"Save changes, without publishing": "Simpan perubahan, tanpa menerbitkan"
 }

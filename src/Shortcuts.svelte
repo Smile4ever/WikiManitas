@@ -1,8 +1,8 @@
 <script>
   let { letters } = $props();
   const GROUPS = [
-    ['Everywhere', [['Ctrl+T', 'New tab'], ['Ctrl+W', 'Close tab'], ['Ctrl+1–9', 'To that tab'], ['Ctrl+Tab', 'Next tab'], ['F5, Ctrl+R', 'Refresh tab'], ['Ctrl+Shift+Page Up, Page Down', 'Move tab'], ['Ctrl+Shift+T', 'Reopen closed tab'], ['F1, ?', 'This overview'], ['Esc', 'Leave an input field']]],
-    ['Bot edits', [['Alt+1–4', 'List, Edits, Review, Insight'], ['Ctrl+S', 'Save task'], ['F5', 'Calculate proposals']]],
+    ['Everywhere', [['Ctrl+T', 'New tab'], ['Ctrl+W', 'Close tab'], ['Ctrl+1–9', 'To that tab'], ['Ctrl+Tab', 'Next tab'], ['Ctrl+S', 'Save changes, without publishing'], ['F5, Ctrl+R', 'Refresh tab'], ['Ctrl+Shift+Page Up, Page Down', 'Move tab'], ['Ctrl+Shift+T', 'Reopen closed tab'], ['F1, ?', 'This overview'], ['Esc', 'Leave an input field']]],
+    ['Bot edits', [['Alt+1–4', 'List, Edits, Review, Insight'], ['F5', 'Calculate proposals']]],
     ['Review', [['Ctrl+Enter', 'Approve, also while typing'], ['Arrow up, down', 'Previous or next'], ['Ctrl+F', 'Search in the text you are editing']]],
   ];
   const LETTERS = [['G', 'Approve'], ['B', 'Edit'], ['A', 'Reject'], ['V', 'Preview'], ['D', 'Difference (single page)'], ['J, K', 'Next, previous'], ['T', 'Revert (vandalism)'], ['O', 'All right (vandalism)']];

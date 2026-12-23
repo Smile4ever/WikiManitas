@@ -11,6 +11,7 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Accounts from './Accounts.svelte';
   import AiChoice from './AiChoice.svelte';
+  import { isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
   const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs'];
@@ -55,6 +56,12 @@
     await call(async () => { await save(); return 'Settings saved.'; });
   }
 
+  function saveKey(e) {
+    if (!isSaveKey(e)) return;
+    e.preventDefault();
+    if (changed && !busy) submit(e);
+  }
+
   async function save() {
     if (key) { await invoke('secret_set', { name: 'anthropic', value: key }); key = ''; }
     const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, ...rest } = $state.snapshot(i);
@@ -76,6 +83,8 @@
   let version = $state('');
   invoke('app_version').then((v) => (version = v));
 </script>
+
+<svelte:window onkeydown={saveKey} />
 
 <div class="settings">
   <nav aria-label="Settings">

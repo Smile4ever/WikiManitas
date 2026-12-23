@@ -502,7 +502,6 @@
 "Leave an input field": "Quitter un champ de saisie",
 "Bot edits": "Modifications de bot",
 "List, Edits, Review, Insight": "Liste, Modifications, Relecture, Analyse",
-"Save task": "Enregistrer la tâche",
 "Calculate proposals": "Calculer les propositions",
 "Review": "Relecture",
 "Approve, also while typing": "Approuver, aussi pendant la saisie",
@@ -1079,5 +1078,7 @@
 "In test mode you cannot revert.": "En mode test, vous ne pouvez pas annuler de modification.",
 "Finish the sentence first.": "Terminez d'abord la phrase.",
 "Put back: {0}": "Remettre : {0}",
-"Width of the tabs": "Largeur des onglets"
+"Width of the tabs": "Largeur des onglets",
+"Your changes are saved in the app. Nothing has been published.": "Vos modifications sont enregistrées dans l'application. Rien n'a été publié.",
+"Save changes, without publishing": "Enregistrer les modifications, sans publier"
 }

@@ -2,7 +2,7 @@
   import { nl, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
-  import { shared, say, call, runCommand } from './shared.svelte.js';
+  import { shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
   import { previewPage } from './preview.js';
   import { open, alreadyOpen } from './tabs.svelte.js';
   import { pagediff } from './pagediff.js';
@@ -61,10 +61,15 @@
     const now = snapshot();
     if (!a || now === saved) return;
     saved = now;
-    await invoke('article_save', { id: a.id, title: a.title, text: a.text, checked: a.checked }).catch((e) => say(e, true));
+    return invoke('article_save', { id: a.id, title: a.title, text: a.text, checked: a.checked }).then(() => true, (e) => { say(e, true); return false; });
   }
   $effect(() => { snapshot(); const h = setTimeout(save, 400); return () => clearTimeout(h); });
   onDestroy(() => { save(); });
+  async function saveKey(e) {
+    if (!isSaveKey(e) || !a) return;
+    e.preventDefault();
+    if ((await save()) !== false) say('Your changes are saved in the app. Nothing has been published.');
+  }
   $effect(() => {
     if (!a) return;
     const [t, n] = [a.text, a.title];
@@ -154,6 +159,8 @@
   }
   const rows = $derived(viewed ? pagediff(a.text, viewed.proposal) : []);
 </script>
+
+<svelte:window onkeydown={saveKey} />
 
 {#if a}
   <div class="frame">

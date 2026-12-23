@@ -502,7 +502,6 @@
 "Leave an input field": "مغادرة حقل الإدخال",
 "Bot edits": "تعديلات البوت",
 "List, Edits, Review, Insight": "القائمة، التعديلات، المراجعة، نظرة",
-"Save task": "حفظ المهمة",
 "Calculate proposals": "حساب الاقتراحات",
 "Review": "المراجعة",
 "Approve, also while typing": "موافقة، أيضًا أثناء الكتابة",
@@ -1079,5 +1078,7 @@
 "In test mode you cannot revert.": "لا يمكنك الاسترجاع في وضع الاختبار.",
 "Finish the sentence first.": "أكمل الجملة أولًا.",
 "Put back: {0}": "إعادة: {0}",
-"Width of the tabs": "عرض علامات التبويب"
+"Width of the tabs": "عرض علامات التبويب",
+"Your changes are saved in the app. Nothing has been published.": "حُفظت تغييراتك في التطبيق. لم يُنشر أي شيء.",
+"Save changes, without publishing": "حفظ التغييرات دون نشر"
 }

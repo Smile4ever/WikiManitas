@@ -502,7 +502,6 @@
 "Leave an input field": "इनपुट से बाहर निकलें",
 "Bot edits": "बॉट संपादन",
 "List, Edits, Review, Insight": "सूची, संपादन, समीक्षा, विश्लेषण",
-"Save task": "कार्य सहेजें",
 "Calculate proposals": "प्रस्तावों की गणना करें",
 "Review": "समीक्षा",
 "Approve, also while typing": "स्वीकृत करें, लिखते समय भी",
@@ -1079,5 +1078,7 @@
 "In test mode you cannot revert.": "परीक्षण मोड में आप पूर्ववत नहीं कर सकते।",
 "Finish the sentence first.": "पहले वाक्य पूरा करें।",
 "Put back: {0}": "वापस रखें: {0}",
-"Width of the tabs": "टैब की चौड़ाई"
+"Width of the tabs": "टैब की चौड़ाई",
+"Your changes are saved in the app. Nothing has been published.": "आपके बदलाव ऐप में सहेजे गए हैं। कुछ भी प्रकाशित नहीं हुआ।",
+"Save changes, without publishing": "बदलाव सहेजें, प्रकाशित किए बिना"
 }

@@ -25,6 +25,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - *Fighting vandalism*: thank a user for a good edit.
 - *Fighting vandalism*: undo your last revert with one click, or an older one from the *Log*.
 - *Log*: filter by type.
+- Ctrl+S saves your changes in the app, everywhere you edit something: settings, tasks, pages, sentences, articles and translations. It never publishes.
 - Clean-up: even out the spaces in templates with one parameter per line.
 - *New article* and *Translation*: a *View* button opens the page you published.
 

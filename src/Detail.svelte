@@ -4,6 +4,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { diff } from './diff.js';
   import Confirm from './Confirm.svelte';
+  import { isSaveKey } from './shared.svelte.js';
   let { item, trial, ready, say, reload } = $props();
 
   const oldDraft = untrack(() => { try { return item.draft ? JSON.parse(item.draft) : null; } catch { return null; } });
@@ -34,10 +35,15 @@
   function save(c) {
     if (!open || dropped || c === last) return;
     last = c; item.draft = c;
-    invoke('sentence_draft', { id: item.id, draft: c }).catch((e) => say(e, true));
+    return invoke('sentence_draft', { id: item.id, draft: c }).then(() => true, (e) => { say(e, true); return false; });
   }
   $effect(() => { const c = draft(); const h = setTimeout(() => save(c), 400); return () => clearTimeout(h); });
   onDestroy(() => save(draft()));
+  async function saveKey(e) {
+    if (!isSaveKey(e) || !open || dropped) return;
+    e.preventDefault();
+    if (draft() && (await save(draft())) !== false) say('Your changes are saved in the app. Nothing has been published.');
+  }
 
   async function call(f) {
     if (busy) return;
@@ -68,6 +74,8 @@
     else if (k === 'b') edit();
   }
 </script>
+
+<svelte:window onkeydown={saveKey} />
 
 <section aria-label={item.title}>
   <div class="content">

@@ -2,7 +2,7 @@
   import { nl, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, tick, untrack } from 'svelte';
-  import { shared, say, call } from './shared.svelte.js';
+  import { shared, say, call, isSaveKey } from './shared.svelte.js';
   import { pagediff } from './pagediff.js';
   import { previewPage } from './preview.js';
   import Dplinks from './Dplinks.svelte';
@@ -98,11 +98,16 @@
   function save(c) {
     if (!open || dropped || c === last) return;
     last = c;
-    invoke('page_draft', { id: p.id, draft: c }).catch((e) => say(e, true));
+    return invoke('page_draft', { id: p.id, draft: c }).then(() => true, (e) => { say(e, true); return false; });
   }
   $effect(() => { const c = draft(); const h = setTimeout(() => save(c), 400); return () => clearTimeout(h); });
   onDestroy(() => save(draft()));
   const ok = () => { if (can && !dropped) { dropped = true; approve(p, text, summary, minor, computed); } };
+  async function saveKey(e) {
+    if (!isSaveKey(e) || !open || dropped) return;
+    e.preventDefault();
+    if (draft() && (await save(draft())) !== false) say('Your changes are saved in the app. Nothing has been published.');
+  }
   // Ctrl+Enter is handled by the screen around this one.
   function summaryKey(e) {
     if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
@@ -127,6 +132,8 @@
     else if (k === 'v' && hasText) choose('example');
   }
 </script>
+
+<svelte:window onkeydown={saveKey} />
 
 {#snippet finish()}
   <label class="checkrow"><input type="checkbox" bind:checked={minor} /> Minor edit</label>

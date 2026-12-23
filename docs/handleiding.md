@@ -164,7 +164,7 @@ Weet je niet welke pagina's je wilt nakijken? Kies bij "Hoe wil je kiezen?" een 
 
 ## Eén pagina bewerken
 
-Editor met zoeken en vervangen (Ctrl+F neemt de geselecteerde tekst over, Esc sluit de balk), opmaak opruimen, dode links herstellen en een vrije opdracht voor de AI. Alles komt eerst in je tekst, wijzigingen van de AI pas als je ze toepast; Ctrl+Z maakt het ongedaan. Bewerkte iemand de pagina intussen, dan blijft je tekst staan en vergelijkt de app met de nieuwste versie.
+Editor met zoeken en vervangen (Ctrl+F neemt de geselecteerde tekst over, Esc sluit de balk), opmaak opruimen, dode links herstellen en een vrije opdracht voor de AI. Alles komt eerst in je tekst, wijzigingen van de AI pas als je ze toepast; Ctrl+Z maakt het ongedaan. Ctrl+S bewaart je concept in de app en publiceert niets; dat werkt ook bij instellingen, taken, zinnen, artikelen en vertalingen. Bewerkte iemand de pagina intussen, dan blijft je tekst staan en vergelijkt de app met de nieuwste versie.
 
 Met "AI vragen" voer je per pagina een gesprek: stel een vraag of geef een opdracht, en verwijs gerust naar eerdere vragen, antwoorden en wijzigingen.
 

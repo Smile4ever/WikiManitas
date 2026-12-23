@@ -2,7 +2,7 @@
   import { tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, untrack } from 'svelte';
-  import { shared, say } from './shared.svelte.js';
+  import { shared, say, isSaveKey } from './shared.svelte.js';
   import Confirm from './Confirm.svelte';
   let { d = $bindable(), ai } = $props();
   let check = $state([]);
@@ -28,6 +28,8 @@
   }
   const rows = $derived(Math.min(26, Math.max(6, Math.round(d.source.length / 60))));
 </script>
+
+<svelte:window onkeydown={(e) => { if (isSaveKey(e)) save(); }} />
 
 <article>
   <header>

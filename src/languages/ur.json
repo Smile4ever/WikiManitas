@@ -502,7 +502,6 @@
 "Leave an input field": "خانے سے باہر نکلیں",
 "Bot edits": "روبہ ترامیم",
 "List, Edits, Review, Insight": "فہرست، ترامیم، جائزہ، تجزیہ",
-"Save task": "کام محفوظ کریں",
 "Calculate proposals": "تجاویز کا حساب کریں",
 "Review": "جائزہ",
 "Approve, also while typing": "منظور کریں، لکھتے ہوئے بھی",
@@ -1079,5 +1078,7 @@
 "In test mode you cannot revert.": "آزمائشی موڈ میں آپ واپس نہیں پھیر سکتے۔",
 "Finish the sentence first.": "پہلے جملہ مکمل کریں۔",
 "Put back: {0}": "واپس رکھیں: {0}",
-"Width of the tabs": "ٹیب کی چوڑائی"
+"Width of the tabs": "ٹیب کی چوڑائی",
+"Your changes are saved in the app. Nothing has been published.": "آپ کی تبدیلیاں ایپ میں محفوظ ہو گئیں۔ کچھ بھی شائع نہیں ہوا۔",
+"Save changes, without publishing": "تبدیلیاں محفوظ کریں، شائع کیے بغیر"
 }

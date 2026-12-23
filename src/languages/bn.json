@@ -502,7 +502,6 @@
 "Leave an input field": "ইনপুট ঘর ছাড়ুন",
 "Bot edits": "বট সম্পাদনা",
 "List, Edits, Review, Insight": "তালিকা, সম্পাদনা, পর্যালোচনা, বিশ্লেষণ",
-"Save task": "কাজ সংরক্ষণ",
 "Calculate proposals": "প্রস্তাব হিসাব করুন",
 "Review": "পর্যালোচনা",
 "Approve, also while typing": "অনুমোদন, লেখার সময়ও",
@@ -1079,5 +1078,7 @@
 "In test mode you cannot revert.": "পরীক্ষা মোডে আপনি পূর্বাবস্থায় ফেরাতে পারবেন না।",
 "Finish the sentence first.": "আগে বাক্যটি শেষ করুন।",
 "Put back: {0}": "ফিরিয়ে রাখুন: {0}",
-"Width of the tabs": "ট্যাবের প্রস্থ"
+"Width of the tabs": "ট্যাবের প্রস্থ",
+"Your changes are saved in the app. Nothing has been published.": "আপনার পরিবর্তনগুলি অ্যাপে সংরক্ষিত হয়েছে। কিছুই প্রকাশিত হয়নি।",
+"Save changes, without publishing": "প্রকাশ না করে পরিবর্তন সংরক্ষণ করুন"
 }
