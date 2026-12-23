@@ -272,11 +272,12 @@
     <div class="role">{#key taskId}<Rules wiki={tab.wiki} bind:config vies={() => (dirty = true)} />{/key}</div>
   {:else}
     <div class="bar">
-      <button class="main" disabled={shared.busy || !tally.waiting} onclick={preparing}>Calculate proposals</button>
+      <button class:main={edits} disabled={shared.busy || !tally.waiting} onclick={preparing}>Calculate proposals</button>
       <label class="target">{config.ai_instruction.trim() || (config.dp && config.dp_ai) ? 'Pages per round' : 'Until this many are ready'}<input type="number" min="1" max="1000" bind:value={target} /></label>
       <span class="muted">Waiting: {tally.waiting ?? 0}</span>
       <span class="space"></span>
-      <button onclick={() => exportfile('log')}>Export log</button>
+      <!-- The log lists what happened to the pages; there is nothing in it while they all wait. -->
+      {#if total > (tally.waiting ?? 0)}<button onclick={() => exportfile('log')}>Export log</button>{/if}
     </div>
     <main>
       <nav aria-label="Pages">

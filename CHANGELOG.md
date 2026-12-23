@@ -35,7 +35,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - Messages and progress are now at the bottom of the window, so there is no empty line at the top any more. Errors get a coloured background.
 - Switch test mode on or off with the button at the top right.
 - Bot edits: a new task is named after where its pages came from, such as "Category: Bridges" or "Gent and 1 more". A task made with *Find dead links* is named after its pages. A name you typed yourself stays.
-- Bot edits: each step has a button to the next one, and the review screen says what to do next. *Show* no longer lists statuses without pages.
+- Bot edits: each step has a button to the next one, and the review screen says what to do next. *Show* no longer lists statuses without pages, and *Export log* appears once pages have been processed.
 - *Bot edits* opens with a list of your tasks, instead of a dropdown inside a task. Each tab holds one task, and a new task or a copy gets its own tab.
 - *Fighting vandalism* fetches the recent changes as soon as you open it, and again when you choose another source, number or *Only without account*. AI judgements stay with the changes that are still in the list.
 - *Log*: clicking a page opens the page itself; *View change* opens the difference.
