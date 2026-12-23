@@ -83,19 +83,19 @@ pub fn core(old: &str, updated: &str) -> (String, String) {
 }
 
 #[tauri::command]
-pub async fn vandal_fetching(app: AppHandle, s: State<'_, AppState>, wiki: String, count: usize, without_account: bool, known: Vec<i64>, quiet: bool, watchlist: bool) -> Res<Fetched> {
+pub async fn vandal_fetch(app: AppHandle, s: State<'_, AppState>, wiki: String, count: usize, without_account: bool, known: Vec<i64>, quiet: bool, watchlist: bool) -> Res<Fetched> {
     // Following live runs in the background and does not hold up other tasks.
     let _busy = if quiet { None } else { Some(s.start()?) };
     let report = |t: &str, k, n| if !quiet { report(&app, t.into(), k, n) };
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     let w = Wiki::new(&i.api_url, &i.user)?;
     report("Fetching recent changes", 0, 0);
     let mut rows = if watchlist {
-        let h = i.asif_main();
-        let mut r = s.loggedin(&h).await?.recent_edits(500, true).await;
+        let h = i.as_main_account();
+        let mut r = s.logged_in(&h).await?.recent_edits(500, true).await;
         if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
             s.session.lock().await.clear();
-            r = s.loggedin(&h).await?.recent_edits(500, true).await;
+            r = s.logged_in(&h).await?.recent_edits(500, true).await;
         }
         r?
     } else {
@@ -107,7 +107,7 @@ pub async fn vandal_fetching(app: AppHandle, s: State<'_, AppState>, wiki: Strin
         let r = q.query_map([i.host()], |r| r.get(0)).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
         r
     };
-    let own = [crate::account(&i), crate::account(&i.asif_main())];
+    let own = [crate::account(&i), crate::account(&i.as_main_account())];
     rows.retain(|r| !seen.contains(&r.rev) && !known.contains(&r.rev) && !own.contains(&r.user) && (!without_account || r.without_account));
     rows.truncate(count.clamp(1, 500));
     let language = language(&i);
@@ -120,8 +120,8 @@ pub async fn vandal_fetching(app: AppHandle, s: State<'_, AppState>, wiki: Strin
         }
         report("Asking Wikimedia for the risk", k, total);
         let rev = |n: usize| rows.get(k + n).map(|r| r.rev);
-        let een = |r: Option<i64>| { let (w, i, t) = (&w, &i, &language); async move { match r { Some(r) => Some(w.risk(&i.risk_url, t, r).await), None => None } } };
-        let (a, b, c, d) = tokio::join!(een(rev(0)), een(rev(1)), een(rev(2)), een(rev(3)));
+        let one = |r: Option<i64>| { let (w, i, t) = (&w, &i, &language); async move { match r { Some(r) => Some(w.risk(&i.risk_url, t, r).await), None => None } } };
+        let (a, b, c, d) = tokio::join!(one(rev(0)), one(rev(1)), one(rev(2)), one(rev(3)));
         let mut full = false;
         for (n, r) in [a, b, c, d].into_iter().enumerate() {
             match r {
@@ -167,14 +167,14 @@ async fn series(s: &AppState, i: &Settings, w: &Wiki, title: &str, rev: i64) -> 
 }
 
 #[tauri::command]
-pub async fn vandal_viewing(s: State<'_, AppState>, wiki: String, title: String, rev: i64) -> Res<Series> {
-    let i = s.db().settings()?.before(&wiki)?;
+pub async fn vandal_view(s: State<'_, AppState>, wiki: String, title: String, rev: i64) -> Res<Series> {
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     series(&s, &i, &Wiki::new(&i.api_url, &i.user)?, &title, rev).await
 }
 
 #[tauri::command]
 pub async fn vandal_contributions(s: State<'_, AppState>, wiki: String, user: String) -> Res<Vec<Contribution>> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     Wiki::new(&i.api_url, &i.user)?.contributions(&user).await
 }
 
@@ -209,7 +209,7 @@ struct Verdict {
 pub async fn vandal_ai(app: AppHandle, s: State<'_, AppState>, wiki: String, rows: Vec<Request>) -> Res<String> {
     use tauri::Emitter;
     let _busy = s.start()?;
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     let ai = Assistant::new(&i, &s.workdir)?;
     let w = Wiki::new(&i.api_url, &i.user)?;
     let (total, mut n, mut dropped) = (rows.len(), 0, 0);
@@ -218,7 +218,7 @@ pub async fn vandal_ai(app: AppHandle, s: State<'_, AppState>, wiki: String, row
             break;
         }
         report(&app, format!("AI is looking at {}", r.title), k, total);
-        let een = async {
+        let one = async {
             // An edit that has been replaced by now needs no AI question.
             let Ok(d) = series(&s, &i, &w, &r.title, r.rev).await else { return Ok(None) };
             let (removed, added) = core(&d.old, &d.updated);
@@ -226,7 +226,7 @@ pub async fn vandal_ai(app: AppHandle, s: State<'_, AppState>, wiki: String, row
             ai.question(SYSTEM, &format!("Judge this edit.\n{g}"), &schema()).await.map(Some)
         };
         let u = tokio::select! {
-            u = een => u,
+            u = one => u,
             _ = async { while !s.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
         };
         let full = ai.book(&s);
@@ -251,22 +251,22 @@ fn record(s: &AppState, wiki: &str, title: &str, rev: i64, user: &str, decision:
 /// Remembers that an edit was viewed, so that it does not come back.
 #[tauri::command]
 pub fn vandal_seen(s: State<AppState>, wiki: String, title: String, rev: i64, user: String) -> Res<()> {
-    let host = s.db().settings()?.before(&wiki)?.host();
+    let host = s.db().settings()?.for_wiki(&wiki)?.host();
     record(&s, &host, &title, rev, &user, "fine", "", None)
 }
 
 /// Proposed summary on another wiki, in the language of that wiki.
 #[tauri::command]
 pub async fn vandal_summary(s: State<'_, AppState>, wiki: String, rev: i64, user: String) -> Res<String> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     Ok(Wiki::new(&i.api_url, &i.user)?.undone(rev, &user).await.ok().flatten()
         .unwrap_or_else(|| format!("Undid revision {rev} by [[Special:Contributions/{user}|{user}]]")))
 }
 
 /// Reverts all consecutive edits by the last user, after a click.
 #[tauri::command]
-pub async fn vandal_reverting(s: State<'_, AppState>, wiki: String, title: String, rev: i64, summary: String) -> Res<String> {
-    let i = s.db().settings()?.before(&wiki)?.asif_main();
+pub async fn vandal_revert(s: State<'_, AppState>, wiki: String, title: String, rev: i64, summary: String) -> Res<String> {
+    let i = s.db().settings()?.for_wiki(&wiki)?.as_main_account();
     if summary.trim().is_empty() {
         return Err("Fill in an edit summary.".into());
     }
@@ -274,12 +274,12 @@ pub async fn vandal_reverting(s: State<'_, AppState>, wiki: String, title: Strin
         return Ok(format!("{title}: test mode, nothing was reverted."));
     }
     let _slot = s.saving.lock().await;
-    let w = s.loggedin(&i).await?;
+    let w = s.logged_in(&i).await?;
     let d = series(&s, &i, &w, &title, rev).await?;
-    let mut r = w.turn_series_back(d.page_id, rev, d.base, summary.trim()).await;
+    let mut r = w.revert_series(d.page_id, rev, d.base, summary.trim()).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
         s.session.lock().await.clear();
-        r = s.loggedin(&i).await?.turn_series_back(d.page_id, rev, d.base, summary.trim()).await;
+        r = s.logged_in(&i).await?.revert_series(d.page_id, rev, d.base, summary.trim()).await;
     }
     match r? {
         Storage::Succeeded(updated) => {
@@ -293,7 +293,7 @@ pub async fn vandal_reverting(s: State<'_, AppState>, wiki: String, title: Strin
 /// Puts a message on somebody's talk page: the text the user saw and sent.
 #[tauri::command]
 pub async fn vandal_message(s: State<'_, AppState>, wiki: String, user: String, heading: String, text: String) -> Res<String> {
-    let i = s.db().settings()?.before(&wiki)?.asif_main();
+    let i = s.db().settings()?.for_wiki(&wiki)?.as_main_account();
     let (heading, text) = (heading.trim(), text.trim());
     if heading.is_empty() || text.is_empty() || user.contains(['|', '[', ']', '{', '}', '#', '/']) {
         return Err("Enter a subject and a message.".into());
@@ -303,10 +303,10 @@ pub async fn vandal_message(s: State<'_, AppState>, wiki: String, user: String, 
     }
     let text = if text.contains("~~~") { text.to_string() } else { format!("{text} ~~~~") };
     let _slot = s.saving.lock().await;
-    let mut r = s.loggedin(&i).await?.talk(&user, heading, &text).await;
+    let mut r = s.logged_in(&i).await?.talk(&user, heading, &text).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
         s.session.lock().await.clear();
-        r = s.loggedin(&i).await?.talk(&user, heading, &text).await;
+        r = s.logged_in(&i).await?.talk(&user, heading, &text).await;
     }
     r.map(|_| format!("Message posted on the talk page of {user}."))
 }
@@ -322,7 +322,7 @@ pub async fn test_main(s: State<'_, AppState>) -> Res<String> {
 mod tests {
     use super::*;
     #[test]
-    fn series_from_een_user() {
+    fn series_by_one_user() {
         let r = |v: &[(i64, &str)]| v.iter().map(|x| (x.0, x.1.to_string())).collect::<Vec<_>>();
         assert_eq!(base(&r(&[(9, "X"), (8, "X"), (7, "A"), (6, "X")])), Some((7, 2)));
         assert_eq!(base(&r(&[(9, "X"), (8, "X")])), None);

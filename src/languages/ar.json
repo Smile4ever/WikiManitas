@@ -913,5 +913,14 @@
 "Another value still has priority there; change the rank on Wikidata itself if the new one applies.": "ما زالت لقيمة أخرى الأولوية هناك؛ عدّل الرتبة في Wikidata نفسها إذا كانت الجديدة هي السارية.",
 "This is the current value: give it priority": "هذه هي القيمة السارية: امنحها الأولوية",
 "Compare infobox": "مقارنة صندوق المعلومات",
-"Enter from when the value applies before giving it priority.": "أدخل تاريخ سريان القيمة قبل منحها الأولوية."
+"Enter from when the value applies before giving it priority.": "أدخل تاريخ سريان القيمة قبل منحها الأولوية.",
+"Version {0} of WikiManitas is available.": "الإصدار {0} من WikiManitas متاح.",
+"View it on GitHub": "عرضه على GitHub",
+"About WikiManitas": "حول WikiManitas",
+"Version {0}": "الإصدار {0}",
+"Look on GitHub once a day for a newer version": "البحث في GitHub مرة يوميًا عن إصدار أحدث",
+"The app only reads the number of the newest release. You download and install it yourself.": "يقرأ التطبيق رقم أحدث إصدار فقط. التنزيل والتثبيت تقوم بهما بنفسك.",
+"Check now": "تحقق الآن",
+"Version {0} is available.": "الإصدار {0} متاح.",
+"You have the newest version.": "لديك أحدث إصدار."
 }

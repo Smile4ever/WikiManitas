@@ -913,5 +913,14 @@
 "Another value still has priority there; change the rank on Wikidata itself if the new one applies.": "Nilai lain masih diutamakan di sana; ubah peringkatnya di Wikidata jika nilai baru yang berlaku.",
 "This is the current value: give it priority": "Ini nilai yang berlaku: utamakan",
 "Compare infobox": "Bandingkan kotak info",
-"Enter from when the value applies before giving it priority.": "Isi sejak kapan nilai ini berlaku sebelum mengutamakannya."
+"Enter from when the value applies before giving it priority.": "Isi sejak kapan nilai ini berlaku sebelum mengutamakannya.",
+"Version {0} of WikiManitas is available.": "WikiManitas versi {0} tersedia.",
+"View it on GitHub": "Lihat di GitHub",
+"About WikiManitas": "Tentang WikiManitas",
+"Version {0}": "Versi {0}",
+"Look on GitHub once a day for a newer version": "Periksa versi baru di GitHub sekali sehari",
+"The app only reads the number of the newest release. You download and install it yourself.": "Aplikasi hanya membaca nomor rilis terbaru. Anda mengunduh dan memasangnya sendiri.",
+"Check now": "Periksa sekarang",
+"Version {0} is available.": "Versi {0} tersedia.",
+"You have the newest version.": "Anda memakai versi terbaru."
 }

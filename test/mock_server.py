@@ -225,7 +225,7 @@ def verdict(sentence):
     elif sentence == Z2: o = dict(verdict="outdated", reason="De verwachte datum ligt in het verleden. Ik vond geen bron voor de verschijning zelf.", kind="date", new_sentence="De nieuwe versie was aangekondigd voor 2009.")
     else: o = dict(verdict="outdated", reason="Een recentere pagina noemt een ander aantal.", kind="refresh", new_sentence="Het pakket werd in 2025 door 900 bedrijven gebruikt.", source_url=f"http://127.0.0.1:{P}/bron", source_title="Klanten", source_quote="900 bedrijven gebruiken het pakket in 2025")
     return o
-SYSTEM = []
+SYSTEM = []; RELEASE = ["0.0.1"]
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send(self, o, kind="application/json"):
@@ -244,6 +244,8 @@ class H(BaseHTTPRequestHandler):
             g = parse_qs(u.query); IAB.append(self.path)
             return self.send("<h1>IABot</h1><textarea name=pagelist></textarea><input name=pagesearch value='%s'>" % g.get("pagesearch", [""])[0], "text/html")
         if u.path == "/query/1234/result/latest/0/json": return self.send({"meta": {}, "headers": ["page_namespace", "page_title", "aantal_links"], "rows": [[0, "Gent", 3], [0, "Brugge", 1]]})
+        if u.path == "/release": return self.send({"tag_name": RELEASE[-1]})
+        if u.path == "/new_release": RELEASE.append("9.9.9"); return self.send({})
         if u.path == "/iabot-log": return self.send(IAB)
         if u.path == "/iabot-klaar": IABREV["Gent"] = 1; return self.send({})
         if u.path == "/wd": return self.send(wd({k: v[0] for k, v in parse_qs(u.query).items()}))

@@ -33,7 +33,7 @@ pub enum Kind {
 
 /// Links outside templates: between square brackets, or as the only content of a footnote.
 pub fn locate_plain(text: &str) -> Vec<Sourcelink> {
-    let m = scan::mask_before_editing(text, false);
+    let m = scan::edit_mask(text, false);
     let templates: Vec<_> = crate::templates::every(text).into_iter().map(|s| s.begin..s.end).collect();
     let mut v: Vec<Sourcelink> = PLAIN.captures_iter(text).map(|c| {
         let g = c.get(0).unwrap();
@@ -47,7 +47,7 @@ pub fn locate_plain(text: &str) -> Vec<Sourcelink> {
 }
 
 /// A deep address that ends at the home page or an error page has usually disappeared.
-fn quiet_vanished(from: &str, to: &str) -> bool {
+fn silently_gone(from: &str, to: &str) -> bool {
     let (Ok(a), Ok(b)) = (Url::parse(from), Url::parse(to)) else { return false };
     let deep = |u: &Url| u.path().trim_matches('/').split('/').filter(|s| !s.is_empty()).count();
     // /nl or /home/ count as a home page too.
@@ -79,7 +79,7 @@ fn parameters(s: &str) -> Vec<(String, String)> {
 }
 
 pub fn locate(text: &str) -> Vec<Sourcelink> {
-    let m = scan::mask_before_editing(text, false);
+    let m = scan::edit_mask(text, false);
     let mut out = vec![];
     for g in START.find_iter(text).filter(|g| !m[g.start()]) {
         let (b, mut deep, mut i) = (text.as_bytes(), 0, g.start());
@@ -105,7 +105,7 @@ pub fn locate(text: &str) -> Vec<Sourcelink> {
     out
 }
 
-pub fn along_archive(template: &str, archive: &str, date: &str) -> String {
+pub fn with_archive(template: &str, archive: &str, date: &str) -> String {
     let inside = template.trim_end_matches('}').trim_end();
     // A multi-line template keeps its layout.
     let s = if template.contains('\n') { "\n" } else { " " };
@@ -154,7 +154,7 @@ pub async fn repair(text: &str, templates: bool, plain: bool, local: bool) -> (S
             // Other errors can be temporary or block bots; we only report those.
             let quiet = match source::condition(&l.url, local).await {
                 Ok((404 | 410, _)) => false,
-                Ok((200, to)) if quiet_vanished(&l.url, &to) => true,
+                Ok((200, to)) if silently_gone(&l.url, &to) => true,
                 Ok(_) => return (l, Result::Good),
                 Err(_) => return (l, Result::Quiet),
             };
@@ -182,7 +182,7 @@ pub async fn repair(text: &str, templates: bool, plain: bool, local: bool) -> (S
                 let old = &text[l.begin..l.end];
                 let safe = a.replace('|', "%7C").replace('[', "%5B").replace(']', "%5D");
                 let updated = match l.kind {
-                    Kind::Template => along_archive(old, &a, &d),
+                    Kind::Template => with_archive(old, &a, &d),
                     Kind::Brackets => format!("[{safe}{}", &old[1 + l.url.len()..]),
                     Kind::Address => format!("[{safe} {}]", l.url),
                 };
@@ -209,7 +209,7 @@ mod tests {
         let v = locate(t);
         assert_eq!(v.len(), 1);
         assert_eq!((v[0].url.as_str(), v[0].accessed.as_str()), ("http://x.be/{{a|b}}", "3 mei 2009"));
-        assert_eq!(along_archive("{{Citeer web|url=u}}", "https://w/1", "1 mei 2010"), "{{Citeer web|url=u |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}");
+        assert_eq!(with_archive("{{Citeer web|url=u}}", "https://w/1", "1 mei 2010"), "{{Citeer web|url=u |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}");
     }
     #[test]
     fn plain_links() {
@@ -223,7 +223,7 @@ mod tests {
             ("http://a.be/", "https://www.a.be/", false), ("http://a.be/nl", "https://a.be/", false), ("http://a.be/nieuws/1", "https://a.be/nieuws/1-titel", false),
             ("http://a.be/x/404", "http://a.be/x/404", false), ("http://a.be/area-404-story", "https://a.be/area-404-story", false),
         ] {
-            assert_eq!(quiet_vanished(a, b), v, "{a} {b}");
+            assert_eq!(silently_gone(a, b), v, "{a} {b}");
         }
     }
 }

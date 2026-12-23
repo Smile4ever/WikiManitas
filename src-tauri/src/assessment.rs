@@ -165,7 +165,7 @@ pub async fn assess(app: AppHandle, s: State<'_, AppState>, titles: String, dead
     let _busy = s.start()?;
     let i = s.db().settings()?;
     let mut seen = std::collections::HashSet::new();
-    let titles: Vec<String> = workbench::titles_out(&titles).into_iter().filter(|t| seen.insert(t.clone())).take(MAX).collect();
+    let titles: Vec<String> = workbench::titles_from(&titles).into_iter().filter(|t| seen.insert(t.clone())).take(MAX).collect();
     if titles.is_empty() {
         return Err("Choose at least one page first.".into());
     }
@@ -281,13 +281,13 @@ mod tests {
         for t in ["", "é", "== é ==", "==", "{{", "'''é"] { measure("x", t, &[], 2026, true); }
     }
     #[test]
-    fn short_intro_and_lange_paragraph() {
+    fn short_introduction_and_long_paragraph() {
         let t = format!("'''A''' is iets.\n\n== B ==\n{}<ref>x</ref>", "Zin met een é erin. ".repeat(150));
         let v = measure("A", &t, &[], 2026, true);
         assert!(v.iter().any(|p| p.kind == "intro" && p.text.contains("for an article of")) && v.iter().any(|p| p.kind == "structure" && t.contains(&p.quote)));
     }
     #[test]
-    fn invented_quotes_drop_dropped() {
+    fn invented_quotes_are_dropped() {
         let p = |s: &str, c: &str| json!({"kind": s, "quote": c, "explanation": "u", "instruction": "o"});
         let (v, dropped) = ai_points(&json!({"points": [p("neutrality", "de mooiste stad"), p("neutrality", "bestaat niet"), p("missing", "maakt niet uit"), p("digit", "de mooiste stad")]}), "Gent is de mooiste stad.");
         assert_eq!((v.len(), dropped), (2, 2));

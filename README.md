@@ -17,7 +17,7 @@ Want to work on WikiManitas itself? See [docs/development.md](docs/development.m
 
 ## Installing
 
-Download the newest version from [Releases](https://github.com/Smile4ever/WikiManitas/releases): an installer for Windows (`.exe`), an app for macOS (`.dmg`, Apple silicon) or a package for Linux (`.deb`, `.rpm` or `.AppImage`). No release there yet? Then [build it yourself](docs/development.md#building).
+Download the newest version from [Releases](https://github.com/Smile4ever/WikiManitas/releases): an installer for Windows (`.exe`), an app for macOS (`.dmg`) or a package for Linux (`.deb`, `.rpm` or `.AppImage`). No release there yet? Then [build it yourself](docs/development.md#building).
 
 The packages aren't signed. On Windows, SmartScreen may ask once (*More info › Run anyway*); on macOS, allow the app in *System Settings › Privacy & Security*.
 
@@ -82,6 +82,10 @@ Bot edits on another wiki are only saved once you confirm that your bot has perm
 ### AI-generated text
 
 You are responsible for what you publish, also when AI proposed it. Check the rules of your wiki first: the Dutch Wikipedia has no consensus on AI-generated text, and such articles may be deleted.
+
+## New versions
+
+Once a day WikiManitas looks on GitHub for a newer version, and says so on the start screen. It doesn't download or install anything itself. You can switch this off in *Settings › About WikiManitas*.
 
 ## Where WikiManitas keeps its files
 

@@ -913,5 +913,14 @@
 "Another value still has priority there; change the rank on Wikidata itself if the new one applies.": "Une autre valeur y a encore priorité ; changez le rang sur Wikidata si la nouvelle s’applique.",
 "This is the current value: give it priority": "C’est la valeur actuelle : lui donner la priorité",
 "Compare infobox": "Comparer l’infobox",
-"Enter from when the value applies before giving it priority.": "Indiquez à partir de quand la valeur s’applique avant de lui donner la priorité."
+"Enter from when the value applies before giving it priority.": "Indiquez à partir de quand la valeur s’applique avant de lui donner la priorité.",
+"Version {0} of WikiManitas is available.": "La version {0} de WikiManitas est disponible.",
+"View it on GitHub": "La voir sur GitHub",
+"About WikiManitas": "À propos de WikiManitas",
+"Version {0}": "Version {0}",
+"Look on GitHub once a day for a newer version": "Chercher une fois par jour une nouvelle version sur GitHub",
+"The app only reads the number of the newest release. You download and install it yourself.": "L’application lit seulement le numéro de la dernière version. Vous la téléchargez et l’installez vous-même.",
+"Check now": "Vérifier maintenant",
+"Version {0} is available.": "La version {0} est disponible.",
+"You have the newest version.": "Vous avez la dernière version."
 }

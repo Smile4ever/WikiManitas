@@ -1,5 +1,6 @@
 <script>
-    import logo from '../brand/logo.svg';
+    import { invoke } from '@tauri-apps/api/core';
+  import logo from '../brand/logo.svg';
   import { LANGUAGES, language, chooseLanguage } from './i18n.js';
   import { call, digit, say, shared, loadInst } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
@@ -35,6 +36,9 @@
     article: o?.translations ? 'Unfinished' + `: ${o.translations}` : '',
     page: o?.single.length ? 'Unfinished' + `: ${o.single.length}` : '',
   });
+  let version = $state('');
+  // Quiet when GitHub cannot be reached: you did not ask for it.
+  invoke('update_check', { now: false }).then((v) => (version = v), () => {});
   function onkey(e) {
     const n = digit(e);
     if (e.ctrlKey || e.metaKey || e.altKey || !n || n > CHOICES.length || /INPUT|SELECT/.test(e.target.tagName) || !can(CHOICES[n - 1][0])) return;
@@ -46,6 +50,7 @@
 
 <section>
   <p class="marker"><img src={logo} width="44" height="44" alt="" /><span><strong>WikiManitas</strong><span class="muted" lang="en">handy tools for Wikipedia editors</span></span></p>
+  {#if version}<p class="block">Version {version} of WikiManitas is available. <button class="link" onclick={() => call('open_address', { what: 'release' })}>View it on GitHub</button></p>{/if}
   <header><h2>What do you want to do?</h2>
     <select aria-label="App language" value={language} onchange={(e) => chooseLanguage(e.currentTarget.value)}>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select></header>
   <form class="wiki" onsubmit={(e) => { e.preventDefault(); addNew(); }}>

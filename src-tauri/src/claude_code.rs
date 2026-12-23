@@ -21,10 +21,10 @@ pub struct ClaudeCode {
 pub struct Status {
     pub path: String,
     pub version: String,
-    pub loggedin: bool,
+    pub logged_in: bool,
     pub method: String,
     /// `claude -p` always uses this key, even if there is a subscription.
-    pub key_in_surroundings: bool,
+    pub key_in_environment: bool,
 }
 
 const NOT_FOUND: &str = "Claude Code was not found. Install it, or enter the path in Settings.";
@@ -71,9 +71,9 @@ pub async fn status(path: &Path, map: &Path) -> Result<Status, String> {
     Ok(Status {
         path: path.display().to_string(),
         version: String::from_utf8_lossy(&v?.stdout).trim().into(),
-        loggedin: j["loggedIn"] == true,
+        logged_in: j["loggedIn"] == true,
         method: j["authMethod"].as_str().unwrap_or("unknown").into(),
-        key_in_surroundings: std::env::var_os("ANTHROPIC_API_KEY").is_some_and(|s| !s.is_empty()),
+        key_in_environment: std::env::var_os("ANTHROPIC_API_KEY").is_some_and(|s| !s.is_empty()),
     })
 }
 

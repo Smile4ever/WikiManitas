@@ -15,14 +15,14 @@
   let sure = $state('');
   let instanceOf = $state({});
   onMount(async () => (tasks = (await call('tasks', { wiki: '' })) ?? []));
-  async function takeOver() { tab.s.text = ((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title).join('\n'); }
-  async function runlong(cmd, args) {
+  async function copyTitles() { tab.s.text = ((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title).join('\n'); }
+  async function runLong(cmd, args) {
     if (shared.busy) return;
     shared.busy = true; shared.progress = null;
     try { return await invoke(cmd, args); } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
   }
   async function audit() {
-    const r = await runlong('wd_audit', { titles: s.text });
+    const r = await runLong('wd_check', { titles: s.text });
     if (!r) return;
     tab.s.rows = r.map((x) => ({ ...x, nl: x.label || (x.id ? x.title.split(' (')[0] : ''), nb: x.description }));
     say(`${r.length} pages checked: ${r.filter((x) => !x.id).length} without item, ${r.filter((x) => x.id && !x.label).length} without a Dutch label, ${r.filter((x) => x.id && !x.description).length} without a Dutch description.`);
@@ -30,7 +30,7 @@
   const without = $derived(s.rows.filter((r) => r.id && !r.description && !r.nb.trim()));
   const work = $derived(s.show === 'all' ? s.rows : s.rows.filter((r) => !r.id || !r.label || !r.description));
   async function ai() {
-    const r = await runlong('wd_ai', { rows: without.map(({ title, description_and }) => ({ title, description_and })) });
+    const r = await runLong('wd_ai', { rows: without.map(({ title, description_and }) => ({ title, description_and })) });
     if (!r) return;
     for (const x of tab.s.rows) if (r[x.title] && !x.nb.trim()) { x.nb = r[x.title]; x.ai = true; }
     say(`${Object.keys(r).length} descriptions suggested. Check them and save per line.`);
@@ -71,7 +71,7 @@
   <div class="heading">
     <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
     <div>
-      {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={takeOver}>Accept</button></p>{/if}
+      {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
       <p class="row"><button class="main" disabled={shared.busy || !s.text.trim()} onclick={audit}>Check on Wikidata</button>
         <button disabled={shared.busy || !without.length} onclick={ai}>AI description for {without.length}</button></p>
     </div>
@@ -88,7 +88,7 @@
         {:else}
           <td colspan="2">Not linked to Wikidata.
             {#if candidates[r.title]}<ul>{#each candidates[r.title] as k}<li><button class="link" onclick={() => call('open_source', { language: '', rev: 0, wikidata: k.id })}>{k.label || k.id}</button> {k.description} <button class="minor" disabled={busy === r.title} onclick={() => connect(r, k)}>Link</button></li>{:else}<li>No existing item found.</li>{/each}</ul>
-              <div class="isa_"><ItemPicker label="The new item is a" placeholder="For example human, municipality or film" bind:chosen={instanceOf[r.title]} /></div>
+              <div class="isa"><ItemPicker label="The new item is a" placeholder="For example human, municipality or film" bind:chosen={instanceOf[r.title]} /></div>
               <p class="row"><label>Description for a new item<input bind:value={r.nb} maxlength="250" /></label><button disabled={busy === r.title || !instanceOf[r.title]} onclick={() => make(r)}>{sure === r.title ? 'Yes, does not exist yet' : 'Create new item'}</button></p>{/if}</td>
           <td><button onclick={() => find(r)}>Find item</button></td>
         {/if}
@@ -106,7 +106,7 @@
   table { border-collapse: collapse; width: 100%; margin-top: 8px; }
   th, td { text-align: start; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--edge); }
   td:first-child { width: 22%; } td:nth-child(2):not([colspan]) { width: 24%; }
-  .isa_ { max-width: 420px; margin-top: 8px; }
+  .isa { max-width: 420px; margin-top: 8px; }
   .updated { border-color: var(--accent); background: var(--choose); }
   .ai { margin-inline-start: 8px; }
   .minor { font-size: 13px; padding: 0 8px; } button.link.minor { padding: 0; }

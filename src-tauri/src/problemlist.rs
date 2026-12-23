@@ -95,7 +95,7 @@ fn details(t: &str, r: Range<usize>, link: &Range<usize>, table: bool) -> String
 
 pub fn read(t: &str, heading: &str) -> Result<Vec<Point>, String> {
     let range = if heading.trim().is_empty() { 0..t.len() } else { below_heading(t, heading).ok_or_else(|| format!("The heading '{}' is not on this page.", heading.trim()))? };
-    let m = scan::mask_before_editing(t, false);
+    let m = scan::edit_mask(t, false);
     let mut out: Vec<Point> = vec![];
     let mut pos = range.start;
     let mut table = 0usize;
@@ -200,7 +200,7 @@ mod tests {
         assert!(read(T, "Weg").is_err() && read("tekst [[A]]", "").is_err());
     }
     #[test]
-    fn works_off() {
+    fn ticks_off() {
         let ready = |t: &str| ["Gent", "Leuven", "Mechelen"].contains(&t);
         let (u, n, _) = finish(T, "", &ready, false).unwrap();
         assert_eq!(n, 3);

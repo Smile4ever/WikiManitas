@@ -11,7 +11,7 @@
     const k = r.kind + r.id;
     if (sure !== k) { sure = k; return; }
     sure = '';
-    const m = await call(r.kind === 'wikidata' ? 'wd_back' : r.kind === 'sentence' ? 'sentence_reverting' : 'page_reverting', { id: r.id });
+    const m = await call(r.kind === 'wikidata' ? 'wd_revert' : r.kind === 'sentence' ? 'sentence_revert' : 'page_revert', { id: r.id });
     if (m) say(m);
     await load();
   }

@@ -10,10 +10,10 @@ use tauri::State;
 async fn saving(s: &AppState, i: &Settings, params: &[(&str, &str)]) -> Res<Value> {
     // Bot passwords apply to all Wikimedia wikis, so the same account works here too.
     let j = Settings { api_url: wikidata::api(), ..i.clone() };
-    let mut r = s.loggedin(&j).await?.along_token(params).await;
+    let mut r = s.logged_in(&j).await?.with_token(params).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
         s.session.lock().await.clear();
-        r = s.loggedin(&j).await?.along_token(params).await;
+        r = s.logged_in(&j).await?.with_token(params).await;
     }
     r
 }
@@ -35,7 +35,7 @@ async fn read(i: &Settings, id: &str, props: &str) -> Res<Value> {
 /// `was` is what the user saw; if something else is there by now, nothing is overwritten.
 #[tauri::command]
 pub async fn wd_set(s: State<'_, AppState>, id: String, what: String, value: String, was: String) -> Res<String> {
-    let i = s.db().settings()?.asif_main();
+    let i = s.db().settings()?.as_main_account();
     let w = value.trim();
     if !wikidata::is_item(&id) || w.is_empty() {
         return Err("Enter a value first.".into());
@@ -93,7 +93,7 @@ pub async fn wd_candidates(s: State<'_, AppState>, title: String) -> Res<Vec<Can
 /// New item for an article that is not linked to anything yet. `instance_of` is required: without P31 an item can hardly be found.
 #[tauri::command]
 pub async fn wd_new(s: State<'_, AppState>, title: String, description: String, instance_of: String) -> Res<String> {
-    let i = s.db().settings()?.asif_main();
+    let i = s.db().settings()?.as_main_account();
     if !wikidata::is_item(&instance_of) {
         return Err("First choose what kind of subject this is, for example human or municipality.".into());
     }
@@ -125,12 +125,12 @@ pub async fn wd_new(s: State<'_, AppState>, title: String, description: String, 
 
 /// Undoes one of your own edits on Wikidata.
 #[tauri::command]
-pub async fn wd_back(s: State<'_, AppState>, id: i64) -> Res<String> {
-    let i = s.db().settings()?.asif_main();
+pub async fn wd_revert(s: State<'_, AppState>, id: i64) -> Res<String> {
+    let i = s.db().settings()?.as_main_account();
     if i.testmode {
         return Err("Turn off test mode first to revert an edit.".into());
     }
-    let (q, rev): (String, Option<i64>) = s.db().0.query_row("SELECT title,rev FROM publication WHERE id=?1 AND translation=-1 AND back=0", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| "This edit had already been reverted.")?;
+    let (q, rev): (String, Option<i64>) = s.db().0.query_row("SELECT title,rev FROM publication WHERE id=?1 AND translation=-1 AND reverted=0", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(|_| "This edit had already been reverted.")?;
     let rev = rev.ok_or("You cannot revert this edit here. Do it on Wikidata itself.")?;
     let _slot = s.saving.lock().await;
     let r = saving(&s, &i, &[("action", "edit"), ("title", &q), ("undo", &rev.to_string()), ("nocreate", "1"), ("summary", "Reverted own edit, via WikiManitas")]).await;
@@ -139,7 +139,7 @@ pub async fn wd_back(s: State<'_, AppState>, id: i64) -> Res<String> {
         Ok(_) => return Err("Wikidata did not confirm the revert. Check the history of the item.".into()),
         Err(e) => return Err(format!("{q}: the revert failed, perhaps because of later edits. {e}")),
     }
-    s.db().0.execute("UPDATE publication SET back=1 WHERE id=?1", [id]).map_err(|e| e.to_string())?;
+    s.db().0.execute("UPDATE publication SET reverted=1 WHERE id=?1", [id]).map_err(|e| e.to_string())?;
     Ok(format!("{q}: reverted."))
 }
 
@@ -256,7 +256,7 @@ const AL_EEN: &str = "There is already another value: ";
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn wd_add(s: State<'_, AppState>, id: String, p: String, value: String, when: String, source_url: String, source_title: String, also: bool, priority: bool) -> Res<String> {
-    let i = s.db().settings()?.asif_main();
+    let i = s.db().settings()?.as_main_account();
     if !wikidata::is_item(&id) {
         return Err("First choose an item.".into());
     }
@@ -295,7 +295,7 @@ pub async fn wd_add(s: State<'_, AppState>, id: String, p: String, value: String
         return Ok(format!("Test mode: {id} was not changed."));
     }
     let c = statement(&p, &w, point.as_ref(), (!url.is_empty()).then_some((url, source_title.as_str())));
-    let claims = if priority { along_priority(c, &er) } else { vec![c] };
+    let claims = if priority { with_priority(c, &er) } else { vec![c] };
     edit(&s, &i, &id, item["lastrevid"].as_i64().unwrap_or(0), &json!({"claims": claims}), &format!("{} ({p}): {value}", e.name), "via WikiManitas").await?;
     if !priority && er.iter().any(|c| c["rank"] == "preferred") {
         return Ok(format!("{id}: saved on Wikidata. Another value still has priority there; change the rank on Wikidata itself if the new one applies."));
@@ -303,7 +303,7 @@ pub async fn wd_add(s: State<'_, AppState>, id: String, p: String, value: String
     Ok(format!("{id}: saved on Wikidata."))
 }
 /// The new value gets priority; whatever had it becomes normal again. The old values, with their sources, stay.
-fn along_priority(mut c: Value, er: &[&Value]) -> Vec<Value> {
+fn with_priority(mut c: Value, er: &[&Value]) -> Vec<Value> {
     c["rank"] = json!("preferred");
     er.iter().filter(|x| x["rank"] == "preferred").map(|x| { let mut x = (*x).clone(); x["rank"] = json!("normal"); x }).chain([c]).collect()
 }
@@ -379,7 +379,7 @@ fn first_number(s: &str) -> Option<f64> {
 /// Does the value from the infobox match what Wikidata has as current?
 fn matches(datatype: &str, wiki: &str, w: &[&Fact]) -> bool {
     let plain = readable(wiki);
-    let (low, targets) = (plain.to_lowercase(), translate::linktargets(wiki));
+    let (low, targets) = (plain.to_lowercase(), translate::link_targets(wiki));
     let file = |s: &str| s.rsplit(':').next().unwrap_or(s).trim().replace('_', " ").to_lowercase();
     let address = |s: &str| s.trim().to_lowercase().trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.").trim_end_matches('/').to_string();
     match datatype {
@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn priority() {
         let (a, b) = (json!({"id": "Q1$a", "rank": "preferred", "references": [1]}), json!({"id": "Q1$b", "rank": "normal"}));
-        let r = along_priority(json!({"rank": "normal", "x": 1}), &[&a, &b]);
+        let r = with_priority(json!({"rank": "normal", "x": 1}), &[&a, &b]);
         assert_eq!(r, [json!({"id": "Q1$a", "rank": "normal", "references": [1]}), json!({"rank": "preferred", "x": 1})]);
     }
     #[test]

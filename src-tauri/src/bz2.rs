@@ -18,7 +18,7 @@ struct Work {
 }
 
 /// Turns one block into a valid bzip2 stream that starts on a byte.
-fn asif_stream(w: &Work) -> Vec<u8> {
+fn as_stream(w: &Work) -> Vec<u8> {
     let (byte, sh) = (w.bit / 8, w.bit % 8);
     let read = |i: usize| -> u8 {
         let a = w.raw.get(byte + i).copied().unwrap_or(0);
@@ -60,7 +60,7 @@ impl Unpacker {
             let work = work.clone();
             std::thread::spawn(move || loop {
                 let Ok(w) = work.lock().unwrap().recv() else { break };
-                let s = asif_stream(&w);
+                let s = as_stream(&w);
                 let mut v = Vec::with_capacity(1 << 20);
                 let r = bzip2::read::BzDecoder::new(&s[..]).read_to_end(&mut v).map(|_| v);
                 let _ = w.ready.send(r);
@@ -148,7 +148,7 @@ mod tests {
         e.finish().unwrap()
     }
     #[test]
-    fn equal_asif_ordinary_unpack() {
+    fn same_as_ordinary_unpacking() {
         let mut x = 1u64;
         let mut noise = |n: usize, m: u8| -> Vec<u8> { (0..n).map(|_| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 32) as u8 % m }).collect() };
         // Many blocks in one stream, small blocks, an empty stream, repetition and several streams in a row.

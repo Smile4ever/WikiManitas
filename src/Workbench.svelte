@@ -3,7 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
-  import { shared, say, runCommand, call, inField, digit, letter, isApprove } from './shared.svelte.js';
+  import { shared, say, runCommand, call, inField, digit, letter, isApproveKey } from './shared.svelte.js';
   import List from './List.svelte';
   import Rules from './Rules.svelte';
   import PageDetail from './PageDetail.svelte';
@@ -20,10 +20,10 @@
   let dirty = $state(false);
   let sure = $state(false);
   let sureAll = $state(false);
-  async function allBack() {
+  async function revertAll() {
     if (!sureAll) { sureAll = true; return; }
     sureAll = false;
-    await runCommand('task_reverting', { id: taskId });
+    await runCommand('task_revert', { id: taskId });
     chosen = null; await load();
   }
   let filter = $state(begin.filter ?? 'ready');
@@ -73,7 +73,7 @@
   }
   async function dropped() {
     if (!sure) { sure = true; return; }
-    if ((await call('task_dropped', { id: taskId })) === undefined && shared.error) return;
+    if ((await call('task_delete', { id: taskId })) === undefined && shared.error) return;
     taskId = null; dirty = false; say('Task deleted.'); await load();
   }
   async function exportfile(what) { const r = await call('exportfile', { id: taskId, what }); if (r) say(r); }
@@ -118,7 +118,7 @@
   }
   async function reverting(p) {
     shared.saving++;
-    try { say(await invoke('page_reverting', { id: p.id })); } catch (e) { say(e, true); }
+    try { say(await invoke('page_revert', { id: p.id })); } catch (e) { say(e, true); }
     shared.saving--;
     chosen = null; await load();
   }
@@ -137,7 +137,7 @@
     // F5 would otherwise reload the window.
     if (e.key === 'F5') { e.preventDefault(); if (!shared.busy && tally.waiting && !e.repeat) preparing(); return; }
     if (step !== 'reviewing') return;
-    if (isApprove(e)) { e.preventDefault(); detail?.onkey('g'); return; }
+    if (isApproveKey(e)) { e.preventDefault(); detail?.onkey('g'); return; }
     if (inField(e)) return;
     const k = e.key.toLowerCase();
     const d = { arrowdown: 1, arrowup: -1 }[k] ?? (letter(e, 'jk') ? (k === 'j' ? 1 : -1) : 0);
@@ -201,7 +201,7 @@
     <main>
       <nav aria-label="Pages">
         <label><span class="muted">Show</span><select bind:value={filter} onchange={() => { chosen = null; sureAll = false; loadRows(); }}>{#each FILTERS as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}</select></label>
-        {#if filter === 'published' && tally.published}<p class="all"><button disabled={shared.busy || shared.inst?.testmode} onclick={allBack}>{sureAll ? `Yes: revert all ${tally.published} on Wikipedia` : `Revert everything (${tally.published})`}</button>{#if sureAll}<button onclick={() => (sureAll = false)}>Cancel</button>{/if}</p>{/if}
+        {#if filter === 'published' && tally.published}<p class="all"><button disabled={shared.busy || shared.inst?.testmode} onclick={revertAll}>{sureAll ? `Yes: revert all ${tally.published} on Wikipedia` : `Revert everything (${tally.published})`}</button>{#if sureAll}<button onclick={() => (sureAll = false)}>Cancel</button>{/if}</p>{/if}
         <ul>{#each rows as r (r.id)}
           <li><button class="row" aria-current={r.id === chosen} onclick={() => show(r.id)}><strong>{r.title}</strong><span class="muted">{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
         {/each}</ul>

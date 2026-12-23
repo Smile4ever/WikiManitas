@@ -167,7 +167,7 @@ fn circumstances(c: &Value, names: &HashMap<String, (String, String)>, w: &mut F
 /// `names`: item to (name, Dutch article title).
 fn value(v: &Value, names: &HashMap<String, (String, String)>, language: &str) -> Option<Fact> {
     let w = &v["value"];
-    let een = |t: String| Some(Fact { wiki: t.clone(), text: t, ..Default::default() }).filter(|w| !w.text.is_empty());
+    let one = |t: String| Some(Fact { wiki: t.clone(), text: t, ..Default::default() }).filter(|w| !w.text.is_empty());
     match v["type"].as_str()? {
         "wikibase-entityid" => {
             let id = w["id"].as_str()?;
@@ -176,16 +176,16 @@ fn value(v: &Value, names: &HashMap<String, (String, String)>, language: &str) -
             let wiki = if a.is_empty() { n.clone() } else if a == n { format!("[[{a}]]") } else { format!("[[{a}|{n}]]") };
             Some(Fact { text: n, wiki, ..Default::default() })
         }
-        "string" => een(w.as_str()?.into()),
-        "monolingualtext" => een(w["text"].as_str()?.into()),
-        "time" => een(if language == "nl" { time(w) } else { time_plain(w) }),
+        "string" => one(w.as_str()?.into()),
+        "monolingualtext" => one(w["text"].as_str()?.into()),
+        "time" => one(if language == "nl" { time(w) } else { time_plain(w) }),
         "quantity" => {
             let g = w["amount"].as_str()?;
             let g = if language == "nl" { number_nl(g) } else { g.trim_start_matches('+').to_string() };
             let e = referred(v).and_then(|u| names.get(&u).map(|x| x.0.clone())).unwrap_or_default();
-            een(if e.is_empty() { g } else { format!("{g} {e}") })
+            one(if e.is_empty() { g } else { format!("{g} {e}") })
         }
-        "globecoordinate" => een(format!("{}, {}", w["latitude"], w["longitude"])),
+        "globecoordinate" => one(format!("{}, {}", w["latitude"], w["longitude"])),
         _ => None,
     }
 }
@@ -281,7 +281,7 @@ pub async fn items(i: &Settings, w: &Wiki, titles: &[String], stop: impl Fn() ->
 /// Item of an article, or the given Q-number. `None`: the article has no item yet.
 #[tauri::command]
 pub async fn wd_item(s: State<'_, AppState>, wiki: String, title: String, id: String) -> Res<Option<Item>> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     let id = id.trim().to_uppercase();
     let id = if is_item(&id) { id } else {
         match Wiki::new(&i.api_url, &i.user)?.wikidata_ids(std::slice::from_ref(&title)).await?.remove(&title) { Some(q) => q, None => return Ok(None) }
@@ -298,7 +298,7 @@ pub struct Candidate {
 }
 #[tauri::command]
 pub async fn wd_find(s: State<'_, AppState>, wiki: String, text: String, kind: Option<String>) -> Res<Vec<Candidate>> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     let v = client(&i)?.query(&[("action", "wbsearchentities"), ("search", text.trim()), ("language", i.wikilanguage()), ("uselang", i.wikilanguage()), ("type", if kind.as_deref() == Some("property") { "property" } else { "item" }), ("limit", "8")]).await?;
     let t = |x: &Value| x.as_str().unwrap_or("").to_string();
     Ok(v["search"].as_array().into_iter().flatten().map(|r| Candidate { id: t(&r["id"]), label: t(&r["label"]), description: t(&r["description"]) }).collect())
@@ -315,11 +315,11 @@ pub struct ListRow {
 }
 /// Which articles lack an item, a Dutch label or a Dutch description?
 #[tauri::command]
-pub async fn wd_audit(app: AppHandle, s: State<'_, AppState>, titles: String) -> Res<Vec<ListRow>> {
+pub async fn wd_check(app: AppHandle, s: State<'_, AppState>, titles: String) -> Res<Vec<ListRow>> {
     let _busy = s.start()?;
     let i = s.db().settings()?;
     let mut seen = BTreeSet::new();
-    let titles: Vec<String> = crate::workbench::titles_out(&titles).into_iter().filter(|t| seen.insert(t.clone())).take(500).collect();
+    let titles: Vec<String> = crate::workbench::titles_from(&titles).into_iter().filter(|t| seen.insert(t.clone())).take(500).collect();
     if titles.is_empty() {
         return Err("Choose at least one page first.".into());
     }
@@ -419,7 +419,7 @@ pub async fn list(i: &Settings, text: &str, max: usize) -> Res<Vec<String>> {
     for r in v["results"]["bindings"].as_array().into_iter().flatten() {
         for w in r.as_object().into_iter().flatten().filter_map(|(_, w)| w["value"].as_str()) {
             if let Some(t) = w.strip_prefix(&before) {
-                titles.extend(crate::workbench::titles_out(&format!("{before}{t}")));
+                titles.extend(crate::workbench::titles_from(&format!("{before}{t}")));
             } else if let Some(q) = w.strip_prefix("http://www.wikidata.org/entity/").filter(|q| is_item(q)) {
                 ids.push(q.to_string());
             }
@@ -487,7 +487,7 @@ mod tests {
         assert_eq!(question("SELECT ?x WHERE {}", "nl.wikipedia.org", 1).unwrap(), "SELECT ?x WHERE {}");
     }
     #[test]
-    fn fills_task_in() {
+    fn fills_in_task() {
         let i = Item { id: "Q1".into(), rev: 1, label: String::new(), description: String::new(), label_and: String::new(), description_and: String::new(), nlwiki: String::new(), languages: 0,
             statements: vec![Statement { p: "P19".into(), name: "geboorteplaats".into(), choice: vec![0], values: vec![Fact { text: "Gent".into(), wiki: "[[Gent]]".into(), ..Default::default() }] }] };
         let a = |w: &str| crate::templates::Action { template: "X".into(), action: "param_fill".into(), param: "p".into(), value: w.into() };

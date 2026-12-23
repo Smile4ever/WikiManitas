@@ -27,7 +27,7 @@
   $effect(() => { task.counts; call('pages', { id: task.id, status: 'waiting' }).then((r) => (titles = r ?? [])); });
   async function make(e) {
     e.preventDefault();
-    await runCommand('list_making', { id: task.id, kind: v.kind, value: v.kind === 'special' ? special : v.value, spaces: (v.spaces.length ? v.spaces : [0]).join('|'), max: v.max, depth: v.depth, mode: v.mode });
+    await runCommand('list_build', { id: task.id, kind: v.kind, value: v.kind === 'special' ? special : v.value, spaces: (v.spaces.length ? v.spaces : [0]).join('|'), max: v.max, depth: v.depth, mode: v.mode });
     reload();
   }
   async function pasteList() { const r = await call('list_paste', { id: task.id, text: paste }); if (r) { say(r); paste = ''; reload(); } }
@@ -35,9 +35,9 @@
   let pl = $state({ title: '', heading: '' });
   const quarry = $derived(/^quarry:|quarry\.[^/]+\/query\//.test(pl.title.trim()));
   let previousTask = null;
-  $effect(() => { if (task.id !== previousTask) { previousTask = task.id; pl = { title: task.problemlist, heading: task.problemheading }; if (task.problemlist) v.kind = 'problemlist'; } });
-  async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_loading', { id: task.id, title: pl.title, heading: pl.heading }); reload(); }
-  async function filtering(preserve, pattern = filter) { const r = await call('list_filtering', { id: task.id, pattern, preserve }); if (r) { say(r); reload(); } }
+  $effect(() => { if (task.id !== previousTask) { previousTask = task.id; pl = { title: task.problemlist, heading: task.problem_heading }; if (task.problemlist) v.kind = 'problemlist'; } });
+  async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading }); reload(); }
+  async function filtering(preserve, pattern = filter) { const r = await call('list_filter', { id: task.id, pattern, preserve }); if (r) { say(r); reload(); } }
 </script>
 
 <div class="columns">
@@ -80,13 +80,13 @@
     <p class="row"><button disabled={!filter || shared.busy} onclick={() => filtering(true)}>Keep only these</button><button disabled={!filter || shared.busy} onclick={() => filtering(false)}>Remove these</button><button disabled={!total || shared.busy} onclick={() => filtering(false, '')}>Empty the list</button></p>
     <p class="muted">Pages already reviewed stay in the log.</p>
     <h2>Sort list</h2>
-    <p class="row"><button disabled={!total || shared.busy} onclick={() => instruction('list_sorting')}>Sort alphabetically</button><button disabled={!total} onclick={() => instruction('exportfile', { what: 'list' })}>Export list</button></p>
-    <p class="row below"><label>Pages per part<input type="number" min="1" bind:value={per} /></label><button disabled={(task.counts.waiting ?? 0) <= per || shared.busy} onclick={() => instruction('list_splitting', { per })}>Split into tasks</button></p>
+    <p class="row"><button disabled={!total || shared.busy} onclick={() => instruction('list_sort')}>Sort alphabetically</button><button disabled={!total} onclick={() => instruction('exportfile', { what: 'list' })}>Export list</button></p>
+    <p class="row below"><label>Pages per part<input type="number" min="1" bind:value={per} /></label><button disabled={(task.counts.waiting ?? 0) <= per || shared.busy} onclick={() => instruction('list_split', { per })}>Split into tasks</button></p>
     {#if others.length}
       <h2>Compare with another task</h2>
       <label>Other task<select bind:value={combo.others}>{#each others as t}<option value={t.id}>{t.name}</option>{/each}</select></label>
       <label>What to do?<select bind:value={combo.mode}><option value="keep">Keep only pages that are also in it</option><option value="drop">Remove pages that are in it</option><option value="add">Add all its pages</option></select></label>
-      <p><button disabled={!combo.others || shared.busy} onclick={() => instruction('list_combining', { others: combo.others, mode: combo.mode })}>Compare</button></p>
+      <p><button disabled={!combo.others || shared.busy} onclick={() => instruction('list_combine', { others: combo.others, mode: combo.mode })}>Compare</button></p>
     {/if}
   </div>
   <div>
@@ -94,7 +94,7 @@
     <dl>{#each Object.entries(STATUS) as [k, n]}{#if task.counts[k]}<dt>{n}</dt><dd>{task.counts[k]}</dd>{/if}{/each}</dl>
     {#if titles.length}
       <h2>Next in the list</h2>
-      <ul>{#each titles as t (t.id)}<li>{t.title}{t.noteblob ? `: ${t.noteblob}` : ''}{t.reason ? ` (${tm(t.reason)})` : ''}</li>{/each}</ul>
+      <ul>{#each titles as t (t.id)}<li>{t.title}{t.problem_note ? `: ${t.problem_note}` : ''}{t.reason ? ` (${tm(t.reason)})` : ''}</li>{/each}</ul>
       {#if (task.counts.waiting ?? 0) > titles.length}<p class="muted">And {task.counts.waiting - titles.length} more.</p>{/if}
     {/if}
   </div>

@@ -16,7 +16,7 @@ pub fn address(base: &str, wiki: &str, titles: &[String]) -> Res<Url> {
     let mut u = Url::parse(base).map_err(|e| e.to_string())?;
     match titles {
         [] => return Err("Choose at least one page first.".into()),
-        [een] => { u.query_pairs_mut().append_pair("page", "runbotsingle").append_pair("wiki", wiki).append_pair("pagesearch", een); }
+        [one] => { u.query_pairs_mut().append_pair("page", "runbotsingle").append_pair("wiki", wiki).append_pair("pagesearch", one); }
         _ => { u.query_pairs_mut().append_pair("page", "runbotqueue").append_pair("wiki", wiki); }
     }
     Ok(u)
@@ -55,11 +55,11 @@ pub struct Edited {
 
 #[tauri::command]
 pub async fn iabot_open(app: AppHandle, s: State<'_, AppState>, wiki: String, text: String, browser: bool) -> Res<String> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     if i.testmode {
         return Err("IABot saves to Wikipedia itself, without a proposal. First switch off test mode in Settings.".into());
     }
-    let mut titles = crate::workbench::titles_out(&text);
+    let mut titles = crate::workbench::titles_from(&text);
     let mut seen = std::collections::HashSet::new();
     titles.retain(|t| seen.insert(t.clone()));
     if titles.len() > 5000 {
@@ -120,7 +120,7 @@ pub async fn iabot_open(app: AppHandle, s: State<'_, AppState>, wiki: String, te
 /// Which pages changed since IABot was started?
 #[tauri::command]
 pub async fn iabot_check(s: State<'_, AppState>, wiki: String) -> Res<Vec<Edited>> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     let start: Vec<Base> = s.db().value(&key(&i))?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     if start.is_empty() {
         return Err("You have not started IABot from this app yet.".into());

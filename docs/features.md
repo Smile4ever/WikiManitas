@@ -93,6 +93,10 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - Every part opens in a tab, and your tabs return after a restart
 - Only the visible tab is loaded, so many tabs use little memory
 
+## New versions
+
+- Looks on GitHub once a day for a newer version and links to it (can be switched off)
+
 ## Per wiki
 
 | Part | Any Wikimedia wiki | The wiki in *Settings* (normally nl.wikipedia.org) |

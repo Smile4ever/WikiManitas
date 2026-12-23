@@ -13,6 +13,10 @@ Uitgebreide uitleg in het Nederlands. Installeren staat in de [README](../README
 
 Botwachtwoord en API-sleutel staan in de sleutelbos van je systeem.
 
+## Nieuwe versies
+
+De app kijkt één keer per dag op GitHub of er een nieuwere versie is en meldt dat op het startscherm. Ze downloadt en installeert niets zelf. Uitzetten kan bij Instellingen, onder "Over WikiManitas".
+
 ## Startscherm en tabbladen
 
 De app vraagt bij het opstarten wat je wilt doen. Elk onderdeel opent in een tabblad; `+` of Ctrl+T toont het startscherm opnieuw. Je tabbladen van de vorige keer staan ernaast.

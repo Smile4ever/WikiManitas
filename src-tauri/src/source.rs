@@ -148,7 +148,7 @@ mod tests {
         assert!(!is_in_page(h, "12 haltes"));
     }
     #[test]
-    fn reads_een_page() {
+    fn reads_one_page() {
         let (t, x) = readable("<html><head><title>Tram &amp; bus</title><style>x</style></head><body><nav>menu</nav><h1>Kop</h1><p>De <b>tram</b> rijdt.</p><script>a()</script></body>");
         assert_eq!((t.as_str(), x.as_str()), ("Tram & bus", "Kop\nDe tram rijdt."));
     }

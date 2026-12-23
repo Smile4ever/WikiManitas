@@ -2,7 +2,7 @@
   import Itself from './RuleRow.svelte';
   // One find-and-replace rule, with optional conditions and sub-rules.
   let { r = $bindable(), nr, deep = 0, first, up, dropped, vies } = $props();
-  const updated = () => ({ find: '', door: '', regex: r.regex, casesensitive: true, on: true, minor: false, noteblob: '', asif_contains: '', asif_not_contains: '', in_template: '', repeat: 1, sub: [] });
+  const updated = () => ({ find: '', door: '', regex: r.regex, casesensitive: true, on: true, minor: false, problem_note: '', asif_contains: '', asif_not_contains: '', in_template: '', repeat: 1, sub: [] });
   const special = $derived(!!(r.asif_contains || r.asif_not_contains || r.in_template || r.repeat > 1 || r.sub.length));
   let open = $state(false);
   const shift = (i) => { const [x] = r.sub.splice(i, 1); r.sub.splice(i - 1, 0, x); vies(); };
@@ -30,7 +30,7 @@
       <label>Repeat at most this many times<input type="number" min="1" max="50" bind:value={r.repeat} aria-label="Repeat, rule {nr}" /></label>
       <label>Only if the text contains this<input class="mono" bind:value={r.asif_contains} aria-label="If contains, rule {nr}" /></label>
       <label>Not if the text contains this<input class="mono" bind:value={r.asif_not_contains} aria-label="If not contains, rule {nr}" /></label>
-      {#if deep === 0}<label class="wide">Description for the summary<input bind:value={r.noteblob} aria-label="Description, rule {nr}" /></label>{/if}
+      {#if deep === 0}<label class="wide">Description for the summary<input bind:value={r.problem_note} aria-label="Description, rule {nr}" /></label>{/if}
     </div>
     {#each r.sub as _, i}
       <Itself bind:r={r.sub[i]} nr="{nr}.{i + 1}" deep={deep + 1} first={i === 0} up={() => shift(i)} dropped={() => { r.sub.splice(i, 1); vies(); }} {vies} />

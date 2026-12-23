@@ -16,7 +16,7 @@ pub struct Rule {
     pub on: bool,
     /// Only minor rules hit? Then the page can be skipped.
     pub minor: bool,
-    pub noteblob: String,
+    pub problem_note: String,
     /// Conditions on the text the rule works on: the page, the template or the hit above it.
     pub asif_contains: String,
     pub asif_not_contains: String,
@@ -35,8 +35,8 @@ pub struct Task {
     /// Leave templates, footnotes, link targets, files, quotes and URLs alone.
     pub protecting: bool,
     pub fixes: Vec<String>,
-    pub cat_added: Vec<String>,
-    pub cat_dropped: Vec<String>,
+    pub category_added: Vec<String>,
+    pub category_removed: Vec<String>,
     /// "Old > New" per line.
     pub cat_replace: Vec<String>,
     pub prepend: String,
@@ -120,7 +120,7 @@ pub const EVERYWHERE: &[&str] = &["external_link", "ref_gap", "duplicate_cat", "
 impl Default for Task {
     fn default() -> Self {
         Self {
-            rules: vec![], protecting: true, fixes: vec![], cat_added: vec![], cat_dropped: vec![], cat_replace: vec![],
+            rules: vec![], protecting: true, fixes: vec![], category_added: vec![], category_removed: vec![], cat_replace: vec![],
             prepend: String::new(), append: String::new(), dead_links: false, dead_links_plain: false, ai_learn: true,
             templates: vec![], files: vec![], typo_page: String::new(), dp: false, dp_ai: false, dp_only: vec![],
             skip_templates_over: ["Meebezig", "In gebruik", "Wiu", "Wiu2", "Nuweg"].map(String::from).to_vec(),
@@ -220,7 +220,7 @@ fn escape(s: &str) -> String {
 
 static CACHE: LazyLock<Mutex<HashMap<String, Arc<fancy_regex::Regex>>>> = LazyLock::new(Default::default);
 
-fn regex_before(p: String) -> Result<Arc<fancy_regex::Regex>, String> {
+fn regex_for(p: String) -> Result<Arc<fancy_regex::Regex>, String> {
     let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = c.get(&p) {
         return Ok(r.clone());
@@ -237,7 +237,7 @@ fn regex_before(p: String) -> Result<Arc<fancy_regex::Regex>, String> {
 fn pattern(find: &str, regex: bool, casesensitive: bool, t: &Title) -> Result<Arc<fancy_regex::Regex>, String> {
     let find = t.fill(find);
     let p = if regex { find.clone() } else { fancy_regex::escape(&escape(&find)).into_owned() };
-    regex_before(format!("{}{p}", if casesensitive { "" } else { "(?i)" })).map_err(|e| format!("Rule '{find}' is not a valid regular expression: {e}"))
+    regex_for(format!("{}{p}", if casesensitive { "" } else { "(?i)" })).map_err(|e| format!("Rule '{find}' is not a valid regular expression: {e}"))
 }
 
 pub fn compile(r: &Rule, t: &Title) -> Result<Arc<fancy_regex::Regex>, String> {
@@ -259,14 +259,14 @@ pub fn errors(r: &Rule, deep: usize) -> Vec<String> {
     v
 }
 
-fn fit_rule_to(text: &str, r: &Rule, t: &Title, strict: bool) -> Result<(String, usize, String), String> {
+fn apply_rule(text: &str, r: &Rule, t: &Title, strict: bool) -> Result<(String, usize, String), String> {
     if r.in_template.trim().is_empty() {
         return op_range(text, r, t, strict);
     }
     let (mut out, mut n, mut first) = (text.to_string(), 0, String::new());
     // Only outermost ones: nested ones are already inside.
     let mut range: Vec<std::ops::Range<usize>> = vec![];
-    for s in templates::along_name(text, &r.in_template) {
+    for s in templates::with_name(text, &r.in_template) {
         if range.last().is_none_or(|b| s.begin >= b.end) {
             range.push(s.begin..s.end);
         }
@@ -307,7 +307,7 @@ fn op_range(text: &str, r: &Rule, t: &Title, strict: bool) -> Result<(String, us
 fn subrules(piece: String, r: &Rule, t: &Title) -> Result<String, String> {
     let mut s = piece;
     for sub in r.sub.iter().filter(|x| x.on && (!x.find.is_empty() || !x.sub.is_empty())) {
-        s = fit_rule_to(&s, sub, t, false)?.0;
+        s = apply_rule(&s, sub, t, false)?.0;
     }
     Ok(s)
 }
@@ -328,7 +328,7 @@ fn een_times(text: &str, r: &Rule, t: &Title, strict: bool) -> Result<(String, u
         let c = c.map_err(|_| format!("Rule '{}' is too heavy for this page", r.find))?;
         let g = c.get(0).unwrap();
         // The mask is expensive and usually there is no hit.
-        let m = m.get_or_insert_with(|| scan::mask_before_editing(text, strict));
+        let m = m.get_or_insert_with(|| scan::edit_mask(text, strict));
         if m[g.start()..g.end()].iter().any(|x| *x) || (g.start() == g.end() && g.start() < m.len() && m[g.start()]) {
             continue;
         }
@@ -388,14 +388,14 @@ lazy!(CAT, r"(?i)\[\[\s*(?:categorie|category)\s*:\s*([^\]|\n]+?)\s*(\|[^\]\n]*)
 static DUPLICATE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| fancy_regex::Regex::new(r"\b(de|het|een|van|en|in|op|met|voor|door|bij|tot|naar)[ \t]+\1\b").unwrap());
 
 fn replace(t: &str, re: &Regex, strict: bool, f: impl Fn(&Captures) -> Option<String>) -> String {
-    let m = scan::mask_before_editing(t, strict);
+    let m = scan::edit_mask(t, strict);
     re.replace_all(t, |c: &Captures| {
         let g = c.get(0).unwrap();
         if m[g.start()] { g.as_str().to_string() } else { f(c).unwrap_or_else(|| g.as_str().to_string()) }
     }).into_owned()
 }
 
-fn first_main(s: &str) -> String {
+fn first_upper(s: &str) -> String {
     let s = s.replace('_', " ");
     let s = s.trim();
     let mut c = s.chars();
@@ -404,17 +404,17 @@ fn first_main(s: &str) -> String {
 
 fn simplify_link(c: &Captures) -> Option<String> {
     let (target, label) = (c[1].trim(), &c[2]);
-    if first_main(target) == first_main(label) && label.trim() == label {
+    if first_upper(target) == first_upper(label) && label.trim() == label {
         return Some(format!("[[{label}]]"));
     }
     // The Dutch link trail glues lowercase letters after ]] to the link.
     let n = target.chars().count();
     let (heading, tail): (String, String) = (label.chars().take(n).collect(), label.chars().skip(n).collect());
     let trail = !tail.is_empty() && tail.chars().all(|x| x.is_ascii_lowercase() || "äöüïëéèà".contains(x));
-    (trail && first_main(target) == first_main(&heading)).then(|| format!("[[{heading}]]{tail}"))
+    (trail && first_upper(target) == first_upper(&heading)).then(|| format!("[[{heading}]]{tail}"))
 }
 
-pub fn fit_fix_to(id: &str, t: &str) -> String {
+pub fn apply_fix(id: &str, t: &str) -> String {
     match id {
         "external_link" => replace(t, &EXT, false, |c| Some(match c.get(2).map(|m| m.as_str().trim()).filter(|s| !s.is_empty()) {
             Some(l) => format!("[{} {l}]", &c[1]),
@@ -433,7 +433,7 @@ pub fn fit_fix_to(id: &str, t: &str) -> String {
             replace(&t, &WHITE, false, |_| Some("\n\n".into()))
         }
         "duplicate_word" => {
-            let m = scan::mask_before_editing(t, true);
+            let m = scan::edit_mask(t, true);
             DUPLICATE.replace_all(t, |c: &fancy_regex::Captures| {
                 let g = c.get(0).unwrap();
                 if m[g.start()] { g.as_str().to_string() } else { c[1].to_string() }
@@ -448,13 +448,13 @@ pub fn fit_fix_to(id: &str, t: &str) -> String {
         }),
         "citationdates" => citationdates(t),
         "duplicate_cat" => {
-            let m = scan::mask_before_editing(t, false);
+            let m = scan::edit_mask(t, false);
             let mut seen = HashSet::new();
             let mut out = String::new();
             let mut l = 0;
             for c in cat_re().captures_iter(t) {
                 let g = c.get(0).unwrap();
-                if m[g.start()] || seen.insert(first_main(&c[1])) {
+                if m[g.start()] || seen.insert(first_upper(&c[1])) {
                     continue;
                 }
                 out.push_str(&t[l..g.start()]);
@@ -477,7 +477,7 @@ lazy!(REFBLOK, r"(?is)<references\b[^>]*[^/>]?>.*?</references\s*>");
 
 /// Merges footnotes with exactly the same content. Footnotes with a group are left alone.
 fn duplicate_refs(t: &str) -> String {
-    let m = scan::mask_before_editing(t, false);
+    let m = scan::edit_mask(t, false);
     let blocks: Vec<_> = REFBLOK.find_iter(t).map(|x| x.range()).collect();
     let plain = |s: &str| s.trim_matches(['"', '\'']).to_string();
     let mut names: HashSet<String> = REFNAME.captures_iter(t).map(|c| plain(&c[1])).collect();
@@ -529,7 +529,7 @@ fn sorting(t: &str) -> String {
     if low.contains("{{defaultsort") || low.contains("{{standaardsortering") {
         return t.into();
     }
-    let m = scan::mask_before_editing(t, false);
+    let m = scan::edit_mask(t, false);
     let re = cat_re();
     let cats: Vec<_> = re.captures_iter(t).filter(|c| !m[c.get(0).unwrap().start()]).collect();
     let key = |c: &Captures| c.get(2).map(|x| x.as_str()[1..].trim().to_string()).unwrap_or_default();
@@ -573,20 +573,20 @@ fn cat_name(s: &str) -> String {
     let s = s.trim().trim_start_matches("[[").trim_end_matches("]]");
     let heading = s.split_once(':').map(|(k, x)| (cat_re().is_match(&format!("[[{k}:x]]")) || k.trim().eq_ignore_ascii_case("categorie"), x));
     let plain = heading.filter(|k| k.0).map_or(s, |x| x.1);
-    first_main(plain)
+    first_upper(plain)
 }
 
 fn categories(t: &str) -> Vec<String> {
-    let m = scan::mask_before_editing(t, false);
-    cat_re().captures_iter(t).filter(|c| !m[c.get(0).unwrap().start()]).map(|c| first_main(&c[1])).collect()
+    let m = scan::edit_mask(t, false);
+    cat_re().captures_iter(t).filter(|c| !m[c.get(0).unwrap().start()]).map(|c| first_upper(&c[1])).collect()
 }
 
-fn cat_dropped(t: &str, name: &str) -> String {
-    let m = scan::mask_before_editing(t, false);
+fn category_removed(t: &str, name: &str) -> String {
+    let m = scan::edit_mask(t, false);
     let (mut out, mut l) = (String::new(), 0);
     for c in cat_re().captures_iter(t) {
         let g = c.get(0).unwrap();
-        if m[g.start()] || first_main(&c[1]) != name {
+        if m[g.start()] || first_upper(&c[1]) != name {
             continue;
         }
         out.push_str(&t[l..g.start()]);
@@ -599,8 +599,8 @@ fn cat_dropped(t: &str, name: &str) -> String {
     out
 }
 
-fn cat_added(t: &str, name: &str) -> String {
-    let m = scan::mask_before_editing(t, false);
+fn category_added(t: &str, name: &str) -> String {
+    let m = scan::edit_mask(t, false);
     let rule = cat_link(name);
     match cat_re().find_iter(t).filter(|g| !m[g.start()]).last() {
         Some(g) => format!("{}\n{rule}{}", &t[..g.end()], &t[g.end()..]),
@@ -645,12 +645,12 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
     let title = Title(title);
     let mut u = Outcome { text: text.into(), ..Default::default() };
     for r in t.rules.iter().filter(|r| r.on && (!r.find.is_empty() || !r.sub.is_empty())) {
-        match fit_rule_to(&u.text, r, &title, t.protecting) {
+        match apply_rule(&u.text, r, &title, t.protecting) {
             Ok((updated, n, first)) if n > 0 => {
-                let name = if !r.noteblob.is_empty() { r.noteblob.clone() } else { first };
+                let name = if !r.problem_note.is_empty() { r.problem_note.clone() } else { first };
                 u.actions.push(if n > 1 { format!("{name} ({n}×)") } else { name });
                 u.substantive |= !r.minor;
-                u.causes.push(format!("Rule: {}", if r.noteblob.is_empty() { short(&format!("{} → {}", r.find, r.door), 60) } else { r.noteblob.clone() }));
+                u.causes.push(format!("Rule: {}", if r.problem_note.is_empty() { short(&format!("{} → {}", r.find, r.door), 60) } else { r.problem_note.clone() }));
                 u.text = updated;
             }
             Ok(_) => {}
@@ -663,7 +663,7 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
         if compile(r, &title).is_ok_and(|x| x.is_match(title.0).unwrap_or(true)) {
             continue;
         }
-        if let Ok((updated, n, first)) = fit_rule_to(&u.text, r, &title, true) {
+        if let Ok((updated, n, first)) = apply_rule(&u.text, r, &title, true) {
             if n > 0 && updated != u.text {
                 u.text = updated;
                 spelling.push(first);
@@ -676,7 +676,7 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
         u.actions.push(format!("spelling: {}", spelling.join(", ")));
     }
     for f in FIXES.iter().filter(|f| t.fixes.iter().any(|x| x == f.id)) {
-        let updated = fit_fix_to(f.id, &u.text);
+        let updated = apply_fix(f.id, &u.text);
         if updated != u.text {
             u.actions.push(f.short.into());
             u.causes.push(format!("Correction: {}", f.short));
@@ -722,19 +722,19 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
             continue;
         }
         let t2 = if now.contains(&updated) {
-            cat_dropped(&u.text, &old)
+            category_removed(&u.text, &old)
         } else {
-            replace(&u.text, &cat_re(), false, |c| (first_main(&c[1]) == old).then(|| cat_link(&format!("{updated}{}", c.get(2).map_or("", |m| m.as_str())))))
+            replace(&u.text, &cat_re(), false, |c| (first_upper(&c[1]) == old).then(|| cat_link(&format!("{updated}{}", c.get(2).map_or("", |m| m.as_str())))))
         };
         step(&mut u, t2, format!("categorie {old} → {updated}"), "Categories");
     }
-    for c in t.cat_dropped.iter().map(|c| cat_name(c)).filter(|c| !c.is_empty()) {
-        let t2 = cat_dropped(&u.text, &c);
+    for c in t.category_removed.iter().map(|c| cat_name(c)).filter(|c| !c.is_empty()) {
+        let t2 = category_removed(&u.text, &c);
         step(&mut u, t2, format!("categorie {c} verwijderd"), "Categories");
     }
-    for c in t.cat_added.iter().map(|c| cat_name(c)).filter(|c| !c.is_empty()) {
+    for c in t.category_added.iter().map(|c| cat_name(c)).filter(|c| !c.is_empty()) {
         if !categories(&u.text).contains(&c) {
-            let t2 = cat_added(&u.text, &c);
+            let t2 = category_added(&u.text, &c);
             step(&mut u, t2, format!("categorie {c} toegevoegd"), "Categories");
         }
     }
@@ -820,7 +820,7 @@ pub fn importfile(text: &str) -> Vec<Rule> {
             find = format!("(?{flag}){find}");
         }
         if !find.is_empty() {
-            v.push(Rule { find, door: field("Replace"), regex, casesensitive: !options.contains("IgnoreCase"), on: field("Enabled") != "false", minor: field("Minor") == "true", noteblob: field("Comment"), ..Default::default() });
+            v.push(Rule { find, door: field("Replace"), regex, casesensitive: !options.contains("IgnoreCase"), on: field("Enabled") != "false", minor: field("Minor") == "true", problem_note: field("Comment"), ..Default::default() });
         }
     }
     for c in TYPO.captures_iter(text) {
@@ -836,15 +836,15 @@ pub fn importfile(text: &str) -> Vec<Rule> {
 mod tests {
     use super::*;
     #[test]
-    fn others_wiki() {
+    fn other_wiki() {
         let r = Some(Spaces::new(&["Catégorie".into(), "Category".into()], &["Fichier".into()]));
-        let task = Task { spaces: r, cat_added: vec!["Catégorie:Nouveau".into()], cat_dropped: vec!["Vieux".into()], cat_replace: vec!["a > b".into()], fixes: vec!["duplicate_cat".into()],
+        let task = Task { spaces: r, category_added: vec!["Catégorie:Nouveau".into()], category_removed: vec!["Vieux".into()], cat_replace: vec!["a > b".into()], fixes: vec!["duplicate_cat".into()],
             rules: vec![Rule { find: "chat".into(), door: "chien".into(), on: true, casesensitive: true, ..Default::default() }], ..Default::default() };
         let u = apply(&task, "T", "Un chat. [[Fichier:chat.jpg|vignette|x]]\n\n[[Catégorie:A|tri]]\n[[catégorie:Vieux]]\n[[Category:A]]", &[]);
         assert_eq!(u.text, "Un chien. [[Fichier:chat.jpg|vignette|x]]\n\n[[Catégorie:B|tri]]\n[[Catégorie:Nouveau]]\n");
         assert_eq!(summary(&task, "T", &u.actions, true), "chat → chien; removed duplicate category; category A → B; category Vieux removed; category Nouveau added");
         // After that, the home wiki applies again.
-        assert_eq!(cat_added("x", "Y"), "x\n\n[[Categorie:Y]]");
+        assert_eq!(category_added("x", "Y"), "x\n\n[[Categorie:Y]]");
     }
     fn r(find: &str, door: &str, regex: bool) -> Rule {
         Rule { find: find.into(), door: door.into(), regex, casesensitive: true, on: true, ..Default::default() }
@@ -885,17 +885,17 @@ mod tests {
             ("duplicate_word", "in de de stad, de van der Berg, dat dat", "in de stad, de van der Berg, dat dat"),
             ("duplicate_cat", "x\n[[Categorie:A]]\n[[categorie:a|z]]\n[[Categorie:B]]", "x\n[[Categorie:A]]\n[[Categorie:B]]"),
         ] {
-            assert_eq!(fit_fix_to(id, a), b, "{id}");
-            assert_eq!(fit_fix_to(id, b), b, "{id} is stabiel");
+            assert_eq!(apply_fix(id, a), b, "{id}");
+            assert_eq!(apply_fix(id, b), b, "{id} is stabiel");
         }
     }
     #[test]
     fn categories_editing() {
-        let task = Task { cat_added: vec!["Nieuw".into(), "B".into()], cat_dropped: vec!["Categorie:Weg".into()], cat_replace: vec!["a > Categorie:c".into()], ..Default::default() };
+        let task = Task { category_added: vec!["Nieuw".into(), "B".into()], category_removed: vec!["Categorie:Weg".into()], cat_replace: vec!["a > Categorie:c".into()], ..Default::default() };
         let u = apply(&task, "T", "tekst\n\n[[Categorie:A|sort]]\n[[Categorie:Weg]]\n[[Categorie:B]]", &[]);
         assert_eq!(u.text, "tekst\n\n[[Categorie:C|sort]]\n[[Categorie:B]]\n[[Categorie:Nieuw]]");
         assert_eq!(apply(&task, "T", &u.text, &[]).actions.len(), 0);
-        assert_eq!(apply(&Task { cat_added: vec!["X".into()], ..Default::default() }, "T", "a", &[]).text, "a\n\n[[Categorie:X]]");
+        assert_eq!(apply(&Task { category_added: vec!["X".into()], ..Default::default() }, "T", "a", &[]).text, "a\n\n[[Categorie:X]]");
     }
     #[test]
     fn conditions_and_cosmetic() {
@@ -940,12 +940,12 @@ mod tests {
             ("sorting", "x\n[[Categorie:A|Jansen, Jan]]\n[[Categorie:B|Jansen, Jan]]", "x\n{{DEFAULTSORT:Jansen, Jan}}\n[[Categorie:A]]\n[[Categorie:B]]"),
             ("sorting", "[[Categorie:A|Jansen]]\n[[Categorie:B]]", "[[Categorie:A|Jansen]]\n[[Categorie:B]]"),
         ] {
-            assert_eq!(fit_fix_to(id, a), b, "{id}");
-            assert_eq!(fit_fix_to(id, b), b, "{id} is stabiel");
+            assert_eq!(apply_fix(id, a), b, "{id}");
+            assert_eq!(apply_fix(id, b), b, "{id} is stabiel");
         }
     }
     #[test]
-    fn spelling_and_skip() {
+    fn spelling_and_skipping() {
         let v = importfile(r#"<Typo word="x" find="\bdefinitif\b" replace="definitief" /><Typo word="y" find="\bgent\b" replace="Gent" />"#);
         let u = apply(&Task::default(), "gent", "gent is definitif", &v);
         assert_eq!((u.text.as_str(), u.actions[0].as_str()), ("gent is definitief", "spelling: definitif → definitief"));

@@ -37,9 +37,9 @@
     return ai && s ? `${s} ${marker}` : s;
   }
   let computed = $state(untrack(() => alongChoices(choice)));
-  let ownSam = untrack(() => summaryAlong(choice));
+  let ownSummary = untrack(() => summaryAlong(choice));
   let text = $state(untrack(() => oldDraft?.text ?? computed));
-  let summary = $state(untrack(() => oldDraft?.summary ?? ownSam));
+  let summary = $state(untrack(() => oldDraft?.summary ?? ownSummary));
   const manual = $derived(text !== computed);
   $effect(() => {
     const ks = $state.snapshot(choice);
@@ -49,8 +49,8 @@
       computed = t; text = t;
       // A summary you typed yourself stays.
       const s = summaryAlong(ks);
-      if (summary === ownSam) summary = s;
-      ownSam = s;
+      if (summary === ownSummary) summary = s;
+      ownSummary = s;
     });
   });
   let view = $state(untrack(() => (single && p.status === 'ready' ? 'editing' : 'diff')));
@@ -87,8 +87,8 @@
   let last = untrack(() => p.drafttext);
   let dropped = false;
   function draft() {
-    const different = text !== computed || summary !== ownSam || minor !== p.minor || choice.some((k, i) => k !== beginChoice[i]);
-    return different ? JSON.stringify({ text: text === computed ? undefined : text, summary: summary === ownSam ? undefined : summary, minor, choice }) : '';
+    const different = text !== computed || summary !== ownSummary || minor !== p.minor || choice.some((k, i) => k !== beginChoice[i]);
+    return different ? JSON.stringify({ text: text === computed ? undefined : text, summary: summary === ownSummary ? undefined : summary, minor, choice }) : '';
   }
   function save(c) {
     if (!open || dropped || c === last) return;
@@ -100,7 +100,7 @@
   const ok = () => { if (can) { dropped = true; approve(p, text, summary, minor, computed); } };
   const reject = () => { dropped = true; modify(p, 'rejected', reason); };
   const again = () => { dropped = true; modify(p, 'waiting'); };
-  function begin() { choice = [...beginChoice]; minor = p.minor; computed = alongChoices(beginChoice); text = computed; ownSam = summaryAlong(beginChoice); summary = ownSam; }
+  function begin() { choice = [...beginChoice]; minor = p.minor; computed = alongChoices(beginChoice); text = computed; ownSummary = summaryAlong(beginChoice); summary = ownSummary; }
   const link = (what) => call('open_page', { id: p.id, what });
   let bar = $state();
   /** Carries out a point in the editor. */
@@ -132,9 +132,9 @@
       <button class="link" onclick={() => link('history')}>History</button>
       {#if p.new_revision}<button class="link" onclick={() => link('edit')}>View change</button>{/if}
     </p>
-    {#if p.noteblob}<p class="block problem"><strong>Problem:</strong> {p.noteblob}</p>{/if}
+    {#if p.problem_note}<p class="block problem"><strong>Problem:</strong> {p.problem_note}</p>{/if}
     {#if oldDraft && open}<p class="block">Your earlier edits have been restored. <button class="link" onclick={begin}>Discard</button></p>{/if}
-    {#if p.rejectreason}<p class="block">Rejected: {p.rejectreason}</p>{/if}
+    {#if p.reject_reason}<p class="block">Rejected: {p.reject_reason}</p>{/if}
     {#if p.reason}<p class="block">{tm(p.reason)}</p>{/if}
     {#if p.notes.length || extra.length}<ul class="block caution">{#each [...new Set([...p.notes, ...extra])] as m}<li>{tm(m)}</li>{/each}</ul>{/if}
 

@@ -36,6 +36,9 @@
     busy = false;
   }
   const wipe = (name) => call(async () => { await invoke('secret_set', { name, value: '' }); await refresh(); return 'Deleted.'; });
+  let newer = $state('');
+  let version = $state('');
+  invoke('app_version').then((v) => (version = v));
 </script>
 
 {#snippet secretField(name, label)}
@@ -101,11 +104,11 @@
       <p role="status">
         {#if claude.busy}<span class="muted">Looking for Claude Code</span>
         {:else if claude.error}<span class="error">{tm(claude.error)}</span>
-        {:else if claude.s?.loggedin}{claude.s.version}, logged in via {claude.s.method}.
+        {:else if claude.s?.logged_in}{claude.s.version}, logged in via {claude.s.method}.
         {:else if claude.s}<span class="error">{claude.s.version} is not logged in. Run in a terminal: claude auth login</span>{/if}
         <button type="button" class="link" onclick={findClaude}>Check again</button>
       </p>
-      {#if claude.s?.key_in_surroundings}<p class="error">ANTHROPIC_API_KEY is set in your environment. Claude Code then uses that key instead of your subscription.</p>{/if}
+      {#if claude.s?.key_in_environment}<p class="error">ANTHROPIC_API_KEY is set in your environment. Claude Code then uses that key instead of your subscription.</p>{/if}
       <label>Path to Claude Code<input bind:value={i.claude_path} placeholder="Leave empty to search automatically" autocomplete="off" onchange={findClaude} /></label>
       <label class="checkrow"><input type="checkbox" bind:checked={i.fallback_api} /> Continue via the API when a limit is reached (paid or from your credit)</label>
     {/if}
@@ -139,6 +142,14 @@
     {#if storage}<p>The database is {(storage[0] / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} MB. {storage[1] ? `${number(storage[1])} finished pages older than 30 days still keep their full text.` : 'There is nothing to clean up.'}</p>{/if}
     {#if storage?.[1]}<button type="button" disabled={busy} onclick={() => call(async () => { const r = await invoke('storage_cleanup'); await fetchStorage(); return r; })}>Delete old texts</button>
       <p class="muted">The log and reverting keep working. You just no longer see the difference in the app.</p>{/if}
+  </fieldset>
+  <fieldset>
+    <legend>About WikiManitas</legend>
+    <p>Version {version}</p>
+    <label class="checkrow"><input type="checkbox" bind:checked={i.updates} /> Look on GitHub once a day for a newer version</label>
+    <p class="muted">The app only reads the number of the newest release. You download and install it yourself.</p>
+    <button type="button" disabled={busy} onclick={() => call(async () => { newer = await invoke('update_check', { now: true }); return newer ? `Version ${newer} is available.` : 'You have the newest version.'; })}>Check now</button>
+    {#if newer}<p><button type="button" class="link" onclick={() => invoke('open_address', { what: 'release' })}>View it on GitHub</button></p>{/if}
   </fieldset>
   <p><button class="main" disabled={busy}>Save</button></p>
 </form>

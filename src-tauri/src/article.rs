@@ -47,8 +47,8 @@ pub fn to_marker(t: &str) -> (String, Vec<String>) {
     translate::hide(&t)
 }
 /// The other way round: the full footnote the first time, then a short reference.
-pub fn out_marker(t: &str, pieces: &[String], sources: &[Source]) -> (String, Vec<String>) {
-    let (t, mut m) = translate::pieces_back(t, pieces, "text");
+pub fn from_marker(t: &str, pieces: &[String], sources: &[Source]) -> (String, Vec<String>) {
+    let (t, mut m) = translate::restore_pieces(t, pieces, "text");
     let (mut seen, mut foreign) = (BTreeSet::new(), 0);
     let t = BLOCKMARK.replace_all(&t, |c: &regex::Captures| {
         let nr = c[1].parse().unwrap_or(0);
@@ -71,7 +71,7 @@ pub fn add_in(t: &str, updated: &str) -> String {
     [a, updated.trim(), b].iter().filter(|x| !x.is_empty()).copied().collect::<Vec<_>>().join("\n\n") + "\n"
 }
 /// Makes sure there is an {{Appendix}} with the list of footnotes, and adds a line to it if needed.
-pub fn along_appendix(t: &str, rule: &str) -> String {
+pub fn with_appendix(t: &str, rule: &str) -> String {
     if !rule.is_empty() && t.contains(rule) {
         return t.into();
     }
@@ -176,7 +176,7 @@ pub fn articles(s: State<AppState>) -> Res<Vec<Short>> {
 /// Starts an article, or opens the existing draft with that title.
 #[tauri::command]
 pub async fn article_new(s: State<'_, AppState>, title: String) -> Res<i64> {
-    let t = crate::workbench::titles_out(&title).into_iter().next().map(|t| crate::problemlist::title_from(&t)).ok_or("Enter a title.")?;
+    let t = crate::workbench::titles_from(&title).into_iter().next().map(|t| crate::problemlist::title_from(&t)).ok_or("Enter a title.")?;
     if t.contains(':') {
         return Err("This is not an article title. Create other pages with Edit a single page.".into());
     }
@@ -198,7 +198,7 @@ pub fn article(s: State<AppState>, id: i64) -> Res<Article> {
     let db = s.db();
     let mut a = db.0.query_row("SELECT title,text,checked,ai,present,placed FROM article WHERE id=?1", [id], |r| Ok(Article {
         id, title: r.get(0)?, text: r.get(1)?, checked: r.get(2)?, ai: r.get(3)?, present: r.get(4)?, placed: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
-        sources, account: crate::account(&i.asif_main()), messages: vec![], translations: vec![],
+        sources, account: crate::account(&i.as_main_account()), messages: vec![], translations: vec![],
     })).map_err(f)?;
     let mut q = db.0.prepare("SELECT id,role,text,proposal,base,status,notes,sources FROM message WHERE article=?1 ORDER BY id").map_err(f)?;
     a.messages = q.query_map([id], |r| Ok(Message { id: r.get(0)?, role: r.get(1)?, text: r.get(2)?, proposal: r.get(3)?, base: r.get(4)?, status: r.get(5)?,
@@ -213,7 +213,7 @@ pub fn article_save(s: State<AppState>, id: i64, title: String, text: String, ch
 }
 /// Deletes the draft with its chat and linked translations. Nothing changes on Wikipedia.
 #[tauri::command]
-pub fn article_dropped(s: State<AppState>, id: i64) -> Res<()> {
+pub fn article_delete(s: State<AppState>, id: i64) -> Res<()> {
     let mut db = s.db();
     let tx = db.0.transaction().map_err(f)?;
     for q in ["DELETE FROM section WHERE translation IN (SELECT id FROM translation WHERE article=?1)", "DELETE FROM translation WHERE article=?1", "DELETE FROM message WHERE article=?1", "DELETE FROM article WHERE id=?1"] {
@@ -229,7 +229,7 @@ pub fn article_check(title: String, text: String) -> Vec<String> {
 #[tauri::command]
 pub fn article_outline(title: String, text: String) -> String {
     let t = if text.trim().is_empty() { format!("'''{title}''' is \n\n== Geschiedenis ==\n\n== Kenmerken ==\n") } else { text };
-    along_appendix(&t, "")
+    with_appendix(&t, "")
 }
 
 /// Reads a web page and keeps it as a source.
@@ -272,7 +272,7 @@ pub fn article_source_set(s: State<AppState>, id: i64, nr: usize, title: String,
     set_sources(&s, id, &b)
 }
 #[tauri::command]
-pub fn article_source_dropped(s: State<AppState>, id: i64, nr: usize) -> Res<()> {
+pub fn article_source_delete(s: State<AppState>, id: i64, nr: usize) -> Res<()> {
     let t: String = s.db().0.query_row("SELECT text FROM article WHERE id=?1", [id], |r| r.get(0)).map_err(f)?;
     if to_marker(&t).0.contains(&format!("⟦B{nr}⟧")) {
         return Err(format!("Source {nr} is still used as a footnote in the text. Remove that first."));
@@ -368,8 +368,8 @@ pub async fn article_chat(app: AppHandle, s: State<'_, AppState>, id: i64, quest
     if let Some(n) = updated {
         // Links the AI came up with only stay if the article exists.
         let w = Wiki::new(&i.api_url, &i.user)?;
-        let er = translate::linktargets(&plain);
-        let extra: Vec<String> = translate::linktargets(&n).difference(&er).filter(|x| !x.starts_with("Bestand:") && !x.contains("ategorie:")).cloned().collect();
+        let er = translate::link_targets(&plain);
+        let extra: Vec<String> = translate::link_targets(&n).difference(&er).filter(|x| !x.starts_with("Bestand:") && !x.contains("ategorie:")).cloned().collect();
         let n = match w.revisions(&extra).await {
             Ok(r) => {
                 let dropped: BTreeSet<String> = extra.into_iter().filter(|t| !r.contains_key(t)).collect();
@@ -385,9 +385,9 @@ pub async fn article_chat(app: AppHandle, s: State<'_, AppState>, id: i64, quest
         if !foreign.is_empty() {
             m.push(format!("Numbers that are in none of the sources: {}.", foreign.join(", ")));
         }
-        let (t, m2) = out_marker(&n, &pieces, &sources);
+        let (t, m2) = from_marker(&n, &pieces, &sources);
         m.extend(m2);
-        proposal = along_appendix(&t, "");
+        proposal = with_appendix(&t, "");
         if proposal == text {
             proposal.clear();
         }
@@ -437,7 +437,7 @@ pub fn article_translation(s: State<AppState>, id: i64, translation: i64) -> Res
     for x in ["{{References}}\n", "<references />", "<references/>"] {
         if !t.contains("{{Appendix") { t = t.replace(x, ""); }
     }
-    t = along_appendix(&t, &translate::attribution(&language, &source, rev, &chrono::Local::now().format("%Y%m%d").to_string()));
+    t = with_appendix(&t, &translate::attribution(&language, &source, rev, &chrono::Local::now().format("%Y%m%d").to_string()));
     for c in serde_json::from_str::<Vec<String>>(&cats).unwrap_or_default() {
         if !t.contains(&format!("[[Categorie:{c}")) {
             t = format!("{}\n[[Categorie:{c}]]\n", t.trim_end());
@@ -452,7 +452,7 @@ pub fn article_translation(s: State<AppState>, id: i64, translation: i64) -> Res
     Ok(format!("{} {} added to the article.", parts.len(), if parts.len() == 1 { "section" } else { "sections" }))
 }
 
-fn before_sandbox(t: &str) -> String {
+fn for_sandbox(t: &str) -> String {
     CATRULE.replace_all(t, "[[:$1").into_owned()
 }
 #[tauri::command]
@@ -461,8 +461,8 @@ pub async fn article_example(s: State<'_, AppState>, title: String, text: String
     Wiki::new(&i.api_url, &i.user)?.example(&title, &text).await
 }
 #[tauri::command]
-pub async fn article_place(s: State<'_, AppState>, id: i64, sandbox: bool, summary: String) -> Res<String> {
-    let i = s.db().settings()?.asif_main();
+pub async fn article_publish(s: State<'_, AppState>, id: i64, sandbox: bool, summary: String) -> Res<String> {
+    let i = s.db().settings()?.as_main_account();
     let (title, text, checked, placed): (String, String, bool, String) = s.db().0.query_row("SELECT title,text,checked,placed FROM article WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(f)?;
     if text.trim().is_empty() {
         return Err("There is no text in the article yet.".into());
@@ -470,7 +470,7 @@ pub async fn article_place(s: State<'_, AppState>, id: i64, sandbox: bool, summa
     if !sandbox && !checked {
         return Err("First tick that you checked the whole text against the sources. You can already publish in your sandbox.".into());
     }
-    let text = if sandbox { before_sandbox(&text) } else { text };
+    let text = if sandbox { for_sandbox(&text) } else { text };
     let (map, target, rev) = translate::place(&s, &i, &title, sandbox, &text, &summary, &placed).await?;
     let Some(rev) = rev else { return Ok(format!("Test mode: {target} was not published.")) };
     let db = s.db();
@@ -487,20 +487,20 @@ mod tests {
     }
     #[test]
     fn sources_away_and_back() {
-        let (t, m) = out_marker("A.⟦B1⟧ B.⟦B2⟧⟦B1⟧ C.⟦B9⟧", &[], &[b(1), b(2)]);
+        let (t, m) = from_marker("A.⟦B1⟧ B.⟦B2⟧⟦B1⟧ C.⟦B9⟧", &[], &[b(1), b(2)]);
         assert_eq!(t, "A.<ref name=\"bron1\">{{Citeer web |url=https://x.be/1 |titel=T{{!}}x |bezochtdatum=2026-12-23}}</ref> B.<ref name=\"bron2\">{{Citeer web |url=https://x.be/2 |titel=T{{!}}x |bezochtdatum=2026-12-23}}</ref><ref name=\"bron1\" /> C.");
         assert_eq!(m.len(), 1);
         let (k, s) = to_marker(&format!("{t} {{{{X}}}}<ref>eigen</ref>"));
         assert_eq!((k.as_str(), s.len()), ("A.⟦B1⟧ B.⟦B2⟧⟦B1⟧ C. ⟦1⟧⟦2⟧", 2));
     }
     #[test]
-    fn insert_before_het_slot() {
+    fn insert_before_end() {
         assert_eq!(add_in("A\n\n{{Appendix|2=\n{{References}}\n}}\n\n[[Categorie:X]]", "== B ==\nb"), "A\n\n== B ==\nb\n\n{{Appendix|2=\n{{References}}\n}}\n\n[[Categorie:X]]\n");
         assert_eq!(add_in("", "b"), "b\n");
-        assert_eq!(along_appendix("A\n\n[[Categorie:X]]", "* r"), "A\n\n{{Appendix|2=\n{{References}}\n* r\n}}\n\n[[Categorie:X]]\n");
-        let t = along_appendix("A\n\n{{Appendix|2=\n{{References}}\n}}\n", "* r");
+        assert_eq!(with_appendix("A\n\n[[Categorie:X]]", "* r"), "A\n\n{{Appendix|2=\n{{References}}\n* r\n}}\n\n[[Categorie:X]]\n");
+        let t = with_appendix("A\n\n{{Appendix|2=\n{{References}}\n}}\n", "* r");
         assert_eq!(t, "A\n\n{{Appendix|2=\n{{References}}\n* r\n}}\n");
-        assert_eq!(along_appendix(&t, "* r"), t);
+        assert_eq!(with_appendix(&t, "* r"), t);
     }
     #[test]
     fn proposal_applying() {
@@ -511,7 +511,7 @@ mod tests {
     }
     #[test]
     fn sandbox_and_checks() {
-        assert_eq!(before_sandbox("[[Categorie:X]] [[:Categorie:Y]]"), "[[:Categorie:X]] [[:Categorie:Y]]");
+        assert_eq!(for_sandbox("[[Categorie:X]] [[:Categorie:Y]]"), "[[:Categorie:X]] [[:Categorie:Y]]");
         let m = checks("Een alinea met meer dan twaalf gewone woorden erin zodat de controle hier echt iets vindt.", "X");
         assert_eq!(m.len(), 3, "{m:?}");
         assert!(checks("'''X''' is iets.<ref>a</ref>\n\n{{Appendix|2={{References}}}}\n[[Categorie:X]]", "X").is_empty());

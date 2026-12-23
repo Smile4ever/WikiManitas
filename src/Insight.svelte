@@ -24,7 +24,7 @@
   table { border-collapse: collapse; background: var(--surface); font-size: 14px; max-width: 980px; width: 100%; }
   th, td { text-align: start; padding: 6px 10px; border: 1px solid var(--edge); font-variant-numeric: tabular-nums; }
   tbody th { font-weight: 400; overflow-wrap: anywhere; }
-  .weak { background: var(--let-op); }
+  .weak { background: var(--warning); }
   p { margin-top: 8px; font-size: 14px; }
   h3 { font-size: 15px; margin: 18px 0 4px; }
   ul { margin: 0; padding-inline-start: 20px; }

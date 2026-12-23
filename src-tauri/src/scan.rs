@@ -48,7 +48,7 @@ static TARGET: LazyLock<Regex> = LazyLock::new(|| re(r"\[\[[^\[\]|\n]*(?:\||\]\]
 
 /// What edit rules must not touch. Code and comments always; `strict` also templates, footnotes,
 /// link targets, files, quotes and URLs. Headings and running text stay editable.
-pub fn mask_before_editing(t: &str, strict: bool) -> Vec<bool> {
+pub fn edit_mask(t: &str, strict: bool) -> Vec<bool> {
     if strict {
         let mut m = mask(t);
         for r in [&*URLS, &*TARGET, &*QUOTES] {
@@ -282,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn finds_sentence_along_footnote() {
+    fn finds_sentence_with_footnote() {
         let v = z("Eerste zin hier. Het bedrijf telt momenteel 40 [[werknemer]]s.<ref name=\"a\">{{Citeer web|titel=X. Y}}</ref> Daarna nog een zin.");
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].sentence, "Het bedrijf telt momenteel 40 [[werknemer]]s.<ref name=\"a\">{{Citeer web|titel=X. Y}}</ref>");
@@ -294,7 +294,7 @@ mod tests {
         assert!(z("De tramlijn zal naar verwachting in 2031 geopend worden.").is_empty());
     }
     #[test]
-    fn saves_blocks_and_quotes_over() {
+    fn skips_blocks_and_quotes() {
         for t in [
             "{{Infobox|tekst=Dit is {{x}} momenteel het grootste bedrijf van het land.}}",
             "Hij zei: \"We zijn momenteel de grootste\" en vertrok daarna naar huis.",
@@ -308,12 +308,12 @@ mod tests {
         }
     }
     #[test]
-    fn abbreviations_breaking_not() {
+    fn abbreviations_do_not_split() {
         let v = z("Het telt momenteel ca. 40 winkels, o.a. in Gent. En verder niets.");
         assert_eq!(v[0].sentence, "Het telt momenteel ca. 40 winkels, o.a. in Gent.");
     }
     #[test]
-    fn broken_wikitext_panics_not() {
+    fn broken_wikitext_never_panics() {
         for t in ["{{", "[[Bestand:é", "é.", "<ref>momenteel", "}} |} ]] momenteel iets met een ë en genoeg tekst…", ""] {
             z(t);
         }

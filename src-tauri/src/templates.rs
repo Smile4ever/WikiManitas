@@ -41,7 +41,7 @@ pub fn name_from(s: &str) -> String {
 
 /// All templates, also nested ones, in order of their start.
 pub fn every(t: &str) -> Vec<Template> {
-    let m = scan::mask_before_editing(t, false);
+    let m = scan::edit_mask(t, false);
     let b = t.as_bytes();
     let (mut batch, mut out, mut i) = (vec![], vec![], 0);
     while i + 1 < b.len() {
@@ -86,7 +86,7 @@ fn parse(t: &str, begin: usize, end: usize) -> Template {
     Template { begin, end, name_end, name: name_from(&t[begin + 2..name_end]), params }
 }
 
-pub fn along_name(t: &str, name: &str) -> Vec<Template> {
+pub fn with_name(t: &str, name: &str) -> Vec<Template> {
     let n = name_from(name);
     every(t).into_iter().filter(|s| s.name == n).collect()
 }
@@ -101,13 +101,13 @@ fn value(raw: &str, w: &str) -> String {
 
 pub fn apply(t: &str, a: &Action) -> String {
     let mut out = t.to_string();
-    let n = along_name(t, &a.template).len();
+    let n = with_name(t, &a.template).len();
     if a.template.trim().is_empty() {
         return out;
     }
     for k in (0..n).rev() {
         // Parse again, because earlier steps shifted the positions.
-        let Some(s) = along_name(&out, &a.template).into_iter().nth(k) else { continue };
+        let Some(s) = with_name(&out, &a.template).into_iter().nth(k) else { continue };
         let p = s.params.iter().find(|p| p.name == a.param.trim());
         let w = a.value.trim();
         match a.action.as_str() {
@@ -186,7 +186,7 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
     let mut from = out.len();
     while let Some(s) = out[..from].rfind("[[") {
         from = s;
-        if scan::mask_before_editing(&out, false)[s] {
+        if scan::edit_mask(&out, false)[s] {
             continue;
         }
         let rest = &out[s + 2..];
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn parameters() {
-        let s = &along_name(T, "infobox X");
+        let s = &with_name(T, "infobox X");
         assert_eq!(s.len(), 2);
         assert_eq!(s[0].params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["naam", "leeg", "oud"]);
         for (x, expected) in [

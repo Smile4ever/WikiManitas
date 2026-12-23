@@ -103,7 +103,7 @@ impl Wiki {
     }
 
     /// Write request with a token. Requires that `login` succeeded.
-    pub async fn along_token(&self, params: &[(&str, &str)]) -> Res<Value> {
+    pub async fn with_token(&self, params: &[(&str, &str)]) -> Res<Value> {
         let token = self.token("csrf").await?;
         let mut q = params.to_vec();
         q.extend([("assert", "user"), ("token", token.as_str())]);
@@ -457,7 +457,7 @@ impl Wiki {
     }
 
     /// Reverts one of your own edits. Later edits by others stay, or it fails.
-    pub async fn turn_back(&self, page_id: i64, revision: i64, summary: &str, botflag: bool) -> Res<Storage> {
+    pub async fn revert_edit(&self, page_id: i64, revision: i64, summary: &str, botflag: bool) -> Res<Storage> {
         self.undo(page_id, revision, None, summary, botflag).await
     }
 
@@ -519,7 +519,7 @@ impl Wiki {
     }
 
     /// Dutch title per title, also through redirects. Titles without a Dutch page are missing.
-    pub async fn in_het_dutch(&self, titles: &[String]) -> Res<Vec<(String, String)>> {
+    pub async fn in_dutch(&self, titles: &[String]) -> Res<Vec<(String, String)>> {
         let mut out = vec![];
         for part in titles.chunks(50) {
             let together = part.join("|");
@@ -649,7 +649,7 @@ impl Wiki {
     }
 
     /// Puts a page back to `base`, if `rev` is still the latest revision.
-    pub async fn turn_series_back(&self, page_id: i64, rev: i64, base: i64, summary: &str) -> Res<Storage> {
+    pub async fn revert_series(&self, page_id: i64, rev: i64, base: i64, summary: &str) -> Res<Storage> {
         self.undo(page_id, rev, Some(base), summary, false).await
     }
 

@@ -16,7 +16,7 @@
   let busy = $state(false);
   // A half-written message stays when you go on or switch tabs.
   const message = $derived(tab.s.messages[0]);
-  const messageDropped = () => tab.s.messages.shift();
+  const discardMessage = () => tab.s.messages.shift();
   let different = $state(null);
   const row = $derived(s.rows.find((r) => r.rev === s.chosen));
   const verdict = $derived(s.verdicts[s.chosen]);
@@ -33,7 +33,7 @@
   }
   async function fetch() {
     shared.busy = true; shared.progress = null;
-    try { return await invoke('vandal_fetching', { wiki: tab.wiki, count: s.count, withoutAccount: s.without, known: [], quiet: false, watchlist: s.watchlist }); }
+    try { return await invoke('vandal_fetch', { wiki: tab.wiki, count: s.count, withoutAccount: s.without, known: [], quiet: false, watchlist: s.watchlist }); }
     catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
   }
   // Follow live: every minute only what is new, as long as this tab is open.
@@ -44,7 +44,7 @@
       if (refreshed || shared.busy) return;
       refreshed = true;
       try {
-        const r = await invoke('vandal_fetching', { wiki: tab.wiki, count: s.count, withoutAccount: s.without, known: s.rows.map((x) => x.rev), quiet: true, watchlist: s.watchlist });
+        const r = await invoke('vandal_fetch', { wiki: tab.wiki, count: s.count, withoutAccount: s.without, known: s.rows.map((x) => x.rev), quiet: true, watchlist: s.watchlist });
         const titles = new Set(r.rows.map((x) => x.title));
         // A newer edit replaces the old one of the same page, except if you are looking at it.
         const over = s.rows.filter((x) => x.rev === s.chosen || !titles.has(x.title));
@@ -67,7 +67,7 @@
     summary = tab.wiki ? '' : nl(`Wijziging door [[Speciaal:Bijdragen/${r.user}|${r.user}]] teruggedraaid`);
     // Another wiki has its own standard text, in its own language.
     if (tab.wiki) invoke('vandal_summary', { wiki: tab.wiki, rev: r.rev, user: r.user }).then((x) => { if (!old && !summary) summary = x; }, () => {});
-    invoke('vandal_viewing', { wiki: tab.wiki, title: r.title, rev: r.rev }).then((x) => { if (!old) d = x; }, (e) => { if (!old) missed = String(e); });
+    invoke('vandal_view', { wiki: tab.wiki, title: r.title, rev: r.rev }).then((x) => { if (!old) d = x; }, (e) => { if (!old) missed = String(e); });
     return () => { old = true; };
   });
   function next(rev) {
@@ -88,7 +88,7 @@
     if (!d || !row || busy || !summary.trim()) return;
     const [r, o] = [row, verdict];
     busy = true;
-    const m = await call('vandal_reverting', { wiki: tab.wiki, title: r.title, rev: r.rev, summary });
+    const m = await call('vandal_revert', { wiki: tab.wiki, title: r.title, rev: r.rev, summary });
     busy = false;
     if (!m) return;
     next(r.rev);
@@ -100,7 +100,7 @@
     busy = true;
     const m = await call('vandal_message', { wiki: tab.wiki, user: message.user, heading: message.heading, text: message.text });
     busy = false;
-    if (m) { messageDropped(); say(m); }
+    if (m) { discardMessage(); say(m); }
   }
   function onkey(e) {
     if (inField(e)) return;
@@ -134,9 +134,9 @@
     {#if message.open}
       <label>Subject<input bind:value={message.heading} /></label>
       <label>Message to {message.user}<textarea rows="4" bind:value={message.text}></textarea></label>
-      <p><button class="main" disabled={busy || !message.text.trim()} onclick={send}>Post on talk page</button> <button onclick={() => messageDropped()}>Do not send</button></p>
+      <p><button class="main" disabled={busy || !message.text.trim()} onclick={send}>Post on talk page</button> <button onclick={() => discardMessage()}>Do not send</button></p>
     {:else}
-      <span>Give {message.user} an explanation?</span> <button onclick={() => (message.open = true)}>Write message</button> <button onclick={() => messageDropped()}>No</button>
+      <span>Give {message.user} an explanation?</span> <button onclick={() => (message.open = true)}>Write message</button> <button onclick={() => discardMessage()}>No</button>
     {/if}
   </div>
 {/if}

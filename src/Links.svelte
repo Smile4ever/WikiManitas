@@ -12,7 +12,7 @@
   $effect(() => { tab.s = { text }; });
   const count = $derived(new Set(text.split('\n').map((t) => t.trim()).filter(Boolean)).size);
   onMount(async () => (tasks = (await call('tasks', { wiki: tab.wiki })) ?? []));
-  async function takeOver() {
+  async function copyTitles() {
     const r = (await call('pages', { id: task, status: 'waiting' })) ?? [];
     text = r.map((x) => x.title).join('\n');
     say(`${r.length} waiting pages copied${r.length === 500 ? ', the maximum' : ''}.`);
@@ -42,7 +42,7 @@
     <h2>Which pages?</h2>
     <label>One title or address per line<textarea rows="12" bind:value={text}></textarea></label>
     {#if tasks.length}
-      <p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={takeOver}>Accept</button></p>
+      <p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>
     {/if}
   </div>
   <div>

@@ -11,10 +11,10 @@
   let list = $state([]);
   let v = $state(null);
   let updated = $state({ input: '', language: 'en' });
-  let sureDropped = $state(null);
+  let sureDelete = $state(null);
   let sandbox = $state(true);
   let summary = $state('');
-  let ownSam = false;
+  let ownSummary = false;
   let example = $state('');
   let busy = $state(false);
 
@@ -48,8 +48,8 @@
     if (id) choose(id);
   }
   async function dropped(id) {
-    if (sureDropped !== id) { sureDropped = id; return; }
-    sureDropped = null; await call('translate_dropped', { id }); await load();
+    if (sureDelete !== id) { sureDelete = id; return; }
+    sureDelete = null; await call('translate_delete', { id }); await load();
   }
   const empty = $derived(v?.parts.filter((d) => !d.text.trim()) ?? []);
   const ready = $derived(v?.parts.filter((d) => d.checked && d.text.trim()).length ?? 0);
@@ -57,7 +57,7 @@
   const target = $derived(!v ? '' : sandbox ? nl(`Gebruiker:${v.account}/${v.title}`) : v.title);
   const ai = $derived(v?.parts.some((d) => d.ai && d.text.trim()));
   $effect(() => {
-    if (!v || ownSam) return;
+    if (!v || ownSummary) return;
     summary = nl(`Vertaald vanaf [[:${v.language}:${v.source}]], versie ${v.rev}${ai ? `; AI-ontwerp, ${all ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}` : ''}`);
   });
   const lost = $derived(!v ? [] : [['Links without a Dutch article, now plain text', v.losses.links], ['Templates that Dutch Wikipedia does not have', v.losses.templates], ['Categories without a Dutch equivalent', v.losses.categories], ['Images that are not on Commons', v.losses.files]].filter((x) => x[1].length));
@@ -82,7 +82,7 @@
   async function place() {
     busy = true;
     await invoke('translate_title', { id: v.id, title: v.title }).catch(() => {});
-    const r = await call('translate_place', { id: v.id, sandbox, summary });
+    const r = await call('translate_publish', { id: v.id, sandbox, summary });
     busy = false;
     if (r) { say(r); const n = await call('translation', { id: v.id }); if (n) v.placed = n.placed; }
   }
@@ -106,7 +106,7 @@
   {:else}
   <footer>
     <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox under my user page</option><option value={false} disabled={!all}>Article{all ? '' : ' (check everything first)'}</option></select></label>
-    <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSam = true)} maxlength="480" /></label>
+    <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
     <button class="main" disabled={busy || !summary.trim() || !v.title.trim() || empty.length === v.parts.length || (!sandbox && !all)} onclick={place}>{v.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
     {#if v.placed[v.title] && v.wikidata}<button onclick={() => call('open_source', { language: '', rev: 0, wikidata: v.wikidata })}>Link on Wikidata</button>{/if}
     <span class="muted">Becomes {target}</span>
@@ -122,7 +122,7 @@
     <p class="muted">The app converts links, categories, images and citation templates. After that you translate yourself, or ask for an AI draft per section.</p>
     {#if list.length}
       <h3>Your translations</h3>
-      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => choose(x.id)}>{x.title}</button> <span class="muted">from {x.language}: {x.source}, {x.ready} of {x.total} checked</span> <button class="minor" onclick={() => dropped(x.id)}>{sureDropped === x.id ? 'Yes, delete' : 'Remove'}</button></li>{/each}</ul>
+      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => choose(x.id)}>{x.title}</button> <span class="muted">from {x.language}: {x.source}, {x.ready} of {x.total} checked</span> <button class="minor" onclick={() => dropped(x.id)}>{sureDelete === x.id ? 'Yes, delete' : 'Remove'}</button></li>{/each}</ul>
     {/if}
   </section>
 {/if}

@@ -54,7 +54,7 @@ npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 
 The last one operates the real app against a simulated Wikipedia, Wikidata and AI (`test/mock_server.py`); nothing is sent to the real ones. It needs Linux with `tauri-driver`, `WebKitWebDriver` and `claude` in the PATH. Names after `e2e.py` run only those tests. `SHOTS=folder python3 test/e2e.py docshots` makes the screenshots in `docs/screenshots/`.
 
-CI (`.github/workflows/ci.yml`) runs the first three on every push, and builds the app on Windows, macOS and Linux. It doesn't run the last one.
+CI (`.github/workflows/ci.yml`) runs all of these on every push, and builds the app on Windows, macOS and Linux. When a screen test fails, its screenshots are under *Artifacts* with the run.
 
 ### Releasing
 
@@ -96,6 +96,7 @@ The interface is in `src/`, one Svelte file per screen. The backend is in `src-t
 | `scan.rs`, `source.rs`, `proposal.rs` | outdated sentences and protected parts; checking quotes, footnotes and warnings |
 | `wiki.rs` | the MediaWiki API: lists, reading, saving |
 | `ai.rs`, `claude_code.rs` | the two AI routes |
-| `db.rs` | SQLite |
+| `db.rs` | SQLite; raise `SCHEMA` when a table changes, and convert older databases there |
+| `update.rs` | looks for a newer version on GitHub |
 
 Some Dutch in the code is meant to be there: template and parameter names of the Dutch Wikipedia, edit summaries for it, words that signal an outdated sentence, and example text in the tests.

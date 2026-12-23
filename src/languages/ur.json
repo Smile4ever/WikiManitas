@@ -913,5 +913,14 @@
 "Another value still has priority there; change the rank on Wikidata itself if the new one applies.": "وہاں اب بھی دوسری قدر کو ترجیح حاصل ہے؛ نئی درست ہو تو Wikidata پر ہی درجہ بدلیں۔",
 "This is the current value: give it priority": "یہی موجودہ قدر ہے: اسے ترجیح دیں",
 "Compare infobox": "معلوماتی خانے کا موازنہ",
-"Enter from when the value applies before giving it priority.": "ترجیح دینے سے پہلے لکھیں کہ قدر کب سے لاگو ہے۔"
+"Enter from when the value applies before giving it priority.": "ترجیح دینے سے پہلے لکھیں کہ قدر کب سے لاگو ہے۔",
+"Version {0} of WikiManitas is available.": "WikiManitas کا ورژن {0} دستیاب ہے۔",
+"View it on GitHub": "GitHub پر دیکھیں",
+"About WikiManitas": "WikiManitas کے بارے میں",
+"Version {0}": "ورژن {0}",
+"Look on GitHub once a day for a newer version": "نئے ورژن کے لیے دن میں ایک بار GitHub دیکھیں",
+"The app only reads the number of the newest release. You download and install it yourself.": "ایپ صرف تازہ ترین ورژن کا نمبر پڑھتی ہے۔ ڈاؤن لوڈ اور انسٹال آپ خود کرتے ہیں۔",
+"Check now": "ابھی دیکھیں",
+"Version {0} is available.": "ورژن {0} دستیاب ہے۔",
+"You have the newest version.": "آپ کے پاس تازہ ترین ورژن ہے۔"
 }

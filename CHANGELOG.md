@@ -18,4 +18,4 @@ The first public version. So far it has only been tested against a simulated Wik
 - Problem lists from a wiki page or Quarry, database dumps, and import of AutoWikiBrowser settings.
 - AI through your own Claude Code or your own Anthropic API key. It is optional and only makes proposals.
 - Another Wikimedia wiki per tab, and the interface in eleven languages.
-- Installers for Windows, macOS and Linux.
+- Installers for Windows, macOS (Apple silicon and Intel) and Linux, and a message when a newer version is available.

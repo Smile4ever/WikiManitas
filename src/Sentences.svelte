@@ -5,7 +5,7 @@
   import Detail from './Detail.svelte';
   import Dump from './Dump.svelte';
   import Insight from './Insight.svelte';
-  import { shared, say, runCommand, loadInst, inField, letter, isApprove } from './shared.svelte.js';
+  import { shared, say, runCommand, loadInst, inField, letter, isApproveKey } from './shared.svelte.js';
 
   let { tab } = $props();
   const LISTS = [
@@ -52,7 +52,7 @@
     if (v) { chosen = v.id; tick().then(() => document.querySelector('.row[aria-current=true]')?.focus()); }
   }
   function onkey(e) {
-    if (isApprove(e)) { e.preventDefault(); detail?.onkey('g'); return; }
+    if (isApproveKey(e)) { e.preventDefault(); detail?.onkey('g'); return; }
     if (e.key === 'F5') { e.preventDefault(); return; }
     if (inField(e)) return;
     const k = e.key.toLowerCase();

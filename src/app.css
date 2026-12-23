@@ -2,8 +2,8 @@
   color-scheme: light dark;
   --bg: light-dark(#fff, #171b1d); --surface: light-dark(#fff, #1f2527); --edge: light-dark(#d3dade, #384144);
   --choose: light-dark(#e6f1f5, #26383f); --calm: light-dark(#f3f6f8, #1c2224);
-  --text: light-dark(#1d2426, #e8e8e3); --muted: light-dark(#59646a, #a3adb0); --accent: light-dark(#1f4e5f, #8cc4d6); --op-accent: light-dark(#fff, #10262e);
-  --dropped: light-dark(#fbdcd6, #5a2a24); --at: light-dark(#d3ecd6, #1f4a2b); --let-op: light-dark(#fdf0d5, #433417); --error: light-dark(#a3271a, #ff9d8f);
+  --text: light-dark(#1d2426, #e8e8e3); --muted: light-dark(#59646a, #a3adb0); --accent: light-dark(#1f4e5f, #8cc4d6); --on-accent: light-dark(#fff, #10262e);
+  --dropped: light-dark(#fbdcd6, #5a2a24); --at: light-dark(#d3ecd6, #1f4a2b); --warning: light-dark(#fdf0d5, #433417); --error: light-dark(#a3271a, #ff9d8f);
   font: 15px/1.5 system-ui, 'Segoe UI', sans-serif;
 }
 * { box-sizing: border-box; }
@@ -14,7 +14,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { background: var(--surface); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 13px; cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
-button.main { background: var(--accent); color: var(--op-accent); border-color: var(--accent); font-weight: 600; }
+button.main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
 button.link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
 input:not([type=checkbox], [type=radio]), select, textarea { background: var(--surface); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 9px; width: 100%; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
@@ -22,7 +22,7 @@ input:not([type=checkbox], [type=radio]), select, textarea { background: var(--s
 .error { color: var(--error); }
 .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--edge); font-size: 14px; }
 .block { background: var(--surface); border: 1px solid var(--edge); border-radius: 7px; padding: 10px 13px; }
-.caution { background: var(--let-op); }
+.caution { background: var(--warning); }
 .mono { font: 14px/1.55 ui-monospace, Consolas, monospace; }
 /* Wikitext runs from left to right, also in an Arabic or Urdu screen. */
 [dir=rtl] :is(.mono:not([dir]), [lang=nl], input[type=password]) { direction: ltr; text-align: left; }

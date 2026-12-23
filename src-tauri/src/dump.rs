@@ -55,7 +55,7 @@ fn pattern(p: &str, v: &Question) -> Result<Option<fancy_regex::Regex>, String> 
 
 /// With `words` this looks for outdated sentences instead of pages.
 /// `progress` gets bytes read, total bytes, pages and hits, and returns false to stop.
-pub fn scandump(v: &Question, words: Option<&[String]>, year: i32, progress: impl Fn(u64, u64, usize, usize) -> bool) -> Result<(Vec<Hit>, usize, bool), String> {
+pub fn search_dump(v: &Question, words: Option<&[String]>, year: i32, progress: impl Fn(u64, u64, usize, usize) -> bool) -> Result<(Vec<Hit>, usize, bool), String> {
     let (contains, not, title) = (pattern(&v.contains, v)?, pattern(&v.not, v)?, pattern(&v.title, v)?);
     if words.is_none() && contains.is_none() && not.is_none() && title.is_none() {
         return Err("Enter at least one search condition.".into());
@@ -178,16 +178,16 @@ mod tests {
     use super::*;
     use std::io::Write;
     #[test]
-    fn reads_xml_and_bz2_along_more_streams() {
+    fn reads_xml_and_bz2_with_several_streams() {
         let p = |t: &str, ns: i32, id: i32, x: &str| format!("<page><title>{t}</title><ns>{ns}</ns><id>{id}</id><revision><id>9{id}</id><contributor><username>u</username><id>5</id></contributor><text bytes=\"1\" xml:space=\"preserve\">{x}</text></revision></page>\n");
-        let een = format!("<mediawiki><siteinfo><sitename>W</sitename></siteinfo>{}", p("Q&amp;A", 0, 1, "Het telt momenteel &lt;b&gt;40&lt;/b&gt; hele mooie winkels."));
+        let one = format!("<mediawiki><siteinfo><sitename>W</sitename></siteinfo>{}", p("Q&amp;A", 0, 1, "Het telt momenteel &lt;b&gt;40&lt;/b&gt; hele mooie winkels."));
         let two = format!("{}{}{}</mediawiki>", p("Overleg:X", 1, 2, "momenteel"), p("Om", 0, 3, "#REDIRECT [[momenteel]]"), p("Leeg", 0, 4, "nothing"));
         let map = std::env::temp_dir().join(format!("tc-dump-{}", std::process::id()));
         std::fs::create_dir_all(&map).unwrap();
         let (x, b) = (map.join("a.xml"), map.join("a.xml.bz2"));
-        std::fs::write(&x, format!("{een}{two}")).unwrap();
+        std::fs::write(&x, format!("{one}{two}")).unwrap();
         let mut f = std::fs::File::create(&b).unwrap();
-        for part in [&een, &two] {
+        for part in [&one, &two] {
             let mut e = bzip2::write::BzEncoder::new(vec![], bzip2::Compression::best());
             e.write_all(part.as_bytes()).unwrap();
             f.write_all(&e.finish().unwrap()).unwrap();
@@ -195,12 +195,12 @@ mod tests {
         drop(f);
         for path in [x, b] {
             let v = Question { path: path.display().to_string(), contains: "MOMENTEEL".into(), spaces: vec![0], max: 10, ..Default::default() };
-            let (t, n, _) = scandump(&v, None, 2026, |_, _, _, _| true).unwrap();
+            let (t, n, _) = search_dump(&v, None, 2026, |_, _, _, _| true).unwrap();
             assert_eq!((t.len(), n, t[0].title.as_str(), t[0].id), (1, 4, "Q&A", 1));
             let v2 = Question { contains: String::new(), ..v };
-            let (t, _, _) = scandump(&v2, Some(&["momenteel".to_string()]), 2026, |_, _, _, _| true).unwrap();
+            let (t, _, _) = search_dump(&v2, Some(&["momenteel".to_string()]), 2026, |_, _, _, _| true).unwrap();
             assert_eq!(t[0].sentences[0].sentence, "Het telt momenteel <b>40</b> hele mooie winkels.");
-            assert!(scandump(&v2, None, 2026, |_, _, _, _| true).is_err());
+            assert!(search_dump(&v2, None, 2026, |_, _, _, _| true).is_err());
         }
         std::fs::remove_dir_all(map).unwrap();
     }

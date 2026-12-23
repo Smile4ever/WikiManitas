@@ -37,6 +37,8 @@ pub struct Settings {
     /// In memory only: these settings apply to this other wiki.
     #[serde(skip)]
     pub other: Option<WikiChoice>,
+    /// Look on GitHub once a day for a newer version.
+    pub updates: bool,
     pub testmode: bool,
     /// Minimum number of seconds between two saved edits.
     pub pause: u64,
@@ -78,6 +80,7 @@ impl Default for Settings {
             risk_url: "https://api.wikimedia.org/service/lw/inference/v1/models/revertrisk-language-agnostic:predict".into(),
             wikis: vec![],
             other: None,
+            updates: true,
             testmode: true,
             pause: 5,
             stopswitch: true,
@@ -147,7 +150,7 @@ impl Settings {
         self.other.as_ref().map_or("nl", |a| if a.language.is_empty() { "en" } else { &a.language })
     }
     /// The settings for a particular wiki. Empty is the home wiki. An unknown wiki is an error, never silently the home wiki.
-    pub fn before(&self, wiki: &str) -> Res<Self> {
+    pub fn for_wiki(&self, wiki: &str) -> Res<Self> {
         if wiki.is_empty() || wiki == self.host() {
             return Ok(self.clone());
         }
@@ -161,14 +164,14 @@ impl Settings {
         format!("https://{host}/w/api.php")
     }
     /// On another wiki the bot may only save once the user confirmed that it has permission there.
-    pub fn bot_mag(&self) -> Res<()> {
+    pub fn bot_allowed(&self) -> Res<()> {
         match &self.other {
             Some(a) if !a.bot && !self.main => Err(format!("Your bot is not approved on {} yet. Confirm it in Settings once it is.", a.host)),
             _ => Ok(()),
         }
     }
     /// For edits by hand: never a bot flag, and the main account if it is filled in.
-    pub fn asif_main(&self) -> Self {
+    pub fn as_main_account(&self) -> Self {
         let mut i = Self { botflag: false, ..self.clone() };
         if !i.mainuser.trim().is_empty() {
             i.user = i.mainuser.clone();
@@ -210,24 +213,32 @@ pub struct Item {
     pub draft: String,
     /// The AI proposal, if you adjusted it before approving.
     pub ai_new: String,
-    pub rejectreason: String,
+    pub reject_reason: String,
 }
 
 pub struct Db(pub(crate) Connection);
 
-const COLS: &str = "id,page_id,title,category,sentence,paragraph,signal,anchor,score,added,status,kind,reason,updated,source_url,source_title,source_quote,source_error,summary,note,revision,origin,draft,ai_new,rejectreason";
+const COLS: &str = "id,page_id,title,category,sentence,paragraph,signal,anchor,score,added,status,kind,reason,updated,source_url,source_title,source_quote,source_error,summary,note,revision,origin,draft,ai_new,reject_reason";
 
 fn item(r: &Row) -> rusqlite::Result<Item> {
     Ok(Item {
         id: r.get(0)?, page_id: r.get(1)?, title: r.get(2)?, category: r.get(3)?, sentence: r.get(4)?, paragraph: r.get(5)?, signal: r.get(6)?,
         anchor: r.get(7)?, score: r.get(8)?, added: r.get(9)?, status: r.get(10)?, kind: r.get(11)?, reason: r.get(12)?, updated: r.get(13)?,
-        source_url: r.get(14)?, source_title: r.get(15)?, source_quote: r.get(16)?, source_error: r.get(17)?, summary: r.get(18)?, note: r.get(19)?, revision: r.get(20)?, origin: r.get(21)?, draft: r.get(22)?, ai_new: r.get(23)?, rejectreason: r.get(24)?,
+        source_url: r.get(14)?, source_title: r.get(15)?, source_quote: r.get(16)?, source_error: r.get(17)?, summary: r.get(18)?, note: r.get(19)?, revision: r.get(20)?, origin: r.get(21)?, draft: r.get(22)?, ai_new: r.get(23)?, reject_reason: r.get(24)?,
     })
 }
+
+/// Version of the tables. Raise it when they change, and convert older databases in `open`.
+const SCHEMA: i64 = 1;
 
 impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
         let c = Connection::open(path).map_err(f)?;
+        // A later version may have changed the tables; going on could damage your drafts and log.
+        let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(f)?;
+        if v > SCHEMA {
+            return Err("This database was made by a newer version of WikiManitas. Install that version again.".into());
+        }
         c.execute_batch(
             "PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS item(
@@ -236,60 +247,36 @@ impl Db {
                added TEXT, status TEXT NOT NULL DEFAULT 'candidate', kind TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
                updated TEXT NOT NULL DEFAULT '', source_url TEXT NOT NULL DEFAULT '', source_title TEXT NOT NULL DEFAULT '', source_quote TEXT NOT NULL DEFAULT '',
                source_error TEXT, summary TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', revision INTEGER,
-               changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(page_id, sentence));
+               changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+               origin TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '', ai_new TEXT NOT NULL DEFAULT '', reject_reason TEXT NOT NULL DEFAULT '', UNIQUE(page_id, sentence));
              CREATE INDEX IF NOT EXISTS item_status ON item(status, score DESC);
-             CREATE TABLE IF NOT EXISTS task(id INTEGER PRIMARY KEY, name TEXT NOT NULL, config TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS task(id INTEGER PRIMARY KEY, name TEXT NOT NULL, config TEXT NOT NULL,
+               problemlist TEXT NOT NULL DEFAULT '', problem_heading TEXT NOT NULL DEFAULT '', wiki TEXT NOT NULL DEFAULT '', single INTEGER NOT NULL DEFAULT 0);
              CREATE TABLE IF NOT EXISTS page(
                id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting',
                reason TEXT NOT NULL DEFAULT '', page_id INTEGER, revision INTEGER, old TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '',
                actions TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '[]', summary TEXT NOT NULL DEFAULT '', minor INTEGER NOT NULL DEFAULT 0,
-               new_revision INTEGER, changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(task_id, title));
+               new_revision INTEGER, changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+               dp TEXT NOT NULL DEFAULT '[]', sequence INTEGER NOT NULL DEFAULT 0, causes TEXT NOT NULL DEFAULT '[]', adjusted INTEGER NOT NULL DEFAULT 0, computed TEXT NOT NULL DEFAULT '', reject_reason TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '', problem_note TEXT NOT NULL DEFAULT '', from_list INTEGER NOT NULL DEFAULT 0, is_list INTEGER NOT NULL DEFAULT 0, UNIQUE(task_id, title));
              CREATE INDEX IF NOT EXISTS page_status ON page(task_id, status, id);
              CREATE TABLE IF NOT EXISTS usage(day TEXT NOT NULL DEFAULT (date('now','localtime')), route TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, find INTEGER NOT NULL, cost REAL NOT NULL);
              CREATE TABLE IF NOT EXISTS typolist(title TEXT PRIMARY KEY, rules TEXT NOT NULL, count INTEGER NOT NULL, refreshed TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS translation(id INTEGER PRIMARY KEY, language TEXT NOT NULL, source TEXT NOT NULL, rev INTEGER NOT NULL, title TEXT NOT NULL, existing TEXT NOT NULL DEFAULT '', wikidata TEXT NOT NULL DEFAULT '', losses TEXT NOT NULL DEFAULT '{}', categories TEXT NOT NULL DEFAULT '[]', placed TEXT NOT NULL DEFAULT '{}');
-             CREATE TABLE IF NOT EXISTS section(id INTEGER PRIMARY KEY, translation INTEGER NOT NULL, nr INTEGER NOT NULL, heading TEXT NOT NULL, source TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', checked INTEGER NOT NULL DEFAULT 0, ai INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '[]');
+             CREATE TABLE IF NOT EXISTS translation(id INTEGER PRIMARY KEY, language TEXT NOT NULL, source TEXT NOT NULL, rev INTEGER NOT NULL, title TEXT NOT NULL, existing TEXT NOT NULL DEFAULT '', wikidata TEXT NOT NULL DEFAULT '', losses TEXT NOT NULL DEFAULT '{}', categories TEXT NOT NULL DEFAULT '[]', placed TEXT NOT NULL DEFAULT '{}',
+               article INTEGER);
+             CREATE TABLE IF NOT EXISTS section(id INTEGER PRIMARY KEY, translation INTEGER NOT NULL, nr INTEGER NOT NULL, heading TEXT NOT NULL, source TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', checked INTEGER NOT NULL DEFAULT 0, ai INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '[]',
+               inserted INTEGER NOT NULL DEFAULT 0);
              CREATE INDEX IF NOT EXISTS section_v ON section(translation, nr);
              CREATE TABLE IF NOT EXISTS article(id INTEGER PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', sources TEXT NOT NULL DEFAULT '[]', checked INTEGER NOT NULL DEFAULT 0, ai INTEGER NOT NULL DEFAULT 0, present INTEGER NOT NULL DEFAULT 0, placed TEXT NOT NULL DEFAULT '{}');
              CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY, article INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, proposal TEXT NOT NULL DEFAULT '', base TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '[]', sources TEXT NOT NULL DEFAULT '[]');
              CREATE INDEX IF NOT EXISTS message_a ON message(article, id);
-             CREATE TABLE IF NOT EXISTS publication(id INTEGER PRIMARY KEY, translation INTEGER NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, rev INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-             CREATE TABLE IF NOT EXISTS vandal(rev INTEGER PRIMARY KEY, title TEXT NOT NULL, user TEXT NOT NULL, decision TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', updated INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+             CREATE TABLE IF NOT EXISTS publication(id INTEGER PRIMARY KEY, translation INTEGER NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, rev INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+               reverted INTEGER NOT NULL DEFAULT 0);
+             CREATE TABLE IF NOT EXISTS vandal(wiki TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL, title TEXT NOT NULL, user TEXT NOT NULL, decision TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', updated INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(wiki,rev));
              UPDATE page SET status='ready' WHERE status='saving';
              CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         ).map_err(f)?;
-        // Databases of version 0.1.0 do not have this column yet.
-        if c.prepare("SELECT origin FROM item LIMIT 0").is_err() {
-            c.execute("ALTER TABLE item ADD COLUMN origin TEXT NOT NULL DEFAULT ''", []).map_err(f)?;
-        }
-        // Columns that older versions did not have yet.
-        const TEXT: &str = "TEXT NOT NULL DEFAULT ''";
-        const LIST: &str = "TEXT NOT NULL DEFAULT '[]'";
-        const NUMBER: &str = "INTEGER NOT NULL DEFAULT 0";
-        for (table, column, kind) in [
-            ("page", "dp", LIST), ("page", "sequence", NUMBER), ("page", "causes", LIST), ("page", "adjusted", NUMBER),
-            ("page", "computed", TEXT), ("page", "rejectreason", TEXT), ("page", "draft", TEXT),
-            ("translation", "article", "INTEGER"), ("section", "inserted", NUMBER), ("page", "noteblob", TEXT), ("page", "from_list", NUMBER), ("page", "is_list", NUMBER), ("task", "problemlist", TEXT), ("task", "problemheading", TEXT),
-            ("item", "draft", TEXT), ("item", "ai_new", TEXT), ("item", "rejectreason", TEXT), ("task", "wiki", TEXT), ("task", "single", NUMBER), ("publication", "back", NUMBER),
-        ] {
-            if c.prepare(&format!("SELECT {column} FROM {table} LIMIT 0")).is_err() {
-                c.execute(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"), []).map_err(f)?;
-            }
-        }
-        // Revision numbers are only unique within one wiki.
-        if c.prepare("SELECT wiki FROM vandal LIMIT 0").is_err() {
-            c.execute_batch("BEGIN; ALTER TABLE vandal RENAME TO vandal_old;
-                CREATE TABLE vandal(wiki TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL, title TEXT NOT NULL, user TEXT NOT NULL, decision TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', updated INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(wiki,rev));
-                INSERT INTO vandal(rev,title,user,decision,summary,updated,time) SELECT rev,title,user,decision,summary,updated,time FROM vandal_old;
-                DROP TABLE vandal_old; COMMIT;").map_err(f)?;
-        }
-        let db = Self(c);
-        // What was already there belongs to the wiki that was configured then.
-        let host = db.settings()?.host();
-        db.0.execute("UPDATE task SET wiki=?1 WHERE wiki=''", [&host]).map_err(f)?;
-        db.0.execute("UPDATE vandal SET wiki=?1 WHERE wiki=''", [&host]).map_err(f)?;
-        db.0.execute("UPDATE task SET single=1 WHERE CAST(id AS TEXT)=(SELECT value FROM setting WHERE key='single_task')", []).map_err(f)?;
-        Ok(db)
+        c.pragma_update(None, "user_version", SCHEMA).map_err(f)?;
+        Ok(Self(c))
     }
     pub fn settings(&self) -> Res<Settings> {
         let s: Option<String> = self.0.query_row("SELECT value FROM setting WHERE key='all'", [], |r| r.get(0)).optional().map_err(f)?;
@@ -300,8 +287,8 @@ impl Db {
         Ok(())
     }
     /// Recent reviews the AI can learn from.
-    pub fn sentenceexamples(&self) -> Res<Vec<serde_json::Value>> {
-        let mut q = self.0.prepare("SELECT sentence,ai_new,updated,status,rejectreason FROM item WHERE (status='rejected' AND updated<>'') OR (status IN ('trial','published') AND ai_new<>'') ORDER BY changed DESC,id DESC LIMIT 6").map_err(f)?;
+    pub fn sentence_examples(&self) -> Res<Vec<serde_json::Value>> {
+        let mut q = self.0.prepare("SELECT sentence,ai_new,updated,status,reject_reason FROM item WHERE (status='rejected' AND updated<>'') OR (status IN ('trial','published') AND ai_new<>'') ORDER BY changed DESC,id DESC LIMIT 6").map_err(f)?;
         let r = q.query_map([], |r| {
             let t = |i: usize| -> rusqlite::Result<String> { Ok(crate::rules::short(&r.get::<_, String>(i)?, 400)) };
             Ok(if r.get::<_, String>(3)? == "rejected" {
@@ -339,8 +326,8 @@ impl Db {
         r
     }
     pub fn save(&self, i: &Item) -> Res<()> {
-        self.0.execute("UPDATE item SET added=?2,status=?3,kind=?4,reason=?5,updated=?6,source_url=?7,source_title=?8,source_quote=?9,source_error=?10,summary=?11,note=?12,revision=?13,origin=?14,draft=?15,ai_new=?16,rejectreason=?17,changed=CURRENT_TIMESTAMP WHERE id=?1",
-            params![i.id, i.added, i.status, i.kind, i.reason, i.updated, i.source_url, i.source_title, i.source_quote, i.source_error, i.summary, i.note, i.revision, i.origin, i.draft, i.ai_new, i.rejectreason]).map_err(f)?;
+        self.0.execute("UPDATE item SET added=?2,status=?3,kind=?4,reason=?5,updated=?6,source_url=?7,source_title=?8,source_quote=?9,source_error=?10,summary=?11,note=?12,revision=?13,origin=?14,draft=?15,ai_new=?16,reject_reason=?17,changed=CURRENT_TIMESTAMP WHERE id=?1",
+            params![i.id, i.added, i.status, i.kind, i.reason, i.updated, i.source_url, i.source_title, i.source_quote, i.source_error, i.summary, i.note, i.revision, i.origin, i.draft, i.ai_new, i.reject_reason]).map_err(f)?;
         Ok(())
     }
 }
@@ -359,33 +346,25 @@ mod wikitests {
         }
     }
     #[test]
-    fn never_quiet_to_the_homewiki() {
+    fn never_silently_the_home_wiki() {
         let i = Settings { botflag: true, wikis: vec![WikiChoice { host: "en.wikipedia.org".into(), language: "en".into(), ..Default::default() }, WikiChoice { host: "kwaad.com".into(), ..Default::default() }], ..Default::default() };
-        assert_eq!((i.site(), i.before("").unwrap().host()), ("nlwiki".into(), "nl.wikipedia.org".into()));
-        let e = i.before("en.wikipedia.org").unwrap();
+        assert_eq!((i.site(), i.for_wiki("").unwrap().host()), ("nlwiki".into(), "nl.wikipedia.org".into()));
+        let e = i.for_wiki("en.wikipedia.org").unwrap();
         assert_eq!((e.host().as_str(), e.site().as_str(), e.wikilanguage(), e.botflag), ("en.wikipedia.org", "enwiki", "en", false));
-        assert!(e.bot_mag().is_err() && i.bot_mag().is_ok() && Settings { mainuser: "A@x".into(), ..e.clone() }.asif_main().bot_mag().is_ok());
-        assert!(i.before("fr.wikipedia.org").is_err() && i.before("kwaad.com").is_err());
+        assert!(e.bot_allowed().is_err() && i.bot_allowed().is_ok() && Settings { mainuser: "A@x".into(), ..e.clone() }.as_main_account().bot_allowed().is_ok());
+        assert!(i.for_wiki("fr.wikipedia.org").is_err() && i.for_wiki("kwaad.com").is_err());
         let along = |h: &str| Settings { other: Some(WikiChoice { host: h.into(), ..Default::default() }), ..Default::default() }.site();
         assert_eq!([along("commons.wikimedia.org"), along("nl.wiktionary.org"), along("zh-min-nan.wikipedia.org")], ["commonswiki", "nlwiktionary", "zh_min_nanwiki"]);
     }
     #[test]
-    fn old_database_moved() {
-        let path = std::env::temp_dir().join(format!("wikimanitas-verhuis-{}.db", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        {
-            let c = Connection::open(&path).unwrap();
-            c.execute_batch("CREATE TABLE task(id INTEGER PRIMARY KEY, name TEXT NOT NULL, config TEXT NOT NULL); INSERT INTO task VALUES(1,'A','{}'),(2,'Single','{}');
-                CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO setting VALUES('single_task','2');
-                CREATE TABLE vandal(rev INTEGER PRIMARY KEY, title TEXT NOT NULL, user TEXT NOT NULL, decision TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', updated INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-                INSERT INTO vandal(rev,title,user,decision) VALUES(7,'X','Y','reverted');").unwrap();
-        }
-        for _ in 0..2 {
-            let d = Db::open(&path).unwrap();
-            let een = |q: &str| d.0.query_row(q, [], |r| r.get::<_, String>(0)).unwrap();
-            assert_eq!(een("SELECT group_concat(name||single||wiki) FROM task"), "A0nl.wikipedia.org,Single1nl.wikipedia.org");
-            assert_eq!(een("SELECT group_concat(rev||title||wiki) FROM vandal"), "7Xnl.wikipedia.org");
-        }
+    fn opens_again_but_not_a_newer_one() {
+        let path = std::env::temp_dir().join(format!("wikimanitas-schema-{}.db", std::process::id()));
+        for _ in 0..2 { Db::open(&path).unwrap().set_value("a", "b").unwrap(); }
+        let d = Db::open(&path).unwrap();
+        assert_eq!(d.value("a").unwrap().as_deref(), Some("b"));
+        d.0.pragma_update(None, "user_version", SCHEMA + 1).unwrap();
+        drop(d);
+        assert!(Db::open(&path).err().unwrap().contains("newer version"));
         let _ = std::fs::remove_file(&path);
     }
 }

@@ -31,7 +31,7 @@
   const look = async () => (stopswitch = await invoke('stopswitch'));
   // Every failed save can be the stop switch.
   $effect(() => { shared.text; look(); });
-  async function clear() { try { await invoke('stopswitch_clear'); say('Saving works again.'); } catch (e) { say(e, true); } await look(); }
+  async function clear() { try { await invoke('stopswitch_reset'); say('Saving works again.'); } catch (e) { say(e, true); } await look(); }
   let help = $state(false);
   function onkey(e) {
     const n = digit(e);
@@ -86,7 +86,7 @@
 <div class="status" role="status">
   {#if shared.busy}
     {#if shared.progress?.total}<progress max={shared.progress.total} value={shared.progress.ready}></progress>{/if}
-    <span class="knip">{shared.progress?.text ?? 'Busy'}{!shared.progress?.total ? '' : shared.progress.text.endsWith('%') ? '' : ` (${shared.progress.ready} of ${shared.progress.total})`}</span>
+    <span class="clip">{shared.progress?.text ?? 'Busy'}{!shared.progress?.total ? '' : shared.progress.text.endsWith('%') ? '' : ` (${shared.progress.ready} of ${shared.progress.total})`}</span>
     <button class="minor" onclick={() => invoke('stop')}>Stop</button>
   {:else if shared.text}<span class={shared.error ? 'error' : ''}>{shared.text}</span>{/if}
   {#if shared.saving}<span class="muted">{shared.saving} still to save</span>{/if}
@@ -126,15 +126,15 @@
   .tab[data-active='true'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }
   .tab button, header > .plus { border: 0; background: none; }
   .name { unicode-bidi: plaintext; flex: 1; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 2px; }
-  .wiki { align-self: center; font-size: 12px; font-weight: 650; margin-inline-start: 3px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--op-accent); }
+  .wiki { align-self: center; font-size: 12px; font-weight: 650; margin-inline-start: 3px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--on-accent); }
   .close { padding: 0 9px; }
   .space { flex: 1; }
   .plus { font-size: 19px; line-height: 1; flex: none; }
   .mode { font-size: 13px; padding: 2px 9px; border-radius: 5px; border: 1px solid var(--edge); }
-  .mode[data-live='true'] { background: var(--let-op); }
+  .mode[data-live='true'] { background: var(--warning); }
   .stopswitch { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 9px 16px; background: var(--dropped); }
   .status { min-height: 34px; padding: 4px 16px; display: flex; gap: 10px; align-items: center; font-size: 14px; }
-  .knip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .minor { padding: 1px 9px; font-size: 13px; }
   progress { width: 160px; accent-color: var(--accent); }
 </style>

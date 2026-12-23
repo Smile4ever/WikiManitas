@@ -22,7 +22,7 @@ pub struct TaskRow {
     config: Task,
     /// Wiki page the list comes from, and optionally the heading.
     problemlist: String,
-    problemheading: String,
+    problem_heading: String,
     counts: HashMap<String, i64>,
 }
 
@@ -38,7 +38,7 @@ pub struct ListRow {
     dp_count: usize,
     draft: bool,
     /// What the problem list says about this page.
-    noteblob: String,
+    problem_note: String,
     is_list: bool,
 }
 
@@ -57,7 +57,7 @@ pub struct Full {
     new_revision: Option<i64>,
     /// Your own text that is not approved yet (JSON), or empty.
     drafttext: String,
-    rejectreason: String,
+    reject_reason: String,
 }
 
 fn task(s: &AppState, id: i64) -> Res<Task> {
@@ -69,19 +69,19 @@ fn task(s: &AppState, id: i64) -> Res<Task> {
 pub fn tasks(s: State<AppState>, wiki: String) -> Res<Vec<TaskRow>> {
     let db = s.db();
     let host = if wiki.is_empty() { db.settings()?.host() } else { wiki };
-    let mut q = db.0.prepare("SELECT id,name,config,problemlist,problemheading FROM task WHERE single=0 AND wiki=?1 ORDER BY name COLLATE NOCASE, id").map_err(f)?;
+    let mut q = db.0.prepare("SELECT id,name,config,problemlist,problem_heading FROM task WHERE single=0 AND wiki=?1 ORDER BY name COLLATE NOCASE, id").map_err(f)?;
     let rows: Vec<(i64, String, String, String, String)> = q.query_map([host], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
     let mut t = db.0.prepare("SELECT status,count(*) FROM page WHERE task_id=?1 GROUP BY status").map_err(f)?;
-    rows.into_iter().map(|(id, name, c, problemlist, problemheading)| {
+    rows.into_iter().map(|(id, name, c, problemlist, problem_heading)| {
         let counts = t.query_map([id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
-        Ok(TaskRow { id, name, problemlist, problemheading, config: serde_json::from_str(&c).unwrap_or_default(), counts })
+        Ok(TaskRow { id, name, problemlist, problem_heading, config: serde_json::from_str(&c).unwrap_or_default(), counts })
     }).collect()
 }
 
 #[tauri::command]
 pub fn task_new(s: State<AppState>, wiki: String, name: String, config: Option<Task>) -> Res<i64> {
     let db = s.db();
-    let i = db.settings()?.before(&wiki)?;
+    let i = db.settings()?.for_wiki(&wiki)?;
     // The default list of templates to skip is Dutch.
     let config = config.unwrap_or_else(|| if i.other.is_some() { Task { skip_templates_over: vec![], ..Default::default() } } else { Task::default() });
     db.0.execute("INSERT INTO task(name,config,wiki) VALUES(?1,?2,?3)", params![name.trim(), serde_json::to_string(&config).map_err(f)?, i.host()]).map_err(f)?;
@@ -92,7 +92,7 @@ pub fn task_new(s: State<AppState>, wiki: String, name: String, config: Option<T
 fn inst(s: &AppState, task: i64) -> Res<crate::db::Settings> {
     let db = s.db();
     let wiki: String = db.0.query_row("SELECT wiki FROM task WHERE id=?1", [task], |r| r.get(0)).optional().map_err(f)?.ok_or("This task no longer exists.")?;
-    db.settings()?.before(&wiki)
+    db.settings()?.for_wiki(&wiki)
 }
 fn is_single(s: &AppState, task: i64) -> Res<bool> {
     s.db().0.query_row("SELECT single FROM task WHERE id=?1", [task], |r| r.get(0)).map_err(f)
@@ -129,7 +129,7 @@ pub fn task_save(s: State<AppState>, id: i64, name: String, config: Task) -> Res
 }
 
 #[tauri::command]
-pub fn task_dropped(s: State<AppState>, id: i64) -> Res<()> {
+pub fn task_delete(s: State<AppState>, id: i64) -> Res<()> {
     if s.busy.load(SeqCst) {
         return Err("Wait until the running task is finished, or stop it first.".into());
     }
@@ -175,7 +175,7 @@ pub fn add_titles_to(s: &AppState, id: i64, titles: &[String]) -> Res<usize> {
 }
 
 #[tauri::command]
-pub async fn list_making(app: AppHandle, s: State<'_, AppState>, id: i64, kind: String, value: String, spaces: String, max: usize, depth: u32, mode: String) -> Res<String> {
+pub async fn list_build(app: AppHandle, s: State<'_, AppState>, id: i64, kind: String, value: String, spaces: String, max: usize, depth: u32, mode: String) -> Res<String> {
     let _busy = s.start()?;
     let i = inst(&s, id)?;
     report(&app, "Get list".into(), 0, 0);
@@ -198,7 +198,7 @@ pub async fn list_making(app: AppHandle, s: State<'_, AppState>, id: i64, kind: 
             _ => {}
         }
     }
-    let w = if kind == "watchlist" { s.loggedin(&i.asif_main()).await? } else { std::sync::Arc::new(Wiki::new(&i.api_url, &i.user)?) };
+    let w = if kind == "watchlist" { s.logged_in(&i.as_main_account()).await? } else { std::sync::Arc::new(Wiki::new(&i.api_url, &i.user)?) };
     let t = w.list(&kind, &value, &spaces, max.clamp(1, 100_000), depth.min(10), || s.stop.load(SeqCst)).await?;
     // With an incomplete source, comparing would remove the wrong pages.
     if mode != "add" && s.stop.load(SeqCst) {
@@ -216,12 +216,12 @@ fn combine(s: &AppState, id: i64, titles: &[String], mode: &str) -> Res<String> 
         return Ok(format!("{} pages found, {n} new in the list.", titles.len()));
     }
     let set: std::collections::HashSet<&str> = titles.iter().map(|t| t.as_str()).collect();
-    let n = remove_location(s, id, |t| set.contains(t) != (mode == "keep"))?;
+    let n = remove_where(s, id, |t| set.contains(t) != (mode == "keep"))?;
     Ok(format!("{} pages compared, {n} removed from the list.", titles.len()))
 }
 
 /// Removes pages that have not been reviewed yet.
-fn remove_location(s: &AppState, id: i64, dropped: impl Fn(&str) -> bool) -> Res<usize> {
+fn remove_where(s: &AppState, id: i64, dropped: impl Fn(&str) -> bool) -> Res<usize> {
     let mut db = s.db();
     let tx = db.0.transaction().map_err(f)?;
     let rows: Vec<(i64, String)> = {
@@ -243,7 +243,7 @@ fn clear(s: &AppState) -> Res<()> {
 
 /// Compares with or copies from the list of another task.
 #[tauri::command]
-pub fn list_combining(s: State<AppState>, id: i64, others: i64, mode: String) -> Res<String> {
+pub fn list_combine(s: State<AppState>, id: i64, others: i64, mode: String) -> Res<String> {
     clear(&s)?;
     let titles: Vec<String> = {
         let db = s.db();
@@ -255,7 +255,7 @@ pub fn list_combining(s: State<AppState>, id: i64, others: i64, mode: String) ->
 }
 
 #[tauri::command]
-pub fn list_sorting(s: State<AppState>, id: i64) -> Res<String> {
+pub fn list_sort(s: State<AppState>, id: i64) -> Res<String> {
     clear(&s)?;
     let mut db = s.db();
     let tx = db.0.transaction().map_err(f)?;
@@ -274,7 +274,7 @@ pub fn list_sorting(s: State<AppState>, id: i64) -> Res<String> {
 
 /// Divides waiting pages over copies of the task with at most `per` pages.
 #[tauri::command]
-pub fn list_splitting(s: State<AppState>, id: i64, per: usize) -> Res<String> {
+pub fn list_split(s: State<AppState>, id: i64, per: usize) -> Res<String> {
     clear(&s)?;
     let per = per.max(1);
     let mut db = s.db();
@@ -293,7 +293,7 @@ pub fn list_splitting(s: State<AppState>, id: i64, per: usize) -> Res<String> {
     let mut n = 1;
     for part in ids.chunks(per).skip(1) {
         n += 1;
-        tx.execute("INSERT INTO task(name,config,problemlist,problemheading,wiki) SELECT name||' (part '||?2||')',config,problemlist,problemheading,wiki FROM task WHERE id=?1", params![id, n]).map_err(f)?;
+        tx.execute("INSERT INTO task(name,config,problemlist,problem_heading,wiki) SELECT name||' (part '||?2||')',config,problemlist,problem_heading,wiki FROM task WHERE id=?1", params![id, n]).map_err(f)?;
         let t = tx.last_insert_rowid();
         for pid in part {
             tx.execute("UPDATE page SET task_id=?2 WHERE id=?1", params![pid, t]).map_err(f)?;
@@ -305,7 +305,7 @@ pub fn list_splitting(s: State<AppState>, id: i64, per: usize) -> Res<String> {
 
 /// Reads a problem list: adds new pages, updates details, removes points that vanished.
 #[tauri::command]
-pub async fn problemlist_loading(s: State<'_, AppState>, id: i64, title: String, heading: String) -> Res<String> {
+pub async fn problemlist_load(s: State<'_, AppState>, id: i64, title: String, heading: String) -> Res<String> {
     let _busy = s.start()?;
     let i = inst(&s, id)?;
     let w = Wiki::new(&i.api_url, &i.user)?;
@@ -313,7 +313,7 @@ pub async fn problemlist_loading(s: State<'_, AppState>, id: i64, title: String,
         let points = problemlist::quarry(&w.quarry(nr).await?, i.other.is_some())?;
         return set_points(&s, id, &format!("quarry:{nr}"), "", points);
     }
-    let title = titles_out(&title).into_iter().next().ok_or("Enter the title or address of a wiki page.")?;
+    let title = titles_from(&title).into_iter().next().ok_or("Enter the title or address of a wiki page.")?;
     let p = w.pages(std::slice::from_ref(&title)).await?.into_iter().next().ok_or_else(|| format!("The page {title} does not exist."))?.1;
     let points = problemlist::read(&p.text, &heading)?.into_iter().map(|p| (p.title, p.problem)).collect();
     set_points(&s, id, &p.title, heading.trim(), points)
@@ -324,10 +324,10 @@ fn set_points(s: &AppState, id: i64, source: &str, heading: &str, points: Vec<(S
     let updated = add_titles_to(s, id, &points.iter().map(|p| p.0.clone()).collect::<Vec<_>>())?;
     let mut db = s.db();
     let tx = db.0.transaction().map_err(f)?;
-    tx.execute("UPDATE task SET problemlist=?2,problemheading=?3 WHERE id=?1", params![id, source, heading]).map_err(f)?;
+    tx.execute("UPDATE task SET problemlist=?2,problem_heading=?3 WHERE id=?1", params![id, source, heading]).map_err(f)?;
     // from_list=2 is temporary: seen in this version of the list.
     for (title, problem) in &points {
-        tx.execute("UPDATE page SET noteblob=?3,from_list=2 WHERE task_id=?1 AND title=?2", params![id, title, problem]).map_err(f)?;
+        tx.execute("UPDATE page SET problem_note=?3,from_list=2 WHERE task_id=?1 AND title=?2", params![id, title, problem]).map_err(f)?;
     }
     let dropped = tx.execute("DELETE FROM page WHERE task_id=?1 AND from_list=1 AND status IN ('waiting','skipped','error')", [id]).map_err(f)?;
     tx.execute("UPDATE page SET from_list=1 WHERE task_id=?1 AND from_list=2", [id]).map_err(f)?;
@@ -340,7 +340,7 @@ fn set_points(s: &AppState, id: i64, source: &str, heading: &str, points: Vec<(S
 pub async fn problemlist_finish(s: State<'_, AppState>, id: i64, strike: bool) -> Res<String> {
     clear(&s)?;
     let i = inst(&s, id)?;
-    let (title, heading): (String, String) = s.db().0.query_row("SELECT problemlist,problemheading FROM task WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(f)?;
+    let (title, heading): (String, String) = s.db().0.query_row("SELECT problemlist,problem_heading FROM task WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(f)?;
     if title.starts_with("quarry:") {
         return Err("A Quarry result cannot be ticked off. Run the query there again.".into());
     }
@@ -363,7 +363,7 @@ pub async fn problemlist_finish(s: State<'_, AppState>, id: i64, strike: bool) -
     }
     let k = s.db().0.execute(
         "INSERT INTO page(task_id,title,status,page_id,revision,old,updated,actions,notes,summary,is_list) VALUES(?1,?2,'ready',?3,?4,?5,?6,?7,?8,?9,1)
-         ON CONFLICT(task_id,title) DO UPDATE SET status='ready',reason='',page_id=?3,revision=?4,old=?5,updated=?6,actions=?7,notes=?8,summary=?9,is_list=1,draft='',dp='[]',causes='[]',adjusted=0,new_revision=NULL,rejectreason='' WHERE status<>'saving'",
+         ON CONFLICT(task_id,title) DO UPDATE SET status='ready',reason='',page_id=?3,revision=?4,old=?5,updated=?6,actions=?7,notes=?8,summary=?9,is_list=1,draft='',dp='[]',causes='[]',adjusted=0,new_revision=NULL,reject_reason='' WHERE status<>'saving'",
         params![id, p.title, p.id, p.revision, p.text, updated, json!([what]).to_string(), json!(notes).to_string(), summary]).map_err(f)?;
     if k == 0 {
         return Err("The problem list is being saved; try again in a moment.".into());
@@ -373,8 +373,8 @@ pub async fn problemlist_finish(s: State<'_, AppState>, id: i64, strike: bool) -
 
 /// Fetches a spelling list from a wiki page and stores it for all tasks that use it.
 #[tauri::command]
-pub async fn typo_loading(s: State<'_, AppState>, wiki: String, title: String) -> Res<String> {
-    let i = s.db().settings()?.before(&wiki)?;
+pub async fn typo_load(s: State<'_, AppState>, wiki: String, title: String) -> Res<String> {
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     fetch_typos(&s, &i, title.trim()).await.map(|(n, bad)| {
         format!("{n} spelling rules loaded.{}", if bad > 0 { format!(" {bad} rules are invalid and were skipped.") } else { String::new() })
     })
@@ -396,12 +396,12 @@ async fn fetch_typos(s: &AppState, i: &crate::db::Settings, title: &str) -> Res<
 }
 #[tauri::command]
 pub fn typo_info(s: State<AppState>, wiki: String, title: String) -> Res<Option<(i64, String)>> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     s.db().0.query_row("SELECT count,refreshed FROM typolist WHERE title=?1", [typokey(&i, &title)], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(f)
 }
 
 /// Titles from pasted text: one per line, with or without [[brackets]], bullets or URLs.
-pub fn titles_out(text: &str) -> Vec<String> {
+pub fn titles_from(text: &str) -> Vec<String> {
     text.lines().filter_map(|r| {
         let r = r.trim().trim_start_matches(['*', '#', ':', '-', ' ']);
         let r = match (r.find("[["), r.find("]]")) {
@@ -439,19 +439,19 @@ fn equal_wiki(text: &str, i: &crate::db::Settings) -> Res<()> {
 #[tauri::command]
 pub fn list_paste(s: State<AppState>, id: i64, text: String) -> Res<String> {
     equal_wiki(&text, &inst(&s, id)?)?;
-    let t = titles_out(&text);
+    let t = titles_from(&text);
     let n = add_titles_to(&s, id, &t)?;
     Ok(format!("{} titles read, {n} new in the list.", t.len()))
 }
 
 /// Removes waiting pages from the list: all of them, or by a filter on the title.
 #[tauri::command]
-pub fn list_filtering(s: State<AppState>, id: i64, pattern: String, preserve: bool) -> Res<String> {
+pub fn list_filter(s: State<AppState>, id: i64, pattern: String, preserve: bool) -> Res<String> {
     if s.busy.load(SeqCst) {
         return Err("Wait until the running task is finished, or stop it first.".into());
     }
     let re = fancy_regex::Regex::new(&format!("(?i){pattern}")).map_err(|e| format!("Invalid filter: {e}"))?;
-    let n = remove_location(&s, id, |t| re.is_match(t).unwrap_or(false) != preserve)?;
+    let n = remove_where(&s, id, |t| re.is_match(t).unwrap_or(false) != preserve)?;
     Ok(format!("{n} pages removed from the list."))
 }
 
@@ -493,7 +493,7 @@ fn process_ai(u: &mut rules::Outcome, v: &Value) {
 /// What you rejected or adjusted in this task before, limited to the changed lines.
 fn examples(s: &AppState, id: i64) -> Res<Vec<Value>> {
     let db = s.db();
-    let mut q = db.0.prepare("SELECT old,CASE WHEN adjusted=1 THEN computed ELSE updated END,updated,status,rejectreason FROM page WHERE task_id=?1 AND causes LIKE '%\"AI instruction\"%' AND (status='rejected' OR (adjusted=1 AND status IN ('trial','published'))) ORDER BY changed DESC,id DESC LIMIT 6").map_err(f)?;
+    let mut q = db.0.prepare("SELECT old,CASE WHEN adjusted=1 THEN computed ELSE updated END,updated,status,reject_reason FROM page WHERE task_id=?1 AND causes LIKE '%\"AI instruction\"%' AND (status='rejected' OR (adjusted=1 AND status IN ('trial','published'))) ORDER BY changed DESC,id DESC LIMIT 6").map_err(f)?;
     let rows: Vec<[String; 5]> = q.query_map([id], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?])).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
     let different = |a: &str, b: &str| {
         let known: std::collections::HashSet<&str> = b.lines().collect();
@@ -550,7 +550,7 @@ impl Insight {
 #[tauri::command]
 pub fn task_insight(s: State<AppState>, id: i64) -> Res<Insight> {
     let db = s.db();
-    let mut q = db.0.prepare("SELECT causes,status,adjusted,title,rejectreason FROM page WHERE task_id=?1 AND status IN ('trial','published','rejected','reverted') ORDER BY changed DESC").map_err(f)?;
+    let mut q = db.0.prepare("SELECT causes,status,adjusted,title,reject_reason FROM page WHERE task_id=?1 AND status IN ('trial','published','rejected','reverted') ORDER BY changed DESC").map_err(f)?;
     let r = q.query_map([id], |r| Ok((serde_json::from_str(&r.get::<_, String>(0)?).unwrap_or_default(), r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(f)?.collect::<Result<Vec<_>, _>>().map_err(f)?;
     Ok(Insight::out(r.into_iter()))
 }
@@ -562,15 +562,15 @@ pub fn page_draft(s: State<AppState>, id: i64, draft: String) -> Res<()> {
 }
 
 #[tauri::command]
-pub async fn page_reverting(app: AppHandle, s: State<'_, AppState>, id: i64) -> Res<String> {
-    let r = turn_page(&s, id).await;
+pub async fn page_revert(app: AppHandle, s: State<'_, AppState>, id: i64) -> Res<String> {
+    let r = revert_page(&s, id).await;
     let _ = app.emit("refreshed", ());
     r
 }
 
 /// Reverts everything a task published, newest first, with the configured pause.
 #[tauri::command]
-pub async fn task_reverting(app: AppHandle, s: State<'_, AppState>, id: i64) -> Res<String> {
+pub async fn task_revert(app: AppHandle, s: State<'_, AppState>, id: i64) -> Res<String> {
     let _busy = s.start()?;
     if s.db().settings()?.testmode {
         return Err("First switch off test mode to revert edits.".into());
@@ -587,7 +587,7 @@ pub async fn task_reverting(app: AppHandle, s: State<'_, AppState>, id: i64) -> 
             break;
         }
         report(&app, format!("{title} terugdraaien"), k, row.len());
-        match turn_page(&s, *pid).await {
+        match revert_page(&s, *pid).await {
             Ok(_) => good += 1,
             Err(e) => missed.push(e),
         }
@@ -601,7 +601,7 @@ pub async fn task_reverting(app: AppHandle, s: State<'_, AppState>, id: i64) -> 
     if missed.is_empty() { Ok(base) } else { Err(format!("{base} {} failed, for example: {}", missed.len(), missed[0])) }
 }
 
-async fn turn_page(s: &AppState, id: i64) -> Res<String> {
+async fn revert_page(s: &AppState, id: i64) -> Res<String> {
     let p = fetch(s, id)?;
     let pid: Option<i64> = s.db().0.query_row("SELECT page_id FROM page WHERE id=?1", [id], |r| r.get(0)).map_err(f)?;
     if p.old.is_empty() && s.db().0.query_row("SELECT coalesce(revision,1)=0 FROM page WHERE id=?1", [id], |r| r.get::<_, bool>(0)).map_err(f)? {
@@ -642,7 +642,7 @@ struct Round<'a> {
 }
 
 
-fn te_recent(t: &Task, p: &Page, account: &str) -> bool {
+fn too_recent(t: &Task, p: &Page, account: &str) -> bool {
     t.recent_hours > 0 && p.author != account
         && chrono::DateTime::parse_from_rfc3339(&p.time).is_ok_and(|d| chrono::Utc::now().signed_duration_since(d).num_minutes() < i64::from(t.recent_hours) * 60)
 }
@@ -657,7 +657,7 @@ async fn compute(t: &Task, p: &Page, problem: &str, r: &Round<'_>) -> Res<Comput
     if let Some(r) = rules::skip(t, &p.text)? {
         return over(r, Default::default());
     }
-    if te_recent(t, p, &r.account) {
+    if too_recent(t, p, &r.account) {
         return over(format!("Edited only recently by {}", p.author), Default::default());
     }
     let mut u = rules::apply(t, &p.title, &p.text, &r.typos);
@@ -711,7 +711,7 @@ async fn compute(t: &Task, p: &Page, problem: &str, r: &Round<'_>) -> Res<Comput
 fn save_computed(s: &AppState, id: i64, t: &Task, p: &Page, b: &Computed) -> Res<()> {
     let ready = b.status == "ready";
     s.db().0.execute(
-        "UPDATE page SET status=?2,reason=?3,page_id=?4,revision=?5,old=?6,updated=?7,actions=?8,notes=?9,summary=?10,minor=?11,dp=?12,causes=?13,adjusted=0,computed='',rejectreason='',draft='',changed=CURRENT_TIMESTAMP WHERE id=?1 AND status IN ('waiting','saving')",
+        "UPDATE page SET status=?2,reason=?3,page_id=?4,revision=?5,old=?6,updated=?7,actions=?8,notes=?9,summary=?10,minor=?11,dp=?12,causes=?13,adjusted=0,computed='',reject_reason='',draft='',changed=CURRENT_TIMESTAMP WHERE id=?1 AND status IN ('waiting','saving')",
         params![id, b.status, b.reason, p.id, p.revision, if ready { &p.text } else { "" }, if ready { &b.u.text } else { "" },
             json!(b.u.actions).to_string(), json!(b.u.notes).to_string(), b.summary, t.minor_edit, serde_json::to_string(&b.dp).map_err(f)?, json!(b.u.causes).to_string()],
     ).map_err(f)?;
@@ -752,7 +752,7 @@ pub async fn preparing(app: AppHandle, s: State<'_, AppState>, id: i64, target: 
         let count = if along_ai { (target - viewed).min(10) } else { 50 };
         let row: Vec<(i64, String, String)> = {
             let db = s.db();
-            let mut q = db.0.prepare("SELECT id,title,noteblob FROM page WHERE task_id=?1 AND status='waiting' ORDER BY sequence,id LIMIT ?2").map_err(f)?;
+            let mut q = db.0.prepare("SELECT id,title,problem_note FROM page WHERE task_id=?1 AND status='waiting' ORDER BY sequence,id LIMIT ?2").map_err(f)?;
             let r = q.query_map(params![id, count as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
             r
         };
@@ -808,7 +808,7 @@ pub async fn preparing(app: AppHandle, s: State<'_, AppState>, id: i64, target: 
 /// Applies a task that is not stored yet to an example text, without network or AI.
 #[tauri::command]
 pub fn trial(s: State<AppState>, wiki: String, config: Task, title: String, text: String) -> Res<Value> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     let config = fitting(config, &i);
     let title = if title.trim().is_empty() { "Preview" } else { title.trim() };
     let over = rules::skip(&config, &text)?;
@@ -818,11 +818,11 @@ pub fn trial(s: State<AppState>, wiki: String, config: Task, title: String, text
     Ok(json!({"text": u.text, "actions": u.actions, "notes": u.notes, "skip": over, "summary": rules::summary(&config, title, &u.actions, i.other.is_some())}))
 }
 
-const COLS: &str = "id,task_id,title,status,reason,actions,notes,dp,draft,noteblob,is_list";
+const COLS: &str = "id,task_id,title,status,reason,actions,notes,dp,draft,problem_note,is_list";
 fn row(r: &rusqlite::Row) -> rusqlite::Result<ListRow> {
     let a: String = r.get(5)?;
     let m: String = r.get(6)?;
-    Ok(ListRow { id: r.get(0)?, task_id: r.get(1)?, title: r.get(2)?, status: r.get(3)?, reason: r.get(4)?, actions: serde_json::from_str(&a).unwrap_or_default(), warn: m != "[]", dp_count: serde_json::from_str::<Vec<Value>>(&r.get::<_, String>(7)?).map_or(0, |v| v.len()), draft: !r.get::<_, String>(8)?.is_empty(), noteblob: r.get(9)?, is_list: r.get(10)? })
+    Ok(ListRow { id: r.get(0)?, task_id: r.get(1)?, title: r.get(2)?, status: r.get(3)?, reason: r.get(4)?, actions: serde_json::from_str(&a).unwrap_or_default(), warn: m != "[]", dp_count: serde_json::from_str::<Vec<Value>>(&r.get::<_, String>(7)?).map_or(0, |v| v.len()), draft: !r.get::<_, String>(8)?.is_empty(), problem_note: r.get(9)?, is_list: r.get(10)? })
 }
 
 #[tauri::command]
@@ -835,9 +835,9 @@ pub fn pages(s: State<AppState>, id: i64, status: String) -> Res<Vec<ListRow>> {
 }
 
 fn fetch(s: &AppState, id: i64) -> Res<Full> {
-    s.db().0.query_row(&format!("SELECT {COLS},old,updated,summary,minor,new_revision,rejectreason FROM page WHERE id=?1"), [id], |r| {
+    s.db().0.query_row(&format!("SELECT {COLS},old,updated,summary,minor,new_revision,reject_reason FROM page WHERE id=?1"), [id], |r| {
         let m: String = r.get(6)?;
-        Ok(Full { wiki: String::new(), row: row(r)?, notes: serde_json::from_str(&m).unwrap_or_default(), dp: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or(json!([])), drafttext: r.get(8)?, old: r.get(11)?, updated: r.get(12)?, summary: r.get(13)?, minor: r.get(14)?, new_revision: r.get(15)?, rejectreason: r.get(16)? })
+        Ok(Full { wiki: String::new(), row: row(r)?, notes: serde_json::from_str(&m).unwrap_or_default(), dp: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or(json!([])), drafttext: r.get(8)?, old: r.get(11)?, updated: r.get(12)?, summary: r.get(13)?, minor: r.get(14)?, new_revision: r.get(15)?, reject_reason: r.get(16)? })
     }).optional().map_err(f)?.ok_or("This page is no longer in the list.".into())
 }
 #[tauri::command]
@@ -860,9 +860,9 @@ pub async fn page_approve(app: AppHandle, s: State<'_, AppState>, id: i64, text:
     let title = p.row.title.clone();
     let single = is_single(&s, p.row.task_id)?;
     let i = inst(&s, p.row.task_id)?;
-    let i = if single { i.asif_main() } else { i };
+    let i = if single { i.as_main_account() } else { i };
     if !i.testmode && !single {
-        i.bot_mag()?;
+        i.bot_allowed()?;
     }
     if text.trim().is_empty() || text == p.old {
         return Err("The new text is empty or the same as the old one.".into());
@@ -920,10 +920,10 @@ pub async fn page_approve(app: AppHandle, s: State<'_, AppState>, id: i64, text:
 
 /// Creates a page that does not exist yet. If it exists by now, nothing happens.
 async fn make_new(s: &AppState, i: &crate::db::Settings, id: i64, title: &str, text: &str, summary: &str) -> Res<Storage> {
-    let mut r = s.loggedin(i).await?.make_page(title, text, summary).await;
+    let mut r = s.logged_in(i).await?.make_page(title, text, summary).await;
     if matches!(&r, Err(e) if e == SESSION_EXPIRED) {
         s.session.lock().await.clear();
-        r = s.loggedin(i).await?.make_page(title, text, summary).await;
+        r = s.logged_in(i).await?.make_page(title, text, summary).await;
     }
     let (pid, o) = r?;
     if matches!(o, Storage::Succeeded(_)) {
@@ -938,12 +938,12 @@ async fn skip_op(s: &AppState, i: &crate::db::Settings, id: i64, text: &str, sum
     if pid == 0 {
         return make_new(s, i, id, &title, text, summary).await;
     }
-    s.verify_stopswitch(i, s.loggedin(i).await?.as_ref()).await?;
-    s.waiting_turn(i).await;
-    let r = s.loggedin(i).await?.edit_page(pid, rev, text, summary, minor, i.botflag).await;
+    s.verify_stopswitch(i, s.logged_in(i).await?.as_ref()).await?;
+    s.wait_turn(i).await;
+    let r = s.logged_in(i).await?.edit_page(pid, rev, text, summary, minor, i.botflag).await;
     if matches!(&r, Err(e) if e == SESSION_EXPIRED) {
         s.session.lock().await.clear();
-        return s.loggedin(i).await?.edit_page(pid, rev, text, summary, minor, i.botflag).await;
+        return s.logged_in(i).await?.edit_page(pid, rev, text, summary, minor, i.botflag).await;
     }
     r
 }
@@ -958,8 +958,8 @@ fn single_id(s: &AppState, host: &str) -> Res<Option<i64>> {
 /// Opens one page to edit by hand. An unfinished edit stays, except with `fresh`.
 #[tauri::command]
 pub async fn single_open(s: State<'_, AppState>, wiki: String, title: String, fresh: bool, create: bool) -> Res<i64> {
-    let t = titles_out(&title).into_iter().next().ok_or("Enter the title or address of a page.")?;
-    let i = s.db().settings()?.before(&wiki)?;
+    let t = titles_from(&title).into_iter().next().ok_or("Enter the title or address of a page.")?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     equal_wiki(&title, &i)?;
     let p = Wiki::new(&i.api_url, &i.user)?.pages(std::slice::from_ref(&t)).await?.into_iter().next().map(|x| x.1);
     let p = match p {
@@ -989,7 +989,7 @@ pub async fn single_open(s: State<'_, AppState>, wiki: String, title: String, fr
     let busy = if templates_busy(&p.text) { json!(["This page has {{meebezig}}: somebody else is working on it."]) } else { json!([]) };
     db.0.execute(
         "INSERT INTO page(task_id,title,status,page_id,revision,old,updated,notes) VALUES(?1,?2,'ready',?3,?4,?5,?5,?6)
-         ON CONFLICT(task_id,title) DO UPDATE SET status='ready',reason='',page_id=?3,revision=?4,old=?5,updated=?5,actions='[]',notes=?6,summary='',minor=0,draft='',adjusted=0,computed='',new_revision=NULL,rejectreason='',changed=CURRENT_TIMESTAMP",
+         ON CONFLICT(task_id,title) DO UPDATE SET status='ready',reason='',page_id=?3,revision=?4,old=?5,updated=?5,actions='[]',notes=?6,summary='',minor=0,draft='',adjusted=0,computed='',new_revision=NULL,reject_reason='',changed=CURRENT_TIMESTAMP",
         params![task, p.title, p.id, p.revision, p.text, busy.to_string()]).map_err(f)?;
     db.0.query_row("SELECT id FROM page WHERE task_id=?1 AND title=?2", params![task, p.title], |r| r.get(0)).map_err(f)
 }
@@ -1001,7 +1001,7 @@ fn templates_busy(t: &str) -> bool {
 /// Help in the editor: returns an adjusted text and saves nothing.
 #[tauri::command]
 pub async fn single_help(s: State<'_, AppState>, wiki: String, title: String, text: String, what: String, instruction: String) -> Res<Value> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     let mut t = Task { redirects_skip: false, skip_templates_over: vec![], ..Default::default() };
     match what.as_str() {
         "cleanup" => t.fixes = rules::FIXES.iter().map(|x| x.id.to_string()).collect(),
@@ -1076,7 +1076,7 @@ pub fn log(s: State<AppState>, find: String) -> Res<Vec<Logline>> {
         "SELECT * FROM (SELECT 'page',id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id) FROM page WHERE status IN ('published','reverted')
          UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,'' FROM item WHERE status IN ('published','reverted')
          UNION ALL SELECT 'vandalism',rev,title,summary,time,0,updated,wiki FROM vandal WHERE decision='reverted'
-         UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,back,rev,'' FROM publication)
+         UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,reverted,rev,'' FROM publication)
          WHERE instr(lower(title||' '||summary),lower(?1))>0 ORDER BY time DESC LIMIT 500").map_err(f)?;
     let r = q.query_map([find.trim()], |r| Ok(Logline { kind: r.get(0)?, id: r.get(1)?, title: r.get(2)?, summary: r.get(3)?, time: r.get::<_, String>(4)?.replace(' ', "T") + "Z", reverted: r.get(5)?, rev: r.get(6)?, wiki: r.get::<_, Option<String>>(7)?.filter(|w| *w != here).unwrap_or_default() })).map_err(f)?.collect::<Result<_, _>>().map_err(f);
     r
@@ -1113,7 +1113,7 @@ pub fn page_status(s: State<AppState>, id: i64, status: String, reason: String) 
     if status == "waiting" && s.db().0.execute("DELETE FROM page WHERE id=?1 AND is_list=1 AND status NOT IN ('published','saving','reverted')", [id]).map_err(f)? > 0 {
         return Ok(());
     }
-    let n = s.db().0.execute("UPDATE page SET status=?2,reason='',rejectreason=?3,changed=CURRENT_TIMESTAMP WHERE id=?1 AND status NOT IN ('published','saving','reverted')", params![id, status, reason.trim().chars().take(300).collect::<String>()]).map_err(f)?;
+    let n = s.db().0.execute("UPDATE page SET status=?2,reason='',reject_reason=?3,changed=CURRENT_TIMESTAMP WHERE id=?1 AND status NOT IN ('published','saving','reverted')", params![id, status, reason.trim().chars().take(300).collect::<String>()]).map_err(f)?;
     if n == 0 { Err("This page has already been handled.".into()) } else { Ok(()) }
 }
 
@@ -1174,7 +1174,7 @@ mod tests {
     use super::*;
     #[test]
     fn reads_pasted_titles() {
-        assert_eq!(titles_out("* [[Gent|de stad]]\n# Brugge\n\nhttps://nl.wikipedia.org/wiki/Caf%C3%A9_X#Kop\nfout|titel\n[[:Categorie:A]]\n100%"), ["Gent", "Brugge", "Café X", "Categorie:A", "100%"]);
+        assert_eq!(titles_from("* [[Gent|de stad]]\n# Brugge\n\nhttps://nl.wikipedia.org/wiki/Caf%C3%A9_X#Kop\nfout|titel\n[[:Categorie:A]]\n100%"), ["Gent", "Brugge", "Café X", "Categorie:A", "100%"]);
     }
     #[test]
     fn ai_changes_only_unambiguous() {

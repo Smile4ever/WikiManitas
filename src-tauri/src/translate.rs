@@ -182,7 +182,7 @@ fn quote(s: &templates::Template, t: &str, kind: &str, language: &str) -> String
 }
 
 /// Converts templates, from the outside in. What nlwiki does not have becomes a visible comment.
-fn templates_around(t: &str, k: &Map, language: &str, v: &mut Losses) -> String {
+fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String {
     let every = templates::every(t);
     let mut out = t.to_string();
     let mut end = 0;
@@ -195,14 +195,14 @@ fn templates_around(t: &str, k: &Map, language: &str, v: &mut Losses) -> String 
             format!("{{{{DEFAULTSORT:{}}}}}", s.name.split_once(':').map_or("", |x| x.1).trim())
         } else {
             match (s.name.to_lowercase().as_str(), &unnamed[..]) {
-                ("lang" | "langue", [_, text, ..]) => templates_around(text, k, language, v),
-                ("nowrap" | "nobr" | "small" | "abbr", [text, ..]) => templates_around(text, k, language, v),
+                ("lang" | "langue", [_, text, ..]) => convert_templates(text, k, language, v),
+                ("nowrap" | "nobr" | "small" | "abbr", [text, ..]) => convert_templates(text, k, language, v),
                 ("convert" | "cvt", [w, e, ..]) if w.parse::<f64>().is_ok() => format!("{} {e}", w.replace('.', ",")),
                 ("reflist" | "references" | "références", _) => "{{References}}".into(),
                 _ => match k.templates.get(&s.name) {
                     Some(n) => {
                         let inside = &t[s.name_end..s.end - 2];
-                        format!("{{{{{n}{}}}}}", templates_around(inside, k, language, v))
+                        format!("{{{{{n}{}}}}}", convert_templates(inside, k, language, v))
                     }
                     None => {
                         v.templates.insert(s.name.clone());
@@ -217,7 +217,7 @@ fn templates_around(t: &str, k: &Map, language: &str, v: &mut Losses) -> String 
 }
 
 /// Everything that can be done without translating: links, files, categories, templates and sources.
-pub fn set_around(t: &str, k: &Map, language: &str) -> (String, Vec<String>, Losses) {
+pub fn convert(t: &str, k: &Map, language: &str) -> (String, Vec<String>, Losses) {
     let mut v = Losses::default();
     let t = REMARK.replace_all(t, "");
     let mut cats = vec![];
@@ -230,7 +230,7 @@ pub fn set_around(t: &str, k: &Map, language: &str) -> (String, Vec<String>, Los
         }
     }
     let t = CATEGORY.replace_all(&t, "");
-    let t = templates_around(&t, k, language, &mut v);
+    let t = convert_templates(&t, k, language, &mut v);
     // Links in a file caption first; then the file itself is still one whole.
     let mut out = String::new();
     let mut previous = 0;
@@ -250,11 +250,11 @@ pub fn set_around(t: &str, k: &Map, language: &str) -> (String, Vec<String>, Los
         previous = g.end();
     }
     out += &t[previous..];
-    (files_around(&out, k, &mut v), cats, v)
+    (convert_files(&out, k, &mut v), cats, v)
 }
 
 /// File links can have links in their caption, so count the brackets.
-fn files_around(t: &str, k: &Map, v: &mut Losses) -> String {
+fn convert_files(t: &str, k: &Map, v: &mut Losses) -> String {
     let (mut out, mut i) = (String::new(), 0);
     while let Some(p) = t[i..].find("[[").map(|x| x + i) {
         out += &t[i..p];
@@ -316,7 +316,7 @@ pub fn hide(t: &str) -> (String, Vec<String>) {
     }
     (out + &t[i..], list)
 }
-pub fn linktargets(t: &str) -> BTreeSet<String> {
+pub fn link_targets(t: &str) -> BTreeSet<String> {
     LINK.captures_iter(t).map(|c| c[1].trim().to_string()).collect()
 }
 /// Turns links to these targets into plain text.
@@ -333,7 +333,7 @@ pub fn foreign_numbers(source: &str, text: &str) -> Vec<String> {
     numbers(text).into_iter().collect::<BTreeSet<_>>().difference(&a).take(10).cloned().collect()
 }
 /// Puts footnotes and templates back and reports what the AI dropped or duplicated.
-pub fn pieces_back(t: &str, pieces: &[String], location: &str) -> (String, Vec<String>) {
+pub fn restore_pieces(t: &str, pieces: &[String], location: &str) -> (String, Vec<String>) {
     let mut seen = vec![0; pieces.len()];
     let mut out = MARKER.replace_all(t, |c: &regex::Captures| match c[1].parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|n| *n < pieces.len()) {
         Some(n) => { seen[n] += 1; if seen[n] == 1 { pieces[n].clone() } else { String::new() } }
@@ -350,12 +350,12 @@ pub fn pieces_back(t: &str, pieces: &[String], location: &str) -> (String, Vec<S
 /// For a translation: links that are not in the source disappear too.
 pub fn repair(t: &str, pieces: &[String], source: &str) -> (String, Vec<String>) {
     // Links first, while footnotes and templates are still markers.
-    let invented: BTreeSet<String> = linktargets(t).difference(&linktargets(source)).cloned().collect();
+    let invented: BTreeSet<String> = link_targets(t).difference(&link_targets(source)).cloned().collect();
     let t = LINK.replace_all(t, |c: &regex::Captures| {
         // [[Gent|Gent]] often appears because the translation equals the title.
         if c.get(2).is_some_and(|l| l.as_str()[1..] == c[1]) { format!("[[{}]]", &c[1]) } else { c[0].to_string() }
     });
-    let (out, mut m) = pieces_back(&without_links(&t, &invented), pieces, "section");
+    let (out, mut m) = restore_pieces(&without_links(&t, &invented), pieces, "section");
     if !invented.is_empty() {
         m.push(format!("Links that are not in the source were removed: {}.", invented.into_iter().collect::<Vec<_>>().join(", ")));
     }
@@ -450,7 +450,7 @@ pub fn source_out(input: &str, language: &str) -> Res<(String, String)> {
     if language == "nl" || !(2..=12).contains(&language.len()) || !language.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
         return Err("Choose another language than Dutch, for example en, de or fr.".into());
     }
-    let t = crate::workbench::titles_out(input).into_iter().next().ok_or("Enter the title or address of the source article.")?;
+    let t = crate::workbench::titles_from(input).into_iter().next().ok_or("Enter the title or address of the source article.")?;
     Ok((language, t))
 }
 
@@ -470,14 +470,14 @@ pub async fn translate_new(app: AppHandle, s: State<'_, AppState>, input: String
     for (what, before, from, to) in [("links", "", &n.links, &mut k.links), ("templates", "Template:", &n.templates, &mut k.templates), ("categorieën", "Category:", &n.categories, &mut k.categories)] {
         report(&app, format!("Looking up Dutch {what}"), 0, 0);
         let v: Vec<String> = from.iter().map(|x| format!("{before}{x}")).collect();
-        for (a, b) in w.in_het_dutch(&v).await? {
+        for (a, b) in w.in_dutch(&v).await? {
             let plain = if before.is_empty() { b } else { b.split_once(':').map_or(b.clone(), |x| x.1.to_string()) };
             to.insert(a[before.len()..].to_string(), plain);
         }
     }
     let nl = Wiki::new(&i.api_url, &i.user)?;
     k.without = nl.unknown_files(&n.files.iter().cloned().collect::<Vec<_>>()).await?;
-    let (text, cats, losses) = set_around(&b.page.text, &k, &language);
+    let (text, cats, losses) = convert(&b.page.text, &k, &language);
     let parts: Vec<_> = split(&text).into_iter().filter(|(k, d)| !omit(k, d)).collect();
     if parts.is_empty() {
         return Err("This article has no text to translate.".into());
@@ -509,7 +509,7 @@ pub fn translation(s: State<AppState>, id: i64) -> Res<Translation> {
     let j = |t: String| serde_json::from_str(&t).unwrap_or_default();
     let mut v = db.0.query_row("SELECT language,source,rev,title,existing,wikidata,losses,placed,article FROM translation WHERE id=?1", [id], |r| Ok(Translation {
         id, language: r.get(0)?, source: r.get(1)?, rev: r.get(2)?, title: r.get(3)?, existing: r.get(4)?, wikidata: r.get(5)?, losses: j(r.get(6)?),
-        placed: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(), account: crate::account(&i.asif_main()), article: r.get(8)?, parts: vec![],
+        placed: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(), account: crate::account(&i.as_main_account()), article: r.get(8)?, parts: vec![],
     })).optional().map_err(f)?.ok_or("This translation no longer exists.")?;
     let mut q = db.0.prepare("SELECT id,heading,source,text,checked,ai,notes FROM section WHERE translation=?1 ORDER BY nr").map_err(f)?;
     v.parts = q.query_map([id], |r| Ok(Part { id: r.get(0)?, heading: r.get(1)?, source: r.get(2)?, text: r.get(3)?, checked: r.get(4)?, ai: r.get(5)?, notes: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default() })).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
@@ -525,7 +525,7 @@ pub fn translate_title(s: State<AppState>, id: i64, title: String) -> Res<()> {
     s.db().0.execute("UPDATE translation SET title=?2 WHERE id=?1", params![id, title.trim()]).map(|_| ()).map_err(f)
 }
 #[tauri::command]
-pub fn translate_dropped(s: State<AppState>, id: i64) -> Res<()> {
+pub fn translate_delete(s: State<AppState>, id: i64) -> Res<()> {
     let db = s.db();
     db.0.execute("DELETE FROM section WHERE translation=?1", [id]).map_err(f)?;
     db.0.execute("DELETE FROM translation WHERE id=?1", [id]).map(|_| ()).map_err(f)
@@ -611,8 +611,8 @@ pub async fn translate_example(s: State<'_, AppState>, id: i64, title: String) -
 
 /// Publishes the translation in your sandbox or as an article. An existing page is never overwritten.
 #[tauri::command]
-pub async fn translate_place(s: State<'_, AppState>, id: i64, sandbox: bool, summary: String) -> Res<String> {
-    let i = s.db().settings()?.asif_main();
+pub async fn translate_publish(s: State<'_, AppState>, id: i64, sandbox: bool, summary: String) -> Res<String> {
+    let i = s.db().settings()?.as_main_account();
     let (title, placed): (String, String) = s.db().0.query_row("SELECT title,placed FROM translation WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(f)?;
     let (open, empty): (i64, i64) = s.db().0.query_row("SELECT sum(checked=0 AND trim(text)<>''),sum(trim(text)='') FROM section WHERE translation=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(f)?;
     // As an article, only what a human checked completely.
@@ -643,14 +643,14 @@ pub async fn place(s: &AppState, i: &Settings, title: &str, sandbox: bool, text:
     let mut map: HashMap<String, (i64, i64)> = serde_json::from_str(placed).unwrap_or_default();
     let _slot = s.saving.lock().await;
     let er = map.get(&target).copied();
-    let een = |w: std::sync::Arc<Wiki>| { let target = &target; async move { match er {
+    let one = |w: std::sync::Arc<Wiki>| { let target = &target; async move { match er {
         Some((pid, rev)) => w.edit_page(pid, rev, text, sam, false, false).await.map(|o| (pid, o)),
         None => w.make_page(target, text, sam).await,
     } } };
-    let mut r = een(s.loggedin(i).await?).await;
+    let mut r = one(s.logged_in(i).await?).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
         s.session.lock().await.clear();
-        r = een(s.loggedin(i).await?).await;
+        r = one(s.logged_in(i).await?).await;
     }
     match r? {
         (pid, Storage::Succeeded(rev)) => {
@@ -669,9 +669,9 @@ mod tests {
         Map { links: m(&[("Bicycle", "Fiets"), ("Ghent", "Gent")]), templates: m(&[("Main", "Zie hoofdartikel")]), categories: m(&[("Bikes", "Fiets")]), without: ["Local.png".to_string()].into() }
     }
     #[test]
-    fn set_links_sources_and_files_around() {
+    fn converts_links_sources_and_files() {
         let t = "A [[bicycle]] in [[Ghent|the city]] near [[Nowhere]].<!-- x --> {{convert|5.5|km|mi}}\n[[File:Local.png|thumb|A [[bicycle]]]]\n[[File:Ok.jpg|thumb|In [[Ghent]]]]\n{{Main|Ghent}} {{Weird|a}}<ref>{{cite web |last1=Doe |first1=J. |last2=Roe |first2=K. |title=T |url=http://x.be |access-date=3 May 2009 |date=May 2008 |archive-url=http://a.be |archive-date=June 1, 2010 |url-status=live |ref=none}}</ref>\n[[Category:Bikes|x]]\n[[Category:Other]]\n{{DEFAULTSORT:Zed}}";
-        let (u, c, v) = set_around(t, &map(), "en");
+        let (u, c, v) = convert(t, &map(), "en");
         assert_eq!(u, "A [[Fiets|bicycle]] in [[Gent|the city]] near Nowhere. 5,5 km\n[[Bestand:Ok.jpg|thumb|In [[Gent|Ghent]]]]\n{{Zie hoofdartikel|Ghent}} <!-- Sjabloon Weird bestaat niet op nlwiki --><ref>{{Citeer web |achternaam=Doe |voornaam=J. |titel=T |url=http://x.be |bezochtdatum=2009-05-03 |datum=May 2008 |archiefurl=http://a.be |archiefdatum=2010-06-01 |medeauteurs=K. Roe |taal=en |dodeurl=nee}}</ref>\n{{DEFAULTSORT:Zed}}");
         assert_eq!(c, ["Fiets"]);
         assert!(v.links.contains("Nowhere") && v.templates.contains("Weird") && v.categories.contains("Other") && v.files.contains("Local.png") && v.links.len() == 1);
@@ -689,7 +689,7 @@ mod tests {
         }
     }
     #[test]
-    fn hiding_and_repairing() {
+    fn hides_and_restores() {
         let b = "Zin.<ref>a {{Citeer web|url=u}}</ref> En {{X|1}} met [[Fiets|bike]].";
         let (k, s) = hide(b);
         assert_eq!((k.as_str(), s.len()), ("Zin.⟦1⟧ En ⟦2⟧ met [[Fiets|bike]].", 2));
@@ -705,7 +705,7 @@ mod tests {
         assert_eq!(m, ["Numbers from the source that are missing: 2009.", "Numbers that are not in the source: 2008.", "The source has 1 footnotes, your translation 0."]);
     }
     #[test]
-    fn parts_and_compose() {
+    fn splits_and_joins() {
         let d = split("Lead.\n\n== History ==\nx\n=== Sub ===\ny\n== References ==\n{{References}}\n");
         assert_eq!(d.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(), ["Introduction", "History", "References"]);
         assert!(omit(&d[2].0, &d[2].1) && !omit(&d[1].0, &d[1].1));
@@ -724,7 +724,7 @@ mod tests {
         for _ in 0..n {
             let t: String = (0..r(24)).map(|_| S[r(S.len())]).collect();
             names(&t);
-            let (u, _, _) = set_around(&t, &k, "en");
+            let (u, _, _) = convert(&t, &k, "en");
             let (plain, pieces) = hide(&u);
             assert_eq!(repair(&plain, &pieces, &plain).1.len(), 0, "{t:?}");
             let together: String = split(&u).into_iter().map(|d| d.1).collect();
@@ -734,7 +734,7 @@ mod tests {
         }
     }
     #[test]
-    fn sourceurls() {
+    fn source_urls() {
         assert_eq!(source_out("https://de.m.wikipedia.org/wiki/Stra%C3%9Fe_1", "en").unwrap(), ("de".into(), "Straße 1".into()));
         assert_eq!(source_out("Tram", "EN").unwrap(), ("en".into(), "Tram".into()));
         assert!(source_out("Tram", "nl").is_err() && source_out("https://example.org/wiki/X", "en").is_err());

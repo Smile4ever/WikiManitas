@@ -2,7 +2,7 @@
 import atexit, json, os, shutil, sqlite3, subprocess, sys, time, urllib.request, base64
 HERE = os.path.dirname(os.path.abspath(__file__)); APP = os.environ.get("APP_BIN") or os.path.join(HERE, "../src-tauri/target/debug/wikimanitas")
 DATA = "/tmp/wikimanitas-e2e"; SHOT = os.environ.get("SHOTS")
-env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_WIKIDATA": "http://127.0.0.1:8099/wd", "WIKIMANITAS_QUARRY": "http://127.0.0.1:8099", "WIKIMANITAS_IABOT": "http://127.0.0.1:8099/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
+env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_RELEASES": "http://127.0.0.1:8099/release", "WIKIMANITAS_WIKIDATA": "http://127.0.0.1:8099/wd", "WIKIMANITAS_QUARRY": "http://127.0.0.1:8099", "WIKIMANITAS_IABOT": "http://127.0.0.1:8099/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
        "ANTHROPIC_BASE_URL": "http://127.0.0.1:8099", "WIKIMANITAS_ARCHIVE": "http://127.0.0.1:8099/archief", "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
        "WEBKIT_DISABLE_COMPOSITING_MODE": "1", "LIBGL_ALWAYS_SOFTWARE": "1", "XDG_DOWNLOAD_DIR": DATA}
 op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -465,6 +465,13 @@ def dark():
     a.click("Settings"); a.text("Bot account"); a.shot("d5-inst")
     http("POST", a.u + "/window/rect", {"width": 760, "height": 560}); time.sleep(.6); a.tab("Vandalism"); a.text("HAHA"); a.shot("d4-smal"); a.close(); del env["GTK_THEME"]
 
+def updates():
+    """Tells about a newer version once a day, and not at all when that is switched off."""
+    a = App(begin=None); a.text("What do you want to do?"); time.sleep(1); assert "is available" not in a.js("return document.body.innerText")
+    http("GET", "http://127.0.0.1:8099/new_release"); a.click("Settings"); a.text("About WikiManitas"); a.click("Check now"); a.text("Version 9.9.9 is available."); a.shot("y1-about")
+    a.newtab("Log"); a.js("document.querySelector('.plus').click()"); a.text("Version 9.9.9 of WikiManitas is available."); a.shot("y2-start"); a.close()
+    a = App(begin=None, updates=False); http("GET", "http://127.0.0.1:8099/new_release"); a.newtab("Log"); a.js("document.querySelector('.plus').click()"); time.sleep(1); assert "is available" not in a.js("return document.body.innerText"); a.close()
+
 def screens():
     a = App(begin=None, testmode=False, mainuser="Hoofd@x"); a.text("What do you want to do?"); a.shot("s1-start")
     a.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'é',code:'Digit2',bubbles:true}))"); a.text("No changes in the list")
@@ -520,4 +527,5 @@ if __name__ == "__main__":
     workbench()
     ailanguage()
     sentences_all()
-    print("ALLES GOED")
+    updates()
+    print("ALL TESTS PASSED")

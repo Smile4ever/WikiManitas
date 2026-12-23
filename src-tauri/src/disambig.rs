@@ -39,7 +39,7 @@ struct Link {
 }
 
 fn links(t: &str) -> Vec<Link> {
-    let m = scan::mask_before_editing(t, false);
+    let m = scan::edit_mask(t, false);
     let mut count: HashMap<&str, usize> = HashMap::new();
     LINK.captures_iter(t).filter_map(|c| {
         let g = c.get(0).unwrap();

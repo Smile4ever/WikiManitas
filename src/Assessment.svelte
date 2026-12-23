@@ -13,15 +13,15 @@
   const row = $derived(s.rows.find((r) => r.title === s.chosen));
   onMount(async () => (tasks = (await call('tasks', { wiki: '' })) ?? []));
   const added = (t) => { tab.s.text = [...new Set([...s.text.split('\n').map((x) => x.trim()).filter(Boolean), ...t])].join('\n'); };
-  async function takeOver() { added(((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title)); }
-  async function runlong(cmd, args) {
+  async function copyTitles() { added(((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title)); }
+  async function runLong(cmd, args) {
     if (shared.busy) return;
     shared.busy = true; shared.progress = null; say('');
     try { return await invoke(cmd, args); } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
   }
-  async function fromSource() { const r = await runlong('assess_source', { source: s.source }); if (r) { added(r); say(`${r.length} titles added.`); } }
+  async function fromSource() { const r = await runLong('assess_source', { source: s.source }); if (r) { added(r); say(`${r.length} titles added.`); } }
   async function check() {
-    const r = await runlong('assess', { titles: s.text, deadLinks: s.links });
+    const r = await runLong('assess', { titles: s.text, deadLinks: s.links });
     if (!r) return;
     tab.s.rows = r; tab.s.chosen = r[0]?.title ?? '';
     say(`${r.length} articles checked.`);
@@ -29,13 +29,13 @@
   /** Checks one article again and keeps the points of the AI. */
   async function again() {
     const t = row.title;
-    const r = await runlong('assess', { titles: t, deadLinks: s.links });
+    const r = await runLong('assess', { titles: t, deadLinks: s.links });
     const n = tab.s.rows.findIndex((x) => x.title === t);
     if (r?.[0] && n >= 0) tab.s.rows[n] = r[0];
   }
   async function questionAi() {
     const t = row.title;
-    const r = await runlong('assess_ai', { title: t });
+    const r = await runLong('assess_ai', { title: t });
     const x = tab.s.rows.find((y) => y.title === t);
     if (!r || !x) return;
     x.points = [...r.points, ...x.points.filter((p) => !p.ai)];
@@ -54,7 +54,7 @@
   <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
   <div>
     <form class="row" onsubmit={(e) => { e.preventDefault(); fromSource(); }}><label>Add from a category, or address on Quarry<input bind:value={tab.s.source} /></label><button disabled={shared.busy || !s.source.trim()}>Add</button></form>
-    {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={takeOver}>Accept</button></p>{/if}
+    {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
     <p class="row middle"><button class="main" disabled={shared.busy || !s.text.trim()} onclick={check}>Check</button>
       <label class="checkrow"><input type="checkbox" bind:checked={tab.s.links} /> Also look for dead links (slower)</label></p>
   </div>

@@ -108,7 +108,7 @@ pub fn property(name: &str) -> Vec<&'static str> {
     v.to_vec()
 }
 
-pub fn out_templatedata(name: &str, v: &Value) -> Info {
+pub fn from_templatedata(name: &str, v: &Value) -> Info {
     let p = v["params"].as_object();
     let sequence: Vec<String> = v["paramOrder"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_else(|| p.map(|o| o.keys().cloned().collect()).unwrap_or_default());
     let fields = sequence.into_iter().filter_map(|n| {
@@ -126,7 +126,7 @@ pub fn out_templatedata(name: &str, v: &Value) -> Info {
     Info { name: name.into(), explanation: translated(&v["description"]), documented: true, block: form == "block" || form.contains("\n"), fields }
 }
 /// Without documentation: every {{{name|...}}} in the code is a parameter.
-pub fn out_code(name: &str, code: &str) -> Info {
+pub fn from_code(name: &str, code: &str) -> Info {
     static P: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\{\{\s*([^{}|<>\n]{1,60}?)\s*(?:\||\}\}\})").unwrap());
     static N: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<noinclude>.*?</noinclude>").unwrap());
     let code = N.replace_all(code, "");
@@ -179,7 +179,7 @@ pub fn build(old: &str, name: &str, values: &[(String, String)], block: bool) ->
 
 #[tauri::command]
 pub async fn template_find(s: State<'_, AppState>, wiki: String, text: String) -> Res<Vec<String>> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     if text.trim().is_empty() {
         return Ok(vec![]);
     }
@@ -188,7 +188,7 @@ pub async fn template_find(s: State<'_, AppState>, wiki: String, text: String) -
 }
 #[tauri::command]
 pub async fn template_info(s: State<'_, AppState>, wiki: String, name: String) -> Res<Info> {
-    let i = s.db().settings()?.before(&wiki)?;
+    let i = s.db().settings()?.for_wiki(&wiki)?;
     fetch(&i, &name).await
 }
 /// Documentation of a template, or else what its code reveals.
@@ -199,13 +199,13 @@ pub async fn fetch(i: &crate::db::Settings, name: &str) -> Res<Info> {
     let v = w.query(&[("action", "templatedata"), ("titles", &title), ("redirects", "1"), ("includeMissingTitles", "1"), ("lang", i.wikilanguage())]).await?;
     let p = v["pages"].as_object().and_then(|o| o.values().next()).or_else(|| v["pages"].get(0)).cloned().unwrap_or_default();
     if p["params"].as_object().is_some_and(|o| !o.is_empty()) {
-        return Ok(out_templatedata(&name, &p));
+        return Ok(from_templatedata(&name, &p));
     }
     let code = w.templatecode(&title).await?.ok_or_else(|| format!("Template {name} does not exist."))?;
     if scan::is_redirect(&code) {
         return Err(format!("Template {name} is a redirect. Use the name it points to."));
     }
-    Ok(out_code(&name, &code))
+    Ok(from_code(&name, &code))
 }
 #[tauri::command]
 pub fn template_spot(text: String, cursor: usize) -> Option<Spot> {
@@ -223,14 +223,14 @@ mod tests {
     fn w(v: &[(&str, &str)]) -> Vec<(String, String)> { v.iter().map(|x| (x.0.into(), x.1.into())).collect() }
     #[test]
     fn reads_documentation_and_code() {
-        let i = out_templatedata("X", &json!({"description": {"nl": "Uitleg"}, "format": "block", "paramOrder": ["b", "geboortedatum"], "params": {"geboortedatum": {"label": "Datum", "type": "date", "required": true, "example": {"en": "3 mei"}}, "b": {"suggested": true, "aliases": ["c"], "deprecated": false}}}));
+        let i = from_templatedata("X", &json!({"description": {"nl": "Uitleg"}, "format": "block", "paramOrder": ["b", "geboortedatum"], "params": {"geboortedatum": {"label": "Datum", "type": "date", "required": true, "example": {"en": "3 mei"}}, "b": {"suggested": true, "aliases": ["c"], "deprecated": false}}}));
         assert_eq!((i.explanation.as_str(), i.block, i.fields[0].name.as_str(), i.fields[0].suggested, i.fields[0].outdated), ("Uitleg", true, "b", true, false));
         assert_eq!((i.fields[1].required, i.fields[1].example.as_str(), i.fields[1].wikidata.clone()), (true, "3 mei", vec!["P569"]));
-        let c = out_code("X", "{{{naam|{{{1|}}}}}} {{{ foto }}}<noinclude>{{{doc}}}</noinclude> {{{naam}}}");
+        let c = from_code("X", "{{{naam|{{{1|}}}}}} {{{ foto }}}<noinclude>{{{doc}}}</noinclude> {{{naam}}}");
         assert_eq!(c.fields.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["naam", "1", "foto"]);
     }
     #[test]
-    fn finds_het_template_below_the_cursor() {
+    fn finds_template_at_cursor() {
         let t = "é😀 {{A|x={{B|1}}|y = 2 }} z";
         let p = spot(t, 5).unwrap();
         assert_eq!((p.begin, p.name.as_str(), p.values), (4, "A", w(&[("x", "{{B|1}}"), ("y", "2")])));

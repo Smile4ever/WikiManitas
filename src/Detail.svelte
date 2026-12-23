@@ -51,9 +51,9 @@
     if (r.status === 'conflict') { await ready(`${r.title}: ${r.note} The proposal is under Conflict.`); return; }
     await ready(r.status === 'trial' ? `${r.title}: approved in test mode, not published.` : `${r.title}: published.`);
   });
-  const reject = () => call(async () => { await invoke('approve_off', { id: item.id, reason }); dropped = true; await ready(`${item.title}: rejected.`); });
-  const back = () => call(async () => { await invoke('set_back', { id: item.id }); await ready(`${item.title}: put back.`); });
-  const reverting = () => call(async () => { const r = await invoke('sentence_reverting', { id: item.id }); await ready(r); });
+  const reject = () => call(async () => { await invoke('reject_sentence', { id: item.id, reason }); dropped = true; await ready(`${item.title}: rejected.`); });
+  const back = () => call(async () => { await invoke('requeue', { id: item.id }); await ready(`${item.title}: put back.`); });
+  const reverting = () => call(async () => { const r = await invoke('sentence_revert', { id: item.id }); await ready(r); });
   async function edit() {
     if (!open) return;
     if (!text) text = item.sentence;
@@ -79,7 +79,7 @@
       {#if item.revision}<button class="link" onclick={() => link('edit')}>View change</button>{/if}
     </p>
     {#if oldDraft && open}<p class="block caution">Your earlier edits have been restored. <button class="link" onclick={() => { text = item.updated; summary = item.summary; }}>Discard</button></p>{/if}
-    {#if item.rejectreason}<p class="block caution">Rejected: {item.rejectreason}</p>{/if}
+    {#if item.reject_reason}<p class="block caution">Rejected: {item.reject_reason}</p>{/if}
     {#if item.note}<p class="block caution">{item.note}</p>{/if}
 
     <h3>Now in the article</h3>
@@ -137,7 +137,7 @@
   textarea { padding: 10px 13px; resize: vertical; }
   del { background: var(--dropped); }
   ins { background: var(--at); }
-  .caution { background: var(--let-op); margin: 8px 0 0; font-size: 14px; }
+  .caution { background: var(--warning); margin: 8px 0 0; font-size: 14px; }
   ul.caution { padding-inline-start: 30px; }
   blockquote { margin: 6px 0; padding-inline-start: 14px; border-inline-start: 2px solid var(--edge); }
   .url { font-size: 13px; overflow-wrap: anywhere; }

@@ -19,6 +19,7 @@ pub mod translate;
 pub mod proposal;
 pub mod workbench;
 pub mod wiki;
+pub mod update;
 pub mod wdwrite;
 pub mod wikidata;
 
@@ -49,7 +50,7 @@ impl AppState {
     fn db(&self) -> MutexGuard<'_, Db> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
     }
-    async fn loggedin(&self, i: &Settings) -> Res<Arc<Wiki>> {
+    async fn logged_in(&self, i: &Settings) -> Res<Arc<Wiki>> {
         let ww = secret(if i.main { "wikipedia_main" } else { "wikipedia" });
         let key = format!("{}\n{}\n{ww}", i.api_url, i.user);
         let mut s = self.session.lock().await;
@@ -62,7 +63,7 @@ impl AppState {
         Ok(w)
     }
     /// Keeps the configured pause between two edits.
-    async fn waiting_turn(&self, i: &Settings) {
+    async fn wait_turn(&self, i: &Settings) {
         let pause = std::time::Duration::from_secs(i.pause);
         let over = { let l = self.last.lock().unwrap_or_else(|e| e.into_inner()); l.map_or(Default::default(), |t| pause.saturating_sub(t.elapsed())) };
         tokio::time::sleep(over).await;
@@ -143,7 +144,7 @@ fn stopswitch(s: State<AppState>) -> Option<Stopswitch> {
     s.stopswitch.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 #[tauri::command]
-fn stopswitch_clear(s: State<AppState>) -> Res<()> {
+fn stopswitch_reset(s: State<AppState>) -> Res<()> {
     if let Some(n) = s.stopswitch.lock().unwrap_or_else(|e| e.into_inner()).take() {
         s.db().set_value(&n.key, &n.revision.to_string())?;
     }
@@ -153,11 +154,12 @@ fn stopswitch_clear(s: State<AppState>) -> Res<()> {
 fn open_address(app: AppHandle, s: State<AppState>, what: String, wiki: Option<String>) -> Res<()> {
     use tauri_plugin_opener::OpenerExt;
     let from = s.stopswitch.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|n| n.wiki.clone()).filter(|_| what == "talk").unwrap_or_default();
-    let i = s.db().settings()?.before(if what == "dumps" { wiki.as_deref().unwrap_or("") } else { &from })?;
+    let i = s.db().settings()?.for_wiki(if what == "dumps" { wiki.as_deref().unwrap_or("") } else { &from })?;
     let mut u = url::Url::parse(&i.api_url.replace("api.php", "index.php")).map_err(|_| "Invalid API address")?;
     match what.as_str() {
         "talk" => { u.query_pairs_mut().append_pair("title", &format!("User talk:{}", account(&i))); }
         "dumps" => u = url::Url::parse(&format!("https://dumps.wikimedia.org/{}/", i.site())).map_err(|_| "Unknown address")?,
+        "release" => u = url::Url::parse(&format!("{}/latest", update::RELEASES)).map_err(|_| "Unknown address")?,
         _ => return Err("Unknown address".into()),
     }
     app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())
@@ -167,7 +169,7 @@ fn open_address(app: AppHandle, s: State<AppState>, what: String, wiki: Option<S
 #[tauri::command]
 fn open_wiki(app: AppHandle, s: State<AppState>, wiki: Option<String>, title: String, diff: Option<i64>, old: Option<i64>) -> Res<()> {
     use tauri_plugin_opener::OpenerExt;
-    let mut u = url::Url::parse(&s.db().settings()?.before(wiki.as_deref().unwrap_or(""))?.api_url.replace("api.php", "index.php")).map_err(|_| "Invalid API address")?;
+    let mut u = url::Url::parse(&s.db().settings()?.for_wiki(wiki.as_deref().unwrap_or(""))?.api_url.replace("api.php", "index.php")).map_err(|_| "Invalid API address")?;
     {
         let mut q = u.query_pairs_mut();
         match (diff, old) {
@@ -217,7 +219,7 @@ async fn dump_search(app: AppHandle, s: State<'_, AppState>, task: Option<i64>, 
     let (hits, n, stopped) = tauri::async_runtime::spawn_blocking(move || {
         let s = app2.state::<AppState>();
         let last = std::cell::Cell::new(std::time::Instant::now());
-        dump::scandump(&question, task.is_none().then_some(&words[..]), year, |done, total, n, t| {
+        dump::search_dump(&question, task.is_none().then_some(&words[..]), year, |done, total, n, t| {
             if last.get().elapsed().as_millis() > 300 {
                 last.set(std::time::Instant::now());
                 report(&app2, format!("{n} pagina's gelezen, {t} gevonden, {}%", done * 100 / total.max(1)), (done * 100 / total.max(1)) as usize, 100);
@@ -491,7 +493,7 @@ async fn make_proposal(w: &Wiki, ai: &Assistant, mut it: Item, earlier: &[serde_
     it.origin = origin.into();
     it.draft.clear();
     it.ai_new.clear();
-    it.rejectreason.clear();
+    it.reject_reason.clear();
     it.reason = o.reason.clone();
     it.kind = o.kind.clone();
     it.note.clear();
@@ -528,7 +530,7 @@ async fn make_proposals(app: AppHandle, s: State<'_, AppState>) -> Res<String> {
     let w = Wiki::new(&i.api_url, &i.user)?;
     let row = s.db().list("candidate", i.per_round)?;
     let (total, mut good) = (row.len(), 0);
-    let earlier = if i.ai_learn { s.db().sentenceexamples()? } else { vec![] };
+    let earlier = if i.ai_learn { s.db().sentence_examples()? } else { vec![] };
     if total == 0 {
         return Err("There are no candidates. Search the categories first.".into());
     }
@@ -590,12 +592,12 @@ async fn approve(s: State<'_, AppState>, id: i64, text: String, summary: String)
     if i.testmode {
         it.status = "trial".into();
     } else {
-        s.verify_stopswitch(&i, s.loggedin(&i).await?.as_ref()).await?;
-        s.waiting_turn(&i).await;
-        let mut r = s.loggedin(&i).await?.edit(it.page_id, &it.sentence, &it.updated, &it.summary, i.botflag).await;
+        s.verify_stopswitch(&i, s.logged_in(&i).await?.as_ref()).await?;
+        s.wait_turn(&i).await;
+        let mut r = s.logged_in(&i).await?.edit(it.page_id, &it.sentence, &it.updated, &it.summary, i.botflag).await;
         if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
             s.session.lock().await.clear();
-            r = s.loggedin(&i).await?.edit(it.page_id, &it.sentence, &it.updated, &it.summary, i.botflag).await;
+            r = s.logged_in(&i).await?.edit(it.page_id, &it.sentence, &it.updated, &it.summary, i.botflag).await;
         }
         match r? {
             Storage::Succeeded(r) => {
@@ -613,19 +615,19 @@ async fn approve(s: State<'_, AppState>, id: i64, text: String, summary: String)
 }
 
 #[tauri::command]
-fn approve_off(s: State<AppState>, id: i64, reason: String) -> Res<()> {
+fn reject_sentence(s: State<AppState>, id: i64, reason: String) -> Res<()> {
     let db = s.db();
     let mut it = db.fetch(id)?;
     if matches!(it.status.as_str(), "published" | "reverted") {
         return Err("This is already published; revert it on Wikipedia.".into());
     }
     it.status = "rejected".into();
-    it.rejectreason = reason.trim().chars().take(300).collect();
+    it.reject_reason = reason.trim().chars().take(300).collect();
     db.save(&it)
 }
 /// Puts a handled item back in the queue.
 #[tauri::command]
-fn set_back(s: State<AppState>, id: i64) -> Res<()> {
+fn requeue(s: State<AppState>, id: i64) -> Res<()> {
     let db = s.db();
     let mut it = db.fetch(id)?;
     if matches!(it.status.as_str(), "published" | "reverted") {
@@ -639,25 +641,25 @@ fn set_back(s: State<AppState>, id: i64) -> Res<()> {
 /// Reverts one of your own edits, with one new attempt if the session expired.
 async fn reverting(s: &AppState, mut i: Settings, page_id: i64, revision: i64, summary: &str, main: bool) -> Res<Storage> {
     if main {
-        i = i.asif_main();
+        i = i.as_main_account();
     }
     if i.testmode {
         return Err("Turn off test mode first to revert an edit.".into());
     }
     let _slot = s.saving.lock().await;
-    s.waiting_turn(&i).await;
+    s.wait_turn(&i).await;
     // No stop switch here: after a complaint you want to be able to revert.
     let short: String = format!("{}: {summary}", if i.other.is_some() { "Reverted own edit" } else { "Eigen bewerking teruggedraaid" }).chars().take(480).collect();
-    let r = s.loggedin(&i).await?.turn_back(page_id, revision, &short, i.botflag).await;
+    let r = s.logged_in(&i).await?.revert_edit(page_id, revision, &short, i.botflag).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
         s.session.lock().await.clear();
-        return s.loggedin(&i).await?.turn_back(page_id, revision, &short, i.botflag).await;
+        return s.logged_in(&i).await?.revert_edit(page_id, revision, &short, i.botflag).await;
     }
     r
 }
 
 #[tauri::command]
-async fn sentence_reverting(s: State<'_, AppState>, id: i64) -> Res<String> {
+async fn sentence_revert(s: State<'_, AppState>, id: i64) -> Res<String> {
     let mut it = s.db().fetch(id)?;
     let (Some(rev), true) = (it.revision.filter(|r| *r > 0), it.status == "published") else {
         return Err("Only a published edit can be reverted.".into());
@@ -698,7 +700,7 @@ fn usage(s: State<AppState>) -> Res<Vec<UsageRow>> {
 #[tauri::command]
 fn sentences_insight(s: State<AppState>) -> Res<workbench::Insight> {
     let db = s.db();
-    let mut q = db.0.prepare("SELECT signal,status,ai_new<>'',title,rejectreason FROM item WHERE status IN ('trial','published','rejected','reverted') ORDER BY changed DESC").map_err(|e| e.to_string())?;
+    let mut q = db.0.prepare("SELECT signal,status,ai_new<>'',title,reject_reason FROM item WHERE status IN ('trial','published','rejected','reverted') ORDER BY changed DESC").map_err(|e| e.to_string())?;
     let rows = q.query_map([], |r| Ok((vec![r.get::<_, String>(0)?], r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(|e| e.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
     // "zal in 2009" and "zal in 2011" belong to the same signal.
     let digits = regex::Regex::new(r"\b(?:19|20)\d\d\b").unwrap();
@@ -732,7 +734,7 @@ pub fn run() {
                 None => app.path().app_data_dir()?,
             };
             std::fs::create_dir_all(&map)?;
-            let workdir = map.join("claude-werkmap");
+            let workdir = map.join("claude-workdir");
             std::fs::create_dir_all(&workdir)?;
             let db = Db::open(&map.join("wikimanitas.db"))?;
             app.manage(AppState { db: Mutex::new(db), busy: false.into(), stop: false.into(), saving: Default::default(), workdir, session: Default::default(), last: Default::default(), stopswitch: Default::default(), iabot: Default::default() });
@@ -740,20 +742,20 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             secret_status, secret_set, claude_status, uilanguage, assessment::assess, assessment::assess_source, assessment::assess_ai, wiki_add, vandal::vandal_summary, settings, save_settings, list, counts, stop, test_wiki, find, make_proposals,
-            verify, approve, approve_off, set_back, open_link,
-            sentence_reverting, sentence_draft, sentences_insight, usage, workbench::page_reverting, workbench::page_draft, workbench::task_insight,
-            stopswitch, stopswitch_clear, open_address, choose_dump, dump_search,
-            workbench::problemlist_loading, workbench::problemlist_finish,
-            vandal::vandal_fetching, vandal::vandal_viewing, vandal::vandal_contributions, wikidata::wd_item, wikidata::wd_find, wikidata::wd_audit, wdwrite::wd_set, wdwrite::wd_new, wdwrite::wd_add, wdwrite::wd_back, wdwrite::wd_candidates, wdwrite::wd_property, wdwrite::wd_compare, wikidata::wd_ai,
+            verify, approve, reject_sentence, requeue, open_link,
+            sentence_revert, sentence_draft, sentences_insight, usage, workbench::page_revert, workbench::page_draft, workbench::task_insight,
+            update::update_check, update::app_version, stopswitch, stopswitch_reset, open_address, choose_dump, dump_search,
+            workbench::problemlist_load, workbench::problemlist_finish,
+            vandal::vandal_fetch, vandal::vandal_view, vandal::vandal_contributions, wikidata::wd_item, wikidata::wd_find, wikidata::wd_check, wdwrite::wd_set, wdwrite::wd_new, wdwrite::wd_add, wdwrite::wd_revert, wdwrite::wd_candidates, wdwrite::wd_property, wdwrite::wd_compare, wikidata::wd_ai,
             templatehelp::template_find, templatehelp::template_info, templatehelp::template_spot, templatehelp::template_build,
-            article::articles, article::article_new, article::article, article::article_save, article::article_dropped, article::article_check, article::article_outline, article::article_source, article::article_source_set, article::article_source_dropped, article::article_footnote,
-            article::article_chat, article::article_proposal, article::article_translation, article::article_example, article::article_place,
-            translate::translate_new, translate::translations, translate::translation, translate::translate_save, translate::translate_title, translate::translate_dropped, translate::translate_check, translate::translate_ai, translate::translate_example, translate::translate_place, open_source,
-            workbench::single_help, workbench::summaries, workbench::task_reverting, workbench::storage, workbench::storage_cleanup, workbench::log, vandal::vandal_ai, vandal::vandal_seen, vandal::vandal_reverting, vandal::vandal_message, vandal::test_main,
+            article::articles, article::article_new, article::article, article::article_save, article::article_delete, article::article_check, article::article_outline, article::article_source, article::article_source_set, article::article_source_delete, article::article_footnote,
+            article::article_chat, article::article_proposal, article::article_translation, article::article_example, article::article_publish,
+            translate::translate_new, translate::translations, translate::translation, translate::translate_save, translate::translate_title, translate::translate_delete, translate::translate_check, translate::translate_ai, translate::translate_example, translate::translate_publish, open_source,
+            workbench::single_help, workbench::summaries, workbench::task_revert, workbench::storage, workbench::storage_cleanup, workbench::log, vandal::vandal_ai, vandal::vandal_seen, vandal::vandal_revert, vandal::vandal_message, vandal::test_main,
             iabot::iabot_open, iabot::iabot_check, workbench::single_open, workbench::overview, open_wiki, tabs, tabs_save,
-            workbench::typo_loading, workbench::typo_info, workbench::list_combining, workbench::list_sorting, workbench::list_splitting,
-            workbench::tasks, workbench::task_new, workbench::task_save, workbench::task_dropped, workbench::fixes, workbench::importfile,
-            workbench::list_making, workbench::list_paste, workbench::list_filtering, workbench::preparing, workbench::trial,
+            workbench::typo_load, workbench::typo_info, workbench::list_combine, workbench::list_sort, workbench::list_split,
+            workbench::tasks, workbench::task_new, workbench::task_save, workbench::task_delete, workbench::fixes, workbench::importfile,
+            workbench::list_build, workbench::list_paste, workbench::list_filter, workbench::preparing, workbench::trial,
             workbench::pages, workbench::page, workbench::page_notes, workbench::page_approve, workbench::page_status,
             workbench::example, workbench::open_page, workbench::exportfile
         ])
@@ -762,7 +764,7 @@ pub fn run() {
 }
 
 #[cfg(test)]
-mod taaltests {
+mod language_tests {
     #[test]
     fn language_before_ai() {
         assert_eq!(super::langrule("nl", None), "");

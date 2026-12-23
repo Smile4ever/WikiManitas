@@ -10,16 +10,16 @@
   onMount(async () => { typoInfo(); fixes = ((await call('fixes')) ?? []).filter((f) => !wiki || f.everywhere); });
 
   const list = (field) => ({ get v() { return config[field].join('\n'); }, set v(s) { config[field] = s.split('\n'); vies(); } });
-  const added = list('cat_added'), dropped = list('cat_dropped'), replace = list('cat_replace'), files = list('files'), avoid = list('skip_templates_over'), dpOnly = list('dp_only');
+  const added = list('category_added'), dropped = list('category_removed'), replace = list('cat_replace'), files = list('files'), avoid = list('skip_templates_over'), dpOnly = list('dp_only');
   const ACTIONS = [['param_fill', 'Fill in parameter if empty'], ['param_set', 'Always set parameter'], ['param_rename', 'Rename parameter'], ['param_dropped', 'Remove parameter'], ['rename', 'Rename template'], ['remove', 'Remove template']];
   let typo = $state(null);
   let loading = $state(false);
   async function typoInfo() { typo = config.typo_page.trim() ? await call('typo_info', { wiki, title: config.typo_page }) : null; }
-  async function typoLoading() { loading = true; const r = await call('typo_loading', { wiki, title: config.typo_page }); if (r) say(r); loading = false; await typoInfo(); }
-  const updated = () => { config.rules.push({ find: '', door: '', regex: false, casesensitive: true, on: true, minor: false, noteblob: '', asif_contains: '', asif_not_contains: '', in_template: '', repeat: 1, sub: [] }); vies(); };
+  async function typoLoad() { loading = true; const r = await call('typo_load', { wiki, title: config.typo_page }); if (r) say(r); loading = false; await typoInfo(); }
+  const updated = () => { config.rules.push({ find: '', door: '', regex: false, casesensitive: true, on: true, minor: false, problem_note: '', asif_contains: '', asif_not_contains: '', in_template: '', repeat: 1, sub: [] }); vies(); };
   const shift = (i, d) => { const [r] = config.rules.splice(i, 1); config.rules.splice(i + d, 0, r); vies(); };
   function fix(id, on) { config.fixes = on ? [...config.fixes, id] : config.fixes.filter((x) => x !== id); vies(); }
-  async function attempt_() {
+  async function attempt() {
     test.out = (await call('trial', { wiki, config: $state.snapshot(config), title: test.title, text: test.text })) ?? null;
   }
   async function file(e) {
@@ -54,7 +54,7 @@
     <legend>Spelling list</legend>
     <label>Wiki page with &lt;Typo&gt; rules<input bind:value={config.typo_page} onchange={typoInfo} placeholder="Leave empty to use no list" /></label>
     {#if config.typo_page.trim()}
-      <p class="row"><button type="button" disabled={loading} onclick={typoLoading}>{typo ? 'Update' : 'Load'}</button> <span class="muted">{typo ? `${typo[0]} rules, updated on ${typo[1]}.` : 'Not loaded yet.'}</span></p>
+      <p class="row"><button type="button" disabled={loading} onclick={typoLoad}>{typo ? 'Update' : 'Load'}</button> <span class="muted">{typo ? `${typo[0]} rules, updated on ${typo[1]}.` : 'Not loaded yet.'}</span></p>
     {/if}
   </fieldset>
 
@@ -146,7 +146,7 @@
     <legend>Try out rules</legend>
     <label>Page title<input bind:value={test.title} /></label>
     <label>Example text<textarea class="mono" rows="4" bind:value={test.text}></textarea></label>
-    <p><button type="button" onclick={attempt_} disabled={!test.text}>Try out</button></p>
+    <p><button type="button" onclick={attempt} disabled={!test.text}>Try out</button></p>
     {#if test.out}
       <p class="block mono out">{#each diff(test.text, test.out.text).updated as s}{#if s.w}<ins>{s.t}</ins>{:else}{s.t}{/if}{/each}</p>
       <p>{test.out.skip ? `Would be skipped: ${test.out.skip}.` : test.out.actions.length ? test.out.summary : 'No change.'}</p>

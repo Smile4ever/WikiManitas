@@ -1160,5 +1160,18 @@
 "Bengali": "Bengaals",
 "Portuguese": "Portugees",
 "Indonesian": "Indonesisch",
-"Dutch": "Nederlands"
+"Dutch": "Nederlands",
+"Version {0} of WikiManitas is available.": "Versie {0} van WikiManitas is beschikbaar.",
+"View it on GitHub": "Bekijken op GitHub",
+"About WikiManitas": "Over WikiManitas",
+"Version {0}": "Versie {0}",
+"Look on GitHub once a day for a newer version": "Eén keer per dag op GitHub kijken of er een nieuwere versie is",
+"The app only reads the number of the newest release. You download and install it yourself.": "De app leest alleen het nummer van de nieuwste versie. Je downloadt en installeert ze zelf.",
+"Check now": "Nu kijken",
+"Version {0} is available.": "Versie {0} is beschikbaar.",
+"You have the newest version.": "Je hebt de nieuwste versie.",
+"GitHub cannot be reached.": "GitHub is niet bereikbaar.",
+"GitHub returned HTTP {0}": "GitHub gaf HTTP {0}",
+"Unreadable answer from GitHub.": "Onleesbaar antwoord van GitHub.",
+"This database was made by a newer version of WikiManitas. Install that version again.": "Deze database komt van een nieuwere versie van WikiManitas. Installeer die versie opnieuw."
 }

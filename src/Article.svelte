@@ -14,18 +14,18 @@
   let list = $state([]);
   let title = $state('');
   let loading = $state(false);
-  let sureDropped = $state(null);
+  let sureDelete = $state(null);
   let part = $state(untrack(() => tab.s.part ?? 'chat'));
   let question = $state(untrack(() => tab.s.question ?? ''));
   let viewed = $state(null);
-  let sureOver = $state(false);
+  let sureAccept = $state(false);
   let example = $state('');
   let check = $state([]);
   let sourceUrl = $state('');
   let vert = $state({ input: '', language: 'en' });
   let sandbox = $state(true);
   let summary = $state('');
-  let ownSam = $state(false);
+  let ownSummary = $state(false);
   let busy = $state(false);
   let field = $state();
   let bar = $state();
@@ -49,8 +49,8 @@
     if (d === 'itself') { part = 'sources'; await tick(); field?.focus(); }
   }
   async function dropped(id) {
-    if (sureDropped !== id) { sureDropped = id; return; }
-    sureDropped = null; await call('article_dropped', { id }); await load();
+    if (sureDelete !== id) { sureDelete = id; return; }
+    sureDelete = null; await call('article_delete', { id }); await load();
   }
 
   // Saving happens by itself; also when switching tabs.
@@ -86,13 +86,13 @@
     }
     await tick(); conversation?.scrollTo(0, conversation.scrollHeight);
   }
-  function look(b) { viewed = b; sureOver = false; example = ''; }
+  function look(b) { viewed = b; sureAccept = false; example = ''; }
   async function decision(b, over) {
     await save();
     // You typed on since the proposal: accepting then asks for a second click.
-    if (over && b.base !== a.text && !sureOver) { sureOver = true; return; }
+    if (over && b.base !== a.text && !sureAccept) { sureAccept = true; return; }
     await call('article_proposal', { id: a.id, message: b.id, over });
-    viewed = null; sureOver = false;
+    viewed = null; sureAccept = false;
     if (over) previousText = null;
     await load();
   }
@@ -107,9 +107,9 @@
     return true;
   }
   const has = (url) => a.sources.some((b) => b.url === url);
-  async function sourceDropped(nr) {
+  async function deleteSource(nr) {
     await save();
-    if ((await invoke('article_source_dropped', { id: a.id, nr }).then(() => true, (e) => say(e, true)))) a.sources = a.sources.filter((b) => b.nr !== nr);
+    if ((await invoke('article_source_delete', { id: a.id, nr }).then(() => true, (e) => say(e, true)))) a.sources = a.sources.filter((b) => b.nr !== nr);
   }
   async function footnote(nr) {
     viewed = null; example = '';
@@ -143,13 +143,13 @@
   const outTranslation = $derived(a?.text.match(/\{\{Bronvermelding anderstalige Wikipedia\|taal=([^|}]+)\|titel=([^|}]+)/));
   // Summaries end up on Wikipedia and therefore stay Dutch.
   $effect(() => {
-    if (!a || ownSam) return;
+    if (!a || ownSummary) return;
     summary = [nl('nieuw artikel'), outTranslation ? nl(`deels vertaald vanaf [[:${outTranslation[1]}:${outTranslation[2]}]]`) : '', a.ai ? nl(`met hulp van AI, ${a.checked ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}`) : ''].filter(Boolean).join('; ');
   });
   async function place() {
     busy = true;
     await save();
-    const r = await call('article_place', { id: a.id, sandbox, summary });
+    const r = await call('article_publish', { id: a.id, sandbox, summary });
     busy = false;
     if (r) { say(r); const n = await call('article', { id: a.id }); if (n) a.placed = n.placed; }
   }
@@ -168,7 +168,7 @@
       {#if viewed}
         <div class="proposal">
           <p class="row"><strong>AI proposal</strong><span class="space"></span>
-            <button class="main" onclick={() => decision(viewed, true)}>{sureOver ? 'Accept anyway, my later changes are lost' : 'Accept'}</button><button onclick={() => decision(viewed, false)}>Do not accept</button><button onclick={() => (viewed = null)}>Decide later</button></p>
+            <button class="main" onclick={() => decision(viewed, true)}>{sureAccept ? 'Accept anyway, my later changes are lost' : 'Accept'}</button><button onclick={() => decision(viewed, false)}>Do not accept</button><button onclick={() => (viewed = null)}>Decide later</button></p>
           {#if viewed.notes.length}<ul class="block caution">{#each viewed.notes as m}<li>{tm(m)}</li>{/each}</ul>{/if}
           <Diff {rows} />
         </div>
@@ -214,7 +214,7 @@
               <label>Source {b.nr}<input aria-label="Title of source {b.nr}" bind:value={b.title} onchange={() => call('article_source_set', { id: a.id, nr: b.nr, title: b.title, publisher: b.publisher })} /></label>
               <label>Publisher<input aria-label="Publisher of source {b.nr}" bind:value={b.publisher} onchange={() => call('article_source_set', { id: a.id, nr: b.nr, title: b.title, publisher: b.publisher })} /></label>
               <p class="muted address">{b.url}{#if !b.text}<br />Not readable for the AI.{/if}</p>
-              <p class="row"><button class="minor" onclick={() => footnote(b.nr)}>Footnote</button><button class="minor" onclick={() => sourceDropped(b.nr)}>Remove</button></p>
+              <p class="row"><button class="minor" onclick={() => footnote(b.nr)}>Footnote</button><button class="minor" onclick={() => deleteSource(b.nr)}>Remove</button></p>
             </div>
           {/each}
         </div>
@@ -238,7 +238,7 @@
   <footer>
     <label class="checkrow"><input type="checkbox" bind:checked={a.checked} disabled={!a.text.trim()} /> Whole text checked against the sources</label>
     <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox</option><option value={false}>Article</option></select></label>
-    <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSam = true)} maxlength="480" /></label>
+    <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
     <button class="main" disabled={busy || !a.text.trim() || !summary.trim() || (!sandbox && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
     {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button>{/if}
     <span class="muted">Becomes {target}</span>
@@ -254,7 +254,7 @@
     <p class="muted">You can combine everything afterwards: it comes together in one text.</p>
     {#if list.length}
       <h3>Your drafts</h3>
-      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button> {#if x.placed}<span class="muted">published</span>{/if} <button class="minor" onclick={() => dropped(x.id)}>{sureDropped === x.id ? 'Yes, delete' : 'Remove'}</button></li>{/each}</ul>
+      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button> {#if x.placed}<span class="muted">published</span>{/if} <button class="minor" onclick={() => dropped(x.id)}>{sureDelete === x.id ? 'Yes, delete' : 'Remove'}</button></li>{/each}</ul>
     {/if}
     <p><button class="link" onclick={() => open('translation')}>Separate translations</button></p>
   </section>

@@ -13,13 +13,13 @@ export const active = () => tabs.list.find((t) => t.id === tabs.active);
 export const tabWiki = () => active()?.wiki ?? '';
 /** "en" for en.wikipedia.org; other wikis in full. */
 export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
-const EEN = ['settings', 'log', 'article', 'translation', 'wikidata', 'sentences', 'assessment'];
+const HOME_ONLY = ['settings', 'log', 'article', 'translation', 'wikidata', 'sentences', 'assessment'];
 
-const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: EEN.includes(kind) ? '' : wiki });
+const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki });
 export function choose(id) { if (id !== tabs.active) { tabs.active = id; say(''); } }
 /** Opens a screen on the wiki of this tab. A new tab always starts on the home wiki. */
 export function open(kind, s = {}, name = NAMES[kind], wiki = kind === 'start' ? '' : tabWiki()) {
-  if (EEN.includes(kind)) wiki = '';
+  if (HOME_ONLY.includes(kind)) wiki = '';
   const er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'start') || (['page', 'translation', 'article'].includes(kind) && s?.id && t.s.id === s.id)));
   if (er) {
     const now = active();

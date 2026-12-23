@@ -913,5 +913,14 @@
 "Another value still has priority there; change the rank on Wikidata itself if the new one applies.": "那里仍有另一个值优先；如果新值适用，请在 Wikidata 上调整等级。",
 "This is the current value: give it priority": "这是当前有效的值：给予优先",
 "Compare infobox": "比较信息框",
-"Enter from when the value applies before giving it priority.": "请先填写该值的适用日期，再给予优先。"
+"Enter from when the value applies before giving it priority.": "请先填写该值的适用日期，再给予优先。",
+"Version {0} of WikiManitas is available.": "WikiManitas {0} 版已发布。",
+"View it on GitHub": "在 GitHub 上查看",
+"About WikiManitas": "关于 WikiManitas",
+"Version {0}": "版本 {0}",
+"Look on GitHub once a day for a newer version": "每天在 GitHub 上检查一次新版本",
+"The app only reads the number of the newest release. You download and install it yourself.": "应用只读取最新版本号。下载和安装由你自己完成。",
+"Check now": "立即检查",
+"Version {0} is available.": "{0} 版已发布。",
+"You have the newest version.": "你使用的是最新版本。"
 }

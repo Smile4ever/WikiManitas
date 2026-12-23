@@ -1,7 +1,7 @@
 <script>
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
-  import { shared, say, call, inField, letter, isApprove } from './shared.svelte.js';
+  import { shared, say, call, inField, letter, isApproveKey } from './shared.svelte.js';
   import { alreadyOpen, open } from './tabs.svelte.js';
   import Points from './Points.svelte';
   import PageDetail from './PageDetail.svelte';
@@ -40,12 +40,12 @@
     await load();
   }
   async function reverting(p) {
-    const r = await call('page_reverting', { id: p.id });
+    const r = await call('page_revert', { id: p.id });
     if (r) say(r);
     await load();
   }
   function onkey(e) {
-    if (isApprove(e)) detail?.onkey('g');
+    if (isApproveKey(e)) detail?.onkey('g');
     else if (!inField(e) && letter(e, 'gbvd')) detail?.onkey(e.key.toLowerCase());
     else return;
     e.preventDefault();
