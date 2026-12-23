@@ -58,6 +58,7 @@
     const u = [
       listen('progress', (e) => (shared.progress = { ...e.payload, text: tm(e.payload.text) })),
       // Also arrives when the tab with vandalism is not active.
+      listen('quarry', (e) => { if (shared.quarry) shared.quarry = { ...shared.quarry, ...e.payload }; }),
       listen('verdict', (e) => { const v = tabs.list.find((t) => t.kind === 'vandalism' && t.wiki === e.payload.wiki); if (v?.s.verdicts) v.s.verdicts[e.payload.rev] = e.payload; }),
     ];
     return () => u.forEach((x) => x.then((f) => f()));

@@ -13,6 +13,7 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - Quarry: the latest result of a query or one particular run, with its date, database and size before you use it
   - choose the table and the column with the page; add to the list, or keep or remove the pages in the result
   - the other columns are shown while reviewing, and `%%quarry:column%%` puts their values into your edits
+  - runs a query in Quarry's own window: you log in and click there, and the result comes back into the app
   - makes ready-to-run queries per category: without an image or a Wikidata item, short, not edited for years, with a template, with red links or links to disambiguation pages
 - Database dump (`pages-articles`), without unpacking it first
 - Each source can add to, narrow or shorten the list; compare with another task, sort, split and export

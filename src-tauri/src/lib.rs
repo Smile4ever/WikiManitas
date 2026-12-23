@@ -44,6 +44,8 @@ pub struct AppState {
     session: tokio::sync::Mutex<HashMap<String, Arc<Wiki>>>,
     /// Titles that still have to be filled in in IABot's window.
     iabot: Mutex<Vec<String>>,
+    /// Query that still has to be filled in in Quarry's window: the SQL and the database.
+    quarry: Mutex<Option<(String, String)>>,
     last: Mutex<Option<std::time::Instant>>,
     stopswitch: Mutex<Option<Stopswitch>>,
 }
@@ -741,7 +743,7 @@ pub fn run() {
             let workdir = map.join("claude-workdir");
             std::fs::create_dir_all(&workdir)?;
             let db = Db::open(&map.join("wikimanitas.db"))?;
-            app.manage(AppState { db: Mutex::new(db), busy: false.into(), stop: false.into(), saving: Default::default(), workdir, session: Default::default(), last: Default::default(), stopswitch: Default::default(), iabot: Default::default() });
+            app.manage(AppState { db: Mutex::new(db), busy: false.into(), stop: false.into(), saving: Default::default(), workdir, session: Default::default(), last: Default::default(), stopswitch: Default::default(), iabot: Default::default(), quarry: Default::default() });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -749,7 +751,7 @@ pub fn run() {
             verify, approve, reject_sentence, requeue, open_link,
             sentence_revert, sentence_draft, sentences_insight, usage, workbench::page_revert, workbench::page_draft, workbench::task_insight,
             update::update_check, update::app_version, stopswitch, stopswitch_reset, open_address, choose_dump, dump_search,
-            quarry::quarry_look, quarry::quarry_sql, workbench::problemlist_load, workbench::problemlist_finish,
+            quarry::quarry_look, quarry::quarry_run, quarry::quarry_sql, workbench::problemlist_load, workbench::problemlist_finish,
             vandal::vandal_fetch, vandal::vandal_view, vandal::vandal_contributions, wikidata::wd_item, wikidata::wd_find, wikidata::wd_check, wdwrite::wd_set, wdwrite::wd_new, wdwrite::wd_add, wdwrite::wd_revert, wdwrite::wd_candidates, wdwrite::wd_property, wdwrite::wd_compare, wikidata::wd_ai,
             templatehelp::template_find, templatehelp::template_info, templatehelp::template_spot, templatehelp::template_build,
             article::articles, article::article_new, article::article, article::article_save, article::article_delete, article::article_check, article::article_outline, article::article_source, article::article_source_set, article::article_source_delete, article::article_footnote,

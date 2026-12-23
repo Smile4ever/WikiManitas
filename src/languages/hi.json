@@ -940,8 +940,6 @@
 "Make query": "क्वेरी बनाएँ",
 "Query": "क्वेरी",
 "Copy query": "क्वेरी कॉपी करें",
-"New query on Quarry": "Quarry पर नई क्वेरी",
-"Log in on Quarry with your Wikimedia account, enter {0} as the database, paste the query and run it. Then put the address of that page above. Subcategories are not included.": "अपने विकिमीडिया खाते से Quarry पर लॉग इन करें, डेटाबेस में {0} लिखें, क्वेरी चिपकाएँ और चलाएँ। फिर उस पृष्ठ का पता ऊपर डालें। उपश्रेणियाँ शामिल नहीं हैं।",
 "Without an image": "बिना चित्र के",
 "Without a Wikidata item": "बिना विकिडेटा आइटम के",
 "Shorter than a number of bytes": "दी गई बाइट संख्या से छोटे",
@@ -960,5 +958,11 @@
 "This result has no column {0}. The columns are: {1}.": "इस परिणाम में {0} स्तंभ नहीं है। स्तंभ हैं: {1}।",
 "{0} rows without a usable page were left out.": "बिना उपयोगी पृष्ठ वाली {0} पंक्तियाँ छोड़ दी गईं।",
 "Enter a category first.": "पहले एक श्रेणी भरें।",
-"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "मान के रूप में विकिडेटा का डेटा ले सकते हैं: %%wikidata:P569%% कड़ी सहित, %%wikidata:P569:text%% कड़ी रहित। विकिडेटा में कुछ न हो तो उस पृष्ठ पर क्रिया छोड़ दी जाती है। Quarry की सूची में %%quarry:स्तंभ%% उस स्तंभ का मान देता है, नियमों और श्रेणियों में भी।"
+"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "मान के रूप में विकिडेटा का डेटा ले सकते हैं: %%wikidata:P569%% कड़ी सहित, %%wikidata:P569:text%% कड़ी रहित। विकिडेटा में कुछ न हो तो उस पृष्ठ पर क्रिया छोड़ दी जाती है। Quarry की सूची में %%quarry:स्तंभ%% उस स्तंभ का मान देता है, नियमों और श्रेणियों में भी।",
+"Click \"Submit Query\" in Quarry's window. The result appears here once it is finished.": "Quarry की विंडो में \"Submit Query\" पर क्लिक करें। पूरा होने पर परिणाम यहाँ दिखेगा।",
+"This query belongs to someone else. Click \"Fork\" in Quarry's window for your own copy, and then \"Submit Query\".": "यह क्वेरी किसी और की है। अपनी प्रति के लिए Quarry की विंडो में \"Fork\" पर, फिर \"Submit Query\" पर क्लिक करें।",
+"Run again on Quarry": "Quarry पर फिर से चलाएँ",
+"Run on Quarry": "Quarry पर चलाएँ",
+"Quarry opens in a separate window with the query filled in for {0}. You log in there with your Wikimedia account and start it yourself. Subcategories are not included.": "Quarry एक अलग विंडो में खुलता है, जिसमें {0} के लिए क्वेरी भरी होती है। आप वहाँ अपने विकिमीडिया खाते से लॉग इन करके उसे स्वयं चलाते हैं। उपश्रेणियाँ शामिल नहीं हैं।",
+"Quarry is open in a separate window. Log in there if it asks you to.": "Quarry एक अलग विंडो में खुला है। पूछे जाने पर वहाँ लॉग इन करें।"
 }

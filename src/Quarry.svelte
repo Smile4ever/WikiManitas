@@ -21,6 +21,7 @@
     e?.preventDefault();
     info = await call('quarry_look', { wiki: tabWiki(), source: full(v.source) });
     if (!info) return;
+    say('');
     v.table = info.table < info.tables.length ? info.table : 0;
     // Keep the column you chose before for this result.
     v.page = linked && linked === info.source && table?.columns.includes(task.problem_heading) ? task.problem_heading : (table?.page ?? '');
@@ -29,9 +30,23 @@
   const fetchList = () => load(info.source.split('#')[0] + (v.table ? `#${v.table}` : ''), v.page === table.page ? '' : v.page, v.mode);
   const open = (source) => call('open_address', { what: 'quarry', source });
   async function make(e) { e.preventDefault(); made = await call('quarry_sql', { wiki: tabWiki(), kind: q.kind, category: q.category, value: String(q.value ?? '') }); }
+  // Quarry runs in its own window; you click there. The task that opened it gets the result.
+  async function run(source) {
+    const r = await call('quarry_run', { source, sql: source ? '' : made[1], database: source ? '' : made[0] });
+    if (r) { say(r); shared.quarry = { task: task.id, what: '', source: '' }; }
+  }
+  const step = $derived(shared.quarry?.task === task.id ? shared.quarry.what : '');
+  $effect(() => {
+    if (step !== 'complete' && step !== 'failed') return;
+    const source = shared.quarry.source;
+    shared.quarry = null; v.source = source; info = null;
+    look();
+  });
   const copy = () => navigator.clipboard.writeText(made[1]).then(() => say('Query copied.'), () => say('Copying failed. Select the query yourself.', true));
 </script>
 
+{#if step === 'ready'}<p class="warn" role="status">Click "Submit Query" in Quarry's window. The result appears here once it is finished.</p>
+{:else if step === 'other'}<p class="warn" role="status">This query belongs to someone else. Click "Fork" in Quarry's window for your own copy, and then "Submit Query".</p>{/if}
 <form onsubmit={look}>
   <label>Address or number of the query on Quarry<input bind:value={v.source} oninput={() => (info = null)} placeholder="https://quarry.wmcloud.org/query/..." required /></label>
   <p class="row"><button class:main={!info} disabled={shared.busy}>View result</button>{#if linked && !info}<button type="button" disabled={shared.busy} onclick={() => load(linked, task.problem_heading, 'add')}>Update list</button>{/if}</p>
@@ -41,6 +56,7 @@
     <h3>{info.title || `Query ${info.source.replace(/^quarry:/, '')}`}</h3>
     {#if info.description}<p class="description" dir="auto">{info.description}</p>{/if}
     <p>{#if info.time}Run on {new Date(info.time).toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' })}.{/if} <button type="button" class="link" onclick={() => open(info.source)}>Open on Quarry</button></p>
+    {#if !info.source.startsWith('quarry:run/')}<p><button type="button" onclick={() => run(info.source.split('#')[0])}>Run again on Quarry</button></p>{/if}
     {#if info.elsewhere}<p class="warn">This query is about {info.database}, not about the wiki of this task.</p>{/if}
     {#if info.days > 30}<p class="warn">This result is {info.days} days old. Run the query again on Quarry for a current list.</p>{/if}
     {#if !table}<p>This query did not return a table.</p>{:else}
@@ -63,8 +79,8 @@
   </form>
   {#if made}
     <label>Query<textarea class="mono" rows="10" readonly value={made[1]}></textarea></label>
-    <p class="row"><button onclick={copy}>Copy query</button><button onclick={() => open('')}>New query on Quarry</button></p>
-    <p class="muted">Log in on Quarry with your Wikimedia account, enter {made[0]} as the database, paste the query and run it. Then put the address of that page above. Subcategories are not included.</p>
+    <p class="row"><button class="main" onclick={() => run('')}>Run on Quarry</button><button onclick={copy}>Copy query</button></p>
+    <p class="muted">Quarry opens in a separate window with the query filled in for {made[0]}. You log in there with your Wikimedia account and start it yourself. Subcategories are not included.</p>
   {/if}
 </details>
 

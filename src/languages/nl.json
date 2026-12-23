@@ -1190,8 +1190,6 @@
 "Make query": "Zoekopdracht maken",
 "Query": "Zoekopdracht",
 "Copy query": "Zoekopdracht kopiëren",
-"New query on Quarry": "Nieuwe zoekopdracht op Quarry",
-"Log in on Quarry with your Wikimedia account, enter {0} as the database, paste the query and run it. Then put the address of that page above. Subcategories are not included.": "Meld je op Quarry aan met je Wikimedia-account, vul {0} in als database, plak de zoekopdracht en voer ze uit. Zet daarna het adres van die pagina hierboven. Ondercategorieën tellen niet mee.",
 "Without an image": "Zonder afbeelding",
 "Without a Wikidata item": "Zonder Wikidata-item",
 "Shorter than a number of bytes": "Korter dan een aantal bytes",
@@ -1213,5 +1211,11 @@
 "As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "Als waarde kun je gegevens van Wikidata gebruiken: %%wikidata:P569%% met link, %%wikidata:P569:text%% zonder link. Weet Wikidata niets, dan vervalt de actie voor die pagina. Bij een lijst uit Quarry geeft %%quarry:kolom%% de waarde uit die kolom, ook in regels en categorieën.",
 "This result has more than 200000 rows. Add a LIMIT to the query.": "Dit resultaat heeft meer dan 200000 rijen. Voeg een LIMIT toe aan de zoekopdracht.",
 "Enter a number above zero.": "Vul een getal boven nul in.",
-"Enter the name of a template first.": "Vul eerst de naam van een sjabloon in."
+"Enter the name of a template first.": "Vul eerst de naam van een sjabloon in.",
+"Click \"Submit Query\" in Quarry's window. The result appears here once it is finished.": "Klik in het venster van Quarry op \"Submit Query\". Het resultaat verschijnt hier zodra het klaar is.",
+"This query belongs to someone else. Click \"Fork\" in Quarry's window for your own copy, and then \"Submit Query\".": "Deze zoekopdracht is van iemand anders. Klik in het venster van Quarry op \"Fork\" voor je eigen kopie, en daarna op \"Submit Query\".",
+"Run again on Quarry": "Opnieuw uitvoeren op Quarry",
+"Run on Quarry": "Uitvoeren op Quarry",
+"Quarry opens in a separate window with the query filled in for {0}. You log in there with your Wikimedia account and start it yourself. Subcategories are not included.": "Quarry opent in een apart venster, met de zoekopdracht al ingevuld voor {0}. Je meldt je daar aan met je Wikimedia-account en start ze zelf. Ondercategorieën tellen niet mee.",
+"Quarry is open in a separate window. Log in there if it asks you to.": "Quarry is open in een apart venster. Meld je daar aan als het erom vraagt."
 }

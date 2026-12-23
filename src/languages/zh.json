@@ -940,8 +940,6 @@
 "Make query": "生成查询",
 "Query": "查询",
 "Copy query": "复制查询",
-"New query on Quarry": "在 Quarry 上新建查询",
-"Log in on Quarry with your Wikimedia account, enter {0} as the database, paste the query and run it. Then put the address of that page above. Subcategories are not included.": "使用您的维基媒体账号登录 Quarry，将数据库填写为 {0}，粘贴并运行查询。然后把该页面的地址填在上方。不包括子分类。",
 "Without an image": "没有图片",
 "Without a Wikidata item": "没有维基数据项",
 "Shorter than a number of bytes": "短于指定字节数",
@@ -960,5 +958,11 @@
 "This result has no column {0}. The columns are: {1}.": "此结果没有 {0} 列。现有的列：{1}。",
 "{0} rows without a usable page were left out.": "已略去 {0} 行没有可用页面的数据。",
 "Enter a category first.": "请先填写分类。",
-"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "值可以使用维基数据的数据：%%wikidata:P569%% 带链接，%%wikidata:P569:text%% 不带链接。如果维基数据没有数据，则对该页面跳过此操作。对于来自 Quarry 的列表，%%quarry:列名%% 给出该列的值，也可用于规则和分类。"
+"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "值可以使用维基数据的数据：%%wikidata:P569%% 带链接，%%wikidata:P569:text%% 不带链接。如果维基数据没有数据，则对该页面跳过此操作。对于来自 Quarry 的列表，%%quarry:列名%% 给出该列的值，也可用于规则和分类。",
+"Click \"Submit Query\" in Quarry's window. The result appears here once it is finished.": "在 Quarry 窗口中点击“Submit Query”。完成后结果会显示在这里。",
+"This query belongs to someone else. Click \"Fork\" in Quarry's window for your own copy, and then \"Submit Query\".": "此查询属于其他人。在 Quarry 窗口中点击“Fork”获得自己的副本，然后点击“Submit Query”。",
+"Run again on Quarry": "在 Quarry 上重新运行",
+"Run on Quarry": "在 Quarry 上运行",
+"Quarry opens in a separate window with the query filled in for {0}. You log in there with your Wikimedia account and start it yourself. Subcategories are not included.": "Quarry 会在单独的窗口中打开，并已为 {0} 填好查询。您在那里用维基媒体账号登录并自行运行。不包括子分类。",
+"Quarry is open in a separate window. Log in there if it asks you to.": "Quarry 已在单独的窗口中打开。如有提示，请在那里登录。"
 }

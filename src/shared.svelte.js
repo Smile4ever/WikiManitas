@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { tm } from './i18n.js';
 // Shared state of the window: one running task, one status line.
-export const shared = $state({ busy: false, progress: null, text: '', error: false, inst: null, saving: 0 });
+export const shared = $state({ busy: false, progress: null, text: '', error: false, inst: null, saving: 0, quarry: null });
 export function say(text, error = false) { shared.text = tm(String(text)); shared.error = error; }
 export async function loadInst() { shared.inst = await invoke('settings'); }
 /** Runs a long command with progress. Returns true if it succeeded. */

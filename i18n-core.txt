@@ -165,3 +165,4 @@ This is not an address of a query on Quarry.
 This result has no column {0}. The columns are: {1}.
 {0} rows without a usable page were left out.
 Enter a category first.
+Quarry is open in a separate window. Log in there if it asks you to.

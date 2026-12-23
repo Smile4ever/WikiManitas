@@ -940,8 +940,6 @@
 "Make query": "কোয়েরি তৈরি করুন",
 "Query": "কোয়েরি",
 "Copy query": "কোয়েরি কপি করুন",
-"New query on Quarry": "Quarry-তে নতুন কোয়েরি",
-"Log in on Quarry with your Wikimedia account, enter {0} as the database, paste the query and run it. Then put the address of that page above. Subcategories are not included.": "আপনার উইকিমিডিয়া অ্যাকাউন্ট দিয়ে Quarry-তে প্রবেশ করুন, ডাটাবেস হিসেবে {0} লিখুন, কোয়েরিটি পেস্ট করে চালান। তারপর সেই পাতার ঠিকানা উপরে দিন। উপবিষয়শ্রেণী অন্তর্ভুক্ত নয়।",
 "Without an image": "চিত্র ছাড়া",
 "Without a Wikidata item": "উইকিউপাত্ত আইটেম ছাড়া",
 "Shorter than a number of bytes": "নির্দিষ্ট বাইটের চেয়ে ছোট",
@@ -960,5 +958,11 @@
 "This result has no column {0}. The columns are: {1}.": "এই ফলাফলে {0} কলাম নেই। কলামগুলো হলো: {1}।",
 "{0} rows without a usable page were left out.": "ব্যবহারযোগ্য পাতা ছাড়া {0}টি সারি বাদ দেওয়া হয়েছে।",
 "Enter a category first.": "আগে একটি বিষয়শ্রেণী লিখুন।",
-"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "মান হিসেবে উইকিউপাত্তের তথ্য নিতে পারেন: %%wikidata:P569%% সংযোগসহ, %%wikidata:P569:text%% সংযোগ ছাড়া। উইকিউপাত্তে কিছু না থাকলে ওই পাতায় কার্যক্রম বাদ যায়। Quarry-র তালিকায় %%quarry:কলাম%% সেই কলামের মান দেয়, নিয়ম ও বিষয়শ্রেণীতেও।"
+"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "মান হিসেবে উইকিউপাত্তের তথ্য নিতে পারেন: %%wikidata:P569%% সংযোগসহ, %%wikidata:P569:text%% সংযোগ ছাড়া। উইকিউপাত্তে কিছু না থাকলে ওই পাতায় কার্যক্রম বাদ যায়। Quarry-র তালিকায় %%quarry:কলাম%% সেই কলামের মান দেয়, নিয়ম ও বিষয়শ্রেণীতেও।",
+"Click \"Submit Query\" in Quarry's window. The result appears here once it is finished.": "Quarry-র উইন্ডোতে \"Submit Query\" ক্লিক করুন। শেষ হলে ফলাফল এখানে দেখা যাবে।",
+"This query belongs to someone else. Click \"Fork\" in Quarry's window for your own copy, and then \"Submit Query\".": "এই কোয়েরি অন্য কারও। নিজের কপির জন্য Quarry-র উইন্ডোতে \"Fork\" এবং তারপর \"Submit Query\" ক্লিক করুন।",
+"Run again on Quarry": "Quarry-তে আবার চালান",
+"Run on Quarry": "Quarry-তে চালান",
+"Quarry opens in a separate window with the query filled in for {0}. You log in there with your Wikimedia account and start it yourself. Subcategories are not included.": "Quarry আলাদা উইন্ডোতে খোলে, {0}-এর জন্য কোয়েরি পূরণ করা থাকে। সেখানে আপনার উইকিমিডিয়া অ্যাকাউন্ট দিয়ে প্রবেশ করে নিজেই চালান। উপবিষয়শ্রেণী অন্তর্ভুক্ত নয়।",
+"Quarry is open in a separate window. Log in there if it asks you to.": "Quarry আলাদা উইন্ডোতে খোলা আছে। চাইলে সেখানে প্রবেশ করুন।"
 }

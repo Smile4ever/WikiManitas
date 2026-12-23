@@ -128,7 +128,7 @@ impl Wiki {
 
     /// Reads a public address on Quarry.
     pub async fn quarry(&self, path: &str) -> Res<Value> {
-        let base = if cfg!(debug_assertions) { std::env::var("WIKIMANITAS_QUARRY").ok() } else { None }.unwrap_or(crate::QUARRY.into());
+        let base = crate::quarry::home();
         let r = self.http.get(format!("{base}/{path}")).send().await.map_err(|_| "Quarry cannot be reached.".to_string())?;
         match r.status().as_u16() {
             200..=299 => r.json().await.map_err(|_| "Unreadable answer from Quarry.".into()),

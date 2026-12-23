@@ -940,8 +940,6 @@
 "Make query": "Crear consulta",
 "Query": "Consulta",
 "Copy query": "Copiar consulta",
-"New query on Quarry": "Nueva consulta en Quarry",
-"Log in on Quarry with your Wikimedia account, enter {0} as the database, paste the query and run it. Then put the address of that page above. Subcategories are not included.": "Inicia sesión en Quarry con tu cuenta de Wikimedia, indica {0} como base de datos, pega la consulta y ejecútala. Después pon arriba la dirección de esa página. No se incluyen las subcategorías.",
 "Without an image": "Sin imagen",
 "Without a Wikidata item": "Sin elemento de Wikidata",
 "Shorter than a number of bytes": "Más cortos que un número de bytes",
@@ -960,5 +958,11 @@
 "This result has no column {0}. The columns are: {1}.": "Este resultado no tiene la columna {0}. Las columnas son: {1}.",
 "{0} rows without a usable page were left out.": "Se omitieron {0} filas sin una página utilizable.",
 "Enter a category first.": "Indica primero una categoría.",
-"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "Como valor puedes usar datos de Wikidata: %%wikidata:P569%% con enlace, %%wikidata:P569:text%% sin enlace. Si Wikidata no tiene nada, la acción se omite en esa página. Con una lista de Quarry, %%quarry:columna%% da el valor de esa columna, también en reglas y categorías."
+"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "Como valor puedes usar datos de Wikidata: %%wikidata:P569%% con enlace, %%wikidata:P569:text%% sin enlace. Si Wikidata no tiene nada, la acción se omite en esa página. Con una lista de Quarry, %%quarry:columna%% da el valor de esa columna, también en reglas y categorías.",
+"Click \"Submit Query\" in Quarry's window. The result appears here once it is finished.": "Haz clic en «Submit Query» en la ventana de Quarry. El resultado aparecerá aquí cuando termine.",
+"This query belongs to someone else. Click \"Fork\" in Quarry's window for your own copy, and then \"Submit Query\".": "Esta consulta es de otra persona. Haz clic en «Fork» en la ventana de Quarry para tener tu propia copia y luego en «Submit Query».",
+"Run again on Quarry": "Ejecutar de nuevo en Quarry",
+"Run on Quarry": "Ejecutar en Quarry",
+"Quarry opens in a separate window with the query filled in for {0}. You log in there with your Wikimedia account and start it yourself. Subcategories are not included.": "Quarry se abre en una ventana aparte con la consulta ya rellenada para {0}. Allí inicias sesión con tu cuenta de Wikimedia y la ejecutas tú mismo. No se incluyen las subcategorías.",
+"Quarry is open in a separate window. Log in there if it asks you to.": "Quarry está abierto en una ventana aparte. Inicia sesión allí si te lo pide."
 }

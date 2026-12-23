@@ -1,5 +1,5 @@
 """Simulated Wikipedia and AI service for local tests: python3 test/mock_server.py 8099"""
-import json, sys, threading
+import json, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 P = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
@@ -29,6 +29,14 @@ VAND = {  # rev: text; the history has the newest first
     "Fiets": (32, [(3202, "Nieuweling"), (3201, "Vaste")], {3202: "Een fiets is het beste vervoermiddel.", 3201: "Een fiets is een vervoermiddel."}),
     "Bus": (33, [(3302, "Vaste"), (3301, "Ander")], {3302: "Een bus rijdt op straat.", 3301: "Een bus rijdt op staat."}),
 }
+QRUN = []; QLOGIN = []
+# Quarry's page as in its source: vars, a CodeMirror editor, and a status that goes from queued to complete.
+# The page plays the user: it logs in, and clicks once the app has finished filling in.
+QPAGE = """<title>Untitled - Quarry</title><script>var vars=%s</script>%s<input id=query-db value="%s"><textarea id=code>%s</textarea><div class=CodeMirror></div><a href="#" id=run-code>Submit Query</a><h4 id=query-status>-</h4>
+<script>const e=document.querySelector('.CodeMirror'),c=document.getElementById('code');setTimeout(()=>{e.CodeMirror={getValue:()=>c.value,setValue:v=>{c.value=v}}},400);
+const st=s=>{document.getElementById('query-status').innerHTML='Query status: <strong>'+s+'</strong>'};if(vars.qrun_id)st('complete');
+document.getElementById('run-code').onclick=()=>{fetch('/api/query/run',{method:'POST',body:JSON.stringify({text:e.CodeMirror.getValue(),db:document.getElementById('query-db').value,id:vars.query_id})}).then(()=>{vars.qrun_id=(vars.qrun_id||5)+1;st('queued');setTimeout(()=>st('running'),300);setTimeout(()=>st('complete'),900)});return false};
+let done=0;setInterval(()=>{if(!done&&document.title.startsWith('wikimanitas ready')){done=1;setTimeout(()=>document.getElementById('run-code').click(),1500)}},100)</script>"""
 IAB = []; IABREV = {}
 FRESH = {}
 WD = {"Q100": {"labels": {"nl": {"value": "Gent"}, "en": {"value": "Ghent"}}, "descriptions": {"en": {"value": "city in Belgium"}}, "sitelinks": {"nlwiki": {"title": "Gent"}}, "claims": {
@@ -243,8 +251,19 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/iabot/index.php":
             g = parse_qs(u.query); IAB.append(self.path)
             return self.send("<h1>IABot</h1><textarea name=pagelist></textarea><input name=pagesearch value='%s'>" % g.get("pagesearch", [""])[0], "text/html")
-        if u.path in ("/query/1234/meta", "/query/99/meta"):
-            run = {"id": 5, "status": "complete" if "1234" in u.path else "running", "timestamp": "2026-01-02T03:04:05", "extra": {"resultsets": [{"headers": ["page_namespace", "page_title", "aantal_links"], "rowcount": 3}, {"headers": ["artikelnaam", "jaar"], "rowcount": 1}]}}
+        def to(where): self.send_response(302); self.send_header("location", where); self.send_header("content-length", "0"); self.end_headers()
+        if u.path == "/query/new": return to("/query/77" if QLOGIN else "/login?next=/query/new")
+        if u.path == "/login": QLOGIN.append(1); return to(parse_qs(u.query)["next"][0])
+        if u.path == "/quarry-log": return self.send(QRUN)
+        if u.path in ("/query/77", "/query/1234", "/query/55"):
+            nr = int(u.path[7:]); own = bool(QLOGIN) and nr != 55
+            return self.send(QPAGE % (json.dumps({"query_id": nr, "can_edit": own, **({} if nr == 77 else {"qrun_id": 5})}), "" if QLOGIN else "<a href='/login?next=/'>Login</a>", "" if nr == 77 else "dewiki_p", "" if nr == 77 else "SELECT 1"), "text/html")
+        if u.path == "/query/77/meta":
+            if not QRUN: self.send_response(500); self.end_headers(); return
+            return self.send({"latest_run": {"id": 6, "status": "complete", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()), "extra": {"resultsets": [{"headers": ["page_namespace", "page_title", "bytes"], "rowcount": 1}]}}, "latest_rev": {"query_database": "nlwiki_p"}, "query": {"title": None, "description": None}})
+        if u.path == "/query/77/result/latest/0/json": return self.send({"meta": {}, "headers": ["page_namespace", "page_title", "bytes"], "rows": [[0, "Brugge", 700]]})
+        if u.path in ("/query/1234/meta", "/query/99/meta", "/query/55/meta"):
+            run = {"id": 5, "status": "running" if "99" in u.path else "complete", "timestamp": "2026-01-02T03:04:05", "extra": {"resultsets": [{"headers": ["page_namespace", "page_title", "aantal_links"], "rowcount": 3}, {"headers": ["artikelnaam", "jaar"], "rowcount": 1}]}}
             return self.send({"latest_run": run, "latest_rev": {"id": 4, "sql": "SELECT 1", "query_database": "dewiki_p"}, "query": {"id": 1234, "title": "Steden met weinig links", "description": "Voor het onderhoud"}})
         if u.path == "/query/1234/result/latest/0/json": return self.send({"meta": {}, "headers": ["page_namespace", "page_title", "aantal_links"], "rows": [[0, "Gent", 3], [0, "Brugge", 1], [0, "Gent", 8]]})
         if u.path == "/query/1234/result/latest/1/json": return self.send({"meta": {}, "headers": ["artikelnaam", "jaar"], "rows": [["Gent", 1900]]})
@@ -280,6 +299,7 @@ class H(BaseHTTPRequestHandler):
     def do_HEAD(self): self.send_response(404); self.end_headers()
     def do_POST(self):
         b = self.rfile.read(int(self.headers["content-length"])).decode()
+        if self.path == "/api/query/run": QRUN.append(json.loads(b)); return self.send({"qrun_id": 6})
         if self.path == "/sparql":
             v = parse_qs(b)["query"][0]; assert "FILTER NOT EXISTS { ?item wdt:P18 [] }" in v and "json" in self.headers["accept"], v
             return self.send({"results": {"bindings": [{"article": {"type": "uri", "value": "https://nl.wikipedia.org/wiki/Gent"}}, {"article": {"type": "uri", "value": "https://nl.wikipedia.org/wiki/Damme_%28stad%29"}}]}})

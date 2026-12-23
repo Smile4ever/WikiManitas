@@ -15,7 +15,7 @@ The first public version. So far it has only been tested against a simulated Wik
 - Edit a single page, with template help and Wikidata next to the text.
 - Assess and improve articles, write a new article, and translate one from another language.
 - Wikidata: link articles, fill in Dutch labels and descriptions, compare an infobox with the item, and add statements with a source.
-- Quarry: use the result of a query as a list and its columns in your edits, and get ready-made queries per category.
+- Quarry: use the result of a query as a list and its columns in your edits, get ready-made queries per category, and run them in Quarry's own window.
 - Problem lists from a wiki page, database dumps, and import of AutoWikiBrowser settings.
 - AI through your own Claude Code or your own Anthropic API key. It is optional and only makes proposals.
 - Another Wikimedia wiki per tab, and the interface in eleven languages.

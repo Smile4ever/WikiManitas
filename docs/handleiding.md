@@ -111,7 +111,7 @@ Wikimedia bouwt adressen op api.wikimedia.org geleidelijk af. Werkt de score nie
 
 De andere kolommen zie je bij het beoordelen. Met `%%quarry:kolom%%` gebruik je de waarde ook in je wijzigingen: in sjabloonparameters, zoek-en-vervangregels, categorieën, de tekst vooraan of achteraan en de AI-opdracht. Heeft een pagina daar geen waarde, dan vervalt die wijziging voor die pagina. Staat een pagina meer dan eens in het resultaat, dan telt de waarde van de eerste rij; bij het beoordelen zie je hoogstens tien rijen.
 
-De app voert zelf niets uit op Quarry, want Wikimedia wil dat niet voor andere programma's. Onder "Zoekopdracht maken voor Quarry" stelt ze wel de SQL op: kopieer die, voer ze uit op Quarry en plak daarna het adres. Voor verse gegevens voer je de zoekopdracht daar opnieuw uit en klik je op "Lijst bijwerken". Afvinken kan niet.
+Onder "Zoekopdracht maken voor Quarry" stelt de app de SQL op. Met "Uitvoeren op Quarry" opent Quarry in een apart venster, met de zoekopdracht en de database ingevuld. Je meldt je daar aan met je Wikimedia-account en klikt zelf op "Submit Query"; de app klikt nooit in jouw plaats en ziet je wachtwoord niet. Is de zoekopdracht klaar, dan staat het resultaat in de app. Met "Opnieuw uitvoeren op Quarry" haal je verse gegevens op. Is de zoekopdracht van iemand anders, klik dan eerst op "Fork" voor je eigen kopie. Wat je op Quarry uitvoert, is daar openbaar onder je gebruikersnaam. Lukt het invullen niet, gebruik dan "Zoekopdracht kopiëren". Afvinken kan niet.
 
 ## Linkonderhoud en IABot
 

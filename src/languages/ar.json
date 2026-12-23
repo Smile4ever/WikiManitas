@@ -940,8 +940,6 @@
 "Make query": "إنشاء الاستعلام",
 "Query": "الاستعلام",
 "Copy query": "نسخ الاستعلام",
-"New query on Quarry": "استعلام جديد على Quarry",
-"Log in on Quarry with your Wikimedia account, enter {0} as the database, paste the query and run it. Then put the address of that page above. Subcategories are not included.": "سجّل الدخول إلى Quarry بحسابك في ويكيميديا، وأدخل {0} كقاعدة بيانات، ثم الصق الاستعلام وشغّله. بعد ذلك ضع عنوان تلك الصفحة أعلاه. لا تُشمل التصنيفات الفرعية.",
 "Without an image": "بلا صورة",
 "Without a Wikidata item": "بلا عنصر ويكي بيانات",
 "Shorter than a number of bytes": "أقصر من عدد من البايتات",
@@ -960,5 +958,11 @@
 "This result has no column {0}. The columns are: {1}.": "لا تحوي هذه النتيجة العمود {0}. الأعمدة هي: {1}.",
 "{0} rows without a usable page were left out.": "استُبعدت {0} صفوف بلا صفحة صالحة.",
 "Enter a category first.": "أدخل تصنيفًا أولًا.",
-"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "يمكن استخدام بيانات ويكي بيانات كقيمة: %%wikidata:P569%% مع رابط، %%wikidata:P569:text%% بلا رابط. إذا لم يوجد شيء في ويكي بيانات، يُتخطى الإجراء لتلك الصفحة. مع قائمة من Quarry يعطي %%quarry:العمود%% القيمة من ذلك العمود، وأيضًا في القواعد والتصنيفات."
+"As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.": "يمكن استخدام بيانات ويكي بيانات كقيمة: %%wikidata:P569%% مع رابط، %%wikidata:P569:text%% بلا رابط. إذا لم يوجد شيء في ويكي بيانات، يُتخطى الإجراء لتلك الصفحة. مع قائمة من Quarry يعطي %%quarry:العمود%% القيمة من ذلك العمود، وأيضًا في القواعد والتصنيفات.",
+"Click \"Submit Query\" in Quarry's window. The result appears here once it is finished.": "انقر على \"Submit Query\" في نافذة Quarry. تظهر النتيجة هنا عند الانتهاء.",
+"This query belongs to someone else. Click \"Fork\" in Quarry's window for your own copy, and then \"Submit Query\".": "هذا الاستعلام يخص شخصًا آخر. انقر على \"Fork\" في نافذة Quarry للحصول على نسختك، ثم على \"Submit Query\".",
+"Run again on Quarry": "تشغيل مجددًا على Quarry",
+"Run on Quarry": "تشغيل على Quarry",
+"Quarry opens in a separate window with the query filled in for {0}. You log in there with your Wikimedia account and start it yourself. Subcategories are not included.": "يُفتح Quarry في نافذة منفصلة والاستعلام معبأ لـ {0}. تسجّل الدخول هناك بحسابك في ويكيميديا وتشغّله بنفسك. لا تُشمل التصنيفات الفرعية.",
+"Quarry is open in a separate window. Log in there if it asks you to.": "Quarry مفتوح في نافذة منفصلة. سجّل الدخول هناك إذا طُلب منك."
 }

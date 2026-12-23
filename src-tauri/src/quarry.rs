@@ -1,4 +1,5 @@
-//! Results of queries on Quarry. The app only reads them: Wikimedia does not want other programs to run queries there.
+//! Results of queries on Quarry. Wikimedia does not want programs to run queries there by themselves,
+//! so the app reads results, and to run one it opens Quarry in a window where the user logs in and clicks.
 use crate::db::Settings;
 use crate::problemlist::title_from;
 use crate::wiki::Wiki;
@@ -9,7 +10,8 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
-use tauri::State;
+use tauri::{webview::PageLoadEvent, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use url::Url;
 
 /// A result: the latest of a query, or one particular run, and which of its tables.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,6 +79,115 @@ pub struct Info {
     pub time: String,
     pub days: i64,
     pub tables: Vec<Table>,
+}
+
+pub fn home() -> String {
+    std::env::var("WIKIMANITAS_QUARRY").ok().filter(|_| cfg!(debug_assertions)).unwrap_or(crate::QUARRY.into())
+}
+
+/// Runs in Quarry's page. It never clicks the button to run: that is up to the user.
+/// The page cannot call the app; it only tells how far it is through its title.
+const SCRIPT: &str = r#"((fill) => {
+  if (typeof vars !== 'object' || !vars.query_id) return;
+  const tell = (what, run) => { document.title = `wikimanitas ${what} ${vars.query_id} ${run ?? 0}`; };
+  const button = document.getElementById('run-code');
+  if (!vars.can_edit) {
+    if (document.querySelector('a[href^="/login"]')) {
+      if (!sessionStorage.wikimanitas) { sessionStorage.wikimanitas = 1; location.href = `/login?next=/query/${vars.query_id}`; }
+    } else tell('other');
+    return;
+  }
+  if (!button || button.dataset.wikimanitas) return;
+  button.dataset.wikimanitas = 1;
+  let clicked = false;
+  button.addEventListener('click', () => { clicked = true; }, true);
+  const status = document.getElementById('query-status');
+  if (status) new MutationObserver(() => {
+    const s = status.querySelector('strong')?.textContent;
+    if (clicked && s && s !== 'queued' && s !== 'running') { clicked = false; tell(s === 'complete' ? 'complete' : 'failed', vars.qrun_id); }
+  }).observe(status, { childList: true, subtree: true, characterData: true });
+  const show = () => { button.scrollIntoView({ block: 'center' }); button.style.outline = '3px solid #e8a33d'; button.style.outlineOffset = '3px'; tell('ready'); };
+  if (!fill || vars.qrun_id) return show();
+  let n = 0;
+  const put = () => {
+    const editor = document.querySelector('.CodeMirror')?.CodeMirror, code = document.getElementById('code'), db = document.getElementById('query-db');
+    if (!editor && n++ < 20) return setTimeout(put, 150);
+    // Never over something that is already there.
+    if (!(editor ? editor.getValue() : code?.value ?? 'x').trim()) { if (editor) editor.setValue(fill[0]); else code.value = fill[0]; if (db) db.value = fill[1]; }
+    show();
+  };
+  put();
+})"#;
+
+/// Reads what the page tells: how far it is, and the number of the query.
+fn told(title: &str) -> Option<(&'static str, u64)> {
+    let mut p = title.strip_prefix("wikimanitas ")?.split(' ');
+    let what = ["ready", "other", "complete", "failed"].into_iter().find(|x| Some(*x) == p.clone().next())?;
+    Some((what, p.nth(1)?.parse().ok()?))
+}
+
+#[derive(Clone, Serialize)]
+struct Told {
+    what: &'static str,
+    source: String,
+}
+
+/// Opens Quarry in its own window: a new query with this SQL, or an existing query to run again.
+#[tauri::command]
+pub async fn quarry_run(app: AppHandle, s: State<'_, AppState>, source: String, sql: String, database: String) -> Res<String> {
+    let base = home();
+    let fresh = source.is_empty();
+    let path = if fresh { "query/new".into() } else {
+        Source::parse(&source).filter(|b| !b.run).ok_or("This is not an address of a query on Quarry.")?.path()
+    };
+    let u = Url::parse(&format!("{base}/{path}")).map_err(|_| "Unknown address")?;
+    *s.quarry.lock().unwrap_or_else(|e| e.into_inner()) = fresh.then_some((sql, database));
+    const OPEN: &str = "Quarry is open in a separate window. Log in there if it asks you to.";
+    if let Some(v) = app.get_webview_window("quarry") {
+        v.navigate(u).map_err(|e| e.to_string())?;
+        let _ = v.set_focus();
+        return Ok(OPEN.into());
+    }
+    let (app2, base2) = (app.clone(), base.clone());
+    // Asking the window for its address inside the title event would block it, so remember it while loading.
+    let here = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let here2 = here.clone();
+    // This window is not in capabilities, so the website cannot run commands of the app.
+    WebviewWindowBuilder::new(&app, "quarry", WebviewUrl::External(u)).title("Quarry").inner_size(1100.0, 800.0)
+        .on_navigation(move |u| {
+            if crate::iabot::mag(u, &base) {
+                return true;
+            }
+            if matches!(u.scheme(), "http" | "https") {
+                use tauri_plugin_opener::OpenerExt;
+                let _ = app2.opener().open_url(u.as_str(), None::<&str>);
+            }
+            false
+        })
+        .on_page_load(move |v, p| {
+            // The address in the title bar shows where you log in.
+            let _ = v.set_title(&format!("Quarry: {}", p.url().host_str().unwrap_or("")));
+            let own = Url::parse(&base2).is_ok_and(|b| b.origin() == p.url().origin());
+            here.store(own, std::sync::atomic::Ordering::SeqCst);
+            if matches!(p.event(), PageLoadEvent::Finished) && own {
+                let fill = v.state::<AppState>().quarry.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let _ = v.eval(format!("{SCRIPT}({})", serde_json::json!(fill)));
+            }
+        })
+        .on_document_title_changed(move |v, title| {
+            let Some((what, nr)) = told(&title).filter(|_| here2.load(std::sync::atomic::Ordering::SeqCst)) else { return };
+            if what == "ready" {
+                v.state::<AppState>().quarry.lock().unwrap_or_else(|e| e.into_inner()).take();
+            }
+            let _ = v.app_handle().emit_to("main", "quarry", Told { what, source: Source { run: false, nr, table: 0 }.to_string() });
+            if what == "complete" {
+                if let Some(m) = v.app_handle().get_webview_window("main") {
+                    let _ = m.set_focus();
+                }
+            }
+        })
+        .build().map_err(|e| format!("Quarry's window could not open: {e}"))?;
+    Ok(OPEN.into())
 }
 
 const PAGE: [&str; 6] = ["page_title", "titel", "title", "pagina", "page", "artikel"];
@@ -236,6 +347,11 @@ mod tests {
             assert_eq!(Source::parse(s), r, "{s}");
             if let Some(r) = r { assert_eq!(Source::parse(&r.to_string()), Some(r)); }
         }
+    }
+    #[test]
+    fn page_tells() {
+        assert_eq!((told("wikimanitas complete 12 34"), told("wikimanitas ready 12 0")), (Some(("complete", 12)), Some(("ready", 12))));
+        for t in ["Trams - Quarry", "wikimanitas complete", "wikimanitas evil 12 3", "wikimanitas complete x 3"] { assert_eq!(told(t), None, "{t}"); }
     }
     #[test]
     fn metadata() {
