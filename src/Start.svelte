@@ -29,6 +29,7 @@
     ...(o?.single ?? []).map((title) => ({ key: `p${title}`, name: title, what: 'Unfinished', go: () => open('page', { title }, title) })),
     ...articles.map((x) => ({ key: `a${x.id}`, name: x.title, what: 'New article', go: () => open('article', { id: x.id }, x.title) })),
     ...translations.map((x) => ({ key: `v${x.id}`, name: x.title || x.source, what: 'Translation' + `: ${x.ready}/${x.total}`, go: () => open('translation', { id: x.id }, x.title || x.source) })),
+    ...(!tab.wiki && o?.sentences ? [{ key: 'sentences', name: 'Outdated sentences', what: 'To review' + `: ${o.sentences}`, go: () => open('sentences', { filter: 'proposal' }) }] : []),
   ]);
   let all = $state(false);
   const fallback = $derived(new URL(shared.inst.api_url).hostname);

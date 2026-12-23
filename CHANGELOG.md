@@ -7,7 +7,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Added
 
-- The start screen shows what you can continue with: tasks with proposals to review, and unfinished pages, articles and translations.
+- The start screen shows what you can continue with: tasks and outdated sentences with proposals to review, and unfinished pages, articles and translations.
 - Welcome screens for language, logging in, AI and test mode.
 - The top of the window shows which account you are logged in with. Add accounts, and switch or log out there.
 - Tabs in a column at the side: right-click a tab, or turn it on in *Settings*. Long names get two lines there, you can drag the edge of the column to make it wider, and the screens adapt to the room that is left.
