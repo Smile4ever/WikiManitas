@@ -31,6 +31,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 ### Changed
 
 - *Bot edits* opens with a list of your tasks, instead of a dropdown inside a task. Each tab holds one task, and a new task or a copy gets its own tab.
+- F5 or Ctrl+R refreshes the tab. In *Bot edits*, F5 still calculates proposals.
 - Messages and progress are now at the bottom of the window, so there is no empty line at the top any more. Errors get a coloured background.
 - *Assess articles*: once there are results, the form to choose articles folds away, and the list shows how many points are still open.
 - *Outdated sentences*: an empty list has a button for the next step.

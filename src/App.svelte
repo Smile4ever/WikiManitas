@@ -128,8 +128,8 @@
     const k = e.key.toLowerCase();
     if (ctrl && n) { if (tabs.list[n - 1]) choose(tabs.list[n - 1].id); }
     else if (ctrl && k === 't') e.shiftKey ? reopen() : open('start');
-    // Reloading the window makes no sense here.
-    else if (k === 'f5' || (ctrl && k === 'r')) { /* only prevent */ }
+    // Not the whole window but this tab. In Bot edits, F5 calculates proposals.
+    else if (k === 'f5' || (ctrl && k === 'r')) { if (!e.repeat && !(k === 'f5' && tab?.kind === 'workbench')) refresh(tabs.active); }
     else if (ctrl && k === 'w') { if (!e.repeat) closetab(tabs.active); }
     else if (ctrl && e.shiftKey && (k === 'pageup' || k === 'pagedown')) move(tabs.active, tabs.list.findIndex((t) => t.id === tabs.active) + (k === 'pageup' ? -1 : 1));
     else if (e.ctrlKey && k === 'tab') shift(e.shiftKey ? -1 : 1);

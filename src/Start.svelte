@@ -73,7 +73,7 @@
   </form>
   {#if work.length}
     <h3>Continue</h3>
-    <ul class="work">{#each all ? work : work.slice(0, MOST) as w (w.key)}<li><button onclick={w.go}><strong dir="auto">{w.name}</strong><span class="muted">{w.what}</span></button></li>{/each}</ul>
+    <ul class="work">{#each all ? work : work.slice(0, MOST) as w (w.key)}<li><button onclick={w.go}><strong><bdi>{w.name}</bdi></strong><span class="muted">{w.what}</span></button></li>{/each}</ul>
     {#if work.length > MOST && !all}<p><button class="link" onclick={() => (all = true)}>Show all ({work.length})</button></p>{/if}
     <h3>Start something new</h3>
   {/if}
