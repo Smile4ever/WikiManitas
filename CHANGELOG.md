@@ -3,9 +3,9 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
-## 0.12.0 (not released yet)
+## 0.12.0 (2026-12-23)
 
-The first public version. So far it has only been tested against a simulated Wikipedia and Wikidata: start in test mode, then publish one small edit first.
+The first public version. So far it has only been tested against a simulated Wikipedia, Wikidata and Quarry: start in test mode, then publish one small edit first.
 
 ### Added
 
