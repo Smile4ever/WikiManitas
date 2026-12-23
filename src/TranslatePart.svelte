@@ -3,10 +3,10 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, untrack } from 'svelte';
   import { shared, say } from './shared.svelte.js';
+  import Confirm from './Confirm.svelte';
   let { d = $bindable(), ai } = $props();
   let check = $state([]);
   let open = $state(untrack(() => !d.checked));
-  let sure = $state(false);
   let saved = untrack(() => JSON.stringify([d.text, d.checked]));
   function save() {
     const now = JSON.stringify([d.text, d.checked]);
@@ -24,8 +24,7 @@
     return () => { old = true; clearTimeout(h); };
   });
   function empty() {
-    if (!sure) { sure = true; return; }
-    sure = false; d.text = ''; d.checked = false; d.notes = []; d.ai = false;
+    d.text = ''; d.checked = false; d.notes = []; d.ai = false;
   }
   const rows = $derived(Math.min(26, Math.max(6, Math.round(d.source.length / 60))));
 </script>
@@ -43,7 +42,7 @@
       <div><span class="muted">Translation</span><textarea class="mono" rows={rows} aria-label="Translation of {d.heading}" lang="nl" spellcheck="true" bind:value={d.text} oninput={() => (d.checked = false)}></textarea></div>
     </div>
     <p class="row">
-      {#if d.text.trim()}<button onclick={empty}>{sure ? 'Yes, clear' : 'Clear'}</button>
+      {#if d.text.trim()}<Confirm label="Clear" yes={'Yes, clear'} action={empty} />
       {:else}<button disabled={shared.busy} onclick={ai}>AI draft</button><button onclick={() => (d.text = d.source)}>Copy the source and translate it myself</button>{/if}
     </p>
     {#if d.text.trim() && (check.length || d.notes.length)}<ul class="block caution">{#each [...check, ...d.notes] as m}<li>{tm(m)}</li>{/each}</ul>{/if}
@@ -60,5 +59,5 @@
   textarea[readonly] { background: var(--calm); }
   .row { display: flex; gap: 8px; margin-top: 8px; font-size: 14px; }
   ul { margin: 8px 0 0; padding-inline-start: 30px; font-size: 14px; }
-  @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+  @container (max-width: 760px) { .two { grid-template-columns: 1fr; } }
 </style>

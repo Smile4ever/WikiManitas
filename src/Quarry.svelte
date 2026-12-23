@@ -89,7 +89,7 @@
   p { margin-top: 9px; font-size: 14px; }
   h3 { font-size: 15px; margin: 0; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
-  .result { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .result { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--edge); }
   .description { white-space: pre-line; max-height: 6em; overflow: auto; }
   .warn { font-weight: 600; }
   details { margin-top: 16px; }

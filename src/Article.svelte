@@ -7,30 +7,31 @@
   import { pagediff } from './pagediff.js';
   import Toolbar from './Toolbar.svelte';
   import Diff from './Diff.svelte';
-  let { tab } = $props();
+  import Confirm from './Confirm.svelte';
+  let { tab: given } = $props();
+  // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
+  const tab = untrack(() => given);
   const LANGUAGES = [['en', 'English'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish'], ['it', 'Italian']];
   const QUICK = ['Find reliable sources on this subject.', 'Write a first version based on the sources.', 'What information is still missing?', 'Make the text more factual and shorter.'];
   let a = $state(null);
   let list = $state([]);
   let title = $state('');
   let loading = $state(false);
-  let sureDelete = $state(null);
   let part = $state(untrack(() => tab.s.part ?? 'chat'));
   let question = $state(untrack(() => tab.s.question ?? ''));
   let viewed = $state(null);
-  let sureAccept = $state(false);
   let example = $state('');
   let check = $state([]);
   let sourceUrl = $state('');
   let vert = $state({ input: '', language: 'en' });
-  let sandbox = $state(true);
-  let summary = $state('');
-  let ownSummary = $state(false);
+  let sandbox = $state(untrack(() => tab.s.sandbox ?? true));
+  let summary = $state(untrack(() => tab.s.summary ?? ''));
+  let ownSummary = $state(untrack(() => tab.s.summary !== undefined));
   let busy = $state(false);
   let field = $state();
   let bar = $state();
   let conversation = $state();
-  $effect(() => { const [d, v] = [part, question]; untrack(() => { if (tab.s.id) tab.s = { id: tab.s.id, part: d, question: v }; }); });
+  $effect(() => { const place = { part, question, sandbox, summary: ownSummary ? summary : undefined }; untrack(() => { if (tab.s.id) tab.s = { id: tab.s.id, ...place }; }); });
 
   async function load() {
     if (!tab.s.id) { a = null; list = (await call('articles')) ?? []; if (tab.s.title) { const t = tab.s.title; tab.s = {}; await begin(t); } return; }
@@ -49,8 +50,7 @@
     if (d === 'itself') { part = 'sources'; await tick(); field?.focus(); }
   }
   async function dropped(id) {
-    if (sureDelete !== id) { sureDelete = id; return; }
-    sureDelete = null; await call('article_delete', { id }); await load();
+    await call('article_delete', { id }); await load();
   }
 
   // Saving happens by itself; also when switching tabs.
@@ -86,13 +86,11 @@
     }
     await tick(); conversation?.scrollTo(0, conversation.scrollHeight);
   }
-  function look(b) { viewed = b; sureAccept = false; example = ''; }
+  function look(b) { viewed = b; example = ''; }
   async function decision(b, over) {
     await save();
-    // You typed on since the proposal: accepting then asks for a second click.
-    if (over && b.base !== a.text && !sureAccept) { sureAccept = true; return; }
     await call('article_proposal', { id: a.id, message: b.id, over });
-    viewed = null; sureAccept = false;
+    viewed = null;
     if (over) previousText = null;
     await load();
   }
@@ -157,6 +155,7 @@
 </script>
 
 {#if a}
+  <div class="frame">
   <main>
     <div class="links">
       <div class="heading">
@@ -164,11 +163,11 @@
         <button onclick={outline}>Insert outline</button>
         <button aria-pressed={!!example} disabled={busy || !a.text.trim()} onclick={showExample}>{example ? 'Keep writing' : 'Preview'}</button>
       </div>
-      {#if a.present && !a.placed[a.title]}<p class="block caution">An article with this title already exists. <button class="link" onclick={() => call('open_wiki', { title: a.title })}>View</button></p>{/if}
+      {#if a.present && !a.placed[a.title]}<p class="block caution">An article with this title already exists. <button class="link" onclick={() => call('open_wiki', { title: a.title, view: true })}>View</button></p>{/if}
       {#if viewed}
         <div class="proposal">
           <p class="row"><strong>AI proposal</strong><span class="space"></span>
-            <button class="main" onclick={() => decision(viewed, true)}>{sureAccept ? 'Accept anyway, my later changes are lost' : 'Accept'}</button><button onclick={() => decision(viewed, false)}>Do not accept</button><button onclick={() => (viewed = null)}>Decide later</button></p>
+            {#if viewed.base === a.text}<button class="main" onclick={() => decision(viewed, true)}>Accept</button>{:else}{#key viewed.id}<Confirm label="Accept" yes={'Accept anyway, my later changes are lost'} action={() => decision(viewed, true)} />{/key}{/if}<button onclick={() => decision(viewed, false)}>Do not accept</button><button onclick={() => (viewed = null)}>Decide later</button></p>
           {#if viewed.notes.length}<ul class="block caution">{#each viewed.notes as m}<li>{tm(m)}</li>{/each}</ul>{/if}
           <Diff {rows} />
         </div>
@@ -237,12 +236,14 @@
   </main>
   <footer>
     <label class="checkrow"><input type="checkbox" bind:checked={a.checked} disabled={!a.text.trim()} /> Whole text checked against the sources</label>
-    <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox</option><option value={false}>Article</option></select></label>
+    <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox</option><option value={false}>Article{a.checked ? '' : ' (check everything first)'}</option></select></label>
     <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
     <button class="main" disabled={busy || !a.text.trim() || !summary.trim() || (!sandbox && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
+    {#if a.placed[target]}<button onclick={() => call('open_wiki', { title: target, view: true })}>View</button>{/if}
     {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button>{/if}
     <span class="muted">Becomes {target}</span>
   </footer>
+  </div>
 {:else if !tab.s.id}
   <section>
     <h2>New article</h2>
@@ -254,13 +255,14 @@
     <p class="muted">You can combine everything afterwards: it comes together in one text.</p>
     {#if list.length}
       <h3>Your drafts</h3>
-      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button> {#if x.placed}<span class="muted">published</span>{/if} <button class="minor" onclick={() => dropped(x.id)}>{sureDelete === x.id ? 'Yes, delete' : 'Remove'}</button></li>{/each}</ul>
+      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button> {#if x.placed}<span class="muted">published</span>{/if} <Confirm label="Remove" yes={'Yes, delete'} action={() => dropped(x.id)} /></li>{/each}</ul>
     {/if}
     <p><button class="link" onclick={() => open('translation')}>Separate translations</button></p>
   </section>
 {/if}
 
 <style>
+  .frame { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 380px); border-top: 1px solid var(--edge); }
   .links { display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; overflow-y: auto; }
   .heading { display: flex; gap: 8px; align-items: center; font-size: 14px; }
@@ -292,5 +294,8 @@
   section form { max-width: 560px; } section p { margin-top: 12px; }
   h2 { font-size: 21px; margin-bottom: 12px; } h3 { font-size: 16px; margin-top: 24px; }
   ul { margin: 6px 0; padding-inline-start: 20px; } li { margin-top: 5px; }
-  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr) 280px; } }
+  li { font-size: 14px; }
+  @container (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr) 280px; } }
+  /* Too narrow for two columns: the tools below the text. */
+  @container (max-width: 580px) { main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 100% 100%; overflow-y: auto; } aside { border-inline-start: 0; border-top: 1px solid var(--edge); } }
 </style>

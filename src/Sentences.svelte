@@ -7,7 +7,9 @@
   import Insight from './Insight.svelte';
   import { shared, say, runCommand, loadInst, inField, letter, isApproveKey } from './shared.svelte.js';
 
-  let { tab } = $props();
+  let { tab: given } = $props();
+  // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
+  const tab = untrack(() => given);
   const LISTS = [
     ['proposal', 'To review'], ['doubt', 'Doubt'], ['candidate', 'Candidates'], ['conflict', 'Conflict'],
     ['trial', 'Approved (test)'], ['published', 'Published'], ['reverted', 'Reverted'], ['rejected', 'Rejected'], ['timeless', 'Not outdated'],
@@ -33,7 +35,8 @@
     if (!l.some((x) => x.id === chosen)) chosen = l[0]?.id ?? null;
   }
   async function task(cmd, to) {
-    if (await runCommand(cmd)) { filter = to; chosen = null; }
+    // Also when you are on another tab by then: this one shows the result when you come back.
+    if (await runCommand(cmd)) { filter = to; chosen = null; tab.s = { filter: to, chosen: null }; }
     await load();
   }
   // After a decision, on to the next item.
@@ -104,6 +107,7 @@
         {#if filter === 'proposal'}
           <h2>Nothing to review</h2>
           <p class="muted">{tally.candidate ? 'There are candidates ready. Let the AI make proposals for them.' : 'First search the articles in your categories. Then the AI makes proposals.'}</p>
+          <p class="next">{#if tally.candidate}<button class="main" disabled={busy} onclick={() => task('make_proposals', 'proposal')}>Make proposals</button>{:else}<button class="main" disabled={busy} onclick={() => task('find', 'candidate')}>Search articles</button>{/if}</p>
         {:else}<p class="muted">This list is empty.</p>{/if}
       </section>
     {/if}
@@ -120,5 +124,6 @@
   .row span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row[aria-current='true'] { background: var(--choose); border-color: var(--accent); }
   .empty { padding: 48px; max-width: 520px; }
+  .next { margin-top: 14px; }
   .empty h2 { font-size: 20px; margin-bottom: 6px; }
 </style>

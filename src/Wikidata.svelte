@@ -2,21 +2,21 @@
   import { onMount, untrack } from 'svelte';
   import { shared, say, call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
+  import Confirm from './Confirm.svelte';
   import PageFinder from './PageFinder.svelte';
   import ItemPicker from './ItemPicker.svelte';
   import { invoke } from '@tauri-apps/api/core';
-  let { tab } = $props();
+  let { tab: given } = $props();
+  // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
+  const tab = untrack(() => given);
   // The list belongs to the tab, so that text you filled in stays when you switch.
   untrack(() => { if (!tab.s.rows) tab.s = { text: '', rows: [], show: 'work' }; });
   const s = $derived(tab.s);
   let tasks = $state([]);
   let task = $state(null);
   let busy = $state('');
-  let candidates = $state({});
-  let sure = $state('');
-  let instanceOf = $state({});
   onMount(async () => (tasks = (await call('tasks', { wiki: '' })) ?? []));
-  async function copyTitles() { tab.s.text = ((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title).join('\n'); }
+  async function copyTitles() { const r = ((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title); tab.s.text = [...new Set([...s.text.split('\n').map((x) => x.trim()).filter(Boolean), ...r])].join('\n'); }
   async function runLong(cmd, args) {
     if (shared.busy) return;
     shared.busy = true; shared.progress = null;
@@ -25,7 +25,12 @@
   async function audit() {
     const r = await runLong('wd_check', { titles: s.text });
     if (!r) return;
-    tab.s.rows = r.map((x) => ({ ...x, nl: x.label || (x.id ? x.title.split(' (')[0] : ''), nb: x.description }));
+    // What you typed and did not save yet stays.
+    const typed = Object.fromEntries(s.rows.map((x) => [x.title, { nl: newLabel(x) ? x.nl : null, nb: newText(x) || (!x.id && x.nb) ? x.nb : null, ai: x.ai }]));
+    tab.s.rows = r.map((x) => {
+      const t = typed[x.title];
+      return { ...x, nl: t?.nl ?? (x.label || (x.id ? x.title.split(' (')[0] : '')), nb: t?.nb ?? x.description, ai: !!t?.nb && t.ai };
+    });
     say(`${r.length} pages checked: ${r.filter((x) => !x.id).length} without item, ${r.filter((x) => x.id && !x.label).length} without a Dutch label, ${r.filter((x) => x.id && !x.description).length} without a Dutch description.`);
   }
   const without = $derived(s.rows.filter((r) => r.id && !r.description && !r.nb.trim()));
@@ -46,7 +51,7 @@
     busy = '';
     if (m) say(m);
   }
-  async function find(r) { candidates[r.title] = (await call('wd_candidates', { title: r.title })) ?? []; }
+  async function find(r) { r.found = (await call('wd_candidates', { title: r.title })) ?? []; }
   async function connect(r, k) {
     busy = r.title;
     const m = await call('wd_set', { id: k.id, what: 'connection', value: r.title, was: '' });
@@ -60,9 +65,8 @@
     if (id) open('page', { id, help: 'compare' }, r.title, '');
   }
   async function make(r) {
-    if (sure !== r.title) { sure = r.title; return; }
-    sure = ''; busy = r.title;
-    const m = await call('wd_new', { title: r.title, description: r.nb, instanceOf: instanceOf[r.title]?.id ?? '' });
+    busy = r.title;
+    const m = await call('wd_new', { title: r.title, description: r.nb, instanceOf: r.kind?.id ?? '' });
     busy = '';
     if (m) { say(m); const q = /^(Q\d+)/.exec(m)?.[1]; if (q) { r.id = q; r.label = r.nl = r.title.split(' (')[0]; r.description = r.nb; } }
   }
@@ -82,16 +86,16 @@
     <p><label class="show">Show<select bind:value={tab.s.show}><option value="work">Where something is missing</option><option value="all">All pages</option></select></label></p>
     <table><thead><tr><th scope="col">Article</th><th scope="col">Dutch label</th><th scope="col">Dutch description</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead><tbody>
       {#each work as r (r.title)}<tr>
-        <td><button class="link" data-page={r.title} onclick={() => call('open_wiki', { title: r.title })}>{r.title}</button>{#if r.id}<br /><button class="link minor" onclick={() => call('open_source', { language: '', rev: 0, wikidata: r.id })}>{r.id}</button>{/if}</td>
+        <td><button class="link" data-page={r.title} onclick={() => call('open_wiki', { title: r.title, view: true })}>{r.title}</button>{#if r.id}<br /><button class="link minor" onclick={() => call('open_source', { language: '', rev: 0, wikidata: r.id })}>{r.id}</button>{/if}</td>
         {#if r.id}
           <td><input aria-label="Label of {r.title}" bind:value={r.nl} class:updated={newLabel(r)} /></td>
           <td><input aria-label="Description of {r.title}" bind:value={r.nb} class:updated={newText(r)} maxlength="250" onkeydown={(e) => { if (e.key === 'Enter' && (newLabel(r) || newText(r))) save(r); }} />{#if r.description_and}<span class="muted">en: {r.description_and}</span>{/if}{#if r.ai}<span class="muted ai">AI suggestion</span>{/if}</td>
           <td><button disabled={busy === r.title || !(newLabel(r) || newText(r))} onclick={() => save(r)}>{shared.inst?.testmode ? 'Save (test)' : 'Save'}</button> <button disabled={busy === r.title} onclick={() => infobox(r)}>Compare infobox</button></td>
         {:else}
           <td colspan="2">Not linked to Wikidata.
-            {#if candidates[r.title]}<ul>{#each candidates[r.title] as k}<li><button class="link" onclick={() => call('open_source', { language: '', rev: 0, wikidata: k.id })}>{k.label || k.id}</button> {k.description} <button class="minor" disabled={busy === r.title} onclick={() => connect(r, k)}>Link</button></li>{:else}<li>No existing item found.</li>{/each}</ul>
-              <div class="isa"><ItemPicker label="The new item is a" placeholder="For example human, municipality or film" bind:chosen={instanceOf[r.title]} /></div>
-              <p class="row"><label>Description for a new item<input bind:value={r.nb} maxlength="250" /></label><button disabled={busy === r.title || !instanceOf[r.title]} onclick={() => make(r)}>{sure === r.title ? 'Yes, does not exist yet' : 'Create new item'}</button></p>{/if}</td>
+            {#if r.found}<ul>{#each r.found as k}<li><button class="link" onclick={() => call('open_source', { language: '', rev: 0, wikidata: k.id })}>{k.label || k.id}</button> {k.description} <button class="minor" disabled={busy === r.title} onclick={() => connect(r, k)}>Link</button></li>{:else}<li>No existing item found.</li>{/each}</ul>
+              <div class="isa"><ItemPicker label="The new item is a" placeholder="For example human, municipality or film" bind:chosen={r.kind} /></div>
+              <p class="row"><label>Description for a new item<input bind:value={r.nb} maxlength="250" /></label><Confirm label="Create new item" yes={'Yes, does not exist yet'} disabled={busy === r.title || !r.kind} action={() => make(r)} /></p>{/if}</td>
           <td><button onclick={() => find(r)}>Find item</button></td>
         {/if}
       </tr>{:else}<tr><td colspan="4">Every item already has a Dutch label and description.</td></tr>{/each}
@@ -101,6 +105,7 @@
 
 <style>
   section { overflow-y: auto; flex: 1; padding: 14px 20px 24px; border-top: 1px solid var(--edge); font-size: 14px; }
+  section { container-type: inline-size; }
   .heading { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 26px; align-items: start; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   p { margin-top: 9px; }
@@ -113,5 +118,5 @@
   .ai { margin-inline-start: 8px; }
   .minor { font-size: 13px; padding: 0 8px; } button.link.minor { padding: 0; }
   ul { margin: 5px 0; padding-inline-start: 20px; }
-  @media (max-width: 860px) { .heading { grid-template-columns: 1fr; gap: 8px; } }
+  @container (max-width: 760px) { .heading { grid-template-columns: 1fr; gap: 8px; } }
 </style>

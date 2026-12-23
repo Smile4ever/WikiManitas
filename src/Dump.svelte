@@ -11,8 +11,10 @@
   }
   async function find(e) {
     e.preventDefault();
-    await runCommand('dump_search', { task, question: { ...$state.snapshot(v), path, spaces: task === null ? [0] : $state.snapshot(spaces) } });
-    await loadInst(); ready();
+    const ok = await runCommand('dump_search', { task, question: { ...$state.snapshot(v), path, spaces: task === null ? [0] : $state.snapshot(spaces) } });
+    await loadInst();
+    // After an error the form stays, so that you can correct it.
+    if (ok) ready();
   }
 </script>
 
