@@ -99,7 +99,7 @@ fn inst(s: &AppState, task: i64) -> Res<crate::db::Settings> {
     db.settings()?.for_wiki(&wiki)
 }
 fn is_single(s: &AppState, task: i64) -> Res<bool> {
-    s.db().0.query_row("SELECT single FROM task WHERE id=?1", [task], |r| r.get(0)).map_err(f)
+    s.db().0.query_row("SELECT single=1 FROM task WHERE id=?1", [task], |r| r.get(0)).map_err(f)
 }
 /// Parts made only for the Dutch Wikipedia stay off elsewhere.
 fn fitting(mut t: Task, i: &crate::db::Settings) -> Task {
@@ -134,14 +134,20 @@ pub fn task_save(s: State<AppState>, id: i64, name: String, config: Task) -> Res
     Ok(errors)
 }
 
+/// What was published stays in the log and can still be reverted; the task behind it is then only hidden (single=2).
+fn remove_task(c: &rusqlite::Connection, id: i64) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM page WHERE task_id=?1 AND status NOT IN ('published','saving','reverted')", [id])?;
+    c.execute("UPDATE task SET single=2 WHERE id=?1 AND single=0", [id])?;
+    c.execute("DELETE FROM task WHERE id=?1 AND single=2 AND NOT EXISTS (SELECT 1 FROM page WHERE task_id=?1)", [id])?;
+    Ok(())
+}
 #[tauri::command]
 pub fn task_delete(s: State<AppState>, id: i64) -> Res<()> {
     if s.busy.load(SeqCst) {
         return Err("Wait until the running task is finished, or stop it first.".into());
     }
     let db = s.db();
-    db.0.execute("DELETE FROM page WHERE task_id=?1", [id]).map_err(f)?;
-    db.0.execute("DELETE FROM task WHERE id=?1", [id]).map_err(f)?;
+    remove_task(&db.0, id).map_err(f)?;
     // A new task can get the same number.
     db.0.execute_batch("DROP TABLE IF EXISTS temp.removed").map_err(f)?;
     Ok(())
@@ -1301,6 +1307,20 @@ mod tests {
     #[test]
     fn reads_pasted_titles() {
         assert_eq!(titles_from("* [[Gent|de stad]]\n# Brugge\n\nhttps://nl.wikipedia.org/wiki/Caf%C3%A9_X#Kop\nfout|titel\n[[:Categorie:A]]\n100%"), ["Gent", "Brugge", "Café X", "Categorie:A", "100%"]);
+    }
+    #[test]
+    fn a_removed_task_keeps_its_log() {
+        let c = rusqlite::Connection::open_in_memory().unwrap();
+        c.execute_batch("CREATE TABLE task(id INTEGER PRIMARY KEY, single INTEGER NOT NULL DEFAULT 0); INSERT INTO task VALUES(1,0),(2,0),(3,1);
+            CREATE TABLE page(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, status TEXT NOT NULL);
+            INSERT INTO page VALUES(1,1,'published'),(2,1,'waiting'),(3,1,'reverted'),(4,2,'ready'),(5,3,'published');").unwrap();
+        remove_task(&c, 1).unwrap();
+        remove_task(&c, 2).unwrap();
+        let ids = |q: &str| c.prepare(q).unwrap().query_map([], |r| r.get::<_, i64>(0)).unwrap().map(|x| x.unwrap()).collect::<Vec<_>>();
+        assert_eq!(ids("SELECT id FROM page ORDER BY id"), [1, 3, 5]);
+        // The task without published pages is gone; the other one is no longer listed.
+        assert_eq!(ids("SELECT id FROM task ORDER BY id"), [1, 3]);
+        assert_eq!(ids("SELECT id FROM task WHERE single=0"), [0i64; 0]);
     }
     #[test]
     fn removed_pages_come_back_complete() {

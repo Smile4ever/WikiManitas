@@ -628,7 +628,7 @@
 "Name": "नाम",
 "Copy": "कॉपी करें",
 "Export": "निर्यात करें",
-"Yes, delete, including the log": "हाँ, लॉग सहित हटाएँ",
+"Yes, delete. What you published stays in the log.": "हाँ, हटाएँ। आपने जो प्रकाशित किया वह लॉग में रहेगा।",
 "Pages per round": "प्रति दौर पृष्ठ",
 "Until this many are ready": "जब तक इतने तैयार न हों",
 "Waiting: {0}": "प्रतीक्षा में: {0}",

@@ -628,7 +628,7 @@
 "Name": "نام",
 "Copy": "نقل کریں",
 "Export": "برآمد کریں",
-"Yes, delete, including the log": "ہاں، نوشتے سمیت حذف کریں",
+"Yes, delete. What you published stays in the log.": "ہاں، حذف کریں۔ جو آپ نے شائع کیا وہ لاگ میں رہے گا۔",
 "Pages per round": "فی دور صفحات",
 "Until this many are ready": "جب تک اتنے تیار نہ ہوں",
 "Waiting: {0}": "منتظر: {0}",

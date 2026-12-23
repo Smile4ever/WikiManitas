@@ -628,7 +628,7 @@
 "Name": "Nome",
 "Copy": "Copiar",
 "Export": "Exportar",
-"Yes, delete, including the log": "Sim, eliminar, incluindo o registo",
+"Yes, delete. What you published stays in the log.": "Sim, eliminar. O que publicou continua no registo.",
 "Pages per round": "Páginas por ronda",
 "Until this many are ready": "Até haver tantas prontas",
 "Waiting: {0}": "Em espera: {0}",

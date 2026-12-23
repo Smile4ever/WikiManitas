@@ -628,7 +628,7 @@
 "Name": "الاسم",
 "Copy": "نسخ",
 "Export": "تصدير",
-"Yes, delete, including the log": "نعم، احذف مع السجل",
+"Yes, delete. What you published stays in the log.": "نعم، احذف. ما نشرته يبقى في السجل.",
 "Pages per round": "صفحات في كل جولة",
 "Until this many are ready": "حتى يجهز هذا العدد",
 "Waiting: {0}": "في الانتظار: {0}",

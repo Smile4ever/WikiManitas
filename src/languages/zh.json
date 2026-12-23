@@ -628,7 +628,7 @@
 "Name": "名称",
 "Copy": "复制",
 "Export": "导出",
-"Yes, delete, including the log": "确定删除，包括日志",
+"Yes, delete. What you published stays in the log.": "是，删除。您已发布的内容会保留在日志中。",
 "Pages per round": "每轮页面数",
 "Until this many are ready": "直到准备好这么多",
 "Waiting: {0}": "等待中：{0}",

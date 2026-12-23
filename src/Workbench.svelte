@@ -221,7 +221,7 @@
       <li><button class="open" onclick={() => enter(t.id)}>
         <span class="what"><strong dir="auto">{t.name}</strong><span class="muted" dir="auto">{t.first.join(', ')}{n > t.first.length ? ', …' : ''}</span></span>
         <span class="numbers">{#if t.counts.ready}<strong>{'To review'}: {t.counts.ready}</strong>{/if}<span class="muted">{'Pages'}: {n}</span></span>
-      </button><span class="remove"><Confirm label="Remove" yes={'Yes, delete, including the log'} action={() => remove(t.id)} /></span></li>
+      </button><span class="remove"><Confirm label="Remove" yes={'Yes, delete. What you published stays in the log.'} action={() => remove(t.id)} /></span></li>
     {/each}</ul>
   </section>
 {:else if !task}
@@ -253,7 +253,7 @@
       <button class="main" disabled={!dirty} onclick={save}>Save</button>
       <button onclick={() => updated(true)}>Copy</button>
       <button onclick={() => exportfile('task')} disabled={dirty}>Export</button>
-      {#key taskId}<Confirm label="Remove" yes={'Yes, delete, including the log'} action={dropped} />{/key}
+      {#key taskId}<Confirm label="Remove" yes={'Yes, delete. What you published stays in the log.'} action={dropped} />{/key}
     </div>
     <div class="role">{#key taskId}<Rules wiki={tab.wiki} bind:config vies={() => (dirty = true)} />{/key}</div>
   {:else}

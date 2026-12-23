@@ -628,7 +628,7 @@
 "Name": "Nama",
 "Copy": "Salin",
 "Export": "Ekspor",
-"Yes, delete, including the log": "Ya, hapus, termasuk log",
+"Yes, delete. What you published stays in the log.": "Ya, hapus. Yang sudah Anda terbitkan tetap ada di log.",
 "Pages per round": "Halaman per putaran",
 "Until this many are ready": "Sampai sekian yang siap",
 "Waiting: {0}": "Menunggu: {0}",

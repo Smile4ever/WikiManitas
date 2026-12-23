@@ -628,7 +628,7 @@
 "Name": "নাম",
 "Copy": "অনুলিপি",
 "Export": "রপ্তানি",
-"Yes, delete, including the log": "হ্যাঁ, লগসহ মুছুন",
+"Yes, delete. What you published stays in the log.": "হ্যাঁ, মুছুন। আপনি যা প্রকাশ করেছেন তা লগে থাকবে।",
 "Pages per round": "প্রতি দফায় পাতা",
 "Until this many are ready": "যতক্ষণ না এতগুলি প্রস্তুত",
 "Waiting: {0}": "অপেক্ষমাণ: {0}",

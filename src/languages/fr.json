@@ -628,7 +628,7 @@
 "Name": "Nom",
 "Copy": "Copier",
 "Export": "Exporter",
-"Yes, delete, including the log": "Oui, supprimer, journal compris",
+"Yes, delete. What you published stays in the log.": "Oui, supprimer. Ce que vous avez publié reste dans le journal.",
 "Pages per round": "Pages par tour",
 "Until this many are ready": "Jusqu'à ce qu'autant soient prêtes",
 "Waiting: {0}": "En attente : {0}",
