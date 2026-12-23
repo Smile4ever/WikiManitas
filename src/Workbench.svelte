@@ -10,7 +10,9 @@
   import PageDetail from './PageDetail.svelte';
   import Insight from './Insight.svelte';
   import Confirm from './Confirm.svelte';
-  let { tab } = $props();
+  let { tab: given } = $props();
+  // The property follows the visible tab; this screen belongs to one tab, also after a wait.
+  const tab = untrack(() => given);
   const begin = untrack(() => ({ ...tab.s }));
 
   const FILTERS = [['ready', 'To review'], ['trial', 'Approved (test)'], ['published', 'Published'], ['reverted', 'Reverted'], ['rejected', 'Rejected'], ['skipped', 'Skipped'], ['error', 'Error']];
@@ -65,8 +67,7 @@
   /** From the list of tasks. A task that is already open in another tab stays there. */
   async function enter(id) {
     const other = tabs.list.find((t) => t.kind === 'workbench' && t.id !== tab.id && t.s.task === id);
-    // After choosing, `tab` is the other tab.
-    if (other) { const own = tab.id; chooseTab(other.id); closetab(own); return; }
+    if (other) { chooseTab(other.id); closetab(tab.id); return; }
     choose(id); step = tasks.find((t) => t.id === id)?.counts.ready ? 'reviewing' : 'list'; filter = 'ready';
     await loadRows();
   }
