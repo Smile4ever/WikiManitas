@@ -5,6 +5,12 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 ## Bot edits
 
+### Tasks
+
+- A list of your tasks with their first pages and how many proposals are waiting for you; each tab holds one task
+- A new task is named after where its pages came from; click the title to rename it
+- Copy, export, import or remove a task
+
 ### Lists
 
 - Random articles, or pages from a category (with subcategories), search, template, links, external link, contributions, title prefix, new pages, recent changes, watchlist or maintenance list; or pasted titles and addresses
@@ -35,16 +41,18 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 - Difference, preview and edit summary for each proposal; approve, change or reject with the mouse or the keyboard
 - Drafts are kept when you switch pages or close the app
+- When there is nothing to review, the screen says what the next step is
 - *Insight* shows per rule how often you approved, changed, rejected or reverted it
 - Your reasons for rejecting go to the AI as examples (can be turned off per task)
 - Revert one page, or everything a task published
 
 ## Vandalism
 
-- Recent changes of all articles or your watchlist, sorted by Wikimedia's risk score; fetched when you open the tab, and can be updated every minute
+- Recent changes of all articles or your watchlist, sorted by Wikimedia's risk score; fetched when you open the tab or choose another source, and can be updated every minute
 - Optional explanation by the AI
 - Reverting covers all consecutive changes by the same user, and only works if nothing changed in between
 - Undo your last revert right away, or an older one from the *Log*
+- Put back a change you marked as all right by mistake
 - A message to the user, which you read and send yourself
 - Edit the page instead of reverting it; when the AI suggests a correction, one click has it worked out in the editor, where you choose what to apply and publish it
 - Thank a user for a good edit, with Wikipedia's own thanks
@@ -99,14 +107,16 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - Pages with `{{nobots}}` or `{{meebezig}}` (Dutch for "in use") are skipped
 - Test mode publishes nothing
 - A failed save stays on the screen until it succeeds or you close the message
-- *Log*: everything published from the app, with a button to revert. New Wikidata items, messages and edits by InternetArchiveBot can't be reverted there
+- *Log*: everything published from the app, by type or search, with the page, the change and a button to revert. New Wikidata items, messages and edits by InternetArchiveBot can't be reverted there
 
 ## Tabs
 
 - Every part opens in a tab, and your tabs return after a restart
 - The start screen lists what you can continue with: tasks to review and unfinished pages
 - Right-click a tab to refresh, duplicate or close it, to close the others, or to move all tabs to the side or back to the top
-- Drag tabs into the order you want
+- Drag tabs into the order you want, or use Ctrl+Shift+Page Up and Page Down
+- F5 or Ctrl+R refreshes a tab (in bot edits only Ctrl+R: there, F5 calculates proposals)
+- Reopen the tabs you closed last
 - Right-click a link in the text, or a page in a list, to open it in a new tab or in your browser
 - Right-click a file name to open the image in your browser
 - Only the visible tab is loaded, so many tabs use little memory

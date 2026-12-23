@@ -34,7 +34,7 @@ WikiManitas starts with four short steps. You can skip the account and AI, and t
 3. **AI, if you want it.** Either install [Claude Code](https://claude.com/claude-code) and log in there with `claude auth login`, or enter your own Anthropic API key. Then choose a model.
 4. **Test mode or publishing.** Test mode publishes nothing. Switch at any time with the button at the top right.
 
-After that it asks what you want to do; each part opens in a tab.
+After that it asks what you want to do; each part opens in a tab. Later, the start screen also lists the tasks and pages you can continue with.
 
 Passwords and keys are kept in your system's own keychain, not in WikiManitas's files. WikiManitas never sees your Claude login.
 
@@ -42,9 +42,11 @@ Passwords and keys are kept in your system's own keychain, not in WikiManitas's 
 
 ## Using it
 
-F1 shows the shortcuts of the screen you are in. Ctrl+T opens a new tab; right-click a tab to refresh, duplicate or close it.
+F1 shows the shortcuts of the screen you are in. Ctrl+T opens a new tab. Drag tabs to reorder them; right-click one to refresh, duplicate or close it, or to put all tabs in a column at the side.
 
 ### Bot edits
+
+You work in tasks: a list of pages with the edits you want to make to them. *Bot edits* opens with all your tasks; make a new one or continue with an old one.
 
 1. *List*: collect pages from a category, a search, a template, your watchlist, Wikidata, Quarry, a problem list on a wiki page, a database dump and more. Or paste titles.
 2. *Edits*: find and replace, categories, templates, files, dead links, clean-up, or an instruction for the AI.
