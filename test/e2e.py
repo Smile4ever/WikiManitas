@@ -41,7 +41,7 @@ class App:
         while time.time() < end:
             if s.js("return (" + code + ")"): return
             time.sleep(.15)
-        s.shot("error"); raise AssertionError(f"waited in vain for: {what}\n" + s.js("return document.body.innerText")[:1500])
+        s.shot("error"); raise AssertionError(f"waited in vain for: {what}\n" + s.js("return document.body.innerText")[:2500])
     def text(s, t, **k): s.wait("document.body.innerText.includes(%s)" % json.dumps(t), t, **k)
     def click(s, t):
         s.wait("[...document.querySelectorAll('button')].some(b=>b.innerText.trim().startsWith(%s)&&!b.disabled)" % json.dumps(t), "button " + t)
@@ -50,7 +50,7 @@ class App:
         for _ in range(40):
             if s._fill(label, w): time.sleep(.1); return
             time.sleep(.15)
-        raise AssertionError("field " + label)
+        raise AssertionError(f"field {label}\n" + s.js("return document.body.innerText")[:2500])
     def _fill(s, label, w):
         return s.js("""const a=arguments[0],ls=[...document.querySelectorAll('label')],l=ls.find(l=>l.innerText.trim().split('\\n')[0].trim()===a)??ls.find(l=>l.innerText.trim().startsWith(a));const e=l?.querySelector('input,select,textarea')??document.querySelector(`[aria-label="${arguments[0]}"]`);if(!e)return false;
           if(e.type==='checkbox'||e.type==='radio'){if(e.checked!==arguments[1])e.click();return true}
@@ -589,7 +589,7 @@ def screens():
     assert "Bus" not in a.js("return document.querySelector('nav ul,main nav').innerText")
     a.tab("Leuven"); a.wait("document.querySelector('textarea')?.value.includes('Vlaams-Brabant')", "draft")
     # conflict: your own text stays, compared with the newest revision
-    a.fill("Edit summary", "herschreven"); http("GET", "http://127.0.0.1:8099/bewerk_leuven"); a.click("Publish"); a.wait("[...document.querySelectorAll('.error')].some(x=>x.innerText.includes('your text is kept'))", "conflictmelding"); a.onkey("d"); a.text("Extra definitif."); a.shot("s5-conflict"); a.click("Edit")
+    a.fill("Edit summary", "herschreven"); http("GET", "http://127.0.0.1:8099/bewerk_leuven"); a.click("Publish"); a.wait("[...document.querySelectorAll('.error,.failed')].some(x=>x.innerText.includes('your text is kept'))", "conflictmelding"); a.onkey("d"); a.text("Extra definitif."); a.shot("s5-conflict"); a.click("Edit")
     assert a.js("return document.querySelector('textarea').value") == "Leuven is een stad in Vlaams-Brabant."
     a.fill("Edit summary", "herschreven"); a.click("Publish"); a.text("Leuven: published."); a.click("Edit latest version"); a.wait("!!document.querySelector('textarea')", "again")
     # links and IABot

@@ -83,7 +83,8 @@ fn read(stdout: &[u8], stderr: &[u8]) -> Result<(Value, Usage), Failure> {
         let e = String::from_utf8_lossy(if stderr.is_empty() { stdout } else { stderr });
         return Err(Failure::Different(format!("Claude Code: {}", e.lines().next().unwrap_or("no answer").chars().take(300).collect::<String>())));
     };
-    let text = v["result"].as_str().unwrap_or("unknown error");
+    // Some failures have no `result`, only a list of errors or the kind of failure.
+    let text = v["result"].as_str().or(v["errors"][0].as_str()).or(v["subtype"].as_str().filter(|s| *s != "success")).unwrap_or("unknown error");
     if v["is_error"] != false {
         if v["api_error"] == "no_credential" || v["api_error_status"] == 401 || text.starts_with("Not logged in") {
             return Err(Failure::Different(NOT_LOGGEDIN.into()));
@@ -142,5 +143,7 @@ mod tests {
         assert!(matches!(l(r#"{"is_error":true,"api_error":"no_credential","result":"Not logged in"}"#), Err(Failure::Different(m)) if m == NOT_LOGGEDIN));
         assert!(matches!(l(r#"{"is_error":false,"result":"tekst"}"#), Err(Failure::Different(_))));
         assert!(matches!(read(b"", b"error: unknown option"), Err(Failure::Different(m)) if m.contains("unknown option")));
+        assert!(matches!(l(r#"{"is_error":true,"subtype":"error_x","errors":["No valid answer"]}"#), Err(Failure::Different(m)) if m == "Claude Code: No valid answer"));
+        assert!(matches!(l(r#"{"is_error":true,"subtype":"error_x"}"#), Err(Failure::Different(m)) if m == "Claude Code: error_x"));
     }
 }

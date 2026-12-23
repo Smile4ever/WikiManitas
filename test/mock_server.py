@@ -70,7 +70,7 @@ def other(host, p):
     if g("meta") == "allmessages":
         if g("amlang") == "content": return {"error": {"code": "x", "info": "onbekende taal"}}
         r, u = g("amargs").split("|"); return {"query": {"allmessages": [{"name": "undo-summary", "content": f"Annulation de la modification {r} de {u}"}]}}
-    if g("action") == "login" or g("meta") == "tokens" or g("list") in ("users", "recentchanges") or g("titles").startswith("User talk:"): return q(p)
+    if g("action") == "login" or g("meta") == "tokens" or g("list") in ("users", "recentchanges") or g("titles").startswith("User talk:") or g("action") == "parse": return q(p)
     if g("action") == "edit":
         assert g("token") == "C+\\" and g("assert") == "user"
         EDITS.append({"wiki": host, **{k: g(k) for k in ("pageid", "text", "summary", "bot", "undo") if k in p}})
@@ -231,15 +231,15 @@ def instruction(t):
         return {"verdict": "goodfaith", "explanation": "Er is een mening toegevoegd.", "message": "Hallo, bedankt voor je bijdrage. Een mening hoort niet in een artikel.", "fix": "Haal de mening weg."}
     if "Carry out the instruction" not in t: return None
     w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]
-    if w["instruction"] == "Wat ontbreekt er?": return {"edits": [], "comment": "Dit ontbreekt:\n\n- **Voorzitter:** verouderd.\n- **Bron:** zie [de site](https://example.org/a_(b))."}
+    if w["instruction"] == "Wat ontbreekt er?": return {"edits": [], "summary": "", "comment": "Dit ontbreekt:\n\n- **Voorzitter:** verouderd.\n- **Bron:** zie [de site](https://example.org/a_(b))."}
     if w["instruction"] == "En het eerste punt?":
         c = w["conversation_so_far"]; assert len(c) == 2 and c[0]["your_edits"] == [{"old": "is netjes", "updated": "is een stad", "decision": "applied"}] and "Voorzitter" in c[1]["you"], c
-        return {"edits": [], "comment": "Dat ging over de voorzitter."}
+        return {"edits": [], "summary": "", "comment": "Dat ging over de voorzitter."}
     if w["instruction"] == "Drie dingen.":
         return {"edits": [{"old": "Eerste zin.", "updated": "Zin een.", "reason": "eerste"}, {"old": "Tweede zin.", "updated": "Zin twee.", "reason": "tweede"}, {"old": "Derde zin.", "updated": "Zin drie.", "reason": "derde"}], "summary": "drie zinnen herschreven", "comment": ""}
     if "netjes" in w["wikitext"]:
         return {"edits": [{"old": "is netjes", "updated": "is een stad", "reason": "neutrale formulering"}, {"old": "does not exist", "updated": "x", "reason": "y"}], "summary": "a phrase that does not count, because an edit was left out", "comment": ""}
-    return {"edits": [], "comment": "De opdracht is niet van toepassing."}
+    return {"edits": [], "summary": "", "comment": "De opdracht is niet van toepassing."}
 def verdict(sentence):
     if sentence == Z1: o = dict(verdict="outdated", reason="De jaarcijfers noemen een ander aantal haltes.", kind="refresh", new_sentence=Z1.replace("telt momenteel 40", "telde in 2025 52"), source_url=f"http://127.0.0.1:{P}/bron", source_title="Jaarverslag 2025", source_publisher="Voorbeeldtram", source_quote="In 2025 telde het net 52 haltes")
     elif sentence == Z2: o = dict(verdict="outdated", reason="De verwachte datum ligt in het verleden. Ik vond geen bron voor de verschijning zelf.", kind="date", new_sentence="De nieuwe versie was aangekondigd voor 2009.")
@@ -320,7 +320,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/ander/"): return self.send(other(self.path.split("/")[2], {k: v[0] for k, v in parse_qs(b).items()}))
         if self.path == "/wd": return self.send(wd({k: v[0] for k, v in parse_qs(b).items()}))
         if self.path == "/risico":
-            v = json.loads(b); assert v["lang"] in ("nl", "fr"); k = {3103: .97, 3202: .71, 3302: .08}[v["rev_id"]]
+            v = json.loads(b); assert v["lang"] in ("nl", "fr"); k = {3103: .97, 3202: .71, 3302: .08}.get(v["rev_id"], .05)
             return self.send({"output": {"prediction": k > .5, "probabilities": {"true": k, "false": 1 - k}}})
         if self.path.startswith("/v1/messages"): SYSTEM.append(json.dumps(json.loads(b).get("system"), ensure_ascii=False))
         if self.path.startswith("/v1/messages") and json.loads(b).get("stream"): return self.claude_code(json.loads(b))

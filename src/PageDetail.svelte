@@ -80,13 +80,14 @@
     if (view === 'editing') { await tick(); field?.focus(); }
     if (view === 'example') await loadExample();
   }
-  async function loadExample() {
+  /** `own`: the app opens the preview by itself, for instance after publishing; a failure must not hide the message of that. */
+  async function loadExample(own = false) {
     html = '';
-    const r = await call('example', { id: p.id, text });
+    const r = await (own ? invoke('example', { id: p.id, text }).catch(() => undefined) : call('example', { id: p.id, text }));
     if (r === undefined) { view = 'diff'; return; }
     html = previewPage(r);
   }
-  if (untrack(() => view) === 'example') loadExample();
+  if (untrack(() => view) === 'example') loadExample(true);
   // Unfinished work is kept, also when you switch pages or close the app.
   let last = untrack(() => p.drafttext);
   let dropped = false;
