@@ -1192,18 +1192,18 @@ pub struct Logline {
     /// Empty on the home wiki.
     wiki: String,
 }
-/// Everything that went from the app to Wikipedia, newest first. Edits by IABot are not in it.
+/// Everything that went from the app to Wikipedia, newest first; `kind` limits it to one type. Edits by IABot are not in it.
 #[tauri::command]
-pub fn log(s: State<AppState>, find: String) -> Res<Vec<Logline>> {
+pub fn log(s: State<AppState>, find: String, kind: String) -> Res<Vec<Logline>> {
     let db = s.db();
     let here = db.settings()?.host();
     let mut q = db.0.prepare(
-        "SELECT * FROM (SELECT 'page',id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id) FROM page WHERE status IN ('published','reverted')
+        "SELECT * FROM (SELECT 'page' AS kind,id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id) FROM page WHERE status IN ('published','reverted')
          UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,'' FROM item WHERE status IN ('published','reverted')
          UNION ALL SELECT 'vandalism',rev,title,summary,time,decision='undone',updated,wiki FROM vandal WHERE decision IN ('reverted','undone')
          UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,reverted,rev,'' FROM publication)
-         WHERE instr(lower(title||' '||summary),lower(?1))>0 ORDER BY time DESC LIMIT 500").map_err(f)?;
-    let r = q.query_map([find.trim()], |r| Ok(Logline { kind: r.get(0)?, id: r.get(1)?, title: r.get(2)?, summary: r.get(3)?, time: r.get::<_, String>(4)?.replace(' ', "T") + "Z", reverted: r.get(5)?, rev: r.get(6)?, wiki: r.get::<_, Option<String>>(7)?.filter(|w| *w != here).unwrap_or_default() })).map_err(f)?.collect::<Result<_, _>>().map_err(f);
+         WHERE instr(lower(title||' '||summary),lower(?1))>0 AND ?2 IN ('',kind) ORDER BY time DESC LIMIT 500").map_err(f)?;
+    let r = q.query_map([find.trim(), kind.as_str()], |r| Ok(Logline { kind: r.get(0)?, id: r.get(1)?, title: r.get(2)?, summary: r.get(3)?, time: r.get::<_, String>(4)?.replace(' ', "T") + "Z", reverted: r.get(5)?, rev: r.get(6)?, wiki: r.get::<_, Option<String>>(7)?.filter(|w| *w != here).unwrap_or_default() })).map_err(f)?.collect::<Result<_, _>>().map_err(f);
     r
 }
 

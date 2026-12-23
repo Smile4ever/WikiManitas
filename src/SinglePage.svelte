@@ -64,15 +64,15 @@
 <svelte:window onkeydown={onkey} />
 
 {#if p}
-  <main class:along={tab.s.points?.length}>{#key p}<PageDetail bind:this={detail} {p} single {approve} {reverting} againOpen={() => begin(p.title, true)} />{/key}
-    {#if tab.s.points?.length}<aside aria-label="Points to improve"><h2>Points to improve</h2><p class="muted">Still open: {tab.s.points.filter((x) => !x.ready).length}</p><Points bind:points={tab.s.points} busy={helpBusy} run={open_ ? run : undefined} /></aside>{/if}</main>
+  <div class="room"><main class:along={tab.s.points?.length}>{#key p}<PageDetail bind:this={detail} {p} single {approve} {reverting} againOpen={() => begin(p.title, true)} />{/key}
+    {#if tab.s.points?.length}<aside aria-label="Points to improve"><h2>Points to improve</h2><p class="muted">Still open: {tab.s.points.filter((x) => !x.ready).length}</p><Points bind:points={tab.s.points} busy={helpBusy} run={open_ ? run : undefined} /></aside>{/if}</main></div>
 {:else if !tab.s.id}
   <section>
     <h2>Edit a single page</h2>
     <form onsubmit={(e) => { e.preventDefault(); begin(title); }}>
       <!-- svelte-ignore a11y_autofocus -->
       <label>Title or address<input bind:value={title} required autofocus /></label>
-      <p><button class="main" disabled={loading || !title.trim()}>{loading ? 'Open' : 'Open page'}</button></p>
+      <p><button class="main" disabled={loading || !title.trim()}>{loading ? 'Busy' : 'Open page'}</button></p>
     </form>
     {#if missing}<p class="block">{missing} does not exist yet. {#if tab.wiki || missing.includes(':')}<button onclick={() => begin(missing, false, true)}>Create new page</button>{:else}<button onclick={() => open('article', { title: missing })}>Start new article</button>{/if}</p>{/if}
     {#if unfinished.length}
@@ -83,12 +83,14 @@
 {/if}
 
 <style>
-  main { flex: 1; min-height: 0; display: grid; border-top: 1px solid var(--edge); }
+  /* The tabs can stand beside this screen, so its own width counts, not that of the window. */
+  .room { flex: 1; min-height: 0; display: grid; container-type: inline-size; border-top: 1px solid var(--edge); }
+  main { min-height: 0; display: grid; }
   .along { grid-template-columns: minmax(0, 1fr) 330px; }
   aside { overflow-y: auto; padding: 14px; border-inline-start: 1px solid var(--edge); }
   aside h2 { font-size: 16px; margin: 0; }
   aside p { margin: 0; font-size: 13px; }
-  @media (max-width: 860px) { .along { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 220px; } aside { border-inline-start: 0; border-top: 1px solid var(--edge); } }
+  @container (max-width: 860px) { .along { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 220px; } aside { border-inline-start: 0; border-top: 1px solid var(--edge); } }
   section { overflow-y: auto; flex: 1; padding: 26px; border-top: 1px solid var(--edge); }
   .block { max-width: 620px; font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   form { max-width: 520px; }

@@ -42,18 +42,23 @@
     shared.busy = true; shared.progress = null;
     try {
       const r = await invoke('vandal_fetch', { wiki: own.wiki, count: own.s.count, withoutAccount: own.s.without, known: [], quiet: false, watchlist: own.s.watchlist });
-      own.s.rows = r.rows; own.s.verdicts = {}; own.s.chosen = r.rows[0]?.rev ?? null; own.s.fetched = true;
+      own.s.rows = r.rows; own.s.passed = null;
+      // What the AI already judged stays with the changes that are still in the list.
+      own.s.verdicts = Object.fromEntries(r.rows.filter((x) => own.s.verdicts[x.rev]).map((x) => [x.rev, $state.snapshot(own.s.verdicts[x.rev])]));
+      own.s.chosen = r.rows[0]?.rev ?? null; own.s.fetched = true;
       say(r.note);
     } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
   }
   // Fetches by itself when the tab opens or is refreshed; if another task is running, right after it.
   // Once per visit, so an error does not repeat itself. A list that is already there stays.
-  let due = untrack(() => refreshed(tab.id) || !tab.s.fetched);
+  let due = $state(untrack(() => refreshed(tab.id) || !tab.s.fetched));
   $effect(() => {
     if (!due || shared.busy) return;
     due = false;
     untrack(fetching);
   });
+  // The list always shows what is chosen above it.
+  const again = () => (due = true);
   // Follow live: every minute only what is new, as long as this tab is open.
   let fetchingNew = false;
   $effect(() => {
@@ -119,13 +124,27 @@
     if (s.chosen === rev) tab.s.chosen = v?.rev ?? null;
     tab.s.rows = s.rows.filter((r) => r.rev !== rev);
     delete tab.s.verdicts[rev];
-    tick().then(() => document.querySelector('.row[aria-current=true]')?.focus());
+    // Saving takes a moment: whoever is typing by then stays in that field.
+    tick().then(() => { if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) document.querySelector('.row[aria-current=true]')?.focus(); });
   }
   async function inOrder() {
     if (!row || busy) return;
     const r = row;
+    // Kept with its place and judgement, so that a wrong key press can be put right.
+    const passed = { row: $state.snapshot(r), place: s.rows.indexOf(r), verdict: $state.snapshot(verdict) };
     if (judge) await call('vandal_seen', { wiki: tab.wiki, title: r.title, rev: r.rev, user: r.user });
     next(r.rev);
+    tab.s.passed = passed;
+  }
+  /** Puts the change you last marked as all right back in the list. */
+  async function putBack() {
+    const { row: r, place, verdict: v } = $state.snapshot(s.passed);
+    tab.s.passed = null;
+    await call('vandal_seen', { wiki: tab.wiki, title: r.title, rev: r.rev, user: r.user, undo: true });
+    if (!s.rows.some((x) => x.rev === r.rev)) tab.s.rows.splice(place, 0, r);
+    if (v) tab.s.verdicts[r.rev] = v;
+    tab.s.chosen = r.rev;
+    tick().then(() => document.querySelector('.row[aria-current=true]')?.focus());
   }
   /** Opens the page in the editor, with the AI's judgement next to it. With `apply` the AI puts its suggestion in the text right away. */
   async function edit(apply = false) {
@@ -162,8 +181,9 @@
     next(r.rev);
     say('');
     tab.s.last = { title: r.title, rev: r.rev };
-    if (o?.verdict !== 'vandalism') tab.s.messages.push({ rev: r.rev, user: r.user, title: r.title, heading: tab.wiki ? nl(`Your edit to ${r.title}`) : nl(`Je wijziging in ${r.title}`), open: false,
-      text: o?.message || (tab.wiki ? '' : nl(`Hallo, bedankt voor je bijdrage aan [[${r.title}]]. Ik heb ze teruggedraaid omdat `)) });
+    const text = tab.wiki ? '' : nl(`Hallo, bedankt voor je bijdrage aan [[${r.title}]]. Ik heb ze teruggedraaid omdat `);
+    // `start` is a sentence you still have to finish.
+    if (o?.verdict !== 'vandalism') tab.s.messages.push({ rev: r.rev, user: r.user, title: r.title, start: o?.message ? '' : text, heading: tab.wiki ? nl(`Your edit to ${r.title}`) : nl(`Je wijziging in ${r.title}`), open: false, text: o?.message || text });
   }
   async function undo() {
     const { rev } = last;
@@ -176,6 +196,9 @@
     tab.s.messages = tab.s.messages.filter((x) => x.rev !== rev);
     say(m);
   }
+  const unfinished = $derived(!message?.text.trim() || message.text.trim() === message.start?.trim());
+  /** Puts the cursor behind the text that is already there. */
+  const atEnd = (el) => untrack(() => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
   async function send() {
     busy = true;
     const m = await call('vandal_message', { wiki: tab.wiki, user: message.user, heading: message.heading, text: message.text });
@@ -201,9 +224,9 @@
 
 <div class="bar">
   <button class="main" disabled={shared.busy} onclick={fetching}>Get changes</button>
-  <select class="source" aria-label="Source" bind:value={tab.s.watchlist}><option value={false}>All articles</option><option value={true}>My watchlist</option></select>
-  <label class="minor">Number<input type="number" min="1" max="500" bind:value={tab.s.count} /></label>
-  <label class="checkrow"><input type="checkbox" bind:checked={tab.s.without} /> Only without account</label>
+  <select class="source" aria-label="Source" bind:value={tab.s.watchlist} onchange={again}><option value={false}>All articles</option><option value={true}>My watchlist</option></select>
+  <label class="minor">Number<input type="number" min="1" max="500" bind:value={tab.s.count} onchange={again} /></label>
+  <label class="checkrow"><input type="checkbox" bind:checked={tab.s.without} onchange={again} /> Only without account</label>
   <label class="checkrow"><input type="checkbox" bind:checked={tab.s.live} /> Follow live</label>
   <span class="space"></span>
   <label class="minor">AI from risk (%)<input type="number" min="0" max="100" bind:value={tab.s.limit} /></label>
@@ -219,8 +242,8 @@
   <div class="message">
     {#if message.open}
       <label>Subject<input bind:value={message.heading} /></label>
-      <label>Message to {message.user}<textarea rows="4" bind:value={message.text}></textarea></label>
-      <p><button class="main" disabled={busy || !message.text.trim()} onclick={send}>Post on talk page</button> <button onclick={() => discardMessage()}>Do not send</button></p>
+      <label>Message to {message.user}<textarea rows="4" bind:value={message.text} {@attach atEnd}></textarea></label>
+      <p><button class="main" disabled={busy || unfinished} onclick={send}>Post on talk page</button> <button onclick={() => discardMessage()}>Do not send</button>{#if message.start && unfinished} <span class="muted">Finish the sentence first.</span>{/if}</p>
     {:else}
       <span>Give {message.user} an explanation?</span> <button onclick={() => (message.open = true)}>Write message</button> <button onclick={() => discardMessage()}>No</button>
     {/if}
@@ -235,6 +258,7 @@
         <span class="what"><strong>{r.title}</strong><span class="muted">{r.user}</span>{#if s.verdicts[r.rev]}<span>AI: {VERDICT[s.verdicts[r.rev].verdict]}</span>{/if}</span>
       </button></li>
     {/each}</ul>
+    {#if s.passed}<p class="passed"><button disabled={busy} title={s.passed.row.title} onclick={putBack}>Put back: {s.passed.row.title}</button></p>{/if}
   </nav>
   {#if row}
     <section aria-label={row.title}>
@@ -290,7 +314,10 @@
   .message { padding: 10px 16px; border-top: 1px solid var(--edge); background: var(--choose); font-size: 14px; }
   .message label { display: block; margin-bottom: 6px; max-width: 760px; }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(210px, 290px) 1fr; border-top: 1px solid var(--edge); }
-  nav { overflow-y: auto; border-inline-end: 1px solid var(--edge); padding: 6px; }
+  nav { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--edge); }
+  nav ul { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
+  .passed { padding: 6px; border-top: 1px solid var(--edge); }
+  .passed button { width: 100%; text-align: start; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul { list-style: none; margin: 0; padding: 0; }
   .row { width: 100%; display: flex; gap: 10px; text-align: start; border-color: transparent; background: none; padding: 6px 8px; font-size: 14px; }
   .row[aria-current='true'] { background: var(--choose); border-color: var(--accent); }

@@ -141,15 +141,28 @@
     else if (what === 'template') { if (panel !== 'template') await template(); }
     else { comparing = what === 'compare'; panel = comparing ? 'wikidata' : what; }
   }
-  async function onkey(e) {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); searching = true; await tick(); input.focus(); input.select(); }
+  /** Opens the search bar; a word selected in the text is filled in. */
+  async function search() {
+    const chosen = document.activeElement === field ? text.slice(field.selectionStart, field.selectionEnd) : '';
+    if (chosen.trim() && !chosen.includes('\n')) find = chosen;
+    searching = true;
+    await tick(); input.focus(); input.select();
+  }
+  function onkey(e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); search(); }
+  }
+  /** Escape closes the search bar and goes back to the text. */
+  function escape(e) {
+    if (e.key !== 'Escape') return;
+    e.preventDefault(); e.stopPropagation();
+    searching = false; field.focus();
   }
 </script>
 
 <svelte:window onkeydown={onkey} />
 
 <div class="help">
-  <button aria-expanded={searching} onclick={() => (searching = !searching)}>Find and replace</button>
+  <button aria-expanded={searching} onclick={() => (searching ? (searching = false) : search())}>Find and replace</button>
   <button aria-expanded={panel === 'template'} onclick={template}>Template</button>
   <button aria-expanded={panel === 'wikidata'} onclick={() => { comparing = false; panel = panel === 'wikidata' ? '' : 'wikidata'; }}>Wikidata</button>
   {#if help}
@@ -159,7 +172,7 @@
   {/if}
 </div>
 {#if searching}
-  <form class="help" onsubmit={(e) => { e.preventDefault(); next(); }}>
+  <form class="help" onkeydown={escape} onsubmit={(e) => { e.preventDefault(); next(); }}>
     <input aria-label="Search in text" placeholder="Find" bind:value={find} bind:this={input} onkeydown={(e) => { if (e.key === 'Enter' && e.shiftKey) { e.preventDefault(); next(true); } }} />
     <input aria-label="Replace in text with" placeholder="Replace with" bind:value={door} />
     <button disabled={!hits.length}>Next</button>
