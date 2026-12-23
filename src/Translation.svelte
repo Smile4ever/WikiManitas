@@ -2,19 +2,22 @@
   import { nl } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { shared, say, call, runCommand } from './shared.svelte.js';
   import { alreadyOpen, open } from './tabs.svelte.js';
+  import Confirm from './Confirm.svelte';
   import TranslatePart from './TranslatePart.svelte';
-  let { tab } = $props();
+  let { tab: given } = $props();
+  // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
+  const tab = untrack(() => given);
   const LANGUAGES = [['en', 'English'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish'], ['it', 'Italian']];
   let list = $state([]);
   let v = $state(null);
   let updated = $state({ input: '', language: 'en' });
-  let sureDelete = $state(null);
-  let sandbox = $state(true);
-  let summary = $state('');
-  let ownSummary = false;
+  let sandbox = $state(untrack(() => tab.s.sandbox ?? true));
+  let summary = $state(untrack(() => tab.s.summary ?? ''));
+  let ownSummary = $state(untrack(() => tab.s.summary !== undefined));
+  $effect(() => { const place = { sandbox, summary: ownSummary ? summary : undefined }; untrack(() => { if (tab.s.id) tab.s = { id: tab.s.id, ...place }; }); });
   let example = $state('');
   let busy = $state(false);
 
@@ -48,8 +51,7 @@
     if (id) choose(id);
   }
   async function dropped(id) {
-    if (sureDelete !== id) { sureDelete = id; return; }
-    sureDelete = null; await call('translate_delete', { id }); await load();
+    await call('translate_delete', { id }); await load();
   }
   const empty = $derived(v?.parts.filter((d) => !d.text.trim()) ?? []);
   const ready = $derived(v?.parts.filter((d) => d.checked && d.text.trim()).length ?? 0);
@@ -62,7 +64,9 @@
   });
   const lost = $derived(!v ? [] : [['Links without a Dutch article, now plain text', v.losses.links], ['Templates that Dutch Wikipedia does not have', v.losses.templates], ['Categories without a Dutch equivalent', v.losses.categories], ['Images that are not on Commons', v.losses.files]].filter((x) => x[1].length));
   let titleTimer;
-  function title() { clearTimeout(titleTimer); titleTimer = setTimeout(() => { call('translate_title', { id: v.id, title: v.title }); tab.name = v.title || 'Translation'; }, 300); }
+  function saveTitle() { clearTimeout(titleTimer); titleTimer = null; call('translate_title', { id: v.id, title: v.title }); }
+  function title() { tab.name = v.title || 'Translation'; clearTimeout(titleTimer); titleTimer = setTimeout(saveTitle, 300); }
+  onDestroy(() => { if (titleTimer) saveTitle(); });
   async function translateAi(parts) { await runCommand('translate_ai', { id: v.id, parts }); }
   async function showExample() {
     if (example) { example = ''; return; }
@@ -93,7 +97,7 @@
     <div class="heading">
       {#if !v.article}<label class="title">Title on Dutch Wikipedia<input bind:value={v.title} oninput={title} /></label>{/if}
       <p>Source: <button class="link" onclick={() => call('open_source', { language: v.language, rev: v.rev, wikidata: '' })}>{v.source}</button> ({v.language}). {ready} of {v.parts.length} sections checked.</p>
-      {#if v.existing}<p class="block caution">There is already a Dutch article: <button class="link" onclick={() => call('open_wiki', { title: v.existing })}>{v.existing}</button>. Better to expand that one.</p>{/if}
+      {#if v.existing}<p class="block caution">There is already a Dutch article: <button class="link" onclick={() => call('open_wiki', { title: v.existing, view: true })}>{v.existing}</button>. Better to expand that one.</p>{/if}
       <p class="block">Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. Use an AI draft as a rough version, check the sources and rewrite where needed.</p>
       {#if lost.length}<details><summary>Not accepted</summary>{#each lost as [n, xs]}<p><strong>{n}:</strong> {xs.join(', ')}</p>{/each}</details>{/if}
       <p class="row">{#if empty.length}<button class="main" disabled={shared.busy} onclick={() => translateAi(empty.map((d) => d.id))}>AI draft for {empty.length} empty {empty.length === 1 ? 'section' : 'sections'}</button>{/if}<button disabled={busy || empty.length === v.parts.length} aria-pressed={!!example} onclick={showExample}>{example ? 'Close preview' : 'Preview'}</button></p>
@@ -108,6 +112,7 @@
     <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox under my user page</option><option value={false} disabled={!all}>Article{all ? '' : ' (check everything first)'}</option></select></label>
     <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
     <button class="main" disabled={busy || !summary.trim() || !v.title.trim() || empty.length === v.parts.length || (!sandbox && !all)} onclick={place}>{v.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
+    {#if v.placed[target]}<button onclick={() => call('open_wiki', { title: target, view: true })}>View</button>{/if}
     {#if v.placed[v.title] && v.wikidata}<button onclick={() => call('open_source', { language: '', rev: 0, wikidata: v.wikidata })}>Link on Wikidata</button>{/if}
     <span class="muted">Becomes {target}</span>
   </footer>{/if}
@@ -122,13 +127,13 @@
     <p class="muted">The app converts links, categories, images and citation templates. After that you translate yourself, or ask for an AI draft per section.</p>
     {#if list.length}
       <h3>Your translations</h3>
-      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => choose(x.id)}>{x.title}</button> <span class="muted">from {x.language}: {x.source}, {x.ready} of {x.total} checked</span> <button class="minor" onclick={() => dropped(x.id)}>{sureDelete === x.id ? 'Yes, delete' : 'Remove'}</button></li>{/each}</ul>
+      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => choose(x.id)}>{x.title}</button> <span class="muted">from {x.language}: {x.source}, {x.ready} of {x.total} checked</span> <Confirm label="Remove" yes={'Yes, delete'} action={() => dropped(x.id)} /></li>{/each}</ul>
     {/if}
   </section>
 {/if}
 
 <style>
-  .role { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--edge); padding: 14px 20px 24px; }
+  .role { container-type: inline-size; flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--edge); padding: 14px 20px 24px; }
   .heading { max-width: 900px; font-size: 14px; }
   .heading p, details { margin-top: 9px; }
   .title input { font-size: 18px; font-weight: 600; margin-top: 3px; }
@@ -142,5 +147,4 @@
   section p { margin-top: 12px; }
   h2 { font-size: 21px; } h3 { font-size: 16px; margin-top: 24px; }
   ul { margin: 6px 0; padding-inline-start: 20px; } li { margin-top: 6px; }
-  .minor { padding: 1px 9px; font-size: 13px; }
 </style>

@@ -362,9 +362,10 @@ def statements():
     # from the list straight to the comparison
     a.newtab("Wikidata"); a.fill("Articles, one", "Brugge\nGent"); a.click("Check on Wikidata"); a.click("Compare infobox"); a.text("Same: 3."); a.shot("u6-uit-lijst"); a.click("Wikidata")
     # new item: not possible without saying what it is
+    n = len(a.edits())
     a.newtab("Wikidata"); a.fill("Articles, one", "Damme"); a.click("Check on Wikidata"); a.click("Find item"); a.text("The new item is a")
     assert a.js("return [...document.querySelectorAll('button')].find(b=>b.innerText.trim().startsWith('Create new item')).disabled")
-    a.fill("The new item is a", "human"); a.click("human"); a.shot("u5-nieuw-item"); a.click("Create new item"); a.js("[...document.querySelectorAll('button')].find(b=>/^(Toch|Sure|Yes|Create new item)/.test(b.innerText.trim()))?.click()"); a.text("Q300: new item"); d = json.loads(a.edits()[-1]["data"]); print(d); assert d["claims"][0]["mainsnak"]["datavalue"]["value"]["id"] == "Q5"
+    a.fill("The new item is a", "human"); a.click("human"); a.shot("u5-nieuw-item"); a.click("Create new item"); a.click("Create new item"); assert len(a.edits()) == n, "a double click makes nothing"; a.click("Yes, does not exist"); a.text("Q300: new item"); d = json.loads(a.edits()[-1]["data"]); print(d); assert d["claims"][0]["mainsnak"]["datavalue"]["value"]["id"] == "Q5"
     a.newtab("Log"); a.text("new item for Damme"); a.close()
 
 def new_page():
