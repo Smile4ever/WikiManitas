@@ -1,5 +1,5 @@
 """Operates the real app through tauri-driver against test/mock_server.py. See docs/development.md."""
-import atexit, json, os, shutil, sqlite3, subprocess, sys, time, urllib.request, base64
+import traceback, atexit, json, os, shutil, sqlite3, subprocess, sys, time, urllib.request, base64
 HERE = os.path.dirname(os.path.abspath(__file__)); APP = os.environ.get("APP_BIN") or os.path.join(HERE, "../src-tauri/target/debug/wikimanitas")
 DATA = "/tmp/wikimanitas-e2e"; SHOTS = os.environ.get("SHOTS")
 env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_RELEASES": "http://127.0.0.1:8099/release", "WIKIMANITAS_WIKIDATA": "http://127.0.0.1:8099/wd", "WIKIMANITAS_QUARRY": "http://127.0.0.1:8099", "WIKIMANITAS_IABOT": "http://127.0.0.1:8099/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
@@ -11,7 +11,9 @@ def http(m, u, b=None, timeout=60):
     try: return json.loads(op.open(r, timeout=timeout).read() or b"null")
     except urllib.error.HTTPError as e: raise RuntimeError(e.read().decode()[:600])
 class App:
+    last = None
     def __init__(s, begin="Bot edits", **inst):
+        App.last = s
         shutil.rmtree(DATA, ignore_errors=True); os.makedirs(DATA)
         c = sqlite3.connect(DATA + "/wikimanitas.db"); c.execute("CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         c.execute("INSERT INTO setting VALUES('all',?)", [json.dumps({"api_url": "http://127.0.0.1:8099/w/api.php", "user": "TestBot@x", "pause": 0, "risk_url": "http://127.0.0.1:8099/risico", "wikidata_query": "http://127.0.0.1:8099/sparql", "language": "en", "welcomed": True, **inst})]); c.commit()
@@ -56,7 +58,7 @@ class App:
     def onkey(s, k): s.js("document.activeElement?.blur();window.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],bubbles:true}))", k) if False else s.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],bubbles:true}))", k); time.sleep(.6)
     def shot(s, n):
         """A picture in the folder SHOTS. With ONLY_ERRORS only when a test fails. A failing screenshot never fails the test."""
-        if not SHOTS or (n != "error" and os.environ.get("ONLY_ERRORS")): return
+        if not SHOTS or (not n.startswith("error") and os.environ.get("ONLY_ERRORS")): return
         try: open(f"{SHOTS}/{n}.png", "wb").write(base64.b64decode(http("GET", s.u + "/screenshot", timeout=20)["value"]))
         except Exception as e: print("no screenshot", n, e)
     def db(s, q): return sqlite3.connect(DATA + "/wikimanitas.db").execute(q).fetchall()
@@ -231,19 +233,19 @@ def memory():
 
 def editor():
     a = App(begin="Edit a single page", testmode=False)
-    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea')", "bewerkveld"); v = lambda: a.js("return document.querySelector('textarea').value")
+    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "bewerkveld"); v = lambda: a.js("return document.querySelector('textarea.mono').value")
     a.js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}))"); a.wait("!!document.querySelector('[aria-label=\"Search in text\"]')", "zoekbalk")
-    a.fill("Search in text", "STAD"); a.text("Found: 3"); a.fill("Replace in text with", "gemeente"); a.click("Next"); assert a.js("const t=document.querySelector('textarea');return t.value.slice(t.selectionStart,t.selectionEnd)") == "stad"
+    a.fill("Search in text", "STAD"); a.text("Found: 3"); a.fill("Replace in text with", "gemeente"); a.click("Next"); assert a.js("const t=document.querySelector('textarea.mono');return t.value.slice(t.selectionStart,t.selectionEnd)") == "stad"
     a.click("Replace"); assert v().count("gemeente") == 1, v(); a.click("Replace all"); a.text("Replaced 2 times."); assert "stad" not in v().lower()
-    a.js("document.querySelector('textarea').focus();document.execCommand('undo')"); time.sleep(.3); assert v().count("gemeente") == 1, v()
-    a.click("Clean up markup"); a.text("Applied to your text"); assert "de de" not in v() and "== Kop ==" in v(); a.click("Repair dead links"); a.wait("document.querySelector('textarea').value.includes('archiefurl')", "archieflink")
+    a.js("document.querySelector('textarea.mono').focus();document.execCommand('undo')"); time.sleep(.3); assert v().count("gemeente") == 1, v()
+    a.click("Clean up markup"); a.text("Applied to your text"); assert "de de" not in v() and "== Kop ==" in v(); a.click("Repair dead links"); a.wait("document.querySelector('textarea.mono').value.includes('archiefurl')", "archieflink")
     print(a.js("return document.querySelector('.single .sam input').value")); a.shot("e1-editor")
     # Only cosmetic work: the button must apply that too.
     earlier = v(); a.fill("New text of the page", "{{Infobox plaats\n| locatie=\n| soort = Buurtschap\n| naam= Vriezelaar\n| web= \n|lat=51\n}}\nGent.")
-    a.click("Clean up markup"); a.wait("document.querySelector('textarea').value.includes('naam = Vriezelaar')", "spaties")
+    a.click("Clean up markup"); a.wait("document.querySelector('textarea.mono').value.includes('naam = Vriezelaar')", "spaties")
     assert v() == "{{Infobox plaats\n| locatie =\n| soort = Buurtschap\n| naam = Vriezelaar\n| web =\n| lat = 51\n}}\nGent.", v(); a.fill("New text of the page", earlier)
     a.fill("New text of the page", v() + "\nGent is netjes."); a.click("Ask AI"); a.fill("Message to the AI", "Maak neutraal."); a.click("Send"); a.wait("document.querySelectorAll('.edits > li').length === 1", "AI", timeout=60)
-    assert "Gent is netjes." in v(), "nothing changes before you decide"; a.click("Apply"); a.wait("document.querySelector('textarea').value.includes('Gent is een stad')", "applied")
+    assert "Gent is netjes." in v(), "nothing changes before you decide"; a.click("Apply"); a.wait("document.querySelector('textarea.mono').value.includes('Gent is een stad')", "applied")
     # An answer without an edit gets its own place, with lists and links.
     before = v(); a.fill("Message to the AI", "Wat ontbreekt er?"); a.click("Send"); a.wait("document.querySelectorAll('.answer li').length === 2", "answer", timeout=60)
     assert v() == before and "**" not in a.js("return document.querySelector('.answer').innerText") and "Voorzitter" not in a.js("return document.querySelector('.status').innerText")
@@ -255,7 +257,7 @@ def editor():
     edit = lambda n, what: (a.js("[...document.querySelectorAll('.turn:last-child .edits > li')[arguments[0]].querySelectorAll('button')].find(b=>b.innerText===arguments[1]).click()", n, what), time.sleep(.3))
     summ = lambda: a.js("return document.querySelector('.single .sam input').value")
     edit(0, "Apply"); edit(1, "Do not apply"); assert v().endswith("Zin een. Tweede zin. Derde zin."), v(); assert "eerste" in summ() and "drie zinnen" not in summ() and "tweede" not in summ(), summ()
-    a.js("document.querySelector('textarea').focus();document.execCommand('undo')"); time.sleep(.3); assert v().endswith("Eerste zin. Tweede zin. Derde zin.") and "eerste" not in summ(), summ()
+    a.js("document.querySelector('textarea.mono').focus();document.execCommand('undo')"); time.sleep(.3); assert v().endswith("Eerste zin. Tweede zin. Derde zin.") and "eerste" not in summ(), summ()
     edit(0, "Apply"); edit(2, "Apply"); assert v().endswith("Zin een. Tweede zin. Zin drie."), v()
     a.tab("Log"); a.js("document.querySelector('.tab[data-active=true] .close').click()"); time.sleep(.4)
     assert "nagekeken door mens" in a.js("return document.querySelector('.single .sam input').value"); a.click("Difference"); a.text("New"); a.shot("e2-verschil"); assert a.edits() == []
@@ -605,30 +607,11 @@ def screens():
 
 if __name__ == "__main__":
     if sys.argv[1:]: [globals()[n]() for n in sys.argv[1:]]; print("CHOSEN TESTS PASSED"); sys.exit()
-    editor()
-    screens()
-    welcome()
-    testmode()
-    recover()
-    outdated()
-    sections()
-    dark()
-    reviewing()
-    other_wikis()
-    languages()
-    righttoleft()
-    reverting()
-    translating()
-    new_page()
-    fresh_article()
-    data()
-    statements()
-    problemlist()
-    keyboard()
-    further()
-    fresh()
-    workbench()
-    ailanguage()
-    sentences_all()
-    updates()
-    print("ALL TESTS PASSED")
+    # All tests run, also after a failure, so that one run shows everything that is wrong.
+    failed = []
+    for test in [editor, screens, welcome, testmode, recover, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, problemlist, keyboard, further, fresh, workbench, ailanguage, sentences_all, updates]:
+        try: test(); print("OK", test.__name__, flush=True)
+        except Exception:
+            failed.append(test.__name__); traceback.print_exc(); print("FAILED", test.__name__, flush=True)
+            if App.last: App.last.shot("error-" + test.__name__); App.last.close()
+    print("FAILED: " + ", ".join(failed) if failed else "ALL TESTS PASSED"); sys.exit(1 if failed else 0)
