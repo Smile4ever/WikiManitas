@@ -66,12 +66,13 @@ export function move(id, to) {
 export const canReopen = () => close.length > 0;
 /** Always a tab of its own: a duplicate can hold another list than the tab that stayed open. */
 export function reopen() { const t = close.pop(); if (t) put(make(t.kind, t.s, t.name, t.wiki)); }
-/** A second tab on the same place. A page or article stays one and the same draft. */
+/** A second tab on the same place. A page or article stays one and the same draft. A task has one tab, so a second one shows the list of tasks. */
 export function duplicate(id) {
   const n = tabs.list.findIndex((t) => t.id === id);
   if (n < 0) return;
   const { kind, s, name, wiki } = tabs.list[n];
-  const t = make(kind, $state.snapshot(s), name, wiki);
+  const task = kind === 'workbench' && s.task;
+  const t = make(kind, task ? {} : $state.snapshot(s), task ? NAMES[kind] : name, wiki);
   tabs.list.splice(n + 1, 0, t);
   choose(t.id);
 }

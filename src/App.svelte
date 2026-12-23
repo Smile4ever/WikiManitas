@@ -49,7 +49,7 @@
   const vertical = $derived(!!shared.inst?.welcomed && shared.inst.vertical_tabs);
   async function turn() { menu = null; await call('save_settings', { updated: { vertical_tabs: !vertical } }); await loadInst(); }
   // Width of the column with tabs. A matter of this window only, so it stays with the window.
-  const [NARROW, WIDE] = [140, 420];
+  const [NARROW, WIDE] = [180, 420];
   const fits = (w) => Math.round(Math.min(WIDE, Math.max(NARROW, w)));
   let width = $state(fits(Number(localStorage.getItem('tabs-width')) || 230));
   let sizing = $state(false);

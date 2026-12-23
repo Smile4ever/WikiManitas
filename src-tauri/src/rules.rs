@@ -936,7 +936,7 @@ mod tests {
         assert_eq!(skip(&Task::default(), "#DOORVERWIJZING [[A]]").unwrap().unwrap(), "Redirect");
         assert!(!apply(&Task { fixes: vec!["headings".into()], ..Default::default() }, "A", "==K==", &[]).substantive);
         assert!(!notes("{{a}}", "{{a}").is_empty());
-        assert!(notes("{{a", "{{a b").is_empty() || notes("{{a", "{{a b").len() == 0);
+        assert!(notes("{{a", "{{a b").is_empty());
     }
     #[test]
     fn imports_awb() {

@@ -11,7 +11,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - Welcome screens for language, logging in, AI and test mode.
 - The top of the window shows which account you are logged in with. Add accounts, and switch or log out there.
 - Tabs in a column at the side: right-click a tab, or turn it on in *Settings*. Long names get two lines there, you can drag the edge of the column to make it wider, and the screens adapt to the room that is left.
-- Tabs: drag a tab to another place, or press Ctrl+Shift+Page Up or Page Down. Right-click it to refresh, duplicate or close it, to close the others, or to reopen the last one you closed.
+- Tabs: drag a tab to another place, or press Ctrl+Shift+Page Up or Page Down. Right-click it to refresh, duplicate or close it (duplicating a task opens the list of tasks, because a task has one tab), to close the others, or to reopen the last one you closed.
 - Choose the AI model from a list; its price is filled in for you.
 - Settings are divided into sections.
 - Right-click a link in the text, or a page in a list, to open it in a new tab or in your browser.
@@ -73,6 +73,11 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - *New article* and *Translation*: where to publish and your own edit summary are kept when you switch tabs.
 - *Wikidata*: checking again keeps descriptions you typed but did not save, and pages from a task are added to your titles instead of replacing them.
 - *Outdated sentences*: the database dump form stays open after an error.
+- After publishing, a preview that can't be loaded no longer replaces the message that the page is published.
+- Template help on a single page is no longer squeezed to a thin strip, and the question field of the AI chat stays in view.
+- Small windows: the text field, page lists and buttons keep enough room in the editor, *Bot edits*, *Fighting vandalism* and *Assess articles*.
+- Arabic and Urdu: names in lists are on the right side and cut off at the end.
+- When Claude Code gives no answer, the message says why if Claude Code tells it.
 
 ## 0.12.0 (2026-12-23)
 

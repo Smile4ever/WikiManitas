@@ -9,7 +9,7 @@ const ATTR = new Set(['placeholder', 'title', 'aria-label', 'label', 'heading'])
 const SILENT = new Set(['nl', 'invoke', 'call', 'runCommand', 'runLong', 'open', 'listen', 'querySelector', 'querySelectorAll', 'includes', 'startsWith', 'endsWith', 'split', 'join', 'replace', 'test', 'exec', 'match', 'letter', 'onkey', 'link', 'toLocaleString', 'toLocaleDateString', 'toLocaleTimeString', 'execCommand', 'getElementById']);
 const KEYNAME = /^(Enter|Escape|Tab|F\d+|Arrow\w+|INPUT.*|Ctrl\+.*|Alt\+.*|[A-Z])$/;
 // Single words without a capital that still end up in a sentence.
-const WORD = new Set(['pages', 'page', 'section', 'sections', 'none', ' (test)', ' (trial)', ' (cosmetic)', ', check', ', reverted', 'no summary']);
+const WORD = new Set(['pages', 'page', 'section', 'sections', 'none', ' (test)', ' (trial)', ' (cosmetic)', ', check', ', reverted', 'no summary', 'disambiguation link', 'disambiguation links']);
 export const isLanguage = (s) => {
   const k = s.trim();
   if (!/\p{L}{2}/u.test(k) || KEYNAME.test(k) || /^[A-Z][a-z]+(pages|Redirects)$|\{\{|^nlwiki-/.test(k) || /^(https?:|<|\.|#|%%|P\d+)/.test(k) || /[{};]\s*\w+\s*[:{]/.test(k)) return false;
