@@ -284,7 +284,6 @@
           {:else if tally.waiting}
             {#if tally.waiting === total}<h2>Nothing calculated yet</h2>{:else}<h2>Everything reviewed so far</h2>{/if}
             <p class="muted">Click Calculate proposals to process the next pages.</p>
-            <p><button class="main" disabled={shared.busy} onclick={preparing}>Calculate proposals</button></p>
           {:else}<h2>This task is finished</h2><p class="muted">Every page in the list has been handled.</p>{/if}
           {#if filter === 'ready' && !calculating && total > (tally.waiting ?? 0)}
             <p class="outcome">{#each FILTERS.filter(([k]) => k !== 'ready' && tally[k]) as [k, n]}<button onclick={() => { filter = k; chosen = null; loadRows(); }}>{n} ({tally[k]})</button>{/each}</p>
@@ -297,8 +296,9 @@
 
 <style>
   .space { flex: 1; }
-  .title { max-width: 360px; font-size: 16px; }
-  .title button { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-color: transparent; background: none; padding: 5px 8px; margin-inline-start: -9px; font-weight: 650; cursor: text; }
+  .title { display: flex; max-width: 360px; font-size: 16px; }
+  h2.title { margin-inline-start: -9px; }
+  .title button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-color: transparent; background: none; padding: 5px 8px; font-weight: 650; cursor: text; }
   .title button:hover { border-color: var(--edge); }
   .bar input.title { width: 360px; font-weight: 650; }
   .outcome { display: flex; flex-wrap: wrap; gap: 8px; }
