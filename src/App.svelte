@@ -48,12 +48,25 @@
   }
   const vertical = $derived(!!shared.inst?.welcomed && shared.inst.vertical_tabs);
   async function turn() { menu = null; await call('save_settings', { updated: { vertical_tabs: !vertical } }); await loadInst(); }
+  // Width of the column with tabs. A matter of this window only, so it stays with the window.
+  const [NARROW, WIDE] = [140, 420];
+  const fits = (w) => Math.round(Math.min(WIDE, Math.max(NARROW, w)));
+  let width = $state(fits(Number(localStorage.getItem('tabs-width')) || 230));
+  let sizing = $state(false);
+  function setWidth(w) { width = fits(w); localStorage.setItem('tabs-width', width); }
+  const rtl = () => document.documentElement.dir === 'rtl';
+  function sizeKey(e) {
+    const d = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation(); setWidth(width + (rtl() ? -d : d));
+  }
   // The menu of a tab { id, x, y } or of a link { link, from, x, y }.
   let menu = $state.raw(null);
   // Dragging a tab to another place. Not with the drag events of the browser: on Windows, Tauri keeps those for files.
   let drag = $state.raw(null);
   function grab(e, id) { if (e.button === 0 && e.pointerType !== 'touch' && !e.target.closest('.close')) drag = { id, x: e.clientX, y: e.clientY, on: false }; }
   function dragging(e) {
+    if (sizing) { if (e.buttons & 1) setWidth(rtl() ? innerWidth - e.clientX : e.clientX); else sizing = false; return; }
     if (!drag) return;
     if (!(e.buttons & 1)) { drag = null; return; }
     if (!drag.on) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return; drag = { ...drag, on: true }; }
@@ -66,6 +79,7 @@
     if (past === to > from) move(drag.id, to);
   }
   function drop() {
+    sizing = false;
     if (drag?.on) addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true, signal: AbortSignal.timeout(50) });
     drag = null;
   }
@@ -202,7 +216,9 @@
 </div>{/if}{/if}
 
 <div class="body">
-{#if vertical}<aside>{@render tablist()}</aside>{/if}
+{#if vertical}<aside style:width="{width}px">{@render tablist()}</aside>
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div class="edge" class:sizing role="separator" aria-orientation="vertical" aria-label="Width of the tabs" aria-valuenow={width} aria-valuemin={NARROW} aria-valuemax={WIDE} tabindex="0" onpointerdown={(e) => { if (e.button === 0) { e.preventDefault(); sizing = true; } }} ondblclick={() => setWidth(230)} onkeydown={sizeKey}></div>{/if}
 <div class="screen">
 <div class="status" role="status">
   {#if shared.busy}
@@ -262,7 +278,7 @@
   .tab button, .plus { border: 0; background: none; }
   .body { flex: 1; min-height: 0; display: flex; }
   .screen { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  aside { flex: none; width: 230px; display: flex; flex-direction: column; padding: 8px; border-inline-end: 1px solid var(--edge); background: var(--calm); font-size: 14px; }
+  aside { flex: none; max-width: 40vw; display: flex; flex-direction: column; padding: 8px; border-inline-end: 1px solid var(--edge); background: var(--calm); font-size: 14px; }
   aside nav { flex-direction: column; overflow: hidden auto; }
   aside .tab { flex: none; max-width: none; border-color: transparent; }
   aside .tab:hover { border-color: var(--edge); }
@@ -271,7 +287,9 @@
   aside .name { white-space: normal; }
   aside .name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
   aside .plus { align-self: start; margin-top: 4px; }
-  @media (max-width: 800px) { aside { width: 160px; } }
+  /* Lies over the line, so that it is easy to grab without taking room. */
+  .edge { flex: none; width: 9px; margin-inline: -5px -4px; z-index: 2; cursor: col-resize; touch-action: none; }
+  .edge:hover, .edge.sizing { background: linear-gradient(to right, transparent 3px, var(--accent) 3px 6px, transparent 6px); }
   .name { unicode-bidi: plaintext; flex: 1; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 2px; }
   .wiki { align-self: center; font-size: 12px; font-weight: 650; margin-inline-start: 3px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--on-accent); }
   .menu { position: fixed; z-index: 10; display: grid; min-width: 150px; padding: 4px; background: var(--surface); border: 1px solid var(--edge); border-radius: 7px; box-shadow: 0 4px 16px rgb(0 0 0 / .25); font-size: 14px; }

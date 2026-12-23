@@ -1078,5 +1078,6 @@
 "All types": "所有类型",
 "In test mode you cannot revert.": "测试模式下无法回退。",
 "Finish the sentence first.": "请先把句子写完。",
-"Put back: {0}": "放回：{0}"
+"Put back: {0}": "放回：{0}",
+"Width of the tabs": "标签页栏宽度"
 }

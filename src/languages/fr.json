@@ -1078,5 +1078,6 @@
 "All types": "Tous les types",
 "In test mode you cannot revert.": "En mode test, vous ne pouvez pas annuler de modification.",
 "Finish the sentence first.": "Terminez d'abord la phrase.",
-"Put back: {0}": "Remettre : {0}"
+"Put back: {0}": "Remettre : {0}",
+"Width of the tabs": "Largeur des onglets"
 }
