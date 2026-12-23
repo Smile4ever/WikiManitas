@@ -13,6 +13,8 @@
   let translations = $state([]);
   $effect(() => {
     const wiki = tab.wiki;
+    // What waits on the previous wiki must not open on this one.
+    o = null; tasks = [];
     call('overview', { wiki }).then((r) => { if (wiki === tab.wiki) o = r ?? null; });
     call('tasks', { wiki }).then((r) => { if (wiki === tab.wiki) tasks = (r ?? []).filter((t) => t.counts.ready); });
     // New articles and translations are only made for the home wiki.

@@ -321,13 +321,17 @@ fn record(s: &AppState, wiki: &str, title: &str, rev: i64, user: &str, decision:
     s.db().0.execute("INSERT OR REPLACE INTO vandal(rev,title,user,decision,summary,updated,wiki) VALUES(?1,?2,?3,?4,?5,?6,?7)", params![rev, title, user, decision, summary, updated, wiki]).map(|_| ()).map_err(f)
 }
 
+/// Takes away only the mark of an edit: a revert stays in the log.
+fn unmark(c: &rusqlite::Connection, wiki: &str, rev: i64) -> Res<()> {
+    c.execute("DELETE FROM vandal WHERE rev=?1 AND wiki=?2 AND decision='fine'", params![rev, wiki]).map(|_| ()).map_err(f)
+}
+
 /// Remembers that an edit was viewed, so that it does not come back. With `undo` it may come back after all.
 #[tauri::command]
 pub fn vandal_seen(s: State<AppState>, wiki: String, title: String, rev: i64, user: String, undo: Option<bool>) -> Res<()> {
     let host = s.db().settings()?.for_wiki(&wiki)?.host();
     if undo == Some(true) {
-        // Only the mark: a revert stays in the log.
-        return s.db().0.execute("DELETE FROM vandal WHERE rev=?1 AND wiki=?2 AND decision='fine'", params![rev, host]).map(|_| ()).map_err(f);
+        return unmark(&s.db().0, &host, rev);
     }
     record(&s, &host, &title, rev, &user, "fine", "", None)
 }
@@ -455,6 +459,13 @@ mod tests {
         let r: Vec<(i64, String)> = [(9, "New"), (8, "X"), (7, "X"), (6, "A")].iter().map(|x| (x.0, x.1.to_string())).collect();
         assert_eq!(before(&r, 8), Some(6));
         assert_eq!(before(&r, 5), None);
+    }
+    #[test]
+    fn putting_back_keeps_a_revert() {
+        let d = crate::db::Db::open(std::path::Path::new(":memory:")).unwrap();
+        d.0.execute_batch("INSERT INTO vandal(wiki,rev,title,user,decision) VALUES('nl',1,'A','X','fine'),('nl',2,'B','X','reverted'),('fr',1,'A','X','fine');").unwrap();
+        for rev in [1, 2, 3] { unmark(&d.0, "nl", rev).unwrap(); }
+        assert_eq!(d.0.query_row("SELECT group_concat(wiki||rev||decision) FROM (SELECT * FROM vandal ORDER BY wiki,rev)", [], |r| r.get::<_, String>(0)).unwrap(), "fr1fine,nl2reverted");
     }
     #[test]
     fn only_changed_lines() {

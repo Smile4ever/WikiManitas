@@ -56,6 +56,8 @@
     tasks = r;
     if (!loaded && tasks.some((t) => t.id === begin.task)) { choose(begin.task); chosen = begin.chosen ?? null; }
     else if (!tasks.some((t) => t.id === taskId)) choose(null);
+    // Named after its pages in the meantime, by a list that was ready after you had left this tab.
+    else if (!dirty) name = tasks.find((t) => t.id === taskId).name;
     loaded = true;
     await loadRows();
   }
@@ -78,16 +80,20 @@
   const numbered = (n) => `Task ${n}`;
   /** Changes only the name: edits that are not saved yet stay that way. */
   async function rename(to, quiet = false) {
-    const args = { id: taskId, name: to, config: $state.snapshot(task.config) };
+    const args = { id: taskId, name: to, config: $state.snapshot(tasks.find((t) => t.id === taskId).config) };
     const r = quiet ? await invoke('task_save', args).catch(() => null) : await call('task_save', args);
-    if (r && taskId === args.id) { name = to; await load(); }
+    // Also when this screen is gone by now: the tab is still there.
+    if (r && taskId === args.id) { name = tab.name = to; await load(); }
   }
   /** After a change of the list. A task that still has its number is named after where its pages came from. */
   async function listed(source) {
     const id = taskId;
     await load();
-    if (!source || !task || taskId !== id || !total || name !== task.name || name !== numbered(/\d+/.exec(name)?.[0])) return;
-    const base = (source === 'titles' ? (total > 1 ? `${task.first[0]} and ${total - 1} more` : task.first[0]) : source).slice(0, 120);
+    // Not the derived values: those stand still once you are on another tab.
+    const t = tasks.find((x) => x.id === id), count = Object.values(t?.counts ?? {}).reduce((a, b) => a + b, 0);
+    if (!source || !t || taskId !== id || !count || name !== t.name || name !== numbered(/\d+/.exec(name)?.[0])) return;
+    // A problem list can be given as an address; the core knows its title.
+    const base = (source === 'titles' ? (count > 1 ? `${t.first[0]} and ${count - 1} more` : t.first[0]) : source === 'problemlist' ? t.problemlist || source : source).slice(0, 120);
     let to = base;
     for (let n = 2; tasks.some((t) => t.name === to); n++) to = `${base} (${n})`;
     await rename(to, true);

@@ -60,7 +60,8 @@
     untrack(fetching);
   });
   // The list always shows what is chosen above it.
-  const again = () => (due = true);
+  // Also when you leave this tab before its turn: then it fetches when you come back.
+  const again = () => { if (s.count >= 1) { tab.s.fetched = false; due = true; } };
   // Follow live: every minute only what is new, as long as this tab is open.
   let fetchingNew = false;
   $effect(() => {
