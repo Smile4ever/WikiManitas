@@ -1074,5 +1074,9 @@
 "Everything reviewed so far": "اب تک سب کا جائزہ ہو چکا",
 "This task is finished": "یہ کام مکمل ہو گیا",
 "Every page in the list has been handled.": "فہرست کا ہر صفحہ نمٹا دیا گیا ہے۔",
-"{0} and {1} more": "{0} اور {1} مزید"
+"{0} and {1} more": "{0} اور {1} مزید",
+"All types": "تمام اقسام",
+"In test mode you cannot revert.": "آزمائشی موڈ میں آپ واپس نہیں پھیر سکتے۔",
+"Finish the sentence first.": "پہلے جملہ مکمل کریں۔",
+"Put back: {0}": "واپس رکھیں: {0}"
 }

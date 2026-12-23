@@ -7,6 +7,9 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Added
 
+- Bot edits: click the title of a task to rename it, and remove a task from the list of tasks.
+- *Fighting vandalism*: put back a change you marked as all right by mistake.
+- *Log*: filter by type.
 - *Fighting vandalism* fetches the recent changes as soon as you open it.
 - Right-click a tab to refresh, duplicate or close it.
 - Right-click a link in the text, or a page in a list, to open it in a new tab or in your browser.
@@ -30,6 +33,11 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Changed
 
+- Bot edits: a new task is named after where its pages came from, such as "Category: Bridges" or "Gent and 1 more". A name you typed yourself stays.
+- Bot edits: each step has a button to the next one, and the review screen says what to do next. *Show* no longer lists statuses without pages.
+- *Fighting vandalism*: choosing another source, number or *Only without account* fetches the list right away. AI judgements stay with the changes that are still in the list.
+- *Log*: clicking a page opens the page itself; *View change* opens the difference.
+- Find and replace: Ctrl+F searches for the text you selected, and Escape closes the bar and returns to your text.
 - *Bot edits* opens with a list of your tasks, instead of a dropdown inside a task. Each tab holds one task, and a new task or a copy gets its own tab.
 - F5 or Ctrl+R refreshes the tab. In *Bot edits*, F5 still calculates proposals.
 - Messages and progress are now at the bottom of the window, so there is no empty line at the top any more. Errors get a coloured background.
@@ -45,6 +53,10 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Fixed
 
+- Bot edits: a new task no longer gets a number that is already in use, and renaming an older task no longer throws away its calculated proposals.
+- *Fighting vandalism*: the suggested message to a user can't be posted while its last sentence is unfinished.
+- *Fighting vandalism*: going to the next change after a save no longer takes the cursor out of a field you are typing in.
+- *Log*: no longer says briefly that you published nothing while it is loading, and explains why you can't revert in test mode.
 - Edit summary in the single-page editor: it now describes the end result in one phrase, instead of adding up every step. Undone steps and small clean-ups next to a real change are left out; a summary you typed yourself stays.
 - *Fighting vandalism*: a page that only one user has edited now shows the change and explains why it can't be reverted, instead of an error.
 - Clean-up: "double word" no longer removes a word that belongs there, as in `[[dorp]]en en`, "de de-escalatie" or "omdat het het grootste is". It now only looks at "de", "een" and "en".

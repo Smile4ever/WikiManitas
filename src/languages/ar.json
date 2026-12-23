@@ -1074,5 +1074,9 @@
 "Everything reviewed so far": "تمت مراجعة كل شيء حتى الآن",
 "This task is finished": "اكتملت هذه المهمة",
 "Every page in the list has been handled.": "عولجت كل صفحة في القائمة.",
-"{0} and {1} more": "{0} و{1} أخرى"
+"{0} and {1} more": "{0} و{1} أخرى",
+"All types": "كل الأنواع",
+"In test mode you cannot revert.": "لا يمكنك الاسترجاع في وضع الاختبار.",
+"Finish the sentence first.": "أكمل الجملة أولًا.",
+"Put back: {0}": "إعادة: {0}"
 }

@@ -1074,5 +1074,9 @@
 "Everything reviewed so far": "Semua sudah ditinjau sejauh ini",
 "This task is finished": "Tugas ini selesai",
 "Every page in the list has been handled.": "Setiap halaman dalam daftar telah ditangani.",
-"{0} and {1} more": "{0} dan {1} lainnya"
+"{0} and {1} more": "{0} dan {1} lainnya",
+"All types": "Semua jenis",
+"In test mode you cannot revert.": "Dalam mode uji Anda tidak dapat mengembalikan suntingan.",
+"Finish the sentence first.": "Selesaikan kalimatnya dahulu.",
+"Put back: {0}": "Kembalikan ke daftar: {0}"
 }

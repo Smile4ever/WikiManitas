@@ -1330,5 +1330,9 @@
 "Everything reviewed so far": "Alles tot nu toe beoordeeld",
 "This task is finished": "Deze taak is klaar",
 "Every page in the list has been handled.": "Elke pagina in de lijst is behandeld.",
-"{0} and {1} more": "{0} en nog {1}"
+"{0} and {1} more": "{0} en nog {1}",
+"All types": "Alle soorten",
+"In test mode you cannot revert.": "In proefmodus kun je niet terugdraaien.",
+"Finish the sentence first.": "Maak eerst de zin af.",
+"Put back: {0}": "Terugzetten: {0}"
 }

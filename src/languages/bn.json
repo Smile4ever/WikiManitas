@@ -1074,5 +1074,9 @@
 "Everything reviewed so far": "এ পর্যন্ত সব পর্যালোচনা হয়েছে",
 "This task is finished": "এই কাজ শেষ",
 "Every page in the list has been handled.": "তালিকার প্রতিটি পাতার কাজ হয়েছে।",
-"{0} and {1} more": "{0} ও আরও {1}টি"
+"{0} and {1} more": "{0} ও আরও {1}টি",
+"All types": "সব ধরন",
+"In test mode you cannot revert.": "পরীক্ষা মোডে আপনি পূর্বাবস্থায় ফেরাতে পারবেন না।",
+"Finish the sentence first.": "আগে বাক্যটি শেষ করুন।",
+"Put back: {0}": "ফিরিয়ে রাখুন: {0}"
 }

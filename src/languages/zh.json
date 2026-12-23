@@ -1074,5 +1074,9 @@
 "Everything reviewed so far": "目前已全部审核",
 "This task is finished": "此任务已完成",
 "Every page in the list has been handled.": "列表中的每个页面都已处理。",
-"{0} and {1} more": "{0} 及另外 {1} 个"
+"{0} and {1} more": "{0} 及另外 {1} 个",
+"All types": "所有类型",
+"In test mode you cannot revert.": "测试模式下无法回退。",
+"Finish the sentence first.": "请先把句子写完。",
+"Put back: {0}": "放回：{0}"
 }

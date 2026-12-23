@@ -1074,5 +1074,9 @@
 "Everything reviewed so far": "Tudo revisto até agora",
 "This task is finished": "Esta tarefa está concluída",
 "Every page in the list has been handled.": "Todas as páginas da lista foram tratadas.",
-"{0} and {1} more": "{0} e mais {1}"
+"{0} and {1} more": "{0} e mais {1}",
+"All types": "Todos os tipos",
+"In test mode you cannot revert.": "No modo de teste não pode reverter.",
+"Finish the sentence first.": "Termine primeiro a frase.",
+"Put back: {0}": "Repor: {0}"
 }

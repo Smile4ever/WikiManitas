@@ -1074,5 +1074,9 @@
 "Everything reviewed so far": "अब तक सब की समीक्षा हो गई",
 "This task is finished": "यह कार्य पूरा हो गया",
 "Every page in the list has been handled.": "सूची के हर पृष्ठ पर काम हो चुका है।",
-"{0} and {1} more": "{0} और {1} अन्य"
+"{0} and {1} more": "{0} और {1} अन्य",
+"All types": "सभी प्रकार",
+"In test mode you cannot revert.": "परीक्षण मोड में आप पूर्ववत नहीं कर सकते।",
+"Finish the sentence first.": "पहले वाक्य पूरा करें।",
+"Put back: {0}": "वापस रखें: {0}"
 }
