@@ -21,7 +21,7 @@
     articles = []; translations = [];
     if (wiki) return;
     call('articles').then((r) => { if (wiki === tab.wiki) articles = (r ?? []).filter((x) => !x.placed); });
-    call('translations').then((r) => { if (wiki === tab.wiki) translations = (r ?? []).filter((x) => x.ready < x.total); });
+    call('translations').then((r) => { if (wiki === tab.wiki) translations = (r ?? []).filter((x) => !x.placed); });
   });
   const MOST = 5;
   const work = $derived([
@@ -56,11 +56,6 @@
     ['sentences', 'Outdated sentences', 'Have sentences such as "momenteel" updated'],
     ['log', 'Log', 'View or revert what you published'],
   ];
-  const ready = $derived({
-    workbench: o?.workbench ? 'To review' + `: ${o.workbench}` : '', sentences: o?.sentences ? 'To review' + `: ${o.sentences}` : '',
-    article: o?.translations ? 'Unfinished' + `: ${o.translations}` : '',
-    page: o?.single.length ? 'Unfinished' + `: ${o.single.length}` : '',
-  });
   let version = $state('');
   // Quiet when GitHub cannot be reached: you did not ask for it.
   invoke('update_check', { now: false }).then((v) => (version = v), () => {});
@@ -90,7 +85,7 @@
     <h3>Start something new</h3>
   {/if}
   <ul class="choices">{#each CHOICES as [k, n, explanation], i}
-    <li><button disabled={!can(k)} onclick={() => open(k)}><span class="nr">{i + 1}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span><span class="shared">{#if !can(k)}Only on {fallback}{:else}{ready[k] ?? ''}{/if}</span></button></li>
+    <li><button disabled={!can(k)} onclick={() => open(k)}><span class="nr">{i + 1}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span><span class="shared">{#if !can(k)}Only on {fallback}{/if}</span></button></li>
   {/each}</ul>
   <p class="muted">Or press the number.</p>
   {#if !shared.accounts.length}<p class="block">No Wikipedia account has been set up yet. You can try everything, but publish nothing. <button class="link" onclick={() => { view.section = 'accounts'; open('settings'); }}>Set up account</button></p>{/if}

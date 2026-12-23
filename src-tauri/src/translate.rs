@@ -406,6 +406,7 @@ pub struct Overview {
     title: String,
     ready: i64,
     total: i64,
+    placed: bool,
 }
 #[derive(Serialize)]
 pub struct Part {
@@ -497,8 +498,8 @@ pub async fn translate_new(app: AppHandle, s: State<'_, AppState>, input: String
 #[tauri::command]
 pub fn translations(s: State<AppState>) -> Res<Vec<Overview>> {
     let db = s.db();
-    let mut q = db.0.prepare("SELECT v.id,language,v.source,title,sum(checked),count(*) FROM translation v JOIN section d ON d.translation=v.id WHERE article IS NULL GROUP BY v.id ORDER BY v.id DESC").map_err(f)?;
-    let r = q.query_map([], |r| Ok(Overview { id: r.get(0)?, language: r.get(1)?, source: r.get(2)?, title: r.get(3)?, ready: r.get(4)?, total: r.get(5)? })).map_err(f)?.collect::<Result<_, _>>().map_err(f);
+    let mut q = db.0.prepare("SELECT v.id,language,v.source,title,sum(checked),count(*),v.placed<>'{}' FROM translation v JOIN section d ON d.translation=v.id WHERE article IS NULL GROUP BY v.id ORDER BY v.id DESC").map_err(f)?;
+    let r = q.query_map([], |r| Ok(Overview { id: r.get(0)?, language: r.get(1)?, source: r.get(2)?, title: r.get(3)?, ready: r.get(4)?, total: r.get(5)?, placed: r.get(6)? })).map_err(f)?.collect::<Result<_, _>>().map_err(f);
     r
 }
 
