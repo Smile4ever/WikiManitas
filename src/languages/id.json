@@ -1056,5 +1056,8 @@
 "Only {0} has edited this page, so there is no version by somebody else to go back to. Below you see the latest change. Does the page not belong on Wikipedia? Then request its deletion there.": "Hanya {0} yang pernah menyunting halaman ini, jadi tidak ada versi orang lain untuk dikembalikan. Di bawah ini perubahan terakhir. Halaman ini tidak layak ada di Wikipedia? Ajukan penghapusannya di sana.",
 "The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "50 suntingan terakhir halaman ini semuanya oleh {0}. Aplikasi tidak melihat lebih jauh, jadi Anda tidak dapat mengembalikannya di sini. Di bawah ini perubahan terakhir. Bila perlu, kembalikan di Wikipedia sendiri lewat riwayat.",
 "Close other tabs": "Tutup tab lainnya",
-"Move tab": "Pindahkan tab"
+"Move tab": "Pindahkan tab",
+"Continue": "Lanjutkan",
+"Show all ({0})": "Tampilkan semua ({0})",
+"Start something new": "Mulai yang baru"
 }

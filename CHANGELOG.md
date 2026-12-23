@@ -19,6 +19,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - *Fighting vandalism*: undo your last revert with one click, or an older one from the *Log*.
 - Bot edits: put back the pages you last removed from a list, with their proposals and drafts.
 - Tabs in a column at the side: right-click a tab, or turn it on in *Settings*. Long names get two lines there.
+- The start screen shows what you can continue with: tasks with proposals to review, and pages with unfinished changes.
 - Drag a tab to another place, or press Ctrl+Shift+Page Up or Page Down. The menu of a tab can also close the other tabs and reopen the last one you closed.
 - Welcome screens for language, logging in, AI and test mode.
 - The top of the window shows which account you are logged in with. Add accounts, and switch or log out there.

@@ -7,7 +7,19 @@
   import { view } from './Settings.svelte';
   let { tab } = $props();
   let o = $state(null);
-  $effect(() => { call('overview', { wiki: tab.wiki }).then((r) => (o = r ?? null)); });
+  // What you were working on: tasks with something to review, and pages with unsaved changes.
+  let tasks = $state([]);
+  $effect(() => {
+    const wiki = tab.wiki;
+    call('overview', { wiki }).then((r) => { if (wiki === tab.wiki) o = r ?? null; });
+    call('tasks', { wiki }).then((r) => { if (wiki === tab.wiki) tasks = (r ?? []).filter((t) => t.counts.ready); });
+  });
+  const MOST = 5;
+  const work = $derived([
+    ...tasks.map((t) => ({ key: `t${t.id}`, name: t.name, what: 'To review' + `: ${t.counts.ready}`, go: () => open('workbench', { task: t.id, step: 'reviewing' }, t.name) })),
+    ...(o?.single ?? []).map((title) => ({ key: `p${title}`, name: title, what: 'Unfinished', go: () => open('page', { title }, title) })),
+  ]);
+  let all = $state(false);
   const fallback = $derived(new URL(shared.inst.api_url).hostname);
   let updated = $state(null);
   let busy = $state(false);
@@ -59,6 +71,12 @@
     {#if updated !== null}<!-- svelte-ignore a11y_autofocus -->
       <label>Language code or address<input bind:value={updated} placeholder="fr, commons.wikimedia.org" autofocus autocomplete="off" spellcheck="false" /></label><button disabled={busy || !updated.trim()}>{busy ? 'Busy' : 'Add'}</button>{/if}
   </form>
+  {#if work.length}
+    <h3>Continue</h3>
+    <ul class="work">{#each all ? work : work.slice(0, MOST) as w (w.key)}<li><button onclick={w.go}><strong dir="auto">{w.name}</strong><span class="muted">{w.what}</span></button></li>{/each}</ul>
+    {#if work.length > MOST && !all}<p><button class="link" onclick={() => (all = true)}>Show all ({work.length})</button></p>{/if}
+    <h3>Start something new</h3>
+  {/if}
   <ul>{#each CHOICES as [k, n, explanation], i}
     <li><button disabled={!can(k)} onclick={() => open(k)}><span class="nr">{i + 1}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span><span class="shared">{#if !can(k)}Only on {fallback}{:else}{ready[k] ?? ''}{/if}</span></button></li>
   {/each}</ul>
@@ -84,6 +102,11 @@
   li button:focus-visible { outline-offset: -3px; }
   li button > span:nth-child(2) { flex: 1; }
   strong { display: block; }
+  h3 { font-size: 16px; margin-top: 20px; }
+  h3 + ul { margin-top: 6px; }
+  .work button { padding: 8px 16px; }
+  .work strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .work span { flex: none; font-size: 14px; }
   .nr { color: var(--accent); font-weight: 650; font-size: 18px; width: 14px; }
   .shared { font-size: 14px; }
 </style>

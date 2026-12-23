@@ -1312,5 +1312,8 @@
 "Only {0} has edited this page, so there is no version by somebody else to go back to. Below you see the latest change. Does the page not belong on Wikipedia? Then request its deletion there.": "Alleen {0} heeft deze pagina bewerkt. Er is dus geen versie van iemand anders om naar terug te gaan. Hieronder zie je de laatste wijziging. Hoort de pagina niet op Wikipedia? Vraag daar dan verwijdering aan.",
 "The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "De laatste 50 bewerkingen van deze pagina zijn allemaal van {0}. Verder kijkt de app niet terug, dus terugdraaien kan hier niet. Hieronder zie je de laatste wijziging. Draai zo nodig terug op Wikipedia zelf, via Geschiedenis.",
 "Close other tabs": "Andere tabbladen sluiten",
-"Move tab": "Tabblad verplaatsen"
+"Move tab": "Tabblad verplaatsen",
+"Continue": "Verdergaan",
+"Show all ({0})": "Alles tonen ({0})",
+"Start something new": "Iets nieuws beginnen"
 }

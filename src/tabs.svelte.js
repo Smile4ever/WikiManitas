@@ -20,7 +20,7 @@ export function choose(id) { if (id !== tabs.active) { tabs.active = id; say('')
 /** Opens a screen on the wiki of this tab. A new tab always starts on the home wiki. */
 export function open(kind, s = {}, name = NAMES[kind], wiki = kind === 'start' ? '' : tabWiki()) {
   if (HOME_ONLY.includes(kind)) wiki = '';
-  const er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'start') || (['page', 'translation', 'article'].includes(kind) && s?.id && t.s.id === s.id)));
+  const er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'start') || (kind === 'workbench' && s?.task && t.s.task === s.task) || (['page', 'translation', 'article'].includes(kind) && s?.id && t.s.id === s.id)));
   if (er) {
     const now = active();
     // New points replace the old ones in a tab that was already open.

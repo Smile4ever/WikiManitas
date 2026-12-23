@@ -1056,5 +1056,8 @@
 "Only {0} has edited this page, so there is no version by somebody else to go back to. Below you see the latest change. Does the page not belong on Wikipedia? Then request its deletion there.": "Solo {0} ha editado esta página, así que no hay una versión de otra persona a la que volver. Abajo ves el último cambio. ¿La página no debe estar en Wikipedia? Solicita allí su borrado.",
 "The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "Las últimas 50 ediciones de esta página son todas de {0}. La aplicación no mira más atrás, así que no puedes revertir aquí. Abajo ves el último cambio. Si hace falta, revierte en la propia Wikipedia, desde el historial.",
 "Close other tabs": "Cerrar las demás pestañas",
-"Move tab": "Mover la pestaña"
+"Move tab": "Mover la pestaña",
+"Continue": "Continuar",
+"Show all ({0})": "Mostrar todo ({0})",
+"Start something new": "Empezar algo nuevo"
 }

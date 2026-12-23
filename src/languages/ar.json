@@ -1056,5 +1056,8 @@
 "Only {0} has edited this page, so there is no version by somebody else to go back to. Below you see the latest change. Does the page not belong on Wikipedia? Then request its deletion there.": "لم يعدّل هذه الصفحة سوى {0}، لذا لا توجد نسخة لشخص آخر للعودة إليها. ترى أدناه آخر تغيير. ألا تنتمي الصفحة إلى ويكيبيديا؟ اطلب حذفها هناك.",
 "The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "آخر 50 تعديلًا في هذه الصفحة كلها من {0}. لا يبحث التطبيق أبعد من ذلك، لذا لا يمكنك الاسترجاع هنا. ترى أدناه آخر تغيير. عند الحاجة استرجع في ويكيبيديا نفسها عبر التاريخ.",
 "Close other tabs": "إغلاق علامات التبويب الأخرى",
-"Move tab": "نقل علامة التبويب"
+"Move tab": "نقل علامة التبويب",
+"Continue": "متابعة",
+"Show all ({0})": "عرض الكل ({0})",
+"Start something new": "ابدأ شيئًا جديدًا"
 }

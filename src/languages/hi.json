@@ -1056,5 +1056,8 @@
 "Only {0} has edited this page, so there is no version by somebody else to go back to. Below you see the latest change. Does the page not belong on Wikipedia? Then request its deletion there.": "इस पृष्ठ को केवल {0} ने संपादित किया है, इसलिए वापस जाने के लिए किसी और का संस्करण नहीं है। नीचे नवीनतम बदलाव है। क्या यह पृष्ठ विकिपीडिया पर नहीं होना चाहिए? तो वहाँ इसे हटाने का अनुरोध करें।",
 "The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "इस पृष्ठ के पिछले 50 संपादन सभी {0} के हैं। ऐप इससे पीछे नहीं देखता, इसलिए आप यहाँ प्रत्यावर्तन नहीं कर सकते। नीचे नवीनतम बदलाव है। ज़रूरत हो तो इतिहास के ज़रिए विकिपीडिया पर ही प्रत्यावर्तन करें।",
 "Close other tabs": "अन्य टैब बंद करें",
-"Move tab": "टैब खिसकाएँ"
+"Move tab": "टैब खिसकाएँ",
+"Continue": "जारी रखें",
+"Show all ({0})": "सभी दिखाएँ ({0})",
+"Start something new": "कुछ नया शुरू करें"
 }
