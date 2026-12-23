@@ -1062,5 +1062,17 @@
 "Start something new": "Mulai yang baru",
 "Choose articles": "Pilih artikel",
 "Make proposals": "Buat usulan",
-"Refresh tab": "Muat ulang tab"
+"Refresh tab": "Muat ulang tab",
+"Continue to reviewing": "Lanjut ke peninjauan",
+"Choose edits": "Pilih suntingan",
+"Click to rename: {0}": "Klik untuk mengganti nama: {0}",
+"Name of the task": "Nama tugas",
+"Calculating proposals": "Menghitung usulan",
+"The first one appears here as soon as it is ready.": "Yang pertama muncul di sini begitu siap.",
+"No edits chosen yet": "Belum ada suntingan yang dipilih",
+"Choose in step 2 what should happen on these pages.": "Pilih di langkah 2 apa yang harus dilakukan pada halaman ini.",
+"Everything reviewed so far": "Semua sudah ditinjau sejauh ini",
+"This task is finished": "Tugas ini selesai",
+"Every page in the list has been handled.": "Setiap halaman dalam daftar telah ditangani.",
+"{0} and {1} more": "{0} dan {1} lainnya"
 }

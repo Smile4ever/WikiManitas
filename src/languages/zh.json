@@ -1062,5 +1062,17 @@
 "Start something new": "开始新的工作",
 "Choose articles": "选择条目",
 "Make proposals": "生成建议",
-"Refresh tab": "刷新标签页"
+"Refresh tab": "刷新标签页",
+"Continue to reviewing": "继续审核",
+"Choose edits": "选择编辑",
+"Click to rename: {0}": "点击重命名：{0}",
+"Name of the task": "任务名称",
+"Calculating proposals": "正在计算提议",
+"The first one appears here as soon as it is ready.": "第一个提议准备好后会立即显示在这里。",
+"No edits chosen yet": "尚未选择编辑",
+"Choose in step 2 what should happen on these pages.": "在第 2 步选择要对这些页面做什么。",
+"Everything reviewed so far": "目前已全部审核",
+"This task is finished": "此任务已完成",
+"Every page in the list has been handled.": "列表中的每个页面都已处理。",
+"{0} and {1} more": "{0} 及另外 {1} 个"
 }

@@ -1318,5 +1318,17 @@
 "Start something new": "Iets nieuws beginnen",
 "Choose articles": "Artikelen kiezen",
 "Make proposals": "Voorstellen maken",
-"Refresh tab": "Tabblad verversen"
+"Refresh tab": "Tabblad verversen",
+"Continue to reviewing": "Verder naar beoordelen",
+"Choose edits": "Bewerkingen kiezen",
+"Click to rename: {0}": "Klik om te hernoemen: {0}",
+"Name of the task": "Naam van de taak",
+"Calculating proposals": "Voorstellen worden berekend",
+"The first one appears here as soon as it is ready.": "Het eerste verschijnt hier zodra het klaar is.",
+"No edits chosen yet": "Nog geen bewerkingen gekozen",
+"Choose in step 2 what should happen on these pages.": "Kies in stap 2 wat er op deze pagina's moet gebeuren.",
+"Everything reviewed so far": "Alles tot nu toe beoordeeld",
+"This task is finished": "Deze taak is klaar",
+"Every page in the list has been handled.": "Elke pagina in de lijst is behandeld.",
+"{0} and {1} more": "{0} en nog {1}"
 }

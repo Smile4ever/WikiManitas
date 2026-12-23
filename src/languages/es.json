@@ -1062,5 +1062,17 @@
 "Start something new": "Empezar algo nuevo",
 "Choose articles": "Elegir artículos",
 "Make proposals": "Crear propuestas",
-"Refresh tab": "Actualizar la pestaña"
+"Refresh tab": "Actualizar la pestaña",
+"Continue to reviewing": "Continuar a la revisión",
+"Choose edits": "Elegir ediciones",
+"Click to rename: {0}": "Haz clic para cambiar el nombre: {0}",
+"Name of the task": "Nombre de la tarea",
+"Calculating proposals": "Calculando propuestas",
+"The first one appears here as soon as it is ready.": "La primera aparece aquí en cuanto esté lista.",
+"No edits chosen yet": "Aún no has elegido ediciones",
+"Choose in step 2 what should happen on these pages.": "Elige en el paso 2 qué debe ocurrir en estas páginas.",
+"Everything reviewed so far": "Todo revisado por ahora",
+"This task is finished": "Esta tarea está terminada",
+"Every page in the list has been handled.": "Se han tratado todas las páginas de la lista.",
+"{0} and {1} more": "{0} y {1} más"
 }

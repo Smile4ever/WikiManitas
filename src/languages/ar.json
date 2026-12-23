@@ -1062,5 +1062,17 @@
 "Start something new": "ابدأ شيئًا جديدًا",
 "Choose articles": "اختيار المقالات",
 "Make proposals": "إنشاء اقتراحات",
-"Refresh tab": "تحديث علامة التبويب"
+"Refresh tab": "تحديث علامة التبويب",
+"Continue to reviewing": "المتابعة إلى المراجعة",
+"Choose edits": "اختيار التعديلات",
+"Click to rename: {0}": "انقر لإعادة التسمية: {0}",
+"Name of the task": "اسم المهمة",
+"Calculating proposals": "يجري حساب المقترحات",
+"The first one appears here as soon as it is ready.": "يظهر الأول هنا حالما يصبح جاهزًا.",
+"No edits chosen yet": "لم تُختر أي تعديلات بعد",
+"Choose in step 2 what should happen on these pages.": "اختر في الخطوة 2 ما يجب أن يحدث في هذه الصفحات.",
+"Everything reviewed so far": "تمت مراجعة كل شيء حتى الآن",
+"This task is finished": "اكتملت هذه المهمة",
+"Every page in the list has been handled.": "عولجت كل صفحة في القائمة.",
+"{0} and {1} more": "{0} و{1} أخرى"
 }

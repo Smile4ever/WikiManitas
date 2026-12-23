@@ -1062,5 +1062,17 @@
 "Start something new": "کچھ نیا شروع کریں",
 "Choose articles": "مضامین منتخب کریں",
 "Make proposals": "تجاویز بنائیں",
-"Refresh tab": "ٹیب تازہ کریں"
+"Refresh tab": "ٹیب تازہ کریں",
+"Continue to reviewing": "جائزے کی طرف بڑھیں",
+"Choose edits": "ترامیم منتخب کریں",
+"Click to rename: {0}": "نام بدلنے کے لیے کلک کریں: {0}",
+"Name of the task": "کام کا نام",
+"Calculating proposals": "تجاویز کا حساب ہو رہا ہے",
+"The first one appears here as soon as it is ready.": "پہلی تجویز تیار ہوتے ہی یہاں ظاہر ہوگی۔",
+"No edits chosen yet": "ابھی کوئی ترمیم منتخب نہیں کی گئی",
+"Choose in step 2 what should happen on these pages.": "مرحلہ 2 میں منتخب کریں کہ ان صفحات پر کیا ہونا چاہیے۔",
+"Everything reviewed so far": "اب تک سب کا جائزہ ہو چکا",
+"This task is finished": "یہ کام مکمل ہو گیا",
+"Every page in the list has been handled.": "فہرست کا ہر صفحہ نمٹا دیا گیا ہے۔",
+"{0} and {1} more": "{0} اور {1} مزید"
 }

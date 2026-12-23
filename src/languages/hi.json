@@ -1062,5 +1062,17 @@
 "Start something new": "कुछ नया शुरू करें",
 "Choose articles": "लेख चुनें",
 "Make proposals": "प्रस्ताव बनाएँ",
-"Refresh tab": "टैब ताज़ा करें"
+"Refresh tab": "टैब ताज़ा करें",
+"Continue to reviewing": "समीक्षा पर जाएँ",
+"Choose edits": "संपादन चुनें",
+"Click to rename: {0}": "नाम बदलने के लिए क्लिक करें: {0}",
+"Name of the task": "कार्य का नाम",
+"Calculating proposals": "प्रस्तावों की गणना हो रही है",
+"The first one appears here as soon as it is ready.": "पहला तैयार होते ही यहाँ दिखेगा।",
+"No edits chosen yet": "अभी कोई संपादन नहीं चुना गया",
+"Choose in step 2 what should happen on these pages.": "चरण 2 में चुनें कि इन पृष्ठों पर क्या होना चाहिए।",
+"Everything reviewed so far": "अब तक सब की समीक्षा हो गई",
+"This task is finished": "यह कार्य पूरा हो गया",
+"Every page in the list has been handled.": "सूची के हर पृष्ठ पर काम हो चुका है।",
+"{0} and {1} more": "{0} और {1} अन्य"
 }

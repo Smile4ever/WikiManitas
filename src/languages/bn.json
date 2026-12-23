@@ -1062,5 +1062,17 @@
 "Start something new": "নতুন কিছু শুরু করুন",
 "Choose articles": "নিবন্ধ বাছাই করুন",
 "Make proposals": "প্রস্তাব তৈরি",
-"Refresh tab": "ট্যাব রিফ্রেশ করুন"
+"Refresh tab": "ট্যাব রিফ্রেশ করুন",
+"Continue to reviewing": "পর্যালোচনায় যান",
+"Choose edits": "সম্পাদনা বাছুন",
+"Click to rename: {0}": "নাম বদলাতে ক্লিক করুন: {0}",
+"Name of the task": "কাজের নাম",
+"Calculating proposals": "প্রস্তাব হিসাব করা হচ্ছে",
+"The first one appears here as soon as it is ready.": "প্রথমটি প্রস্তুত হলেই এখানে দেখা যাবে।",
+"No edits chosen yet": "এখনও কোনো সম্পাদনা বাছা হয়নি",
+"Choose in step 2 what should happen on these pages.": "ধাপ ২-এ বাছুন এই পাতাগুলোতে কী হবে।",
+"Everything reviewed so far": "এ পর্যন্ত সব পর্যালোচনা হয়েছে",
+"This task is finished": "এই কাজ শেষ",
+"Every page in the list has been handled.": "তালিকার প্রতিটি পাতার কাজ হয়েছে।",
+"{0} and {1} more": "{0} ও আরও {1}টি"
 }
