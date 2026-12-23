@@ -33,7 +33,7 @@ class App:
         s.wait("[...document.querySelectorAll('.choices li button, .tasks li button')].some(b=>b.innerText.includes(%s))" % json.dumps(n), n)
         s.js("[...document.querySelectorAll('.choices li button, .tasks li button')].find(b=>b.innerText.includes(arguments[0])).click()", n); time.sleep(.4)
     def tab(s, n): s.js("[...document.querySelectorAll('.tab .name')].find(b=>b.innerText.startsWith(arguments[0])).click()", n); time.sleep(.4)
-    def tabs(s): return s.js("return [...document.querySelectorAll('.tab .name')].map(b=>b.innerText)")
+    def tabs(s): return s.js("return [...document.querySelectorAll('.tab .name')].map(b=>b.innerText.trim())")
     def newtab(s, n): s.js("document.querySelector('.plus').click()"); time.sleep(.2); s.pick(n)
     def js(s, code, *a): return http("POST", s.u + "/execute/sync", {"script": code, "args": list(a)})["value"]
     def wait(s, code, what, timeout=25):
@@ -484,7 +484,7 @@ def other_wikis():
     a.newtab("Fighting vandalism"); a.text("Tram 1"); a.wait("document.querySelector('.sam input')?.value.startsWith('Wijziging door')", "op nlwiki staat revisie 3103 er nog")
     # log and restart
     a.newtab("Log"); a.text("fr.wikipedia.org"); a.shot("m7-logboek"); assert [r[0] for r in a.db("SELECT DISTINCT wiki FROM task ORDER BY 1")] == ["127.0.0.1", "en.wikipedia.org"]
-    marker = lambda: a.js("return [...document.querySelectorAll('.tab .wiki')].map(b=>b.innerText)")
+    marker = lambda: a.js("return [...document.querySelectorAll('.tab .wiki')].map(b=>b.innerText.trim())")
     m = marker(); assert m == ["en", "en", "fr"], m
     time.sleep(.6); http("DELETE", a.u); time.sleep(1); a.start(); a.text("What do you want to do?"); a.wait("document.querySelectorAll('.tab .wiki').length===3", "tabbladen houden hun wiki"); a.close()
 
