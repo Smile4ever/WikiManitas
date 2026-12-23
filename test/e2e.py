@@ -151,7 +151,7 @@ def fresh():
     first = str(a.db("select id from task order by id")[0][0]); a.fill("Other task", first); a.click("Compare"); a.text("1 pages compared, 2 removed from the list")
     # compare with a source: remove
     a.fill("Source", "category"); a.fill("Category", "Werk"); a.fill("What to do with", "keep"); a.click("Get"); a.text("5 pages compared, 1 removed")
-    a.newtab("Outdated sentences"); a.click("Database dump"); a.fill("Dump file", d); a.click("Search dump"); a.text("1 new candidates"); a.click("Make proposals"); a.text("1 sentences assessed, 0 proposals")
+    a.newtab("Outdated sentences"); a.js("[...document.querySelectorAll('button[aria-expanded]')].find(b=>b.innerText.trim()==='Database dump').click()"); a.fill("Dump file", d); a.click("Search dump"); a.text("1 new candidates"); a.click("Make proposals"); a.text("1 sentences assessed, 0 proposals")
     assert a.db("select status from item") == [("conflict",)] and http("GET", "http://127.0.0.1:8099/routes") == ["claude_code"]
     a.close()
 
