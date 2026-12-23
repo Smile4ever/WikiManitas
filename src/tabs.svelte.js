@@ -25,6 +25,7 @@ export function open(soort, s = {}, naam = NAMEN[soort], wiki = soort === 'start
     const nu = actief();
     // Nieuwe werkpunten vervangen de oude in een tabblad dat al openstond.
     if (s.punten) er.s = { ...er.s, punten: s.punten };
+    if (s.hulp) er.s.hulp = s.hulp;
     kies(er.id);
     if (nu?.soort === 'start' && nu.id !== er.id) tabs.lijst = tabs.lijst.filter((t) => t.id !== nu.id);
     return;

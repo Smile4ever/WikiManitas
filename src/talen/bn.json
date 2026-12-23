@@ -921,5 +921,8 @@
 "Wikipedia en Wikidata zijn geen bron. Gebruik de bron die in het artikel staat.": "Wikipedia ও Wikidata উৎস নয়। নিবন্ধে দেওয়া উৎস ব্যবহার করুন।",
 "Deze waarde staat al op Wikidata.": "এই মান আগেই Wikidata-তে আছে।",
 "Er staat al een andere waarde: {0}. Voeg er alleen een bij als beide kloppen.": "আগেই অন্য একটি মান আছে: {0}। দুটিই সঠিক হলে তবেই যোগ করুন।",
-"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "সেখানে এখনো অন্য মান অগ্রাধিকার পাচ্ছে; নতুনটি প্রযোজ্য হলে Wikidata-তেই ক্রম বদলান।"
+"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "সেখানে এখনো অন্য মান অগ্রাধিকার পাচ্ছে; নতুনটি প্রযোজ্য হলে Wikidata-তেই ক্রম বদলান।",
+"Dit is de geldende waarde: geef ze voorrang": "এটিই বর্তমান মান: অগ্রাধিকার দিন",
+"Infobox vergelijken": "ইনফোবক্স তুলনা করুন",
+"Vul in vanaf wanneer de waarde geldt voor je ze voorrang geeft.": "অগ্রাধিকার দেওয়ার আগে মানটি কবে থেকে প্রযোজ্য তা লিখুন।"
 }

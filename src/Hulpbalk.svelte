@@ -9,6 +9,7 @@
   // Het tabblad kan niet van wiki veranderen terwijl dit scherm openstaat.
   const wiki = nuWiki();
   let paneel = $state('');
+  let vergelijken = false;
   let plek = $state(null);
   /** Voegt in op de cursor, of vervangt een stuk tekst. */
   export function voegIn(nieuw, van = veld.selectionStart, tot = veld.selectionEnd) { schrijf(van, tot, nieuw); }
@@ -84,7 +85,7 @@
       await vraag('ai');
     } else if (wat === 'links') await vraag('links');
     else if (wat === 'sjabloon') { if (paneel !== 'sjabloon') await sjabloon(); }
-    else paneel = wat;
+    else { vergelijken = wat === 'vergelijk'; paneel = vergelijken ? 'wikidata' : wat; }
   }
   async function toets(e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); zoekt = true; await tick(); invoer.focus(); invoer.select(); }
@@ -96,7 +97,7 @@
 <div class="hulp">
   <button aria-expanded={zoekt} onclick={() => (zoekt = !zoekt)}>Zoeken en vervangen</button>
   <button aria-expanded={paneel === 'sjabloon'} onclick={sjabloon}>Sjabloon</button>
-  <button aria-expanded={paneel === 'wikidata'} onclick={() => (paneel = paneel === 'wikidata' ? '' : 'wikidata')}>Wikidata</button>
+  <button aria-expanded={paneel === 'wikidata'} onclick={() => { vergelijken = false; paneel = paneel === 'wikidata' ? '' : 'wikidata'; }}>Wikidata</button>
   {#if hulp}
     <button disabled={!!bezig} onclick={() => vraag('opruimen')}>{bezig === 'opruimen' ? 'Bezig' : 'Opmaak opruimen'}</button>
     {#if !wiki}<button disabled={!!bezig} onclick={() => vraag('links')}>{bezig === 'links' ? 'Links controleren' : 'Dode links herstellen'}</button>{/if}
@@ -116,7 +117,7 @@
 {#if paneel === 'sjabloon'}
   <SjabloonHulp {plek} {titel} {tekst} klaar={(van, tot, nieuw) => { voegIn(nieuw, van, tot); paneel = ''; }} dicht={() => (paneel = '')} />
 {:else if paneel === 'wikidata'}
-  <WikidataPaneel {titel} {tekst} zet={(van, tot, nieuw) => voegIn(nieuw, van, tot)} kies={(w) => voegIn(w)} dicht={() => (paneel = '')} />
+  <WikidataPaneel {vergelijken} {titel} {tekst} zet={(van, tot, nieuw) => voegIn(nieuw, van, tot)} kies={(w) => voegIn(w)} dicht={() => (paneel = '')} />
 {/if}
 {#if opdracht !== null}
   <form class="hulp" onsubmit={(e) => { e.preventDefault(); vraag('ai'); }}>

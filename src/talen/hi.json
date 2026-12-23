@@ -921,5 +921,8 @@
 "Wikipedia en Wikidata zijn geen bron. Gebruik de bron die in het artikel staat.": "Wikipedia और Wikidata स्रोत नहीं हैं। लेख में दिया गया स्रोत इस्तेमाल करें।",
 "Deze waarde staat al op Wikidata.": "यह मान Wikidata पर पहले से है।",
 "Er staat al een andere waarde: {0}. Voeg er alleen een bij als beide kloppen.": "पहले से एक और मान है: {0}। तभी जोड़ें जब दोनों सही हों।",
-"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "वहाँ अब भी दूसरे मान को प्राथमिकता है; नया मान लागू हो तो Wikidata पर ही रैंक बदलें।"
+"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "वहाँ अब भी दूसरे मान को प्राथमिकता है; नया मान लागू हो तो Wikidata पर ही रैंक बदलें।",
+"Dit is de geldende waarde: geef ze voorrang": "यही मौजूदा मान है: इसे प्राथमिकता दें",
+"Infobox vergelijken": "इन्फ़ोबॉक्स की तुलना करें",
+"Vul in vanaf wanneer de waarde geldt voor je ze voorrang geeft.": "प्राथमिकता देने से पहले लिखें कि मान किस तिथि से लागू है।"
 }

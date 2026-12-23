@@ -152,8 +152,8 @@ Plaatsen kan in je kladblok of als artikel. Voor een artikel bevestig je dat je 
 - **Als bron voor een takenlijst:** voorwaarden zoals `P27=Q31; P18=` of een eigen SPARQL-query.
 - **In sjablonen:** `%%wikidata:P569%%` vult in een botbewerking de waarde van Wikidata in. Staan er meerdere, dan telt de recentste of wat niet voorbij is. Kan de app niet kiezen, dan slaat ze de actie over.
 - **In de editor:** de knop "Wikidata" toont elke waarde met datum en bron. "Met voetnoot" zet de bron mee in het artikel. "Overgenomen van Wikipedia" telt niet als bron.
-- **Vergelijken met de infobox:** zet elk herkend veld naast het item. Per veld kies je of de waarde van Wikidata in het artikel komt, of die van het artikel op Wikidata.
-- **Uitspraak toevoegen:** kies een eigenschap, waarde, datum en een bron uit de voetnoten van het artikel. Een bron is verplicht, behalve bij afbeeldingen, "is een", de eigen website en identificatienummers. Coördinaten, datums van voor 1583 en getallen met een onbekende eenheid doe je op Wikidata zelf.
+- **Vergelijken met de infobox:** zet elk herkend veld naast het item. Per veld kies je of de waarde van Wikidata in het artikel komt, of die van het artikel op Wikidata. Vanuit de lijst bij "Nakijken" open je dit met "Infobox vergelijken".
+- **Uitspraak toevoegen:** kies een eigenschap, waarde, datum en een bron uit de voetnoten van het artikel. Een bron is verplicht, behalve bij afbeeldingen, "is een", de eigen website en identificatienummers. Coördinaten, datums van voor 1583 en getallen met een onbekende eenheid doe je op Wikidata zelf. Staat er al een oudere waarde, dan kun je een nieuw getal met datum voorrang geven; de oude waarde blijft staan.
 - **Nieuw item:** pas nadat je zegt wat het is (mens, gemeente, film). De app zoekt eerst op naam in twee talen en op dezelfde titel in vier andere Wikipedia's. Een nieuw item kun je niet terugdraaien.
 - **Botsingen en terugdraaien:** staat er intussen iets anders, dan overschrijft de app niets. Elke bewerking van een bestaand item draai je terug vanuit het Logboek.
 - Schrijven op Wikidata kan alleen vanuit de standaardwiki en gebeurt altijd per stuk, na een klik.

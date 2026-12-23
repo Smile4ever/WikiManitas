@@ -921,5 +921,8 @@
 "Wikipedia en Wikidata zijn geen bron. Gebruik de bron die in het artikel staat.": "Wikipedia dan Wikidata bukan sumber. Gunakan sumber yang ada di artikel.",
 "Deze waarde staat al op Wikidata.": "Nilai ini sudah ada di Wikidata.",
 "Er staat al een andere waarde: {0}. Voeg er alleen een bij als beide kloppen.": "Sudah ada nilai lain: {0}. Tambahkan hanya jika keduanya benar.",
-"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "Nilai lain masih diutamakan di sana; ubah peringkatnya di Wikidata jika nilai baru yang berlaku."
+"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "Nilai lain masih diutamakan di sana; ubah peringkatnya di Wikidata jika nilai baru yang berlaku.",
+"Dit is de geldende waarde: geef ze voorrang": "Ini nilai yang berlaku: utamakan",
+"Infobox vergelijken": "Bandingkan kotak info",
+"Vul in vanaf wanneer de waarde geldt voor je ze voorrang geeft.": "Isi sejak kapan nilai ini berlaku sebelum mengutamakannya."
 }

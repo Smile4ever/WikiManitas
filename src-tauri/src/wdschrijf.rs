@@ -255,7 +255,7 @@ const AL_EEN: &str = "Er staat al een andere waarde: ";
 /// Voegt één uitspraak toe, met bron. Bestaande uitspraken blijven staan.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn wd_toevoegen(s: State<'_, Staat>, id: String, p: String, waarde: String, wanneer: String, bron_url: String, bron_titel: String, ook: bool) -> Res<String> {
+pub async fn wd_toevoegen(s: State<'_, Staat>, id: String, p: String, waarde: String, wanneer: String, bron_url: String, bron_titel: String, ook: bool, voorrang: bool) -> Res<String> {
     let i = s.db().instellingen()?.als_hoofd();
     if !wikidata::is_item(&id) {
         return Err("Kies eerst een item.".into());
@@ -273,6 +273,9 @@ pub async fn wd_toevoegen(s: State<'_, Staat>, id: String, p: String, waarde: St
         if ["wikipedia.org", "wikidata.org"].iter().any(|x| h == *x || h.ends_with(&format!(".{x}"))) {
             return Err("Wikipedia en Wikidata zijn geen bron. Gebruik de bron die in het artikel staat.".into());
         }
+    }
+    if voorrang && punt.is_none() {
+        return Err("Vul in vanaf wanneer de waarde geldt voor je ze voorrang geeft.".into());
     }
     let _slot = s.opslaan.lock().await;
     let item = lees(&i, &id, "info|claims").await?;
@@ -292,11 +295,17 @@ pub async fn wd_toevoegen(s: State<'_, Staat>, id: String, p: String, waarde: St
         return Ok(format!("Proefmodus: {id} is niet gewijzigd."));
     }
     let c = uitspraak(&p, &w, punt.as_ref(), (!url.is_empty()).then_some((url, bron_titel.as_str())));
-    bewerk(&s, &i, &id, item["lastrevid"].as_i64().unwrap_or(0), &json!({"claims": [c]}), &format!("{} ({p}): {waarde}", e.naam), "via WikiManitas").await?;
-    if er.iter().any(|c| c["rank"] == "preferred") {
+    let claims = if voorrang { met_voorrang(c, &er) } else { vec![c] };
+    bewerk(&s, &i, &id, item["lastrevid"].as_i64().unwrap_or(0), &json!({"claims": claims}), &format!("{} ({p}): {waarde}", e.naam), "via WikiManitas").await?;
+    if !voorrang && er.iter().any(|c| c["rank"] == "preferred") {
         return Ok(format!("{id}: opgeslagen op Wikidata. Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt."));
     }
     Ok(format!("{id}: opgeslagen op Wikidata."))
+}
+/// De nieuwe waarde krijgt voorrang; wat die had, wordt weer gewoon. De oude waarden zelf, met hun bronnen, blijven staan.
+fn met_voorrang(mut c: Value, er: &[&Value]) -> Vec<Value> {
+    c["rank"] = json!("preferred");
+    er.iter().filter(|x| x["rank"] == "preferred").map(|x| { let mut x = (*x).clone(); x["rank"] = json!("normal"); x }).chain([c]).collect()
 }
 fn zelfde(a: &str, b: &str) -> bool {
     a == b || matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(x), Ok(y)) if x == y && a.len() < 16)
@@ -482,6 +491,12 @@ mod tests {
     fn bronnen_uit_voetnoten() {
         let b = bronnen("a<ref>{{Citeer web |url=https://a.be |titel=Een ''A''}}</ref><ref name=\"x\">[https://b.be/1 B een]</ref><ref name=\"x\" /><ref>https://c.be</ref><ref>Boek</ref><ref>[https://nl.wikipedia.org/wiki/X x]</ref><ref>{{Citeer web|url=https://a.be}}</ref>");
         assert_eq!(b.iter().map(|b| format!("{}={}", b.url, b.titel)).collect::<Vec<_>>(), ["https://a.be=Een A", "https://b.be/1=B een", "https://c.be="]);
+    }
+    #[test]
+    fn voorrang() {
+        let (a, b) = (json!({"id": "Q1$a", "rank": "preferred", "references": [1]}), json!({"id": "Q1$b", "rank": "normal"}));
+        let r = met_voorrang(json!({"rank": "normal", "x": 1}), &[&a, &b]);
+        assert_eq!(r, [json!({"id": "Q1$a", "rank": "normal", "references": [1]}), json!({"rank": "preferred", "x": 1})]);
     }
     #[test]
     fn dezelfde_waarde() {

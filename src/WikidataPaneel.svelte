@@ -5,7 +5,7 @@
   import Uitspraak from './Uitspraak.svelte';
   const wiki = nuWiki();
   // `zet(begin, eind, nieuw)` vervangt een stuk van de tekst.
-  let { titel, tekst, kies, zet, dicht } = $props();
+  let { vergelijken = false, titel, tekst, kies, zet, dicht } = $props();
   let item = $state(null);
   let laden = $state(true);
   let zoek = $state('');
@@ -21,7 +21,7 @@
   async function vergelijk() { deel = 'vergelijk'; laden = true; basis = tekst; v = (await doe('wd_vergelijk', { titel, id: item.id, tekst })) ?? null; laden = false; }
   async function toevoegen(begin = {}) { if (!v) v = (await doe('wd_vergelijk', { titel, id: item.id, tekst })) ?? null; nieuw = begin; }
   async function klaar() { nieuw = null; v = null; await haal(item.id); if (deel === 'vergelijk') await vergelijk(); }
-  onMount(() => haal());
+  onMount(async () => { await haal(); if (vergelijken && item) await vergelijk(); });
   const rijen = $derived(item?.uitspraken.filter((u) => !filter || `${u.naam} ${u.p} ${u.waarden.map((w) => w.tekst).join(' ')}`.toLowerCase().includes(filter.toLowerCase())) ?? []);
   const STAND = { gelijk: 'Gelijk', anders: 'Verschilt', alleen_artikel: 'Alleen in het artikel', alleen_wikidata: 'Alleen op Wikidata', onleesbaar: 'Kijk zelf na' };
   const ORDE = ['anders', 'alleen_wikidata', 'alleen_artikel', 'onleesbaar', 'gelijk'];

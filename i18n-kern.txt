@@ -154,6 +154,7 @@ Geef een bron. Zonder bron kan niemand deze waarde nakijken.
 De bron is geen webadres.
 Wikipedia en Wikidata zijn geen bron. Gebruik de bron die in het artikel staat.
 Deze waarde staat al op Wikidata.
+Vul in vanaf wanneer de waarde geldt voor je ze voorrang geeft.
 Er staat al een andere waarde: {0}. Voeg er alleen een bij als beide kloppen.
 Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.
 Dit artikel is nog niet gekoppeld aan Wikidata.

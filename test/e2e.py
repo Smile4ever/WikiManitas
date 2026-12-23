@@ -305,11 +305,13 @@ def uitspraken():
     # van het artikel naar Wikidata: eerst de waarschuwing, dan pas de tweede waarde
     n = len(a.edits()); a.klik("Toevoegen op Wikidata"); a.tekst("Uitspraak toevoegen aan Q100"); a.tekst("https://bron.be/a"); a.vul("Geldt op", "1 januari 2025"); a.beeld("u3-uitspraak")
     a.js("[...document.querySelectorAll('.uitspraak button')].find(b=>b.innerText.trim()==='Toevoegen op Wikidata').click()"); a.tekst("Er staat al een andere waarde: 265086 (2024-01-01)"); assert len(a.edits()) == n; a.beeld("u4-botst")
-    a.klik("Toch toevoegen"); a.tekst("Q100: opgeslagen op Wikidata."); e = a.edits()[-1]; c = json.loads(e["data"])["claims"][0]; print(e)
+    a.js("document.querySelector('.uitspraak input[type=checkbox]').click()"); a.klik("Toch toevoegen"); a.tekst("Q100: opgeslagen op Wikidata."); e = a.edits()[-1]; oud, c = json.loads(e["data"])["claims"]; assert oud["id"] == "Q100$1" and oud["rank"] == "normal" and oud["references"] and c["rank"] == "preferred"
     assert c["mainsnak"]["datavalue"]["value"] == {"amount": "+270000", "unit": "1"} and c["qualifiers"]["P585"][0]["datavalue"]["value"]["time"] == "+2025-01-01T00:00:00Z" and c["references"][0]["snaks"]["P854"][0]["datavalue"]["value"] == "https://bron.be/a"
-    a.tekst("Gelijk: 1.")
+    a.tekst("Gelijk: 2.")
     # van Wikidata naar het artikel
-    a.tekst("heeft daar nog voorrang"); a.js("[...document.querySelectorAll('tr')].find(r=>r.innerText.startsWith('burgemeester')).querySelector('button').click()"); a.wacht("document.querySelector('[aria-label=\"Nieuwe tekst van de pagina\"]').value.includes('burgemeester = Mathias')", "overgenomen"); print(v()[:220]); assert "Bron A" in v()
+    a.js("[...document.querySelectorAll('tr')].find(r=>r.innerText.startsWith('burgemeester')).querySelector('button').click()"); a.wacht("document.querySelector('[aria-label=\"Nieuwe tekst van de pagina\"]').value.includes('burgemeester = Mathias')", "overgenomen"); print(v()[:220]); assert "Bron A" in v()
+    # vanuit de lijst meteen naar de vergelijking
+    a.nieuwtab("Wikidata"); a.vul("Artikelen, één", "Brugge\nGent"); a.klik("Nakijken op Wikidata"); a.klik("Infobox vergelijken"); a.tekst("Gelijk: 3."); a.beeld("u6-uit-lijst"); a.klik("Wikidata")
     # nieuw item: zonder "wat is het" kan het niet
     a.nieuwtab("Wikidata"); a.vul("Artikelen, één", "Damme"); a.klik("Nakijken op Wikidata"); a.klik("Item zoeken"); a.tekst("Het nieuwe item is een")
     assert a.js("return [...document.querySelectorAll('button')].find(b=>b.innerText.trim().startsWith('Nieuw item maken')).disabled")

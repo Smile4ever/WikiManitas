@@ -921,5 +921,8 @@
 "Wikipedia en Wikidata zijn geen bron. Gebruik de bron die in het artikel staat.": "Wikipedia وWikidata ليستا مصدرًا. استخدم المصدر المذكور في المقالة.",
 "Deze waarde staat al op Wikidata.": "هذه القيمة موجودة بالفعل في Wikidata.",
 "Er staat al een andere waarde: {0}. Voeg er alleen een bij als beide kloppen.": "توجد قيمة أخرى بالفعل: {0}. لا تضف قيمة ثانية إلا إذا كانت كلتاهما صحيحة.",
-"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "ما زالت لقيمة أخرى الأولوية هناك؛ عدّل الرتبة في Wikidata نفسها إذا كانت الجديدة هي السارية."
+"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "ما زالت لقيمة أخرى الأولوية هناك؛ عدّل الرتبة في Wikidata نفسها إذا كانت الجديدة هي السارية.",
+"Dit is de geldende waarde: geef ze voorrang": "هذه هي القيمة السارية: امنحها الأولوية",
+"Infobox vergelijken": "مقارنة صندوق المعلومات",
+"Vul in vanaf wanneer de waarde geldt voor je ze voorrang geeft.": "أدخل تاريخ سريان القيمة قبل منحها الأولوية."
 }

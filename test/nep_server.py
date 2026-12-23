@@ -41,6 +41,8 @@ WD = {"Q100": {"labels": {"nl": {"value": "Gent"}, "en": {"value": "Ghent"}}, "d
 _w = lambda x: [{"snaktype": "value", "datavalue": {"value": x}}]
 WD["Q100"]["claims"]["P1082"][0].update(qualifiers={"P585": _w({"time": "+2024-01-01T00:00:00Z", "precision": 11})}, references=[{"snaks": {"P854": _w("https://stad.gent/cijfers"), "P1476": _w({"text": "Gent in cijfers", "language": "nl"})}}])
 WD["Q100"]["claims"]["P6"] = [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"type": "wikibase-entityid", "value": {"id": "Q400"}}}, "references": [{"snaks": {"P143": _w({"id": "Q10000"})}}]}]
+WD["Q100"]["claims"]["P1082"][0]["id"] = "Q100$1"
+for _c in WD["Q100"]["claims"]["P1082"]: _c["mainsnak"]["property"] = "P1082"
 WDREV = {}; WDOUD = {}
 WDID = {"Gent": "Q100"}
 TD = {"title": "Sjabloon:Infobox plaats", "description": {"nl": "Gegevens over een plaats"}, "format": "block", "paramOrder": ["naam", "land", "inwoners", "burgemeester", "oud"], "params": {"naam": {"label": {"nl": "Naam"}, "type": "string", "required": True}, "land": {"type": "wiki-page-name", "suggested": True}, "inwoners": {"type": "number", "suggested": True, "description": {"nl": "Aantal inwoners"}}, "burgemeester": {"type": "string"}, "oud": {"deprecated": True}}}
@@ -93,7 +95,9 @@ def wd(p):
     WDOUD[i] = json.dumps(WD[i]); WDREV[i] = WDREV.get(i, 1000) + 1
     for k in ("labels", "descriptions", "sitelinks"): WD[i].setdefault(k, {}).update(d.get(k, {}))
     for s in d.get("sitelinks", {}).values(): WDID[s["title"]] = i
-    for c in d.get("claims", []): WD[i].setdefault("claims", {}).setdefault(c["mainsnak"]["property"], []).append(c)
+    for c in d.get("claims", []):
+        if c.get("id"): er = WD[i]["claims"][c["mainsnak"]["property"]]; er[[x.get("id") for x in er].index(c["id"])] = c; continue
+        WD[i].setdefault("claims", {}).setdefault(c["mainsnak"]["property"], []).append(c)
     return {"success": 1, "entity": {"id": i, "lastrevid": WDREV[i]}}
 def q(p):
     g = lambda k: p.get(k, "")

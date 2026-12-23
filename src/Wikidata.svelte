@@ -1,6 +1,7 @@
 <script>
   import { onMount, untrack } from 'svelte';
   import { stand, zeg, doe } from './stand.svelte.js';
+  import { open } from './tabs.svelte.js';
   import ItemKiezer from './ItemKiezer.svelte';
   import { invoke } from '@tauri-apps/api/core';
   let { tab } = $props();
@@ -51,6 +52,12 @@
     bezig = '';
     if (m) { zeg(m); if (!stand.inst?.proefmodus) { r.id = k.id; r.nl = r.titel.split(' (')[0]; r.beschrijving_en = k.beschrijving; } }
   }
+  async function infobox(r) {
+    bezig = r.titel;
+    const id = await doe('los_openen', { wiki: '', titel: r.titel, vers: false, aanmaken: false });
+    bezig = '';
+    if (id) open('pagina', { id, hulp: 'vergelijk' }, r.titel, '');
+  }
   async function maak(r) {
     if (zeker !== r.titel) { zeker = r.titel; return; }
     zeker = ''; bezig = r.titel;
@@ -77,7 +84,7 @@
         {#if r.id}
           <td><input aria-label="Label van {r.titel}" bind:value={r.nl} class:nieuw={nieuwLabel(r)} /></td>
           <td><input aria-label="Beschrijving van {r.titel}" bind:value={r.nb} class:nieuw={nieuweTekst(r)} maxlength="250" onkeydown={(e) => { if (e.key === 'Enter' && (nieuwLabel(r) || nieuweTekst(r))) bewaar(r); }} />{#if r.beschrijving_en}<span class="zacht">en: {r.beschrijving_en}</span>{/if}{#if r.ai}<span class="zacht ai">AI-voorstel</span>{/if}</td>
-          <td><button disabled={bezig === r.titel || !(nieuwLabel(r) || nieuweTekst(r))} onclick={() => bewaar(r)}>{stand.inst?.proefmodus ? 'Bewaren (proef)' : 'Bewaren'}</button></td>
+          <td><button disabled={bezig === r.titel || !(nieuwLabel(r) || nieuweTekst(r))} onclick={() => bewaar(r)}>{stand.inst?.proefmodus ? 'Bewaren (proef)' : 'Bewaren'}</button> <button disabled={bezig === r.titel} onclick={() => infobox(r)}>Infobox vergelijken</button></td>
         {:else}
           <td colspan="2">Niet gekoppeld aan Wikidata.
             {#if kandidaten[r.titel]}<ul>{#each kandidaten[r.titel] as k}<li><button class="link" onclick={() => doe('open_bron', { taal: '', rev: 0, wikidata: k.id })}>{k.label || k.id}</button> {k.beschrijving} <button class="klein" disabled={bezig === r.titel} onclick={() => koppel(r, k)}>Koppelen</button></li>{:else}<li>Geen bestaand item gevonden.</li>{/each}</ul>

@@ -921,5 +921,8 @@
 "Wikipedia en Wikidata zijn geen bron. Gebruik de bron die in het artikel staat.": "Wikipedia y Wikidata no son fuentes. Usa la fuente que figura en el artículo.",
 "Deze waarde staat al op Wikidata.": "Este valor ya está en Wikidata.",
 "Er staat al een andere waarde: {0}. Voeg er alleen een bij als beide kloppen.": "Ya hay otro valor: {0}. Añade otro solo si ambos son correctos.",
-"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "Allí otro valor sigue teniendo prioridad; cambia el rango en Wikidata si vale el nuevo."
+"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "Allí otro valor sigue teniendo prioridad; cambia el rango en Wikidata si vale el nuevo.",
+"Dit is de geldende waarde: geef ze voorrang": "Este es el valor vigente: darle prioridad",
+"Infobox vergelijken": "Comparar ficha",
+"Vul in vanaf wanneer de waarde geldt voor je ze voorrang geeft.": "Indica desde cuándo se aplica el valor antes de darle prioridad."
 }

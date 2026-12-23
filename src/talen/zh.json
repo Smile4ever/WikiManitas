@@ -921,5 +921,8 @@
 "Wikipedia en Wikidata zijn geen bron. Gebruik de bron die in het artikel staat.": "Wikipedia 和 Wikidata 不是来源。请使用条目中给出的来源。",
 "Deze waarde staat al op Wikidata.": "此值已在 Wikidata 上。",
 "Er staat al een andere waarde: {0}. Voeg er alleen een bij als beide kloppen.": "已有另一个值：{0}。只有两者都正确时才添加。",
-"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "那里仍有另一个值优先；如果新值适用，请在 Wikidata 上调整等级。"
+"Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.": "那里仍有另一个值优先；如果新值适用，请在 Wikidata 上调整等级。",
+"Dit is de geldende waarde: geef ze voorrang": "这是当前有效的值：给予优先",
+"Infobox vergelijken": "比较信息框",
+"Vul in vanaf wanneer de waarde geldt voor je ze voorrang geeft.": "请先填写该值的适用日期，再给予优先。"
 }

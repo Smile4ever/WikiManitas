@@ -13,6 +13,8 @@
   let hulpBezig = $state(false);
   const open_ = $derived(p && ['klaar', 'proef'].includes(p.status));
   async function voer(punt, wat) { hulpBezig = true; await detail?.punt(punt, wat); hulpBezig = false; }
+  // Een ander scherm kan vragen om meteen een hulpmiddel te openen.
+  $effect(() => { if (detail && open_ && tab.s.hulp) { const h = tab.s.hulp; delete tab.s.hulp; detail.punt({}, h); } });
   let onaf = $state([]);
   async function laad() {
     if (!tab.s.id) { onaf = (await doe('overzicht', { wiki: tab.wiki }))?.los ?? []; return; }
