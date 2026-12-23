@@ -32,7 +32,7 @@ class App:
     def pick(s, n):
         s.wait("[...document.querySelectorAll('.choices li button, .tasks li button')].some(b=>b.innerText.includes(%s))" % json.dumps(n), n)
         s.js("[...document.querySelectorAll('.choices li button, .tasks li button')].find(b=>b.innerText.includes(arguments[0])).click()", n); time.sleep(.4)
-    def tab(s, n): s.js("[...document.querySelectorAll('.tab .name')].find(b=>b.innerText.startsWith(arguments[0])).click()", n); time.sleep(.4)
+    def tab(s, n): s.js("[...document.querySelectorAll('.tab .name')].find(b=>b.innerText.trim().startsWith(arguments[0])).click()", n); time.sleep(.4)
     def tabs(s): return s.js("return [...document.querySelectorAll('.tab .name')].map(b=>b.innerText.trim())")
     def newtab(s, n): s.js("document.querySelector('.plus').click()"); time.sleep(.2); s.pick(n)
     def js(s, code, *a): return http("POST", s.u + "/execute/sync", {"script": code, "args": list(a)})["value"]
@@ -270,7 +270,7 @@ def editor():
     a.js("window.__liveMs=500"); a.newtab("Fighting vandalism"); a.fill("Follow live", True); a.text("Tram 1"); a.text("HAHA kaas"); time.sleep(1.2); assert a.js("return document.querySelectorAll('.risk').length") == 3
     a.fill("Follow live", False); a.js("const s=document.querySelector('.source');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Get changes"); a.text("1 changes fetched."); a.text("beste vervoermiddel")
     # the menu of a tab: duplicate, refresh, close
-    menu = lambda n, what: (a.js("[...document.querySelectorAll('.tab')].find(x=>x.innerText.startsWith(arguments[0])).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:60,clientY:20}))", n), a.wait("!!document.querySelector('.menu')", "tab menu"), a.js("[...document.querySelectorAll('.menu button')].find(b=>b.innerText===arguments[0]).click()", what), time.sleep(.4))
+    menu = lambda n, what: (a.js("[...document.querySelectorAll('.tab')].find(x=>x.innerText.trim().startsWith(arguments[0])).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:60,clientY:20}))", n), a.wait("!!document.querySelector('.menu')", "tab menu"), a.js("[...document.querySelectorAll('.menu button')].find(b=>b.innerText===arguments[0]).click()", what), time.sleep(.4))
     n = a.tabs(); menu("Log", "Duplicate"); assert a.tabs().count("Log") == 2 and len(a.tabs()) == len(n) + 1, a.tabs()
     menu("Log", "Refresh"); a.text("Reverted"); menu("Log", "Close"); assert a.tabs() == n, a.tabs()
     first = lambda: a.js("return document.querySelector('.tab[data-active=true]')?.previousElementSibling === null"); a.tab("Log"); [k("PageUp", ctrlKey=True, shiftKey=True) for _ in n]; assert first() and sorted(a.tabs()) == sorted(n), a.tabs(); n = a.tabs()
@@ -378,7 +378,7 @@ def new_page():
 
 def translating():
     a = App(begin="New article", testmode=False, mainuser="Hoofd@x"); a.click("Separate translations"); a.text("Translate article")
-    a.js("[...document.querySelectorAll('.tab')].find(x=>x.innerText.startsWith('New article')).querySelector('.close').click()"); time.sleep(.3)
+    a.js("[...document.querySelectorAll('.tab')].find(x=>x.innerText.trim().startsWith('New article')).querySelector('.close').click()"); time.sleep(.3)
     a.fill("Address or title", "https://en.wikipedia.org/wiki/Example_tram"); a.click("Get source"); a.text("0 of 2 sections checked"); a.text("AI draft for 2 empty sections")
     b = a.js("return document.querySelector('[aria-label=\"Source of Introduction\"]').value"); print(b); assert "[[Tram|tram]] in [[Gent|Ghent]]" in b and "{{Citeer web |achternaam=Doe" in b and "bezochtdatum=2009-05-03" in b and "Local.png" not in b
     a.js("document.querySelector('details').open=true"); a.text("Nowhere"); a.text("Weird"); a.shot("x1-bron")

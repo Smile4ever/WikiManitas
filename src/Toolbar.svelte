@@ -23,6 +23,7 @@
   export function addIn(updated, from = field.selectionStart, until = field.selectionEnd) { write(from, until, updated); }
   async function template() {
     if (panel === 'template') { panel = ''; return; }
+    say('');
     // If the cursor is in a template, you edit that one.
     spot = (await call('template_spot', { text, cursor: field.selectionStart })) ?? { begin: field.selectionStart, end: field.selectionStart, name: '', values: [] };
     panel = 'template';

@@ -24,7 +24,7 @@ De app kijkt één keer per dag op GitHub of er een nieuwere versie is en meldt 
 
 De app vraagt bij het opstarten wat je wilt doen. Elk onderdeel opent in een tabblad; `+` of Ctrl+T toont het startscherm opnieuw. Je tabbladen van de vorige keer staan ernaast.
 
-Onder "Verdergaan" staan taken met voorstellen om te beoordelen en onafgewerkte pagina's, artikelen en vertalingen. Is het al open, dan ga je naar dat tabblad.
+Onder "Verdergaan" staan taken met voorstellen om te beoordelen, verouderde zinnen met een voorstel, en pagina's, artikelen en vertalingen die je nog niet publiceerde. Is het al open, dan ga je naar dat tabblad.
 
 Meldingen, fouten en voortgang staan onderaan het venster.
 
