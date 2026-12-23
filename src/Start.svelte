@@ -7,17 +7,26 @@
   import { view } from './Settings.svelte';
   let { tab } = $props();
   let o = $state(null);
-  // What you were working on: tasks with something to review, and pages with unsaved changes.
+  // What you were working on: tasks with something to review, and pages, articles and translations that are not finished.
   let tasks = $state([]);
+  let articles = $state([]);
+  let translations = $state([]);
   $effect(() => {
     const wiki = tab.wiki;
     call('overview', { wiki }).then((r) => { if (wiki === tab.wiki) o = r ?? null; });
     call('tasks', { wiki }).then((r) => { if (wiki === tab.wiki) tasks = (r ?? []).filter((t) => t.counts.ready); });
+    // New articles and translations are only made for the home wiki.
+    articles = []; translations = [];
+    if (wiki) return;
+    call('articles').then((r) => { if (wiki === tab.wiki) articles = (r ?? []).filter((x) => !x.placed); });
+    call('translations').then((r) => { if (wiki === tab.wiki) translations = (r ?? []).filter((x) => x.ready < x.total); });
   });
   const MOST = 5;
   const work = $derived([
     ...tasks.map((t) => ({ key: `t${t.id}`, name: t.name, what: 'To review' + `: ${t.counts.ready}`, go: () => open('workbench', { task: t.id, step: 'reviewing' }, t.name) })),
     ...(o?.single ?? []).map((title) => ({ key: `p${title}`, name: title, what: 'Unfinished', go: () => open('page', { title }, title) })),
+    ...articles.map((x) => ({ key: `a${x.id}`, name: x.title, what: 'New article', go: () => open('article', { id: x.id }, x.title) })),
+    ...translations.map((x) => ({ key: `v${x.id}`, name: x.title || x.source, what: 'Translation' + `: ${x.ready}/${x.total}`, go: () => open('translation', { id: x.id }, x.title || x.source) })),
   ]);
   let all = $state(false);
   const fallback = $derived(new URL(shared.inst.api_url).hostname);

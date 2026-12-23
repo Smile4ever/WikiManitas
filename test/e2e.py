@@ -30,8 +30,8 @@ class App:
         s.u = "http://127.0.0.1:4444/session"
         s.u += "/" + http("POST", s.u, {"capabilities": {"alwaysMatch": {"tauri:options": {"application": APP}, "browserName": "wry"}}})["value"]["sessionId"]
     def pick(s, n):
-        s.wait("[...document.querySelectorAll('section li button')].some(b=>b.innerText.includes(%s))" % json.dumps(n), n)
-        s.js("[...document.querySelectorAll('section li button')].find(b=>b.innerText.includes(arguments[0])).click()", n); time.sleep(.4)
+        s.wait("[...document.querySelectorAll('.choices li button, .tasks li button')].some(b=>b.innerText.includes(%s))" % json.dumps(n), n)
+        s.js("[...document.querySelectorAll('.choices li button, .tasks li button')].find(b=>b.innerText.includes(arguments[0])).click()", n); time.sleep(.4)
     def tab(s, n): s.js("[...document.querySelectorAll('.tab .name')].find(b=>b.innerText.startsWith(arguments[0])).click()", n); time.sleep(.4)
     def tabs(s): return s.js("return [...document.querySelectorAll('.tab .name')].map(b=>b.innerText)")
     def newtab(s, n): s.js("document.querySelector('.plus').click()"); time.sleep(.2); s.pick(n)

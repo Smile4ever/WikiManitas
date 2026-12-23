@@ -24,7 +24,7 @@ De app kijkt één keer per dag op GitHub of er een nieuwere versie is en meldt 
 
 De app vraagt bij het opstarten wat je wilt doen. Elk onderdeel opent in een tabblad; `+` of Ctrl+T toont het startscherm opnieuw. Je tabbladen van de vorige keer staan ernaast.
 
-Onder "Verdergaan" staan taken met voorstellen om te beoordelen en pagina's met onafgewerkte bewerkingen. Is de taak of pagina al open, dan ga je naar dat tabblad.
+Onder "Verdergaan" staan taken met voorstellen om te beoordelen en onafgewerkte pagina's, artikelen en vertalingen. Is het al open, dan ga je naar dat tabblad.
 
 Meldingen, fouten en voortgang staan onderaan het venster.
 
@@ -142,7 +142,7 @@ De app toont elke link naar een doorverwijspagina met zijn zin en de mogelijke p
 
 Heeft alleen deze gebruiker de pagina bewerkt, bijvoorbeeld bij een nieuw artikel, dan is er niets om naar terug te draaien. Je ziet dan wel de laatste wijziging en kunt ze goedkeuren, bewerken of de maker bedanken.
 
-Hoeft een wijziging niet weg maar wel verbeterd, kies dan "Bewerken" (of B). De pagina opent in een eigen tabblad, met het AI-oordeel ernaast. Doet de AI een suggestie, dan laat je ze met "Uitwerken in de editor" omzetten in concrete wijzigingen, en kies je per wijziging of ze in de tekst komt. Er wordt niets gepubliceerd voor je zelf op "Plaatsen" klikt.
+Hoeft een wijziging niet weg maar wel verbeterd, kies dan "Bewerken" (of B). De pagina opent in een eigen tabblad, met het AI-oordeel ernaast. Doet de AI een suggestie, dan laat je ze met "Uitwerken in de editor" omzetten in concrete wijzigingen, en kies je per wijziging of ze in de tekst komt. Er wordt niets gepubliceerd voor je zelf op "Publiceren" klikt.
 
 Is een wijziging juist goed, dan kun je de maker bedanken. Dat is openbaar en kun je niet ongedaan maken, dus de app vraagt een bevestiging. De wijziging geldt daarna als in orde. Bots kun je niet bedanken.
 

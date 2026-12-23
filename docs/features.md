@@ -112,7 +112,7 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 ## Tabs
 
 - Every part opens in a tab, and your tabs return after a restart
-- The start screen lists what you can continue with: tasks to review and unfinished pages
+- The start screen lists what you can continue with: tasks to review, and unfinished pages, articles and translations
 - Right-click a tab to refresh, duplicate or close it, to close the others, or to move all tabs to the side or back to the top
 - Drag tabs into the order you want, or use Ctrl+Shift+Page Up and Page Down
 - F5 or Ctrl+R refreshes a tab (in bot edits only Ctrl+R: there, F5 calculates proposals)
