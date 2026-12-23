@@ -55,6 +55,15 @@ export function closetab(id) {
   if (!tabs.list.length) tabs.list.push(make('start'));
   if (was) choose(tabs.list[Math.min(n, tabs.list.length - 1)].id);
 }
+export function closeOthers(id) { choose(id); for (const t of tabs.list.filter((t) => t.id !== id)) closetab(t.id); }
+/** Puts a tab at another place in the row. */
+export function move(id, to) {
+  const n = tabs.list.findIndex((t) => t.id === id);
+  if (n < 0 || to < 0 || to >= tabs.list.length || to === n) return;
+  const [t] = tabs.list.splice(n, 1);
+  tabs.list.splice(to, 0, t);
+}
+export const canReopen = () => close.length > 0;
 /** Always a tab of its own: a duplicate can hold another list than the tab that stayed open. */
 export function reopen() { const t = close.pop(); if (t) put(make(t.kind, t.s, t.name, t.wiki)); }
 /** A second tab on the same place. A page or article stays one and the same draft. */

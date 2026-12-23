@@ -271,6 +271,7 @@ def editor():
     menu = lambda n, what: (a.js("[...document.querySelectorAll('.tab')].find(x=>x.innerText.startsWith(arguments[0])).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:60,clientY:20}))", n), a.wait("!!document.querySelector('.menu')", "tab menu"), a.js("[...document.querySelectorAll('.menu button')].find(b=>b.innerText===arguments[0]).click()", what), time.sleep(.4))
     n = a.tabs(); menu("Log", "Duplicate"); assert a.tabs().count("Log") == 2 and len(a.tabs()) == len(n) + 1, a.tabs()
     menu("Log", "Refresh"); a.text("Reverted"); menu("Log", "Close"); assert a.tabs() == n, a.tabs()
+    first = lambda: a.js("return document.querySelector('.tab[data-active=true]')?.previousElementSibling === null"); a.tab("Log"); [k("PageUp", ctrlKey=True, shiftKey=True) for _ in n]; assert first() and sorted(a.tabs()) == sorted(n), a.tabs(); n = a.tabs()
     menu("Log", "Tabs at the side"); a.wait("!!document.querySelector('aside .tab')", "tabs at the side"); assert a.tabs() == n, a.tabs(); a.shot("e3-tabs-side"); menu("Log", "Tabs at the top"); a.wait("!!document.querySelector('header .tab')", "tabs at the top")
     # clear old texts
     c = sqlite3.connect(DATA + "/wikimanitas.db"); c.execute("UPDATE page SET changed=datetime('now','-40 days')"); c.commit(); c.close()

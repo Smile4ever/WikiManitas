@@ -1054,5 +1054,7 @@
 "{0} edits no longer fit your text and were not applied.": "{0} 处更改已不再符合您的文本，未应用。",
 "Work out in the editor": "在编辑器中处理",
 "Only {0} has edited this page, so there is no version by somebody else to go back to. Below you see the latest change. Does the page not belong on Wikipedia? Then request its deletion there.": "只有 {0} 编辑过此页面，因此没有其他人的版本可以恢复。下面是最新的更改。如果此页面不适合维基百科，请在那里提请删除。",
-"The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "此页面最近 50 次编辑均由 {0} 完成。应用不会继续往前查找，因此无法在此回退。下面是最新的更改。如有需要，请通过历史记录在维基百科上回退。"
+"The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "此页面最近 50 次编辑均由 {0} 完成。应用不会继续往前查找，因此无法在此回退。下面是最新的更改。如有需要，请通过历史记录在维基百科上回退。",
+"Close other tabs": "关闭其他标签页",
+"Move tab": "移动标签页"
 }

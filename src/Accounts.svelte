@@ -2,12 +2,12 @@
   import { tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { shared, call, say, loadAccounts, checkAccount } from './shared.svelte.js';
+  import Confirm from './Confirm.svelte';
   let adding = $state(false);
   let login = $state('');
   let password = $state('');
   let busy = $state(false);
   let missed = $state('');
-  let sure = $state('');
   const form = $derived(adding || !shared.accounts.length);
   async function enter() {
     if (busy || !login.trim() || !password.trim()) return;
@@ -22,8 +22,6 @@
   const onkey = (e) => { if (e.key === 'Enter') { e.preventDefault(); enter(); } };
   async function use(a, bot) { await call('account_use', { login: a.login, bot }); await loadAccounts(); }
   async function out(a) {
-    if (sure !== a.login) { sure = a.login; return; }
-    sure = '';
     await call('account_remove', { login: a.login }); await loadAccounts();
   }
   // A new password for an account that could not log in.
@@ -41,8 +39,7 @@
       {/if}
       <span class="do">
         {#if l && l !== 'ok' && l !== 'busy'}<button type="button" class="link" onclick={() => checkAccount(a.login)}>Check again</button><button type="button" class="link" onclick={() => again(a)}>New password</button>{/if}
-        <button type="button" class="link" onclick={() => out(a)}>{sure === a.login ? 'Yes, log out and forget the password' : 'Log out'}</button>
-        {#if sure === a.login}<button type="button" class="link" onclick={() => (sure = '')}>Cancel</button>{/if}
+        <Confirm label="Log out" yes={'Yes, log out and forget the password'} action={() => out(a)} />
       </span>
     </li>
   {/each}</ul>

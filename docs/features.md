@@ -104,7 +104,8 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 ## Tabs
 
 - Every part opens in a tab, and your tabs return after a restart
-- Right-click a tab to refresh, duplicate or close it, or to move the tabs to the side or back to the top
+- Right-click a tab to refresh, duplicate or close it, to close the others, or to move all tabs to the side or back to the top
+- Drag tabs into the order you want
 - Right-click a link in the text, or a page in a list, to open it in a new tab or in your browser
 - Right-click a file name to open the image in your browser
 - Only the visible tab is loaded, so many tabs use little memory

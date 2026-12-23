@@ -21,7 +21,7 @@
   import SinglePage from './SinglePage.svelte';
   import { fileIn, linkUnder } from './linkat.js';
   import { digit } from './shared.svelte.js';
-  import { tabs, active, choose, open, closetab, shift, tabWiki, reopen, duplicate, refresh, loadTabs, snapshot, short } from './tabs.svelte.js';
+  import { tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short } from './tabs.svelte.js';
 
   const tab = $derived(active());
   $effect(() => {
@@ -50,6 +50,25 @@
   async function turn() { menu = null; await call('save_settings', { updated: { vertical_tabs: !vertical } }); await loadInst(); }
   // The menu of a tab { id, x, y } or of a link { link, from, x, y }.
   let menu = $state.raw(null);
+  // Dragging a tab to another place. Not with the drag events of the browser: on Windows, Tauri keeps those for files.
+  let drag = $state.raw(null);
+  function grab(e, id) { if (e.button === 0 && e.pointerType !== 'touch' && !e.target.closest('.close')) drag = { id, x: e.clientX, y: e.clientY, on: false }; }
+  function dragging(e) {
+    if (!drag) return;
+    if (!(e.buttons & 1)) { drag = null; return; }
+    if (!drag.on) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return; drag = { ...drag, on: true }; }
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.tab');
+    if (!over || Number(over.dataset.id) === drag.id) return;
+    const from = tabs.list.findIndex((t) => t.id === drag.id), to = tabs.list.findIndex((t) => t.id === Number(over.dataset.id));
+    // Only past the middle: otherwise tabs of different widths keep changing places.
+    const r = over.getBoundingClientRect();
+    const past = vertical ? e.clientY > r.top + r.height / 2 : (e.clientX > r.left + r.width / 2) !== (document.documentElement.dir === 'rtl');
+    if (past === to > from) move(drag.id, to);
+  }
+  function drop() {
+    if (drag?.on) addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true, signal: AbortSignal.timeout(50) });
+    drag = null;
+  }
   function openMenu(e, t) {
     e.preventDefault();
     // The menu key gives no place of the mouse.
@@ -112,6 +131,7 @@
     // Reloading the window makes no sense here.
     else if (k === 'f5' || (ctrl && k === 'r')) { /* only prevent */ }
     else if (ctrl && k === 'w') { if (!e.repeat) closetab(tabs.active); }
+    else if (ctrl && e.shiftKey && (k === 'pageup' || k === 'pagedown')) move(tabs.active, tabs.list.findIndex((t) => t.id === tabs.active) + (k === 'pageup' ? -1 : 1));
     else if (e.ctrlKey && k === 'tab') shift(e.shiftKey ? -1 : 1);
     else if (e.key === 'F1' || (e.key === '?' && !typing)) help = !help;
     else if (e.key === 'Escape' && typing) e.target.blur();
@@ -135,14 +155,14 @@
   });
 </script>
 
-<svelte:window onkeydown={onkey} onpointerdown={pointer} oncontextmenu={linkMenu} onblur={() => (menu = null)} onresize={() => (menu = null)} />
+<svelte:window onkeydown={onkey} onpointerdown={pointer} onpointermove={dragging} onpointerup={drop} oncontextmenu={linkMenu} onblur={() => (menu = null, drag = null)} onresize={() => (menu = null)} />
 
 {#snippet tablist()}
   <nav aria-label="Tabs">
     {#each tabs.list as t (t.id)}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <span class="tab" data-id={t.id} data-active={t.id === tabs.active} oncontextmenu={(e) => openMenu(e, t)}>
-        <button class="name" dir="auto" aria-current={t.id === tabs.active ? 'page' : undefined} title={t.wiki ? `${t.name} (${t.wiki})` : t.name} onclick={() => choose(t.id)} onauxclick={(e) => { if (e.button === 1) closetab(t.id); }}>{t.name}</button>{#if t.wiki}<span class="wiki" aria-hidden="true">{short(t.wiki)}</span>{/if}
+      <span class="tab" data-id={t.id} data-active={t.id === tabs.active} class:dragged={drag?.on && drag.id === t.id} onpointerdown={(e) => grab(e, t.id)} oncontextmenu={(e) => openMenu(e, t)}>
+        <button class="name" dir="auto" aria-current={t.id === tabs.active ? 'page' : undefined} title={t.wiki ? `${t.name} (${t.wiki})` : t.name} onclick={() => choose(t.id)} onauxclick={(e) => { if (e.button === 1) closetab(t.id); }}><span>{t.name}</span></button>{#if t.wiki}<span class="wiki" aria-hidden="true">{short(t.wiki)}</span>{/if}
         <button class="close" aria-label="Close {t.name}" onclick={() => closetab(t.id)}>×</button>
       </span>
     {/each}
@@ -169,6 +189,8 @@
   <button role="menuitem" tabindex="-1" onclick={() => run(refresh)}>Refresh</button>
   <button role="menuitem" tabindex="-1" onclick={() => run(duplicate)}>Duplicate</button>
   <button role="menuitem" tabindex="-1" onclick={() => run(closetab)}>Close</button>
+  {#if tabs.list.length > 1}<button role="menuitem" tabindex="-1" onclick={() => run(closeOthers)}>Close other tabs</button>{/if}
+  {#if canReopen()}<button role="menuitem" tabindex="-1" onclick={() => run(reopen)}>Reopen closed tab</button>{/if}
   <button role="menuitem" tabindex="-1" class="apart" onclick={turn}>{vertical ? 'Tabs at the top' : 'Tabs at the side'}</button>
   {/if}
 </div>{/key}{/if}
@@ -235,6 +257,7 @@
   @media (max-width: 900px) { header .helpbutton { display: none; } }
   nav { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
   .tab { display: flex; flex: 0 1 auto; min-width: 84px; max-width: 200px; border: 1px solid var(--edge); border-radius: 6px; }
+  .tab { user-select: none; } .dragged { opacity: .6; cursor: grabbing; }
   .tab[data-active='true'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }
   .tab button, .plus { border: 0; background: none; }
   .body { flex: 1; min-height: 0; display: flex; }
@@ -244,6 +267,9 @@
   aside .tab { flex: none; max-width: none; border-color: transparent; }
   aside .tab:hover { border-color: var(--edge); }
   aside .tab[data-active='true'] { border-color: var(--accent); }
+  /* There is room for longer names here. */
+  aside .name { white-space: normal; }
+  aside .name span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
   aside .plus { align-self: start; margin-top: 4px; }
   @media (max-width: 800px) { aside { width: 160px; } }
   .name { unicode-bidi: plaintext; flex: 1; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 2px; }
@@ -261,7 +287,11 @@
   .failed { display: flex; gap: 12px; align-items: start; padding: 9px 16px; background: var(--dropped); font-size: 14px; }
   .failed strong { flex: none; } .failed button { flex: none; }
   .failed ul { flex: 1; min-width: 0; max-height: 110px; margin: 0; padding: 0; overflow-y: auto; overflow-wrap: anywhere; list-style: none; }
-  .status { min-height: 34px; padding: 4px 16px; display: flex; gap: 10px; align-items: center; font-size: 14px; }
+  /* Below the screen, close to the buttons. In the page order it comes first, for screen readers. */
+  .status { order: 1; margin-top: auto; border-top: 1px solid var(--edge); min-height: 34px; padding: 4px 16px; display: flex; gap: 10px; align-items: center; font-size: 14px; }
+  .status:has(> .error) { background: var(--dropped); }
+  /* The header already has a line below it. */
+  .screen > :global(.status + *) { border-top: 0; }
   .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .minor { padding: 1px 9px; font-size: 13px; }
   progress { width: 160px; accent-color: var(--accent); }

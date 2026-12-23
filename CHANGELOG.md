@@ -18,7 +18,8 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - *Fighting vandalism*: thank a user for a good edit.
 - *Fighting vandalism*: undo your last revert with one click, or an older one from the *Log*.
 - Bot edits: put back the pages you last removed from a list, with their proposals and drafts.
-- Tabs in a column at the side: right-click a tab, or turn it on in *Settings*.
+- Tabs in a column at the side: right-click a tab, or turn it on in *Settings*. Long names get two lines there.
+- Drag a tab to another place, or press Ctrl+Shift+Page Up or Page Down. The menu of a tab can also close the other tabs and reopen the last one you closed.
 - Welcome screens for language, logging in, AI and test mode.
 - The top of the window shows which account you are logged in with. Add accounts, and switch or log out there.
 - Choose the AI model from a list; its price is filled in for you.
@@ -28,6 +29,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 ### Changed
 
 - *Bot edits* opens with a list of your tasks, instead of a dropdown inside a task. Each tab holds one task, and a new task or a copy gets its own tab.
+- Messages and progress are now at the bottom of the window, so there is no empty line at the top any more. Errors get a coloured background.
 - A task made with *Find dead links* is named after its pages instead of the date.
 - Press Enter in the edit summary to publish the page (in *Bot edits*: to approve it). The *Minor edit* checkbox now comes before the summary.
 - After you publish a single page, you see the article itself instead of the difference.
@@ -40,7 +42,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - *Fighting vandalism*: a page that only one user has edited now shows the change and explains why it can't be reverted, instead of an error.
 - Clean-up: "double word" no longer removes a word that belongs there, as in `[[dorp]]en en`, "de de-escalatie" or "omdat het het grootste is". It now only looks at "de", "een" and "en".
 - Settings you changed but didn't save are still there when you come back from another tab, until you close the app.
-- A double click no longer confirms reverting, deleting a task or starting over.
+- A double click no longer confirms reverting, deleting a task, starting over or logging out.
 - Bot edits and single pages: a failed save stays on the screen until it succeeds or you close the message.
 - Differences: added text is no longer underlined, because that looked like underscores in the wikitext.
 - *Fighting vandalism*: when somebody was faster, the app now says whether the change is already gone or who edited on, and takes you to the newest change. You can still mark the earlier change as all right, also when you edited the page yourself.

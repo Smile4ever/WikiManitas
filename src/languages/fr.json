@@ -1054,5 +1054,7 @@
 "{0} edits no longer fit your text and were not applied.": "{0} modifications ne correspondent plus à votre texte et n’ont pas été appliquées.",
 "Work out in the editor": "Élaborer dans l’éditeur",
 "Only {0} has edited this page, so there is no version by somebody else to go back to. Below you see the latest change. Does the page not belong on Wikipedia? Then request its deletion there.": "Seul {0} a modifié cette page : il n’existe donc pas de version d’une autre personne à rétablir. Voici la dernière modification. La page n’a pas sa place sur Wikipédia ? Demandez-y sa suppression.",
-"The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "Les 50 dernières modifications de cette page sont toutes de {0}. L’application ne remonte pas plus loin ; vous ne pouvez donc pas révoquer ici. Voici la dernière modification. Si nécessaire, révoquez sur Wikipédia même, via l’historique."
+"The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "Les 50 dernières modifications de cette page sont toutes de {0}. L’application ne remonte pas plus loin ; vous ne pouvez donc pas révoquer ici. Voici la dernière modification. Si nécessaire, révoquez sur Wikipédia même, via l’historique.",
+"Close other tabs": "Fermer les autres onglets",
+"Move tab": "Déplacer l'onglet"
 }

@@ -24,7 +24,7 @@ De app kijkt één keer per dag op GitHub of er een nieuwere versie is en meldt 
 
 De app vraagt bij het opstarten wat je wilt doen. Elk onderdeel opent in een tabblad; `+` of Ctrl+T toont het startscherm opnieuw. Je tabbladen van de vorige keer staan ernaast.
 
-Klik met de rechtermuisknop op een tabblad om het te verversen, te dupliceren of te sluiten. Met "Tabbladen aan de zijkant" zet je alle tabbladen onder elkaar in een kolom; dat kan ook bij Instellingen, onder "Algemeen".
+Klik met de rechtermuisknop op een tabblad om het te verversen, te dupliceren of te sluiten. Met "Tabbladen aan de zijkant" zet je alle tabbladen onder elkaar in een kolom; dat kan ook bij Instellingen, onder "Algemeen". Sleep een tabblad om het te verplaatsen.
 
 - **Verversen** laadt het scherm opnieuw. Een losse pagina zonder onafgewerkte bewerking wordt opnieuw van de wiki gehaald, en bij vandalismebestrijding worden de recente wijzigingen opnieuw opgehaald. Onafgewerkte bewerkingen aan een pagina blijven staan.
 - **Dupliceren** opent een tweede tabblad op dezelfde plaats. Een pagina, artikel of taak blijft wel één geheel: wat je in het ene tabblad wijzigt, zie je ook in het andere.

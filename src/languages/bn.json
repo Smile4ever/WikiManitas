@@ -1054,5 +1054,7 @@
 "{0} edits no longer fit your text and were not applied.": "{0}টি পরিবর্তন আপনার লেখার সঙ্গে আর মেলে না এবং প্রয়োগ করা হয়নি।",
 "Work out in the editor": "সম্পাদকে তৈরি করুন",
 "Only {0} has edited this page, so there is no version by somebody else to go back to. Below you see the latest change. Does the page not belong on Wikipedia? Then request its deletion there.": "শুধু {0} এই পাতাটি সম্পাদনা করেছেন, তাই ফিরে যাওয়ার মতো অন্য কারও সংস্করণ নেই। নিচে সর্বশেষ পরিবর্তনটি দেখুন। পাতাটি কি উইকিপিডিয়ার উপযুক্ত নয়? তাহলে সেখানে অপসারণের অনুরোধ করুন।",
-"The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "এই পাতার শেষ ৫০টি সম্পাদনার সবগুলোই {0}-এর। অ্যাপ এর আগে দেখে না, তাই এখানে প্রত্যাবর্তন করা যাবে না। নিচে সর্বশেষ পরিবর্তনটি দেখুন। প্রয়োজনে ইতিহাস থেকে উইকিপিডিয়াতেই প্রত্যাবর্তন করুন।"
+"The last 50 edits of this page are all by {0}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.": "এই পাতার শেষ ৫০টি সম্পাদনার সবগুলোই {0}-এর। অ্যাপ এর আগে দেখে না, তাই এখানে প্রত্যাবর্তন করা যাবে না। নিচে সর্বশেষ পরিবর্তনটি দেখুন। প্রয়োজনে ইতিহাস থেকে উইকিপিডিয়াতেই প্রত্যাবর্তন করুন।",
+"Close other tabs": "অন্য ট্যাবগুলো বন্ধ করুন",
+"Move tab": "ট্যাব সরান"
 }
