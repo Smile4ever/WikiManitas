@@ -15,8 +15,11 @@ button { background: var(--surface); border: 1px solid var(--edge); border-radiu
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 button.main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
-button.link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
+button.link { text-align: start; border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
 input:not([type=checkbox], [type=radio]), select, textarea { background: var(--surface); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 9px; width: 100%; }
+input[type=file] { min-width: min(100%, 270px); }
+::file-selector-button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--edge); border-radius: 6px; padding: 5px 12px; margin-inline-end: 8px; cursor: pointer; }
+::file-selector-button:hover { border-color: var(--accent); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 /* No line under added text: in wikitext it looks like an underscore. Without background colours it is still needed. */
 ins { text-decoration: none; }

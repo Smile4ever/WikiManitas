@@ -59,8 +59,8 @@
   ul { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--edge); border-radius: 7px; font-size: 14px; }
   li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 9px 13px; }
   li + li { border-top: 1px solid var(--edge); }
-  .who { flex: 1 1 200px; overflow-wrap: anywhere; }
-  .do { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .who { flex: 1 1 65%; overflow-wrap: anywhere; }
+  .do { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .login label { display: block; margin-top: 12px; }
   p { margin-top: 10px; font-size: 14px; }
 </style>

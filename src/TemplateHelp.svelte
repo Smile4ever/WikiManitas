@@ -75,7 +75,7 @@
 </section>
 
 <style>
-  section { margin-top: 10px; padding: 10px 13px 12px; border: 1px solid var(--edge); border-radius: 7px; background: var(--calm); font-size: 14px; max-height: 52vh; overflow-y: auto; }
+  section { flex: none; margin-top: 10px; padding: 10px 13px 12px; border: 1px solid var(--edge); border-radius: 7px; background: var(--calm); font-size: 14px; max-height: 52vh; overflow-y: auto; }
   form, .row, .choices { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   form label { width: 260px; }
   .space { flex: 1; }

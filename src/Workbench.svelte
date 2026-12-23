@@ -309,13 +309,14 @@
   .tasks h2 { font-size: 20px; }
   .tasks ul { margin-top: 14px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   .tasks li + li { border-top: 1px solid var(--edge); }
-  .tasks li { display: flex; flex-wrap: wrap; align-items: center; }
+  .tasks li { background: var(--surface); display: flex; flex-wrap: wrap; align-items: center; }
   .tasks .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 20px; text-align: start; border: 0; border-radius: 0; padding: 10px 16px; }
   .remove { display: flex; flex-wrap: wrap; gap: 6px; padding-inline: 4px 12px; font-size: 13px; }
   .tasks .open:hover { background: var(--choose); }
   .tasks .open:focus-visible { outline-offset: -3px; }
-  .what { flex: 1; min-width: 0; display: grid; }
-  .what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .what { flex: 1; min-width: 0; display: grid; justify-items: start; }
+  /* As wide as the name, so that a Latin name stays on the right in a right-to-left screen. */
+  .what > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .what .muted, .numbers { font-size: 13px; }
   .numbers { flex: none; display: grid; text-align: end; }
   .right { display: flex; gap: 8px; margin-inline-start: auto; }
@@ -336,6 +337,8 @@
   .row[aria-current='true'] { background: var(--choose); border-color: var(--accent); }
   .insight { padding: 14px 20px; }
   .insight h2 { font-size: 18px; margin-bottom: 10px; }
+  /* A narrow window: the name and the task buttons on one line, the steps below. */
+  @media (max-width: 900px) { .right { order: 1; } .steps { order: 2; } main { grid-template-columns: 200px minmax(0, 1fr); } }
   .empty { padding: 44px; max-width: 560px; }
   .empty h2 { font-size: 20px; margin-bottom: 6px; }
   .empty p { margin-top: 8px; }

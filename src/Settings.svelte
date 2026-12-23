@@ -211,6 +211,7 @@
   legend { font-weight: 650; font-size: 17px; padding: 0; float: left; width: 100%; margin-bottom: 4px; }
   legend + :global(*) { clear: both; }
   label { display: block; margin-top: 12px; }
+  label > :is(select, input[type='number']) { display: block; max-width: 320px; }
   .checkrow { display: flex; gap: 9px; align-items: center; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   p { margin-top: 6px; font-size: 14px; }

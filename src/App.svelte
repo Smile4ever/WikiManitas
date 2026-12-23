@@ -272,7 +272,7 @@
   .panel > :global(*) { max-width: 640px; } .panel > button { margin-top: 10px; } .panel p { font-size: 14px; }
   @media (max-width: 900px) { header .helpbutton { display: none; } }
   nav { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
-  .tab { display: flex; flex: 0 1 auto; min-width: 84px; max-width: 200px; border: 1px solid var(--edge); border-radius: 6px; }
+  .tab { display: flex; flex: 0 1 auto; min-width: 116px; max-width: 200px; border: 1px solid var(--edge); border-radius: 6px; }
   .tab { user-select: none; } .dragged { opacity: .6; cursor: grabbing; }
   .tab[data-active='true'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }
   .tab button, .plus { border: 0; background: none; }

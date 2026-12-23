@@ -111,7 +111,7 @@
   p { margin-top: 9px; }
   .show { display: inline-flex; gap: 8px; align-items: center; } .show select { width: auto; }
   table { border-collapse: collapse; width: 100%; margin-top: 8px; }
-  th, td { text-align: start; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--edge); }
+  th, td { text-align: start; vertical-align: top; padding-block: 6px; padding-inline: 0 12px; border-bottom: 1px solid var(--edge); }
   td:first-child { width: 22%; } td:nth-child(2):not([colspan]) { width: 24%; }
   .isa { max-width: 420px; margin-top: 8px; }
   .updated { border-color: var(--accent); background: var(--choose); }

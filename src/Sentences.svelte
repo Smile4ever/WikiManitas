@@ -123,6 +123,7 @@
   .row { width: 100%; text-align: start; border-color: transparent; background: none; display: flex; flex-direction: column; padding: 7px 10px; }
   .row span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row[aria-current='true'] { background: var(--choose); border-color: var(--accent); }
+  @media (max-width: 900px) { main { grid-template-columns: 210px minmax(0, 1fr); } }
   .empty { padding: 48px; max-width: 520px; }
   .next { margin-top: 14px; }
   .empty h2 { font-size: 20px; margin-bottom: 6px; }

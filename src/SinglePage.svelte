@@ -93,6 +93,8 @@
   aside h2 { font-size: 16px; margin: 0; }
   aside p { margin: 0; font-size: 13px; }
   @container (max-width: 860px) { .along { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 220px; } aside { border-inline-start: 0; border-top: 1px solid var(--edge); } }
+  /* A low window as well: scroll to the points, so that the text field keeps its room. */
+  @media (max-height: 640px) { @container (max-width: 860px) { .along { grid-template-rows: 88% auto; overflow-y: auto; } aside { overflow: visible; } } }
   section { overflow-y: auto; flex: 1; padding: 26px; border-top: 1px solid var(--edge); }
   .block { max-width: 620px; font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   form { max-width: 520px; }
