@@ -263,7 +263,7 @@ def editor():
     assert "nagekeken door mens" in a.js("return document.querySelector('.single .sam input').value"); a.click("Difference"); a.text("New"); a.shot("e2-verschil"); assert a.edits() == []
     # Enter in the summary publishes, and then the article itself is shown.
     a.js("document.querySelector('.single .sam input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))"); a.text("Gent: published."); a.wait("!!document.querySelector('iframe[srcdoc]')", "article"); assert len(a.edits()) == 1
-    a.newtab("Log"); a.text("Edit"); a.shot("e3-logboek"); a.click("Revert"); a.click("Yes, revert"); a.text("Gent: reverted."); a.text("Reverted")
+    a.newtab("Log"); a.text("View change"); a.fill("Type", "vandalism"); a.text("Nothing found."); a.fill("Type", ""); a.text("View change"); a.shot("e3-logboek"); a.click("Revert"); a.click("Yes, revert"); a.text("Gent: reverted."); a.text("Reverted")
     # close and reopen a tab, follow live
     k = lambda key, **m: (a.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],bubbles:true,cancelable:true,...arguments[1]}))", key, m), time.sleep(.4))
     k("w", ctrlKey=True); assert a.tabs() == ["Gent"]; k("T", ctrlKey=True, shiftKey=True); assert a.tabs() == ["Gent", "Log"], a.tabs()
@@ -585,7 +585,7 @@ def screens():
     # tabs: the list stays after switching
     a.newtab("Edit a single page"); a.fill("Title or address", "https://nl.wikipedia.org/wiki/Leuven"); a.click("Open page"); a.wait("!!document.querySelector('textarea')", "bewerkveld")
     a.fill("New text of the page", "Leuven is een stad in Vlaams-Brabant."); time.sleep(.5); a.shot("s4-pagina"); print(a.tabs())
-    a.tab("Vandalism"); a.text("Een bus rijdt op straat."); a.onkey("o"); a.text("No changes in the list"); a.click("Get changes"); a.text("changes fetched.")
+    a.tab("Vandalism"); a.text("Een bus rijdt op straat."); a.onkey("o"); a.text("No changes in the list"); a.click("Put back: "); a.text("Een bus rijdt op straat."); assert not a.db("select 1 from vandal where decision='fine'"); a.onkey("o"); a.text("No changes in the list"); a.click("Get changes"); a.text("changes fetched.")
     assert "Bus" not in a.js("return document.querySelector('nav ul,main nav').innerText")
     a.tab("Leuven"); a.wait("document.querySelector('textarea')?.value.includes('Vlaams-Brabant')", "draft")
     # conflict: your own text stays, compared with the newest revision

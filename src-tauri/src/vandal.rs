@@ -321,10 +321,14 @@ fn record(s: &AppState, wiki: &str, title: &str, rev: i64, user: &str, decision:
     s.db().0.execute("INSERT OR REPLACE INTO vandal(rev,title,user,decision,summary,updated,wiki) VALUES(?1,?2,?3,?4,?5,?6,?7)", params![rev, title, user, decision, summary, updated, wiki]).map(|_| ()).map_err(f)
 }
 
-/// Remembers that an edit was viewed, so that it does not come back.
+/// Remembers that an edit was viewed, so that it does not come back. With `undo` it may come back after all.
 #[tauri::command]
-pub fn vandal_seen(s: State<AppState>, wiki: String, title: String, rev: i64, user: String) -> Res<()> {
+pub fn vandal_seen(s: State<AppState>, wiki: String, title: String, rev: i64, user: String, undo: Option<bool>) -> Res<()> {
     let host = s.db().settings()?.for_wiki(&wiki)?.host();
+    if undo == Some(true) {
+        // Only the mark: a revert stays in the log.
+        return s.db().0.execute("DELETE FROM vandal WHERE rev=?1 AND wiki=?2 AND decision='fine'", params![rev, host]).map(|_| ()).map_err(f);
+    }
     record(&s, &host, &title, rev, &user, "fine", "", None)
 }
 
