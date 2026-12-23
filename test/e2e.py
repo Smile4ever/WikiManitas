@@ -1,14 +1,14 @@
 """Operates the real app through tauri-driver against test/mock_server.py. See docs/development.md."""
 import atexit, json, os, shutil, sqlite3, subprocess, sys, time, urllib.request, base64
 HERE = os.path.dirname(os.path.abspath(__file__)); APP = os.environ.get("APP_BIN") or os.path.join(HERE, "../src-tauri/target/debug/wikimanitas")
-DATA = "/tmp/wikimanitas-e2e"; SHOT = os.environ.get("SHOTS")
+DATA = "/tmp/wikimanitas-e2e"; SHOTS = os.environ.get("SHOTS")
 env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_RELEASES": "http://127.0.0.1:8099/release", "WIKIMANITAS_WIKIDATA": "http://127.0.0.1:8099/wd", "WIKIMANITAS_QUARRY": "http://127.0.0.1:8099", "WIKIMANITAS_IABOT": "http://127.0.0.1:8099/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
        "ANTHROPIC_BASE_URL": "http://127.0.0.1:8099", "WIKIMANITAS_ARCHIVE": "http://127.0.0.1:8099/archief", "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
        "WEBKIT_DISABLE_COMPOSITING_MODE": "1", "LIBGL_ALWAYS_SOFTWARE": "1", "XDG_DOWNLOAD_DIR": DATA}
 op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-def http(m, u, b=None):
+def http(m, u, b=None, timeout=60):
     r = urllib.request.Request(u, method=m, data=None if b is None else json.dumps(b).encode(), headers={"content-type": "application/json"})
-    try: return json.loads(op.open(r, timeout=60).read() or b"null")
+    try: return json.loads(op.open(r, timeout=timeout).read() or b"null")
     except urllib.error.HTTPError as e: raise RuntimeError(e.read().decode()[:600])
 class App:
     def __init__(s, begin="Bot edits", **inst):
@@ -55,7 +55,10 @@ class App:
           e.value=arguments[1];e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true""", label, w)
     def onkey(s, k): s.js("document.activeElement?.blur();window.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],bubbles:true}))", k) if False else s.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],bubbles:true}))", k); time.sleep(.6)
     def shot(s, n):
-        if SHOT: open(f"{SHOT}/{n}.png", "wb").write(base64.b64decode(http("GET", s.u + "/screenshot")["value"]))
+        """A picture in the folder SHOTS. With ONLY_ERRORS only when a test fails. A failing screenshot never fails the test."""
+        if not SHOTS or (n != "error" and os.environ.get("ONLY_ERRORS")): return
+        try: open(f"{SHOTS}/{n}.png", "wb").write(base64.b64decode(http("GET", s.u + "/screenshot", timeout=20)["value"]))
+        except Exception as e: print("no screenshot", n, e)
     def db(s, q): return sqlite3.connect(DATA + "/wikimanitas.db").execute(q).fetchall()
     def read_export(s):
         p = s.js("return document.querySelector('[role=status]').innerText").split("Saved as ")[1].strip(); print(open(p).read()); os.remove(p)
