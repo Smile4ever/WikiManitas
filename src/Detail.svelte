@@ -3,20 +3,20 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, tick, untrack } from 'svelte';
   import { diff } from './diff.js';
+  import Confirm from './Confirm.svelte';
   let { item, trial, ready, say, reload } = $props();
 
   const oldDraft = untrack(() => { try { return item.draft ? JSON.parse(item.draft) : null; } catch { return null; } });
   let text = $state(untrack(() => oldDraft?.text ?? item.updated));
   let summary = $state(untrack(() => oldDraft?.summary ?? item.summary));
   let reason = $state('');
-  let sure = $state(false);
   let editing = $state(false);
   let busy = $state(false);
   let checks = $state([]);
   let field = $state();
   const open = $derived(['proposal', 'doubt', 'trial', 'conflict'].includes(item.status));
   const d = $derived(diff(item.sentence, text));
-  const can = $derived(open && !busy && text.trim() && text.trim() !== item.sentence && summary.trim() && !(trial && item.status === 'trial'));
+  const can = $derived(open && !busy && text.trim() && text.trim() !== item.sentence && summary.trim() && !(trial && item.status === 'trial' && text.trim() === item.updated && summary.trim() === item.summary));
   const date = $derived(item.added ? new Date(item.added).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }) : null);
 
   $effect(() => {
@@ -117,8 +117,7 @@
       <button onclick={edit} aria-pressed={editing}>{editing ? 'Show preview' : 'Edit'}</button>
     {/if}
     {#if item.status === 'published' && item.revision}
-      <button disabled={busy} onclick={() => (sure ? reverting() : (sure = true))}>{sure ? 'Yes, revert on Wikipedia' : 'Revert'}</button>
-      {#if sure}<button onclick={() => (sure = false)}>Cancel</button>{/if}
+      <Confirm label="Revert" yes={'Yes, revert on Wikipedia'} disabled={busy} action={reverting} />
     {/if}
     {#if !['published', 'rejected', 'reverted'].includes(item.status)}<button disabled={busy} onclick={reject}>Reject</button>{/if}
     {#if ['rejected', 'trial', 'conflict', 'timeless'].includes(item.status)}<button disabled={busy} onclick={back}>Back to the queue</button>{/if}

@@ -3,8 +3,11 @@
   import { invoke } from '@tauri-apps/api/core';
   import { tick, untrack } from 'svelte';
   import { shared, say, runCommand, call, inField, letter } from './shared.svelte.js';
+  import { open, refreshed } from './tabs.svelte.js';
   import { pagediff } from './pagediff.js';
+  import { previewPage } from './preview.js';
   import Diff from './Diff.svelte';
+  import Confirm from './Confirm.svelte';
   let { tab } = $props();
   // The list belongs to the tab; the texts are loaded per edit.
   untrack(() => { if (!tab.s.rows) tab.s = { rows: [], verdicts: {}, chosen: null, count: 100, without: false, limit: 50, live: false, watchlist: false, messages: [] }; });
@@ -12,12 +15,20 @@
   const VERDICT = { vandalism: 'Vandalism', goodfaith: 'Good faith', fine: 'All right', unsure: 'Uncertain' };
   let d = $state.raw(null);
   let missed = $state('');
+  // Why the edit can no longer be reverted: { state, newest, mine, base }.
+  let newer = $state.raw(null);
+  let round = $state(0);
+  let preview = $state.raw({ html: '', error: '' });
   let summary = $state('');
   let busy = $state(false);
   // A half-written message stays when you go on or switch tabs.
   const message = $derived(tab.s.messages[0]);
   const discardMessage = () => tab.s.messages.shift();
   let different = $state(null);
+  // The last revert, which can be undone right away. Older ones are in the log.
+  const last = $derived(tab.s.last);
+  // Somebody edited on: you can still judge the edit itself.
+  const judge = $derived(!missed || newer?.state === 'edited');
   const row = $derived(s.rows.find((r) => r.rev === s.chosen));
   const verdict = $derived(s.verdicts[s.chosen]);
   const suspicious = $derived(s.rows.filter((r) => (r.risk ?? 0) * 100 >= s.limit && !s.verdicts[r.rev]));
@@ -26,23 +37,30 @@
 
   async function fetching() {
     if (shared.busy) return;
-    const r = await fetch();
-    if (!r) return;
-    tab.s.rows = r.rows; tab.s.verdicts = {}; tab.s.chosen = r.rows[0]?.rev ?? null;
-    say(r.note);
-  }
-  async function fetch() {
+    // The answer belongs to this tab, also if you have switched to another one by then.
+    const own = tab;
     shared.busy = true; shared.progress = null;
-    try { return await invoke('vandal_fetch', { wiki: tab.wiki, count: s.count, withoutAccount: s.without, known: [], quiet: false, watchlist: s.watchlist }); }
-    catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
+    try {
+      const r = await invoke('vandal_fetch', { wiki: own.wiki, count: own.s.count, withoutAccount: own.s.without, known: [], quiet: false, watchlist: own.s.watchlist });
+      own.s.rows = r.rows; own.s.verdicts = {}; own.s.chosen = r.rows[0]?.rev ?? null; own.s.fetched = true;
+      say(r.note);
+    } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
   }
+  // Fetches by itself when the tab opens or is refreshed; if another task is running, right after it.
+  // Once per visit, so an error does not repeat itself. A list that is already there stays.
+  let due = untrack(() => refreshed(tab.id) || !tab.s.fetched);
+  $effect(() => {
+    if (!due || shared.busy) return;
+    due = false;
+    untrack(fetching);
+  });
   // Follow live: every minute only what is new, as long as this tab is open.
-  let refreshed = false;
+  let fetchingNew = false;
   $effect(() => {
     if (!tab.s.live) return;
     const h = setInterval(async () => {
-      if (refreshed || shared.busy) return;
-      refreshed = true;
+      if (fetchingNew || shared.busy) return;
+      fetchingNew = true;
       try {
         const r = await invoke('vandal_fetch', { wiki: tab.wiki, count: s.count, withoutAccount: s.without, known: s.rows.map((x) => x.rev), quiet: true, watchlist: s.watchlist });
         const titles = new Set(r.rows.map((x) => x.title));
@@ -52,7 +70,7 @@
         tab.s.chosen ??= tab.s.rows[0]?.rev ?? null;
         for (const k of Object.keys(tab.s.verdicts)) if (!tab.s.rows.some((x) => x.rev === Number(k))) delete tab.s.verdicts[k];
       } catch (e) { say(e, true); }
-      refreshed = false;
+      fetchingNew = false;
     }, window.__liveMs ?? 60000);
     return () => clearInterval(h);
   });
@@ -61,15 +79,40 @@
 
   $effect(() => {
     const r = row;
-    d = null; missed = ''; different = null;
+    round;
+    d = null; missed = ''; newer = null; different = null;
     if (!r) return;
     let old = false;
     summary = tab.wiki ? '' : nl(`Wijziging door [[Speciaal:Bijdragen/${r.user}|${r.user}]] teruggedraaid`);
     // Another wiki has its own standard text, in its own language.
     if (tab.wiki) invoke('vandal_summary', { wiki: tab.wiki, rev: r.rev, user: r.user }).then((x) => { if (!old && !summary) summary = x; }, () => {});
-    invoke('vandal_view', { wiki: tab.wiki, title: r.title, rev: r.rev }).then((x) => { if (!old) d = x; }, (e) => { if (!old) missed = String(e); });
+    invoke('vandal_view', { wiki: tab.wiki, title: r.title, rev: r.rev }).then((x) => { if (!old) d = x; }, async (e) => {
+      const n = await invoke('vandal_newer', { wiki: tab.wiki, title: r.title, rev: r.rev }).catch(() => null);
+      if (old) return;
+      newer = n; missed = String(e);
+      // The explanation on the screen replaces the short message.
+      if (n && shared.error && shared.text === tm(missed)) say('');
+    });
     return () => { old = true; };
   });
+  // The page below the difference. A moment later, so that stepping through the list doesn't ask for every page.
+  $effect(() => {
+    preview = { html: '', error: '' };
+    if (!d) return;
+    const { wiki } = tab, rev = untrack(() => row?.rev);
+    let old = false;
+    const h = setTimeout(() => invoke('vandal_preview', { wiki, rev }).then((x) => { if (!old) preview = { html: previewPage(x), error: '' }; }, (e) => { if (!old) preview = { html: '', error: String(e) }; }), 400);
+    return () => { old = true; clearTimeout(h); };
+  });
+  /** Replaces the outdated edit in the list by the newest one of the same page. */
+  function toNewest() {
+    const { newest } = newer, from = row.rev;
+    const there = s.rows.some((r) => r.rev === newest.rev);
+    tab.s.rows = there ? s.rows.filter((r) => r.rev !== from) : s.rows.map((r) => (r.rev === from ? newest : r));
+    delete tab.s.verdicts[from];
+    tab.s.chosen = newest.rev;
+    say('');
+  }
   function next(rev) {
     const n = s.rows.findIndex((r) => r.rev === rev);
     const v = s.rows[n + 1] ?? s.rows[n - 1];
@@ -81,20 +124,57 @@
   async function inOrder() {
     if (!row || busy) return;
     const r = row;
-    if (!missed) await call('vandal_seen', { wiki: tab.wiki, title: r.title, rev: r.rev, user: r.user });
+    if (judge) await call('vandal_seen', { wiki: tab.wiki, title: r.title, rev: r.rev, user: r.user });
     next(r.rev);
   }
+  /** Opens the page in the editor, with the AI's judgement next to it. With `apply` the AI puts its suggestion in the text right away. */
+  async function edit(apply = false) {
+    if (!row || busy) return;
+    const [r, v, wiki] = [row, $state.snapshot(verdict), tab.wiki];
+    busy = true;
+    const id = await call('single_open', { wiki, title: r.title, fresh: false, create: false });
+    busy = false;
+    if (!id) return;
+    const points = v ? [{ kind: 'judgement', ai: true, text: v.explanation, quote: '', instruction: v.fix ?? '', help: '' }] : undefined;
+    open('page', { id, ...(points && { points }), ...(apply && { help: 'ai' }) }, r.title, wiki);
+  }
+  async function thank() {
+    if (!row || busy) return;
+    const r = row;
+    busy = true;
+    const m = await call('vandal_thank', { wiki: tab.wiki, title: r.title, rev: r.rev, user: r.user });
+    busy = false;
+    if (!m) return;
+    // In test mode nothing happened, so the edit stays.
+    if (!shared.inst?.testmode) next(r.rev);
+    say(m);
+  }
   async function back() {
-    if (!d || !row || busy || !summary.trim()) return;
+    if (!d || d.alone || !row || busy || !summary.trim()) return;
     const [r, o] = [row, verdict];
     busy = true;
     const m = await call('vandal_revert', { wiki: tab.wiki, title: r.title, rev: r.rev, summary });
     busy = false;
-    if (!m) return;
+    // Somebody may have been faster: look again, and show what is possible now.
+    if (!m) { if (s.chosen === r.rev) round++; return; }
+    // Nothing happened in test mode: the edit is still there, and there is nothing to explain.
+    if (shared.inst?.testmode) { say(m); return; }
     next(r.rev);
-    say(m);
-    if (o?.verdict !== 'vandalism') tab.s.messages.push({ user: r.user, title: r.title, heading: tab.wiki ? nl(`Your edit to ${r.title}`) : nl(`Je wijziging in ${r.title}`), open: false,
+    say('');
+    tab.s.last = { title: r.title, rev: r.rev };
+    if (o?.verdict !== 'vandalism') tab.s.messages.push({ rev: r.rev, user: r.user, title: r.title, heading: tab.wiki ? nl(`Your edit to ${r.title}`) : nl(`Je wijziging in ${r.title}`), open: false,
       text: o?.message || (tab.wiki ? '' : nl(`Hallo, bedankt voor je bijdrage aan [[${r.title}]]. Ik heb ze teruggedraaid omdat `)) });
+  }
+  async function undo() {
+    const { rev } = last;
+    busy = true;
+    const m = await call('vandal_undo', { wiki: tab.wiki, rev });
+    busy = false;
+    if (!m) return;
+    if (tab.s.last?.rev === rev) tab.s.last = null;
+    // An explanation about a revert that is gone makes no sense.
+    tab.s.messages = tab.s.messages.filter((x) => x.rev !== rev);
+    say(m);
   }
   async function send() {
     busy = true;
@@ -111,6 +191,7 @@
       if (v) { tab.s.chosen = v.rev; tick().then(() => document.querySelector('.row[aria-current=true]')?.focus()); }
     } else if (letter(e, 't')) back();
     else if (letter(e, 'o')) inOrder();
+    else if (letter(e, 'b') && newer?.state !== 'gone') edit();
     else return;
     e.preventDefault();
   }
@@ -129,6 +210,11 @@
   <button disabled={shared.busy || !suspicious.length} onclick={() => questionAi(suspicious)}>Let AI look at {suspicious.length}</button>
 </div>
 
+{#if last}
+  <div class="message">
+    <span>{last.title}: reverted.</span> <button disabled={busy} onclick={undo}>Undo</button> <button onclick={() => (tab.s.last = null)}>Close</button>
+  </div>
+{/if}
 {#if message}
   <div class="message">
     {#if message.open}
@@ -144,7 +230,7 @@
 <main>
   <nav aria-label="Recent changes">
     <ul>{#each s.rows as r (r.rev)}
-      <li><button class="row" aria-current={r.rev === s.chosen} onclick={() => (tab.s.chosen = r.rev)}>
+      <li><button class="row" data-page={r.title} aria-current={r.rev === s.chosen} onclick={() => (tab.s.chosen = r.rev)}>
         <span class="risk" data-high={(r.risk ?? 0) >= 0.9}>{pct(r)}</span>
         <span class="what"><strong>{r.title}</strong><span class="muted">{r.user}</span>{#if s.verdicts[r.rev]}<span>AI: {VERDICT[s.verdicts[r.rev].verdict]}</span>{/if}</span>
       </button></li>
@@ -160,24 +246,38 @@
           <button class="link" aria-expanded={!!different} onclick={showDifferent}>Other changes by {row.user}</button></p>
         {#if different}<ul class="block different">{#each different.filter((a) => a.rev !== row.rev) as a}<li><button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: a.title, diff: a.rev })}>{a.title}</button> <span class="muted">{a.diff > 0 ? '+' : ''}{a.diff} characters{a.reverted ? ', reverted' : ''}{a.summary ? `. ${a.summary}` : ''}</span></li>{:else}<li>No other changes in articles.</li>{/each}</ul>{/if}
         <p>Summary: {row.summary || 'none'}</p>
-        {#if verdict}<p class="block ai"><strong>{VERDICT[verdict.verdict]} according to the AI.</strong> {verdict.explanation}</p>{/if}
-        {#if missed}<p class="block caution">{tm(missed)}</p>
+        {#if verdict}<p class="block ai"><strong>{VERDICT[verdict.verdict]} according to the AI.</strong> {verdict.explanation}</p>
+          {#if verdict.fix && newer?.state !== 'gone'}<div class="block ai"><p><strong>Suggestion:</strong> {verdict.fix}</p><p><button disabled={busy} onclick={() => edit(true)}>Work out in the editor</button></p></div>{/if}{/if}
+        {#if newer}
+          <div class="block caution">
+            {#if newer.state === 'gone'}<p>This page no longer exists. You don't need to do anything.</p>
+            {:else if newer.state === 'undone'}<p>This change is already gone: {newer.newest.user} put the page back as it was. You don't need to do anything.</p>
+            {:else}{#if newer.mine}<p>You edited this page yourself after this change. Is the change all right, or did you already fix it? Then mark it as all right.</p>{:else}<p>{newer.newest.user} edited this page after this change, so you can no longer revert it here. Check whether it is still in the text.</p>{/if}
+              <p class="steps">{#if !newer.mine}<button class="main" onclick={toNewest}>View newest change</button>{/if}{#if newer.base}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: row.title, diff: newer.newest.rev, old: newer.base })}>Compare with before, on Wikipedia</button>{/if}</p>{/if}
+          </div>
+        {:else if missed}<p class="block caution">{tm(missed)}</p>
         {:else if d}
+          {#if d.alone === 'page'}<p class="block caution">Only {d.user} has edited this page, so there is no version by somebody else to go back to. Below you see the latest change. Does the page not belong on Wikipedia? Then request its deletion there.</p>
+          {:else if d.alone}<p class="block caution">The last 50 edits of this page are all by {d.user}. The app looks back no further, so you cannot revert here. Below you see the latest change. If needed, revert on Wikipedia itself, via History.</p>{/if}
           {#if d.count > 1}<p class="block caution">These are {d.count} consecutive changes by {d.user}. Reverting applies to all of them.</p>{/if}
           {#if d.earlier}<p class="block caution">You already reverted this page {d.earlier} times in the past 24 hours. Discuss first, to avoid an edit war.</p>{/if}
           <Diff rows={diff} headings={['Before', 'After the change']} />
-          <label class="sam">Summary when reverting<input bind:value={summary} maxlength="480" /></label>
+          {#if !d.alone}<label class="sam">Summary when reverting<input bind:value={summary} maxlength="480" /></label>{/if}
+          <h3>Page after the change</h3>
+          {#if preview.html}<iframe title="Preview of {row.title}" sandbox="" srcdoc={preview.html}></iframe>{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
         {:else}<p class="muted">Loading difference</p>{/if}
       </div>
       <footer>
-        <button class="main" disabled={!d || busy || !summary.trim()} onclick={back}>{shared.inst?.testmode ? 'Revert (test)' : 'Revert'}</button>
-        <button disabled={busy} onclick={inOrder}>{missed ? 'Remove from list' : 'All right'}</button>
-        <button disabled={shared.busy || !d || !!verdict} onclick={() => questionAi([row])}>AI judgement</button>
+        {#if !missed && !d?.alone}<button class="main" disabled={!d || busy || !summary.trim()} onclick={back}>{shared.inst?.testmode ? 'Revert (test)' : 'Revert'}</button>{/if}
+        <button class:main={d?.alone || (missed && (!judge || newer.mine))} disabled={busy} onclick={inOrder}>{judge ? 'All right' : 'Remove from list'}</button>
+        {#if newer?.state !== 'gone'}<button disabled={busy} onclick={() => edit()}>Edit</button>{/if}
+        {#if !missed}{#key row.rev}<Confirm label="Thank" yes={'Yes, thank publicly'} disabled={!d || busy} action={thank} />{/key}{/if}
+        {#if !missed}<button disabled={shared.busy || !d || !!verdict} onclick={() => questionAi([row])}>AI judgement</button>{/if}
         <span class="muted">F1 shows shortcuts</span>
       </footer>
     </section>
   {:else}
-    <section class="empty"><h2>{s.rows.length ? 'Choose a change' : 'No changes in the list'}</h2>
+    <section class="empty"><h2>{s.rows.length ? 'Choose a change' : shared.busy && !s.fetched ? 'Fetching recent changes' : 'No changes in the list'}</h2>
       <p class="muted">The score comes from Wikimedia and estimates how likely a change is to be reverted. It is often wrong: always look yourself.</p></section>
   {/if}
 </main>
@@ -202,8 +302,11 @@
   .content p { margin-top: 6px; font-size: 14px; }
   .content .block { margin-top: 10px; }
   .different { font-size: 14px; } .different li + li { margin-top: 3px; }
+  .steps { display: flex; flex-wrap: wrap; gap: 8px; } .content .block > p:first-child { margin-top: 0; }
   .ai { background: var(--choose); }
   h2 { font-size: 21px; line-height: 1.25; }
+  h3 { font-size: 14px; margin-top: 18px; }
+  iframe { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 4px; }
   .sam { display: block; margin-top: 16px; font-weight: 600; font-size: 14px; } .sam input { font-weight: 400; margin-top: 4px; }
   footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; border-top: 1px solid var(--edge); font-size: 14px; }
   .empty { padding: 30px 26px; } .empty p { max-width: 520px; margin-top: 8px; }

@@ -7,7 +7,7 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 ### Lists
 
-- Pages from a category (with subcategories), search, template, links, external link, contributions, title prefix, new pages, recent changes, watchlist or maintenance list; or pasted titles and addresses
+- Random articles, or pages from a category (with subcategories), search, template, links, external link, contributions, title prefix, new pages, recent changes, watchlist or maintenance list; or pasted titles and addresses
 - Wikidata: conditions such as `P27=Q31; P18=`, or your own SPARQL query
 - Problem list: a wiki page with work to do. The rest of each line is shown while reviewing and goes to the AI; published pages can be ticked off on the wiki page
 - Quarry: the latest result of a query or one particular run, with its date, database and size before you use it
@@ -17,6 +17,7 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
   - makes ready-to-run queries per category: without an image or a Wikidata item, short, not edited for years, with a template, with red links or links to disambiguation pages
 - Database dump (`pages-articles`), without unpacking it first
 - Each source can add to, narrow or shorten the list; compare with another task, sort, split and export
+- Put back what you last removed from a list, with proposals and drafts, until you close the app
 
 ### Edits
 
@@ -26,7 +27,7 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - Files: replace or remove
 - Links to disambiguation pages: choose the right page for each link
 - Dead links: add an archived version from the Wayback Machine
-- Clean-up of headings, links, spaces and double words
+- Clean-up of headings, links, spaces (also in templates) and double words
 - An instruction for the AI
 - AutoWikiBrowser: import of normal find-and-replace rules and of `<Typo>` rules; `$1`, `${name}`, `%%title%%`, `%%pagename%%`, `%%fullpagename%%` and `%%namespace%%` work
 
@@ -40,15 +41,20 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 ## Vandalism
 
-- Recent changes of all articles or your watchlist, sorted by Wikimedia's risk score; can be updated every minute
+- Recent changes of all articles or your watchlist, sorted by Wikimedia's risk score; fetched when you open the tab, and can be updated every minute
 - Optional explanation by the AI
 - Reverting covers all consecutive changes by the same user, and only works if nothing changed in between
+- Undo your last revert right away, or an older one from the *Log*
 - A message to the user, which you read and send yourself
+- Edit the page instead of reverting it; when the AI suggests a correction, one click has it worked out in the editor, where you choose what to apply and publish it
+- Thank a user for a good edit, with Wikipedia's own thanks
 - A warning when you already reverted the page within 24 hours
 
 ## Links
 
 - Checks links in citation templates and, if you want, plain links and bare footnotes. A site that doesn't answer is reported, not changed
+- Recognizes domains that are for sale, and only adds an archived version from around the access date
+- Suggests pages when you have no titles: marked with a dead link (nl and en), random, about a subject, from a category, your recent edits or your watchlist
 - InternetArchiveBot in its own window, with the titles filled in; afterwards, see which pages changed
 
 ## Editing one page
@@ -56,6 +62,8 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - Editor with find and replace, difference and preview; Ctrl+Z also undoes what a tool did
 - *Template*: fill in parameters with explanation, required fields and choices from TemplateData, or the names from the template's code
 - *Wikidata*, *Clean up markup*, *Repair dead links* and *Ask AI*
+- The AI never changes the text by itself: you see each edit apart and choose whether to apply it
+- *Ask AI* is a conversation per page: refer to earlier questions, answers and edits, until you close the app
 - If someone edits the page in between, your text stays and is compared with the newest version
 - Create a page that doesn't exist yet
 
@@ -90,11 +98,15 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - A message on your bot's talk page stops all saving until you mark it as read
 - Pages with `{{nobots}}` or `{{meebezig}}` (Dutch for "in use") are skipped
 - Test mode publishes nothing
+- A failed save stays on the screen until it succeeds or you close the message
 - *Log*: everything published from the app, with a button to revert. New Wikidata items, messages and edits by InternetArchiveBot can't be reverted there
 
 ## Tabs
 
 - Every part opens in a tab, and your tabs return after a restart
+- Right-click a tab to refresh, duplicate or close it, or to move the tabs to the side or back to the top
+- Right-click a link in the text, or a page in a list, to open it in a new tab or in your browser
+- Right-click a file name to open the image in your browser
 - Only the visible tab is loaded, so many tabs use little memory
 
 ## New versions

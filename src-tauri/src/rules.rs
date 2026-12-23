@@ -140,7 +140,7 @@ impl Drop for Temporary {
     }
 }
 /// Fixed corrections that do not depend on Dutch or on nlwiki.
-pub const EVERYWHERE: &[&str] = &["external_link", "ref_gap", "duplicate_cat", "duplicate_refs", "br", "links", "headings", "blanklines"];
+pub const EVERYWHERE: &[&str] = &["external_link", "ref_gap", "duplicate_cat", "duplicate_refs", "br", "links", "headings", "template_spaces", "blanklines"];
 
 impl Default for Task {
     fn default() -> Self {
@@ -394,6 +394,7 @@ pub const FIXES: &[Fix] = &[
     Fix { id: "links", name: "Simplify links: [[Gent|Gent]] becomes [[Gent]]", short: "links vereenvoudigd", cosmetic: true },
     Fix { id: "namespace", name: "Translate English namespaces (File, Image, Category)", short: "naamruimten vertaald", cosmetic: true },
     Fix { id: "headings", name: "Even out spaces around headings", short: "opmaak kopjes", cosmetic: true },
+    Fix { id: "template_spaces", name: "Even out spaces in templates with one parameter per line", short: "spaties in sjablonen", cosmetic: true },
     Fix { id: "blanklines", name: "Remove superfluous blank lines and trailing spaces", short: "whitespace", cosmetic: true },
 ];
 
@@ -410,7 +411,9 @@ lazy!(END, r"(?m)[ \t]+$");
 lazy!(WHITE, r"\n{4,}");
 lazy!(CAT, r"(?i)\[\[\s*(?:categorie|category)\s*:\s*([^\]|\n]+?)\s*(\|[^\]\n]*)?\]\]");
 // Deliberately a short list: words such as 'dat dat' and 'die die' can be right.
-static DUPLICATE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| fancy_regex::Regex::new(r"\b(de|het|een|van|en|in|op|met|voor|door|bij|tot|naar)[ \t]+\1\b").unwrap());
+/// Only words that are never right twice in a row: "omdat het het grootste is" and "komt voor voor 1900" are fine.
+/// The first may not be the end of a longer word ("[[dorp]]en en"), the second not the start of one ("de de-escalatie").
+static DUPLICATE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| fancy_regex::Regex::new(r"(?<![\w\]}>'’/-])(de|een|en)[ \t]+\1(?![\w'’/-])").unwrap());
 
 fn replace(t: &str, re: &Regex, strict: bool, f: impl Fn(&Captures) -> Option<String>) -> String {
     let m = scan::edit_mask(t, strict);
@@ -452,6 +455,7 @@ pub fn apply_fix(id: &str, t: &str) -> String {
         "br" => replace(t, &BR, false, |_| Some("<br />".into())),
         "links" => replace(t, &PIPE, false, simplify_link),
         "namespace" => replace(t, &NS, false, |c| Some(if c[1].eq_ignore_ascii_case("category") { "[[Categorie:" } else { "[[Bestand:" }.into())),
+        "template_spaces" => crate::templates::even_spaces(t),
         "headings" => replace(t, &HEADING, false, |c| (c[1] == c[3]).then(|| format!("{} {} {}", &c[1], c[2].trim(), &c[1]))),
         "blanklines" => {
             let t = replace(t, &END, false, |_| Some(String::new()));
@@ -908,6 +912,8 @@ mod tests {
             ("headings", "==Kop==\n===  Sub ===\n== a = b ==\n==x===", "== Kop ==\n=== Sub ===\n== a = b ==\n==x==="),
             ("blanklines", "a  \n\n\n\n\nb", "a\n\nb"),
             ("duplicate_word", "in de de stad, de van der Berg, dat dat", "in de stad, de van der Berg, dat dat"),
+            ("duplicate_word", "[[dorp]]en en [[boerderij]]en, ''dorp''en en, en en ook een een huis", "[[dorp]]en en [[boerderij]]en, ''dorp''en en, en ook een huis"),
+            ("duplicate_word", "de de-escalatie, en en/of, omdat het het grootste is, komt voor voor 1900", "de de-escalatie, en en/of, omdat het het grootste is, komt voor voor 1900"),
             ("duplicate_cat", "x\n[[Categorie:A]]\n[[categorie:a|z]]\n[[Categorie:B]]", "x\n[[Categorie:A]]\n[[Categorie:B]]"),
         ] {
             assert_eq!(apply_fix(id, a), b, "{id}");

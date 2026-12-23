@@ -27,11 +27,14 @@ The packages aren't signed. On Windows, SmartScreen may ask once (*More info ›
 
 ## The first time
 
-WikiManitas asks what you want to do; each part opens in a tab. You can try everything without an account. To publish, open *Settings*:
+WikiManitas starts with four short steps. You can skip the account and AI, and try everything without them.
 
-1. **Your account.** Make a bot password on your wiki at *Special:BotPasswords* and enter its user name and password. If you have a bot, enter your main account too: then bot edits go out under the bot, and single pages, reverts and messages under your own name.
-2. **AI, if you want it.** Either install [Claude Code](https://claude.com/claude-code) and log in there with `claude auth login`, or enter your own Anthropic API key. Without AI, everything else works.
-3. **Test mode.** It is on by default and publishes nothing. Switch it off when you are ready.
+1. **Language.**
+2. **Log in to Wikipedia.** WikiManitas opens *Special:BotPasswords* for you; make a bot password there and enter it. If you have a bot, add that account too: then bot edits go out under the bot, and single pages, reverts and messages under your own name. The button at the top right shows who you are logged in as, and lets you switch.
+3. **AI, if you want it.** Either install [Claude Code](https://claude.com/claude-code) and log in there with `claude auth login`, or enter your own Anthropic API key. Then choose a model.
+4. **Test mode or publishing.** Test mode publishes nothing. Switch at any time with the button at the top right.
+
+After that it asks what you want to do; each part opens in a tab.
 
 Passwords and keys are kept in your system's own keychain, not in WikiManitas's files. WikiManitas never sees your Claude login.
 
@@ -39,7 +42,7 @@ Passwords and keys are kept in your system's own keychain, not in WikiManitas's 
 
 ## Using it
 
-F1 shows the shortcuts of the screen you are in. Ctrl+T opens a new tab.
+F1 shows the shortcuts of the screen you are in. Ctrl+T opens a new tab; right-click a tab to refresh, duplicate or close it.
 
 ### Bot edits
 

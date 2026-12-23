@@ -8,6 +8,11 @@ Usage: {0}.
 {0} pages found, {1} new in the list.
 {0} titles read, {1} new in the list.
 {0} pages removed from the list.
+{0} pages put back in the list.
+{0}: your revert has been undone.
+{0} has been thanked.
+Test mode: nobody was thanked.
+Not thanked: {0}
 {0} pages compared, {1} removed from the list.
 {0} pages processed, {1} with changes.
 {0} pages on the problem list, {1} new in the task.
@@ -69,7 +74,7 @@ This edit had already been reverted.
 Later edits make automatic reverting impossible. Do it on Wikipedia itself.
 Turn off test mode first to revert an edit.
 Fill in an edit summary.
-First fill in your bot username and bot password in Settings.
+First log in with your Wikipedia account in Settings, under Accounts.
 Logged in as {0}.
 Login failed: {0}
 Stopped: {0} wrote on your talk page ({1}).
@@ -109,6 +114,7 @@ Remove double words such as 'de de'
 Simplify links: [[Gent|Gent]] becomes [[Gent]]
 Translate English namespaces (File, Image, Category)
 Even out spaces around headings
+Even out spaces in templates with one parameter per line
 Remove superfluous blank lines and trailing spaces
 I have made a proposal.
 {0} is not in your list of wikis. Add that wiki on the start screen first.
@@ -166,3 +172,5 @@ This result has no column {0}. The columns are: {1}.
 {0} rows without a usable page were left out.
 Enter a category first.
 Quarry is open in a separate window. Log in there if it asks you to.
+Use a bot password: the username then looks like Name@app.
+Log in with your account in Settings first.

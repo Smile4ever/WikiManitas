@@ -86,6 +86,67 @@ fn parse(t: &str, begin: usize, end: usize) -> Template {
     Template { begin, end, name_end, name: name_from(&t[begin + 2..name_end]), params }
 }
 
+/// Writes `name = value` in templates with one parameter per line, and `name =` without a value.
+/// Around named parameters, MediaWiki ignores spaces. = signs that are lined up with spaces stay lined up.
+pub fn even_spaces(t: &str) -> String {
+    let m = scan::edit_mask(t, false);
+    let blank = |s: &str| s.len() - s.trim_start_matches([' ', '\t']).len();
+    let mut edits: Vec<(usize, usize, &str)> = vec![];
+    for s in every(t) {
+        // In {{#if:}} an = is ordinary text, and {{{name|}}} is not a template.
+        if s.name.contains(['#', ':', '{']) || t[..s.begin].ends_with('{') {
+            continue;
+        }
+        // Per parameter: the spaces after the |, before the = and after it, as places in the text.
+        let (mut rows, mut others) = (vec![], vec![]);
+        for p in &s.params {
+            let Some(v) = p.after_is else { continue };
+            let line = t[..p.begin - 1].rfind('\n').map_or(0, |x| x + 1);
+            let name = &t[p.begin..v - 1];
+            if m[p.begin - 1] || name.trim().is_empty() || name.contains('\n') {
+                continue;
+            }
+            let raw = &t[v..p.end];
+            let gap = blank(raw);
+            let text = !raw[gap..].is_empty() && !raw[gap..].starts_with(['\n', '\r']);
+            // Spaces at the end of the line, but not those inside a comment.
+            let tail = raw.trim_end().len();
+            if text && !m[p.end] && raw[tail..].contains('\n') {
+                edits.push((v + tail, v + tail + blank(&raw[tail..]), ""));
+            } else if !text && raw.contains('\n') {
+                edits.push((v, v + gap, ""));
+            }
+            let row = (p.begin, p.begin + blank(name), p.begin + name.trim_end_matches([' ', '\t']).len(), v, (text && gap < raw.len()).then_some(v + gap), t[line..v].chars().count());
+            // Not at the start of a line: only the = counts.
+            if line > s.begin && t[line..p.begin - 1].trim().is_empty() { rows.push(row) } else { others.push(row) }
+        }
+        let same = |f: &dyn Fn(&(usize, usize, usize, usize, Option<usize>, usize)) -> Option<String>| rows.iter().filter_map(f).collect::<std::collections::BTreeSet<_>>().len() < 2;
+        let lead = same(&|r| Some(t[r.0..r.1].into()));
+        let before = same(&|r| Some(t[r.2..r.3 - 1].into()));
+        let lined_up = !before && rows.iter().all(|r| r.2 < r.3 - 1) && same(&|r| Some(r.5.to_string()));
+        if rows.is_empty() {
+            continue;
+        }
+        for (k, r) in rows.iter().chain(&others).enumerate() {
+            if !lead && k < rows.len() {
+                edits.push((r.0, r.1, " "));
+            }
+            if !lined_up || k >= rows.len() {
+                edits.push((r.2, r.3 - 1, " "));
+            }
+            if let Some(e) = r.4 {
+                edits.push((r.3, e, " "));
+            }
+        }
+    }
+    edits.sort();
+    let mut out = t.to_string();
+    for (b, e, w) in edits.into_iter().rev() {
+        out.replace_range(b..e, w);
+    }
+    out
+}
+
 pub fn with_name(t: &str, name: &str) -> Vec<Template> {
     let n = name_from(name);
     every(t).into_iter().filter(|s| s.name == n).collect()
@@ -256,6 +317,23 @@ mod tests {
     }
     const T: &str = "{{Infobox X\n| naam = A {{y|naam=z}} [[b|c]]\n| leeg = \n| oud = 1\n}}\ntekst {{infobox X|1}} <nowiki>{{Infobox X}}</nowiki>";
 
+    #[test]
+    fn spaces() {
+        let e = |a: &str, b: &str| { assert_eq!(even_spaces(a), b); assert_eq!(even_spaces(b), b, "twice"); };
+        e("{{Infobox plaats in Nederland\n| locatie=\n| soort = Buurtschap\n| naam= Vriezelaar\n| provincie = {{NL-vlag|Gelderland}}\n| dichtheid= \n|web=x  \n}}",
+          "{{Infobox plaats in Nederland\n| locatie =\n| soort = Buurtschap\n| naam = Vriezelaar\n| provincie = {{NL-vlag|Gelderland}}\n| dichtheid =\n| web = x\n}}");
+        // Nested, a list as value, Windows line ends, and no space before the end.
+        e("{{A\n|a=1\n| b = {{B\n|c=2\n| d=é}}\n| lijst=\n* x\n* y\n}}", "{{A\n| a = 1\n| b = {{B\n| c = 2\n| d = é}}\n| lijst =\n* x\n* y\n}}");
+        e("{{A\r\n|a=1 \r\n| b = 2\r\n}}", "{{A\r\n| a = 1\r\n| b = 2\r\n}}");
+        // The same everywhere, but without spaces around the =; also several on one line.
+        e("{{A\n|a=1\n|b= \n|c=3\n}}", "{{A\n|a = 1\n|b =\n|c = 3\n}}");
+        e("{{A|x=1\n| a=1 |b= |c=3\n| d=\n}}", "{{A|x = 1\n| a = 1 |b = |c = 3\n| d =\n}}");
+        // Good already, lined up, on one line, unnamed, or not a template: nothing changes.
+        for x in ["{{A\n| a = 1\n| b =\n}}", "{{A\n| a    = 1\n| lang = 2\n| b    =\n}}", "{{Citeer web|url=x| titel = y}}", "{{A\n|een\n| twee \n}}", "{{#if:x\n|a=1\n| b = 2\n}}", "{{{a\n|b=1\n| c = 2}}}",
+            "<nowiki>{{A\n|a=1\n| b = 2\n}}</nowiki>", "{{A\n| a = 1 <!-- \n|b=2  \n-->\n| c = 3\n}}", "{{A\n|a=1\n| b = 2"] {
+            assert_eq!(even_spaces(x), x);
+        }
+    }
     #[test]
     fn parameters() {
         let s = &with_name(T, "infobox X");

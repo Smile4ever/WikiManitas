@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod assessment;
 pub mod ai;
 pub mod article;
@@ -54,7 +55,7 @@ impl AppState {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
     }
     async fn logged_in(&self, i: &Settings) -> Res<Arc<Wiki>> {
-        let ww = secret(if i.main { "wikipedia_main" } else { "wikipedia" });
+        let ww = accounts::password(i);
         let key = format!("{}\n{}\n{ww}", i.api_url, i.user);
         let mut s = self.session.lock().await;
         if let Some(w) = s.get(&key) {
@@ -163,6 +164,7 @@ fn open_address(app: AppHandle, s: State<AppState>, what: String, wiki: Option<S
     let mut u = url::Url::parse(&i.api_url.replace("api.php", "index.php")).map_err(|_| "Invalid API address")?;
     match what.as_str() {
         "talk" => { u.query_pairs_mut().append_pair("title", &format!("User talk:{}", account(&i))); }
+        "botpasswords" => { u.query_pairs_mut().append_pair("title", "Special:BotPasswords"); }
         "dumps" => u = url::Url::parse(&format!("https://dumps.wikimedia.org/{}/", i.site())).map_err(|_| "Unknown address")?,
         "release" => u = url::Url::parse(&format!("{}/latest", update::RELEASES)).map_err(|_| "Unknown address")?,
         "quarry" => u = url::Url::parse(&quarry::Source::parse(source.as_deref().unwrap_or("")).map_or(format!("{QUARRY}/query/new"), |b| b.address())).map_err(|_| "Unknown address")?,
@@ -171,9 +173,9 @@ fn open_address(app: AppHandle, s: State<AppState>, what: String, wiki: Option<S
     app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
-/// Opens a page, history or diff of Wikipedia in the browser.
+/// Opens a page (view), history or diff of Wikipedia in the browser.
 #[tauri::command]
-fn open_wiki(app: AppHandle, s: State<AppState>, wiki: Option<String>, title: String, diff: Option<i64>, old: Option<i64>) -> Res<()> {
+fn open_wiki(app: AppHandle, s: State<AppState>, wiki: Option<String>, title: String, diff: Option<i64>, old: Option<i64>, view: Option<bool>) -> Res<()> {
     use tauri_plugin_opener::OpenerExt;
     let mut u = url::Url::parse(&s.db().settings()?.for_wiki(wiki.as_deref().unwrap_or(""))?.api_url.replace("api.php", "index.php")).map_err(|_| "Invalid API address")?;
     {
@@ -181,6 +183,7 @@ fn open_wiki(app: AppHandle, s: State<AppState>, wiki: Option<String>, title: St
         match (diff, old) {
             (Some(d), Some(o)) => { q.append_pair("diff", &d.to_string()).append_pair("oldid", &o.to_string()); }
             (Some(d), None) => { q.append_pair("diff", &d.to_string()); }
+            _ if view == Some(true) => { q.append_pair("title", &title); }
             _ => { q.append_pair("title", &title).append_pair("action", "history"); }
         }
     }
@@ -249,7 +252,8 @@ async fn dump_search(app: AppHandle, s: State<'_, AppState>, task: Option<i64>, 
 }
 
 // Secrets are in the keychain of the operating system, never in the database.
-const SECRETS: [(&str, &str); 3] = [("wikipedia_main", "WIKIMANITAS_WIKI_MAIN"), ("anthropic", "WIKIMANITAS_API_KEY"), ("wikipedia", "WIKIMANITAS_WIKI_PASS")];
+// Those of the Wikipedia accounts are in accounts.rs.
+const SECRETS: [(&str, &str); 1] = [("anthropic", "WIKIMANITAS_API_KEY")];
 fn secret(name: &str) -> String {
     let env = SECRETS.iter().find(|g| g.0 == name).and_then(|g| std::env::var(g.1).ok());
     env.or_else(|| keyring::Entry::new("wikimanitas", name).ok()?.get_password().ok()).unwrap_or_default()
@@ -264,7 +268,11 @@ fn secret_set(name: String, value: String) -> Res<()> {
     if !SECRETS.iter().any(|g| g.0 == name) {
         return Err("Unknown secret".into());
     }
-    let e = keyring::Entry::new("wikimanitas", &name).map_err(|e| format!("Keychain: {e}"))?;
+    keychain_set(&name, &value)
+}
+/// Stores a value in the keychain; an empty value deletes it.
+fn keychain_set(name: &str, value: &str) -> Res<()> {
+    let e = keyring::Entry::new("wikimanitas", name).map_err(|e| format!("Keychain: {e}"))?;
     let value = value.trim();
     if value.is_empty() {
         return match e.delete_credential() {
@@ -280,7 +288,10 @@ fn settings(s: State<AppState>) -> Res<Settings> {
     s.db().settings()
 }
 #[tauri::command]
-fn save_settings(s: State<AppState>, mut updated: Settings) -> Res<()> {
+fn save_settings(s: State<AppState>, updated: serde_json::Map<String, serde_json::Value>) -> Res<()> {
+    // Only what the screen sends changes: another screen may have changed the rest in the meantime.
+    let db = s.db();
+    let mut updated = db.settings()?.changed(updated)?;
     let u = url::Url::parse(&updated.api_url).map_err(|_| "Invalid API address")?;
     if u.scheme() != "https" && !cfg!(debug_assertions) {
         return Err("The API address must start with https.".into());
@@ -300,7 +311,7 @@ fn save_settings(s: State<AppState>, mut updated: Settings) -> Res<()> {
         *g = if g.is_finite() { g.clamp(0.0, 10_000.0) } else { 0.0 };
     }
     updated.max_articles = updated.max_articles.clamp(1, 50_000);
-    s.db().save_settings(&updated)
+    db.save_settings(&updated)
 }
 #[tauri::command]
 fn list(s: State<AppState>, status: String) -> Res<Vec<Item>> {
@@ -313,13 +324,6 @@ fn counts(s: State<AppState>) -> Res<HashMap<String, i64>> {
 #[tauri::command]
 fn stop(s: State<AppState>) {
     s.stop.store(true, SeqCst);
-}
-
-#[tauri::command]
-async fn test_wiki(s: State<'_, AppState>) -> Res<String> {
-    let i = s.db().settings()?;
-    let name = Wiki::new(&i.api_url, &i.user)?.login(&i.user, &secret("wikipedia")).await?;
-    Ok(format!("Logged in as {name}."))
 }
 
 #[tauri::command]
@@ -713,6 +717,17 @@ fn sentences_insight(s: State<AppState>) -> Res<workbench::Insight> {
     Ok(workbench::Insight::out(rows.into_iter().map(|(v, a, b, c, d)| (v.iter().map(|x| rules::short(&digits.replace_all(&x.to_lowercase(), "[jaar]"), 50)).collect(), a, b, c, d))))
 }
 
+/// Opens a link from an AI answer in the browser; only ordinary web addresses.
+#[tauri::command]
+fn open_web(app: AppHandle, url: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let u = url::Url::parse(&url).map_err(|_| "Invalid link")?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err("Invalid link".into());
+    }
+    app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn open_link(app: AppHandle, s: State<AppState>, id: i64, what: String) -> Res<()> {
     use tauri_plugin_opener::OpenerExt;
@@ -743,25 +758,26 @@ pub fn run() {
             let workdir = map.join("claude-workdir");
             std::fs::create_dir_all(&workdir)?;
             let db = Db::open(&map.join("wikimanitas.db"))?;
+            accounts::take_over(&db);
             app.manage(AppState { db: Mutex::new(db), busy: false.into(), stop: false.into(), saving: Default::default(), workdir, session: Default::default(), last: Default::default(), stopswitch: Default::default(), iabot: Default::default(), quarry: Default::default() });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            secret_status, secret_set, claude_status, uilanguage, assessment::assess, assessment::assess_source, assessment::assess_ai, wiki_add, vandal::vandal_summary, settings, save_settings, list, counts, stop, test_wiki, find, make_proposals,
-            verify, approve, reject_sentence, requeue, open_link,
+            secret_status, secret_set, claude_status, uilanguage, assessment::assess, assessment::assess_source, assessment::assess_ai, wiki_add, vandal::vandal_summary, settings, save_settings, list, counts, stop, find, make_proposals,
+            verify, approve, reject_sentence, requeue, open_link, open_web,
             sentence_revert, sentence_draft, sentences_insight, usage, workbench::page_revert, workbench::page_draft, workbench::task_insight,
             update::update_check, update::app_version, stopswitch, stopswitch_reset, open_address, choose_dump, dump_search,
             quarry::quarry_look, quarry::quarry_run, quarry::quarry_sql, workbench::problemlist_load, workbench::problemlist_finish,
-            vandal::vandal_fetch, vandal::vandal_view, vandal::vandal_contributions, wikidata::wd_item, wikidata::wd_find, wikidata::wd_check, wdwrite::wd_set, wdwrite::wd_new, wdwrite::wd_add, wdwrite::wd_revert, wdwrite::wd_candidates, wdwrite::wd_property, wdwrite::wd_compare, wikidata::wd_ai,
+            vandal::vandal_fetch, vandal::vandal_view, vandal::vandal_newer, vandal::vandal_preview, vandal::vandal_contributions, wikidata::wd_item, wikidata::wd_find, wikidata::wd_check, wdwrite::wd_set, wdwrite::wd_new, wdwrite::wd_add, wdwrite::wd_revert, wdwrite::wd_candidates, wdwrite::wd_property, wdwrite::wd_compare, wikidata::wd_ai,
             templatehelp::template_find, templatehelp::template_info, templatehelp::template_spot, templatehelp::template_build,
             article::articles, article::article_new, article::article, article::article_save, article::article_delete, article::article_check, article::article_outline, article::article_source, article::article_source_set, article::article_source_delete, article::article_footnote,
             article::article_chat, article::article_proposal, article::article_translation, article::article_example, article::article_publish,
             translate::translate_new, translate::translations, translate::translation, translate::translate_save, translate::translate_title, translate::translate_delete, translate::translate_check, translate::translate_ai, translate::translate_example, translate::translate_publish, open_source,
-            workbench::single_help, workbench::summaries, workbench::task_revert, workbench::storage, workbench::storage_cleanup, workbench::log, vandal::vandal_ai, vandal::vandal_seen, vandal::vandal_revert, vandal::vandal_message, vandal::test_main,
+            workbench::single_help, workbench::summaries, workbench::task_revert, workbench::storage, workbench::storage_cleanup, workbench::log, vandal::vandal_ai, vandal::vandal_seen, vandal::vandal_revert, vandal::vandal_undo, vandal::vandal_thank, vandal::vandal_message, accounts::accounts, accounts::account_login, accounts::account_check, accounts::account_use, accounts::account_remove,
             iabot::iabot_open, iabot::iabot_check, workbench::single_open, workbench::overview, open_wiki, tabs, tabs_save,
             workbench::typo_load, workbench::typo_info, workbench::list_combine, workbench::list_sort, workbench::list_split,
             workbench::tasks, workbench::task_new, workbench::task_save, workbench::task_delete, workbench::fixes, workbench::importfile,
-            workbench::list_build, workbench::list_paste, workbench::list_filter, workbench::preparing, workbench::trial,
+            workbench::list_build, workbench::list_suggest, workbench::list_paste, workbench::list_filter, workbench::list_removed, workbench::list_restore, workbench::preparing, workbench::trial,
             workbench::pages, workbench::page, workbench::page_notes, workbench::page_approve, workbench::page_status,
             workbench::example, workbench::open_page, workbench::exportfile
         ])

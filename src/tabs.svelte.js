@@ -7,7 +7,7 @@ export const NAMES = { start: _t('New tab'), workbench: _t('Bot edits'), vandali
 const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'wikidata', 'assessment'];
 const close = [];
 let counter = 1;
-export const tabs = $state({ list: [], active: 0, ready: false });
+export const tabs = $state({ list: [], active: 0, ready: false, round: 0 });
 export const active = () => tabs.list.find((t) => t.id === tabs.active);
 /** The wiki of the visible tab; empty is the home wiki. */
 export const tabWiki = () => active()?.wiki ?? '';
@@ -30,7 +30,10 @@ export function open(kind, s = {}, name = NAMES[kind], wiki = kind === 'start' ?
     if (now?.kind === 'start' && now.id !== er.id) tabs.list = tabs.list.filter((t) => t.id !== now.id);
     return;
   }
-  const t = make(kind, s, name, wiki);
+  put(make(kind, s, name, wiki));
+}
+/** Next to the active tab, or instead of it when that is the start screen. */
+function put(t) {
   const n = tabs.list.findIndex((x) => x.id === tabs.active);
   if (n >= 0 && tabs.list[n].kind === 'start') tabs.list[n] = t;
   else tabs.list.splice(n + 1, 0, t);
@@ -52,7 +55,22 @@ export function closetab(id) {
   if (!tabs.list.length) tabs.list.push(make('start'));
   if (was) choose(tabs.list[Math.min(n, tabs.list.length - 1)].id);
 }
-export function reopen() { const t = close.pop(); if (t) open(t.kind, t.s, t.name, t.wiki); }
+/** Always a tab of its own: a duplicate can hold another list than the tab that stayed open. */
+export function reopen() { const t = close.pop(); if (t) put(make(t.kind, t.s, t.name, t.wiki)); }
+/** A second tab on the same place. A page or article stays one and the same draft. */
+export function duplicate(id) {
+  const n = tabs.list.findIndex((t) => t.id === id);
+  if (n < 0) return;
+  const { kind, s, name, wiki } = tabs.list[n];
+  const t = make(kind, $state.snapshot(s), name, wiki);
+  tabs.list.splice(n + 1, 0, t);
+  choose(t.id);
+}
+let refreshing = 0;
+/** Loads the screen of a tab again. Only the visible tab is loaded, so this goes to that tab. */
+export function refresh(id) { refreshing = id; choose(id); tabs.round++; }
+/** For screens that also fetch something from the wiki then: true once after a refresh. */
+export function refreshed(id) { const r = refreshing === id; if (r) refreshing = 0; return r; }
 export function shift(d) {
   const n = tabs.list.findIndex((t) => t.id === tabs.active);
   choose(tabs.list[(n + d + tabs.list.length) % tabs.list.length].id);

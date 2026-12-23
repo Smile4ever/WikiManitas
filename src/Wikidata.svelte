@@ -2,6 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import { shared, say, call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
+  import PageFinder from './PageFinder.svelte';
   import ItemPicker from './ItemPicker.svelte';
   import { invoke } from '@tauri-apps/api/core';
   let { tab } = $props();
@@ -71,6 +72,7 @@
   <div class="heading">
     <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
     <div>
+      <PageFinder bind:text={tab.s.text} />
       {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
       <p class="row"><button class="main" disabled={shared.busy || !s.text.trim()} onclick={audit}>Check on Wikidata</button>
         <button disabled={shared.busy || !without.length} onclick={ai}>AI description for {without.length}</button></p>
@@ -80,7 +82,7 @@
     <p><label class="show">Show<select bind:value={tab.s.show}><option value="work">Where something is missing</option><option value="all">All pages</option></select></label></p>
     <table><thead><tr><th scope="col">Article</th><th scope="col">Dutch label</th><th scope="col">Dutch description</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead><tbody>
       {#each work as r (r.title)}<tr>
-        <td><button class="link" onclick={() => call('open_wiki', { title: r.title })}>{r.title}</button>{#if r.id}<br /><button class="link minor" onclick={() => call('open_source', { language: '', rev: 0, wikidata: r.id })}>{r.id}</button>{/if}</td>
+        <td><button class="link" data-page={r.title} onclick={() => call('open_wiki', { title: r.title })}>{r.title}</button>{#if r.id}<br /><button class="link minor" onclick={() => call('open_source', { language: '', rev: 0, wikidata: r.id })}>{r.id}</button>{/if}</td>
         {#if r.id}
           <td><input aria-label="Label of {r.title}" bind:value={r.nl} class:updated={newLabel(r)} /></td>
           <td><input aria-label="Description of {r.title}" bind:value={r.nb} class:updated={newText(r)} maxlength="250" onkeydown={(e) => { if (e.key === 'Enter' && (newLabel(r) || newText(r))) save(r); }} />{#if r.description_and}<span class="muted">en: {r.description_and}</span>{/if}{#if r.ai}<span class="muted ai">AI suggestion</span>{/if}</td>
@@ -99,7 +101,7 @@
 
 <style>
   section { overflow-y: auto; flex: 1; padding: 14px 20px 24px; border-top: 1px solid var(--edge); font-size: 14px; }
-  .heading { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 26px; align-items: end; }
+  .heading { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 26px; align-items: start; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   p { margin-top: 9px; }
   .show { display: inline-flex; gap: 8px; align-items: center; } .show select { width: auto; }

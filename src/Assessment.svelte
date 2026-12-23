@@ -3,6 +3,7 @@
   import { onMount, untrack } from 'svelte';
   import { shared, say, call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
+  import PageFinder from './PageFinder.svelte';
   import { invoke } from '@tauri-apps/api/core';
   import Points from './Points.svelte';
   let { tab } = $props();
@@ -53,6 +54,7 @@
 <div class="heading">
   <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
   <div>
+    <PageFinder bind:text={tab.s.text} category={false} />
     <form class="row" onsubmit={(e) => { e.preventDefault(); fromSource(); }}><label>Add from a category, or address on Quarry<input bind:value={tab.s.source} /></label><button disabled={shared.busy || !s.source.trim()}>Add</button></form>
     {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
     <p class="row middle"><button class="main" disabled={shared.busy || !s.text.trim()} onclick={check}>Check</button>
@@ -63,7 +65,7 @@
   <main>
     <nav aria-label="Articles">
       <p class="muted">Articles needing the most work first.</p>
-      <ul>{#each s.rows as r (r.title)}<li><button class="rowbutton" aria-current={r.title === s.chosen} onclick={() => (tab.s.chosen = r.title)}><strong>{r.title}</strong><span class="muted">{r.reason ? tm(r.reason) : `Points: ${r.points.length}`}</span></button></li>{/each}</ul>
+      <ul>{#each s.rows as r (r.title)}<li><button class="rowbutton" data-page={r.title} aria-current={r.title === s.chosen} onclick={() => (tab.s.chosen = r.title)}><strong>{r.title}</strong><span class="muted">{r.reason ? tm(r.reason) : `Points: ${r.points.length}`}</span></button></li>{/each}</ul>
     </nav>
     {#if row}
       <section aria-label={row.title}>

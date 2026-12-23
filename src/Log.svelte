@@ -1,17 +1,14 @@
 <script>
   import { LOCALE } from './i18n.js';
   import { call, shared, say } from './shared.svelte.js';
+  import Confirm from './Confirm.svelte';
   let find = $state('');
   let rows = $state([]);
-  let sure = $state('');
   const KIND = { page: 'Edit', sentence: 'Outdated sentence', vandalism: 'Vandalism', translation: 'New article', wikidata: 'Wikidata' };
   const load = async () => (rows = (await call('log', { find })) ?? []);
   $effect(() => { find; const h = setTimeout(load, 150); return () => clearTimeout(h); });
   async function back(r) {
-    const k = r.kind + r.id;
-    if (sure !== k) { sure = k; return; }
-    sure = '';
-    const m = await call(r.kind === 'wikidata' ? 'wd_revert' : r.kind === 'sentence' ? 'sentence_revert' : 'page_revert', { id: r.id });
+    const m = r.kind === 'vandalism' ? await call('vandal_undo', { wiki: r.wiki, rev: r.id }) : await call(r.kind === 'wikidata' ? 'wd_revert' : r.kind === 'sentence' ? 'sentence_revert' : 'page_revert', { id: r.id });
     if (m) say(m);
     await load();
   }
@@ -25,8 +22,8 @@
     <table><thead><tr><th scope="col">Time</th><th scope="col">Page</th><th scope="col">Summary</th><th scope="col">Type</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead><tbody>
       {#each rows as r (r.kind + r.wiki + r.id)}<tr>
         <td class="time">{new Date(r.time).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })}</td>
-        <td><button class="link" onclick={() => (/^Q\d+$/.test(r.title) ? call('open_source', { language: '', rev: 0, wikidata: r.title }) : call('open_wiki', { wiki: r.wiki, title: r.title, diff: r.rev || null }))}>{r.title}</button>{#if r.wiki} <span class="muted">{r.wiki}</span>{/if}</td><td>{r.summary}</td><td>{KIND[r.kind]}</td>
-        <td>{#if r.reverted}Reverted{:else if ['page', 'sentence', 'wikidata'].includes(r.kind) && r.rev}<button disabled={shared.inst?.testmode} onclick={() => back(r)}>{sure === r.kind + r.id ? 'Yes, revert' : 'Revert'}</button>{/if}</td>
+        <td><button class="link" data-page={/^Q\d+$/.test(r.title) ? undefined : r.title} data-wiki={r.wiki} onclick={() => (/^Q\d+$/.test(r.title) ? call('open_source', { language: '', rev: 0, wikidata: r.title }) : call('open_wiki', { wiki: r.wiki, title: r.title, diff: r.rev || null }))}>{r.title}</button>{#if r.wiki} <span class="muted">{r.wiki}</span>{/if}</td><td>{r.summary}</td><td>{KIND[r.kind]}</td>
+        <td>{#if r.reverted}Reverted{:else if ['page', 'sentence', 'wikidata', 'vandalism'].includes(r.kind) && r.rev}<Confirm label="Revert" yes={'Yes, revert'} disabled={shared.inst?.testmode} action={() => back(r)} />{/if}</td>
       </tr>{/each}
     </tbody></table>
     {#if rows.length === 500}<p class="muted">Only the latest 500. Search to find older ones.</p>{/if}

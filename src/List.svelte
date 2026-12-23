@@ -5,7 +5,7 @@
   import Quarry from './Quarry.svelte';
   let { task, tasks, reload } = $props();
   const SOURCES = [
-    ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['wikidata', 'Query on Wikidata', ''], ['search', 'Search', 'For example insource:"momenteel"'],
+    ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['wikidata', 'Query on Wikidata', ''], ['random', 'Random articles', ''], ['search', 'Search', 'For example insource:"momenteel"'],
     ['template', 'Pages with a template', 'Name of the template'], ['whatlinkshere', 'Links to a page', 'Page title'],
     ['links', 'Links on a page', 'Page title'], ['external_links', 'External link', 'For example *.example.org'],
     ['contributions', 'Contributions of a user', 'Username'], ['prefix', 'Titles starting with', 'Start of the title'],
@@ -26,6 +26,9 @@
   const total = $derived(Object.values(task.counts).reduce((a, b) => a + b, 0));
 
   $effect(() => { task.counts; call('pages', { id: task.id, status: 'waiting' }).then((r) => (titles = r ?? [])); });
+  // What the last removal took out of this list, until it is put back.
+  let removed = $state(0);
+  $effect(() => { task.counts; call('list_removed', { id: task.id }).then((r) => (removed = r ?? 0)); });
   async function make(e) {
     e.preventDefault();
     await runCommand('list_build', { id: task.id, kind: v.kind, value: v.kind === 'special' ? special : v.value, spaces: (v.spaces.length ? v.spaces : [0]).join('|'), max: v.max, depth: v.depth, mode: v.mode });
@@ -82,6 +85,7 @@
     <h2>Filter list</h2>
     <label>Title contains (regex)<input bind:value={filter} /></label>
     <p class="row"><button disabled={!filter || shared.busy} onclick={() => filtering(true)}>Keep only these</button><button disabled={!filter || shared.busy} onclick={() => filtering(false)}>Remove these</button><button disabled={!total || shared.busy} onclick={() => filtering(false, '')}>Empty the list</button></p>
+    {#if removed}<p><button disabled={shared.busy} onclick={() => instruction('list_restore')}>Put back removed pages ({removed})</button></p>{/if}
     <p class="muted">Pages already reviewed stay in the log.</p>
     <h2>Sort list</h2>
     <p class="row"><button disabled={!total || shared.busy} onclick={() => instruction('list_sort')}>Sort alphabetically</button><button disabled={!total} onclick={() => instruction('exportfile', { what: 'list' })}>Export list</button></p>

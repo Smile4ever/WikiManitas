@@ -204,7 +204,7 @@ fn linkpoints(repaired: usize, notes: &[String]) -> Vec<Point> {
     if repaired > 0 {
         v.push(Point { kind: "links".into(), text: format!("Dead links with an archived version: {repaired}."), help: "links".into(), weight: 3, ..Default::default() });
     }
-    v.extend(notes.iter().take(8).map(|m| Point { kind: "links".into(), text: m.clone(), quote: m.split_once(": ").map_or(String::new(), |x| x.1.into()), weight: if m.starts_with("Dood") { 3 } else { 1 }, ..Default::default() }));
+    v.extend(notes.iter().take(8).map(|m| Point { kind: "links".into(), text: m.clone(), quote: m.split_once(": ").map_or(String::new(), |x| x.1.into()), weight: if ["Dead,", "The domain is for sale."].iter().any(|b| m.starts_with(b)) { 3 } else { 1 }, ..Default::default() }));
     v
 }
 
@@ -262,6 +262,11 @@ pub async fn assess_ai(app: AppHandle, s: State<'_, AppState>, title: String) ->
 mod tests {
     use super::*;
     fn kinds(v: &[Point]) -> Vec<String> { v.iter().map(|p| format!("{}:{}", p.kind, p.text)).collect() }
+    #[test]
+    fn dead_links_weigh_more() {
+        let v = linkpoints(0, &["Dead, without an archived version: http://a.be".into(), "The domain is for sale. Look for an archived version from before that yourself: http://b.be".into(), "Not responding, not changed: http://c.be".into()]);
+        assert_eq!(v.iter().map(|p| (p.weight, p.quote.as_str())).collect::<Vec<_>>(), [(3, "http://a.be"), (3, "http://b.be"), (1, "http://c.be")]);
+    }
     #[test]
     fn measurable_points() {
         let lang = "Dit is een gewone zin over de tram in de stad. ".repeat(6);

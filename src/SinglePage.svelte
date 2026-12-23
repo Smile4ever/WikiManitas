@@ -1,8 +1,8 @@
 <script>
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
-  import { shared, say, call, inField, letter, isApproveKey } from './shared.svelte.js';
-  import { alreadyOpen, open } from './tabs.svelte.js';
+  import { saving, say, call, inField, letter, isApproveKey } from './shared.svelte.js';
+  import { alreadyOpen, open, refreshed } from './tabs.svelte.js';
   import Points from './Points.svelte';
   import PageDetail from './PageDetail.svelte';
   let { tab } = $props();
@@ -14,11 +14,21 @@
   const open_ = $derived(p && ['ready', 'trial'].includes(p.status));
   async function run(point, what) { helpBusy = true; await detail?.point(point, what); helpBusy = false; }
   // Another screen can ask to open a tool right away.
-  $effect(() => { if (detail && open_ && tab.s.help) { const h = tab.s.help; delete tab.s.help; detail.point({}, h); } });
+  $effect(() => { if (detail && open_ && tab.s.help) { const h = tab.s.help; delete tab.s.help; if (h === 'ai') run(tab.s.points[0], h); else detail.point({}, h); } });
   let unfinished = $state([]);
   async function load() {
+    // Opened from a link: only the title is known.
+    if (!tab.s.id && tab.s.title) { title = tab.s.title; delete tab.s.title; await begin(title); if (tab.s.id || !missing) return; }
     if (!tab.s.id) { unfinished = (await call('overview', { wiki: tab.wiki }))?.single ?? []; return; }
-    try { p = await invoke('page', { id: tab.s.id }); tab.name = p.title; }
+    try {
+      let r = await invoke('page', { id: tab.s.id });
+      // After a refresh, take the newest version from the wiki. The core keeps unfinished work.
+      if (refreshed(tab.id) && r.status === 'ready') {
+        await invoke('single_open', { wiki: tab.wiki, title: r.title, fresh: false, create: false }).catch((e) => { if (!String(e).startsWith('This page does not exist: ')) say(e, true); });
+        r = await invoke('page', { id: tab.s.id });
+      }
+      p = r; tab.name = p.title;
+    }
     catch { tab.s = {}; await load(); }
   }
   let missing = $state('');
@@ -34,9 +44,7 @@
     await load();
   }
   async function approve(p, text, summary, minor, computed) {
-    shared.saving++;
-    try { say(await invoke('page_approve', { id: p.id, text, summary, minor, computed })); } catch (e) { say(e, true); }
-    shared.saving--;
+    await saving('page_approve', p, { text, summary, minor, computed });
     await load();
   }
   async function reverting(p) {

@@ -1,9 +1,20 @@
 import { invoke } from '@tauri-apps/api/core';
 import { tm } from './i18n.js';
 // Shared state of the window: one running task, one status line.
-export const shared = $state({ busy: false, progress: null, text: '', error: false, inst: null, saving: 0, quarry: null });
+export const shared = $state({ busy: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, accounts: [], logins: {} });
 export function say(text, error = false) { shared.text = tm(String(text)); shared.error = error; }
 export async function loadInst() { shared.inst = await invoke('settings'); }
+/** Tries to log in, and remembers per account: 'ok', 'busy' or what went wrong. */
+export async function checkAccount(login) {
+  shared.logins[login] = 'busy';
+  try { await invoke('account_check', { login }); shared.logins[login] = 'ok'; } catch (e) { shared.logins[login] = String(e); }
+}
+/** The accounts, and whether those in use are logged in. */
+export async function loadAccounts() {
+  shared.accounts = await invoke('accounts');
+  shared.logins = {};
+  await Promise.all(shared.accounts.filter((a) => a.hand || a.bot).map((a) => checkAccount(a.login)));
+}
 /** Runs a long command with progress. Returns true if it succeeded. */
 export async function runCommand(cmd, args = {}, quiet = false) {
   if (shared.busy) return false;
@@ -12,6 +23,20 @@ export async function runCommand(cmd, args = {}, quiet = false) {
   try { const r = await invoke(cmd, args); if (!quiet) say(r); return true; }
   catch (e) { say(e, true); return false; }
   finally { shared.busy = false; shared.progress = null; }
+}
+/** This page needs no more attention: take it out of the list of failed saves. */
+export function settled(id) { if (shared.failed.some((x) => x.id === id)) shared.failed = shared.failed.filter((x) => x.id !== id); }
+/** Saves a page in the background. What fails stays on the screen, also when the next save succeeds. */
+export async function saving(cmd, page, args = {}) {
+  shared.saving++;
+  try { const r = await invoke(cmd, { id: page.id, ...args }); settled(page.id); say(r); }
+  catch (e) {
+    const text = String(e);
+    settled(page.id);
+    shared.failed.push({ id: page.id, text: text.startsWith(page.title) ? text : `${page.title}: ${text}` });
+    say('');
+  }
+  shared.saving--;
 }
 /** Short command: errors go to the status line. */
 export async function call(cmd, args = {}) {

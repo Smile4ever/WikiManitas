@@ -4,13 +4,14 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { shared, say, call } from './shared.svelte.js';
   import { pagediff } from './pagediff.js';
+  import { previewPage } from './preview.js';
   import Dplinks from './Dplinks.svelte';
   import Diff from './Diff.svelte';
   import Toolbar from './Toolbar.svelte';
+  import Confirm from './Confirm.svelte';
   let { p, approve, modify, reverting, single = false, againOpen } = $props();
   const oldDraft = untrack(() => { try { return p.drafttext ? JSON.parse(p.drafttext) : null; } catch { return null; } });
   let reason = $state('');
-  let sure = $state(false);
   let earlier = $state([]);
   if (untrack(() => single)) invoke('summaries', { wiki: p.wiki }).then((r) => (earlier = r), () => {});
 
@@ -53,14 +54,15 @@
       ownSummary = s;
     });
   });
-  let view = $state(untrack(() => (single && p.status === 'ready' ? 'editing' : 'diff')));
+  // Once a single page is published, you see the article itself.
+  let view = $state(untrack(() => (!single ? 'diff' : p.status === 'ready' ? 'editing' : p.status === 'published' && p.updated ? 'example' : 'diff')));
   let rows = $state.raw([]);
   let extra = $state([]);
   let html = $state('');
   let field = $state();
   const open = $derived(p.status === 'ready' || p.status === 'trial');
   const trial = $derived(shared.inst?.testmode);
-  const can = $derived(open && text.trim() && text !== p.old && summary.trim() && !(trial && p.status === 'trial'));
+  const can = $derived(open && text.trim() && text !== p.old && summary.trim() && !(trial && p.status === 'trial' && text === p.updated && summary === p.summary && minor === p.minor));
   const hasText = $derived(!!(p.old || p.updated || (single && text)));
 
   $effect(() => {
@@ -76,13 +78,15 @@
   async function choose(w) {
     view = view === w ? 'diff' : w;
     if (view === 'editing') { await tick(); field?.focus(); }
-    if (view === 'example') {
-      html = '';
-      const r = await call('example', { id: p.id, text });
-      if (r === undefined) { view = 'diff'; return; }
-      html = `<style>body{font:15px/1.6 sans-serif;color:#202122;background:#fff;margin:16px;overflow-wrap:anywhere}a{color:#36c;text-decoration:none;pointer-events:none}a.new{color:#d73333}table{border-collapse:collapse;font-size:14px}.wikitable td,.wikitable th{border:1px solid #a2a9b1;padding:4px 8px}.infobox,.tright,figure{float:right;clear:right;margin:0 0 12px 16px;max-width:300px}img{max-width:100%;height:auto}.reference{font-size:.75em}</style>${r.replace(/(src(?:set)?=")\/\//g, '$1https://')}`;
-    }
+    if (view === 'example') await loadExample();
   }
+  async function loadExample() {
+    html = '';
+    const r = await call('example', { id: p.id, text });
+    if (r === undefined) { view = 'diff'; return; }
+    html = previewPage(r);
+  }
+  if (untrack(() => view) === 'example') loadExample();
   // Unfinished work is kept, also when you switch pages or close the app.
   let last = untrack(() => p.drafttext);
   let dropped = false;
@@ -97,7 +101,13 @@
   }
   $effect(() => { const c = draft(); const h = setTimeout(() => save(c), 400); return () => clearTimeout(h); });
   onDestroy(() => save(draft()));
-  const ok = () => { if (can) { dropped = true; approve(p, text, summary, minor, computed); } };
+  const ok = () => { if (can && !dropped) { dropped = true; approve(p, text, summary, minor, computed); } };
+  // Ctrl+Enter is handled by the screen around this one.
+  function summaryKey(e) {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.isComposing) return;
+    e.preventDefault();
+    ok();
+  }
   const reject = () => { dropped = true; modify(p, 'rejected', reason); };
   const again = () => { dropped = true; modify(p, 'waiting'); };
   function begin() { choice = [...beginChoice]; minor = p.minor; computed = alongChoices(beginChoice); text = computed; ownSummary = summaryAlong(beginChoice); summary = ownSummary; }
@@ -118,13 +128,13 @@
 </script>
 
 {#snippet finish()}
-  <label class="sam">Edit summary<input bind:value={summary} maxlength="500" list={earlier.length ? 'earlier' : undefined} /></label>
-  {#if earlier.length}<datalist id="earlier">{#each earlier as e}<option value={e}></option>{/each}</datalist>{/if}
   <label class="checkrow"><input type="checkbox" bind:checked={minor} /> Minor edit</label>
+  <label class="sam">Edit summary<input bind:value={summary} maxlength="500" list={earlier.length ? 'earlier' : undefined} onkeydown={summaryKey} /></label>
+  {#if earlier.length}<datalist id="earlier">{#each earlier as e}<option value={e}></option>{/each}</datalist>{/if}
 {/snippet}
 
 <section aria-label={p.title}>
-  <div class="content" class:full={single && view === 'editing'}>
+  <div class="content" class:full={single && view !== 'diff'}>
     <h2>{p.title}</h2>
     <p class="muted">
       {p.actions.join('; ')}{p.actions.length ? '.' : ''}
@@ -144,7 +154,7 @@
     {/if}
 
     {#if view === 'editing'}
-      <Toolbar bind:this={bar} {field} bind:text bind:summary title={p.title} help={single} />
+      <Toolbar bind:this={bar} {field} bind:text bind:summary title={p.title} original={single ? p.old : undefined} help={single} />
       <textarea class="mono" rows={single ? 24 : 18} bind:this={field} bind:value={text} aria-label="New text of the page" lang={p.wiki ? undefined : 'nl'} dir={p.wiki ? 'auto' : undefined} spellcheck="true"></textarea>
     {:else if view === 'example'}
       {#if html}<iframe title="Preview of {p.title}" sandbox="" srcdoc={html}></iframe>{:else}<p class="muted">Loading preview</p>{/if}
@@ -163,14 +173,13 @@
       <button class="main" disabled={!can} onclick={ok}>{single ? (trial ? 'Save (test)' : 'Publish') : trial ? 'Approve (test)' : 'Approve and publish'}</button>
       <button aria-pressed={view === 'editing'} onclick={() => { if (!single || view !== 'editing') choose('editing'); }}>Edit</button>
       {#if single}<button aria-pressed={view === 'diff'} disabled={text === p.old} onclick={() => (view = 'diff')}>Difference</button>{/if}
-      {#if !single}<button onclick={reject}>Reject</button>{:else if text !== p.old || p.updated !== p.old}<button onclick={() => { if (!sure) { sure = true; return; } dropped = true; againOpen(); }}>{sure ? 'Yes, discard my changes' : 'Start over'}</button>{#if sure}<button onclick={() => (sure = false)}>Keep</button>{/if}{/if}
+      {#if !single}<button onclick={reject}>Reject</button>{:else if text !== p.old || p.updated !== p.old}<Confirm label="Start over" yes={'Yes, discard my changes'} action={() => { dropped = true; againOpen(); }} />{/if}
     {/if}
     {#if hasText}<button aria-pressed={view === 'example'} onclick={() => choose('example')}>Preview</button>{/if}
     {#if single && !open}<button onclick={againOpen}>Edit latest version</button>{/if}
     {#if !single && !['waiting', 'published', 'saving', 'reverted'].includes(p.status)}<button onclick={again}>{p.is_list ? 'Discard proposal' : 'Recalculate'}</button>{/if}
     {#if p.status === 'published' && p.new_revision}
-      <button onclick={() => (sure ? reverting(p) : (sure = true))}>{sure ? 'Yes, revert on Wikipedia' : 'Revert'}</button>
-      {#if sure}<button onclick={() => (sure = false)}>Cancel</button>{/if}
+      <Confirm label="Revert" yes={'Yes, revert on Wikipedia'} action={() => reverting(p)} />
     {/if}
     {#if open}<span class="muted">F1 shows shortcuts</span>{/if}
   </footer>
@@ -181,8 +190,10 @@
   .content { flex: 1; overflow-y: auto; padding: 14px 20px 22px; }
   .full { display: flex; flex-direction: column; }
   .full textarea { flex: 1; min-height: 220px; resize: none; }
+  .full iframe { flex: 1; height: auto; min-height: 300px; }
   .single { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: end; padding: 8px 20px 10px; border-top: 1px solid var(--edge); }
   .single .sam { flex: 1 1 340px; margin: 0; }
+  .content .checkrow { margin-top: 16px; font-size: 14px; }
   .single .checkrow { padding-bottom: 7px; font-size: 14px; }
   h2 { font-size: 21px; line-height: 1.25; }
   .problem { background: var(--choose); }

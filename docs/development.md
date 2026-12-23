@@ -83,6 +83,7 @@ The interface is in `src/`, one Svelte file per screen. The backend is in `src-t
 | File | Contents |
 |---|---|
 | `lib.rs` | start, settings, keychain, and the list of commands the interface can call |
+| `accounts.rs` | Wikipedia accounts: logging in, switching, passwords in the keychain |
 | `workbench.rs` | tasks, queue, calculating and approving proposals, log |
 | `rules.rs` | find and replace, corrections, categories, AutoWikiBrowser import |
 | `templates.rs`, `templatehelp.rs` | templates and their parameters; help from TemplateData |

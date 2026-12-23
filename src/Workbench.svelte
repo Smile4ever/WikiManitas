@@ -1,28 +1,26 @@
 <script>
   import { tm } from './i18n.js';
-  import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
-  import { shared, say, runCommand, call, inField, digit, letter, isApproveKey } from './shared.svelte.js';
+  import { shared, say, saving, settled, runCommand, call, inField, digit, letter, isApproveKey } from './shared.svelte.js';
+  import { tabs, NAMES, choose as chooseTab, closetab, open } from './tabs.svelte.js';
   import List from './List.svelte';
   import Rules from './Rules.svelte';
   import PageDetail from './PageDetail.svelte';
   import Insight from './Insight.svelte';
+  import Confirm from './Confirm.svelte';
   let { tab } = $props();
   const begin = untrack(() => ({ ...tab.s }));
 
   const FILTERS = [['ready', 'To review'], ['trial', 'Approved (test)'], ['published', 'Published'], ['reverted', 'Reverted'], ['rejected', 'Rejected'], ['skipped', 'Skipped'], ['error', 'Error']];
   let tasks = $state([]);
+  let loaded = $state(false);
   let taskId = $state(null);
   let step = $state(begin.step ?? 'list');
   let name = $state('');
   let config = $state(null);
   let dirty = $state(false);
-  let sure = $state(false);
-  let sureAll = $state(false);
   async function revertAll() {
-    if (!sureAll) { sureAll = true; return; }
-    sureAll = false;
     await runCommand('task_revert', { id: taskId });
     chosen = null; await load();
   }
@@ -36,32 +34,47 @@
   $effect(() => { if (step === 'insight' && task) call('task_insight', { id: task.id }).then((r) => (insight = r ?? null)); });
   const task = $derived(tasks.find((t) => t.id === taskId));
   // Only the place stays in memory, not the list or the text.
-  $effect(() => { tab.s = { task: taskId, step, filter, chosen }; if (name) tab.name = name; });
+  $effect(() => {
+    if (!loaded) return;
+    tab.s = { task: taskId, step, filter, chosen };
+    tab.name = taskId ? name || tab.name : NAMES.workbench;
+  });
   const tally = $derived(task?.counts ?? {});
 
   async function load() {
     const r = await call('tasks', { wiki: tab.wiki });
     if (!r) return;
     tasks = r;
-    if (!config && tasks.some((t) => t.id === begin.task)) { choose(begin.task); chosen = begin.chosen ?? null; }
-    else if (!tasks.some((t) => t.id === taskId)) choose(tasks[0]?.id ?? null);
+    if (!loaded && tasks.some((t) => t.id === begin.task)) { choose(begin.task); chosen = begin.chosen ?? null; }
+    else if (!tasks.some((t) => t.id === taskId)) choose(null);
+    loaded = true;
     await loadRows();
   }
   function choose(id) {
-    taskId = id; sure = false; dirty = false; chosen = null; page = null;
+    taskId = id; dirty = false; chosen = null; page = null;
     const t = tasks.find((x) => x.id === id);
     name = t?.name ?? ''; config = t ? structuredClone($state.snapshot(t.config)) : null;
   }
-  async function swap(e) {
-    const id = Number(e.target.value);
-    if (dirty) await save();
-    choose(id); await loadRows();
+  /** From the list of tasks. A task that is already open in another tab stays there. */
+  async function enter(id) {
+    const other = tabs.list.find((t) => t.kind === 'workbench' && t.id !== tab.id && t.s.task === id);
+    // After choosing, `tab` is the other tab.
+    if (other) { const own = tab.id; chooseTab(other.id); closetab(own); return; }
+    choose(id); step = tasks.find((t) => t.id === id)?.counts.ready ? 'reviewing' : 'list'; filter = 'ready';
+    await loadRows();
+  }
+  async function overview() {
+    if (dirty && !(await save()) && dirty) return;
+    choose(null); await load();
   }
   async function updated(since) {
     if (dirty) await save();
     const id = await call('task_new', { wiki: tab.wiki, name: since ? `Copy of ${name}` : `Task ${tasks.length + 1}`, config: since ? $state.snapshot(config) : null });
     if (id === undefined) return;
-    await load(); choose(id); step = since ? 'rules' : 'list'; await loadRows();
+    const to = since ? 'rules' : 'list';
+    // A tab is one task, so the task that is open here keeps its tab.
+    if (taskId) { open('workbench', { task: id, step: to }, NAMES.workbench, tab.wiki); return; }
+    await load(); choose(id); step = to; await loadRows();
   }
   async function save() {
     const errors = await call('task_save', { id: taskId, name, config: $state.snapshot(config) });
@@ -72,7 +85,6 @@
     return errors.length === 0;
   }
   async function dropped() {
-    if (!sure) { sure = true; return; }
     if ((await call('task_delete', { id: taskId })) === undefined && shared.error) return;
     taskId = null; dirty = false; say('Task deleted.'); await load();
   }
@@ -110,21 +122,17 @@
   // The user can go on at once; saving runs in the background, with the configured pause.
   async function approve(p, text, summary, minor, computed) {
     const v = next();
-    shared.saving++;
-    try { say(await invoke('page_approve', { id: p.id, text, summary, minor, computed })); }
-    catch (e) { say(e, true); }
-    shared.saving--;
+    await saving('page_approve', p, { text, summary, minor, computed });
     await v; await load();
   }
   async function reverting(p) {
-    shared.saving++;
-    try { say(await invoke('page_revert', { id: p.id })); } catch (e) { say(e, true); }
-    shared.saving--;
+    await saving('page_revert', p);
     chosen = null; await load();
   }
   async function modify(p, status, reason = '') {
     const v = next();
     await call('page_status', { id: p.id, status, reason });
+    settled(p.id);
     if (!shared.error) say(status === 'waiting' ? `${p.title}: will be recalculated in the next round.` : `${p.title}: rejected.`);
     await v; await load();
   }
@@ -157,7 +165,19 @@
 
 <svelte:window onkeydown={onkey} />
 
-{#if !task}
+{#if !loaded}<p></p>
+{:else if !task && tasks.length}
+  <section class="tasks">
+    <header><h2>Tasks</h2><button class="main" onclick={() => updated(false)}>New task</button></header>
+    <ul>{#each tasks as t (t.id)}
+      {@const total = Object.values(t.counts).reduce((a, b) => a + b, 0)}
+      <li><button onclick={() => enter(t.id)}>
+        <span class="what"><strong dir="auto">{t.name}</strong><span class="muted" dir="auto">{t.first.join(', ')}{total > t.first.length ? ', …' : ''}</span></span>
+        <span class="numbers">{#if t.counts.ready}<strong>{'To review'}: {t.counts.ready}</strong>{/if}<span class="muted">{'Pages'}: {total}</span></span>
+      </button></li>
+    {/each}</ul>
+  </section>
+{:else if !task}
   <section class="empty">
     <h2>Start with a task</h2>
     <p>A task is a list of pages with the edits you want to make to them. You see every change before it is saved.</p>
@@ -165,15 +185,14 @@
   </section>
 {:else}
   <div class="bar">
-    <label class="choose"><span class="hidden">Task</span><select value={taskId} onchange={swap}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label>
+    <h2 class="title" dir="auto" title={name}>{name}</h2>
     <div class="steps" role="group" aria-label="Steps">
       <button aria-current={step === 'list' ? 'step' : undefined} onclick={() => (step = 'list')}>1. List ({Object.values(tally).reduce((a, b) => a + b, 0)})</button>
       <button aria-current={step === 'rules' ? 'step' : undefined} onclick={() => (step = 'rules')}>2. Edits{dirty ? ' (not saved)' : ''}</button>
       <button aria-current={step === 'reviewing' ? 'step' : undefined} onclick={() => (step = 'reviewing')}>3. Review ({tally.ready ?? 0})</button>
       <button aria-current={step === 'insight' ? 'step' : undefined} onclick={() => (step = 'insight')}>Insight</button>
     </div>
-    <span class="space"></span>
-    <button onclick={() => updated(false)}>New task</button>
+    <div class="right"><button onclick={overview}>All tasks</button><button onclick={() => updated(false)}>New task</button></div>
   </div>
 
   {#if step === 'list'}
@@ -186,8 +205,7 @@
       <button class="main" disabled={!dirty} onclick={save}>Save</button>
       <button onclick={() => updated(true)}>Copy</button>
       <button onclick={() => exportfile('task')} disabled={dirty}>Export</button>
-      <button onclick={dropped}>{sure ? 'Yes, delete, including the log' : 'Remove'}</button>
-      {#if sure}<button onclick={() => (sure = false)}>Keep</button>{/if}
+      {#key taskId}<Confirm label="Remove" yes={'Yes, delete, including the log'} action={dropped} />{/key}
     </div>
     <div class="role">{#key taskId}<Rules wiki={tab.wiki} bind:config vies={() => (dirty = true)} />{/key}</div>
   {:else}
@@ -200,10 +218,10 @@
     </div>
     <main>
       <nav aria-label="Pages">
-        <label><span class="muted">Show</span><select bind:value={filter} onchange={() => { chosen = null; sureAll = false; loadRows(); }}>{#each FILTERS as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}</select></label>
-        {#if filter === 'published' && tally.published}<p class="all"><button disabled={shared.busy || shared.inst?.testmode} onclick={revertAll}>{sureAll ? `Yes: revert all ${tally.published} on Wikipedia` : `Revert everything (${tally.published})`}</button>{#if sureAll}<button onclick={() => (sureAll = false)}>Cancel</button>{/if}</p>{/if}
+        <label><span class="muted">Show</span><select bind:value={filter} onchange={() => { chosen = null; loadRows(); }}>{#each FILTERS as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}</select></label>
+        {#if filter === 'published' && tally.published}<p class="all">{#key taskId}<Confirm label={`Revert everything (${tally.published})`} yes={`Yes: revert all ${tally.published} on Wikipedia`} disabled={shared.busy || shared.inst?.testmode} action={revertAll} />{/key}</p>{/if}
         <ul>{#each rows as r (r.id)}
-          <li><button class="row" aria-current={r.id === chosen} onclick={() => show(r.id)}><strong>{r.title}</strong><span class="muted">{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
+          <li><button class="row" data-page={r.title} aria-current={r.id === chosen} onclick={() => show(r.id)}><strong>{r.title}</strong><span class="muted">{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
         {/each}</ul>
       </nav>
       {#if page}
@@ -221,7 +239,21 @@
 
 <style>
   .space { flex: 1; }
-  .choose select { max-width: 260px; }
+  .title { max-width: 360px; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tasks { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 26px; border-top: 1px solid var(--edge); }
+  .tasks > * { max-width: 760px; }
+  .tasks header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .tasks h2 { font-size: 20px; }
+  .tasks ul { margin-top: 14px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+  .tasks li + li { border-top: 1px solid var(--edge); }
+  .tasks li button { width: 100%; display: flex; align-items: center; gap: 20px; text-align: start; border: 0; border-radius: 0; padding: 10px 16px; }
+  .tasks li button:hover { background: var(--choose); }
+  .tasks li button:focus-visible { outline-offset: -3px; }
+  .what { flex: 1; min-width: 0; display: grid; }
+  .what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .what .muted, .numbers { font-size: 13px; }
+  .numbers { flex: none; display: grid; text-align: end; }
+  .right { display: flex; gap: 8px; margin-inline-start: auto; }
   .steps { display: flex; gap: 4px; }
   .steps button { background: none; }
   .steps button[aria-current='step'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }

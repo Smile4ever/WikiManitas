@@ -60,6 +60,14 @@ fn start_like(u: &Url) -> bool {
     ["nl", "en", "home", "index.html", "index.php"].contains(&u.path().trim_matches('/').to_lowercase().as_str())
 }
 
+/// A domain that is for sale has often had other owners since. Only a version from around the access date is
+/// certain enough; the newest one can be a parked page or a completely different site.
+fn from_then(date: &str, year: Option<&str>) -> bool {
+    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{4}").unwrap());
+    let number = |s: &str| YEAR.find(s).and_then(|m| m.as_str().parse::<i32>().ok());
+    matches!((number(date), year.and_then(number)), (Some(a), Some(b)) if (a - b).abs() <= 1)
+}
+
 /// Parameters at the top level of one template.
 fn parameters(s: &str) -> Vec<(String, String)> {
     let (mut deep, mut l, mut v) = (0i32, 0, vec![]);
@@ -114,12 +122,22 @@ pub fn with_archive(template: &str, archive: &str, date: &str) -> String {
     format!("{inside}{s}|archiefurl={archive}{s}|archiefdatum={date}{s}|dodeurl=ja{slot}}}}}")
 }
 
-async fn archive(http: &reqwest::Client, url: &str, year: Option<&str>, infull: bool) -> Option<(String, String)> {
+/// Ok(None) if there is no archived version, Err if the Internet Archive could not tell.
+async fn archive(http: &reqwest::Client, url: &str, year: Option<&str>, infull: bool) -> Result<Option<(String, String)>, ()> {
     let base = if cfg!(debug_assertions) { std::env::var("WIKIMANITAS_ARCHIVE").ok() } else { None }.unwrap_or("https://archive.org/wayback/available".into());
     let mut q = vec![("url", url)];
     q.extend(year.map(|j| ("timestamp", j)));
-    let v: Value = http.get(base).query(&q).send().await.ok()?.json().await.ok()?;
-    let s = &v["archived_snapshots"]["closest"];
+    let r = http.get(base).query(&q).send().await.and_then(|r| r.error_for_status()).map_err(|_| ())?;
+    snapshot(&r.json().await.map_err(|_| ())?, infull)
+}
+fn snapshot(v: &Value, infull: bool) -> Result<Option<(String, String)>, ()> {
+    // During a failure it also answers with an empty list and an error.
+    if !v["archived_snapshots"].is_object() || !v["error"].is_null() {
+        return Err(());
+    }
+    Ok(closest(&v["archived_snapshots"]["closest"], infull))
+}
+fn closest(s: &Value, infull: bool) -> Option<(String, String)> {
     let ts = s["timestamp"].as_str().filter(|t| t.len() >= 8 && t.is_ascii())?;
     if s["available"] != true || s["status"].as_str() != Some("200") {
         return None;
@@ -131,7 +149,7 @@ async fn archive(http: &reqwest::Client, url: &str, year: Option<&str>, infull: 
 /// Returns the new text, the number of repaired links and notes.
 pub async fn repair(text: &str, templates: bool, plain: bool, local: bool) -> (String, usize, Vec<String>) {
     const MAX: usize = 60;
-    enum Result { Good, Repaired(String, String, bool), NoneArchive, Quiet }
+    enum Result { Good, Repaired(String, String, bool), NoneArchive, NoAnswer, ForSale, Quiet }
     let mut every = if templates { locate(text) } else { vec![] };
     if plain {
         every.extend(locate_plain(text));
@@ -152,20 +170,27 @@ pub async fn repair(text: &str, templates: bool, plain: bool, local: bool) -> (S
         tasks.spawn(async move {
             let _p = slot.acquire_owned().await;
             // Other errors can be temporary or block bots; we only report those.
-            let quiet = match source::condition(&l.url, local).await {
-                Ok((404 | 410, _)) => false,
-                Ok((200, to)) if silently_gone(&l.url, &to) => true,
+            let (quiet, for_sale) = match source::condition(&l.url, local).await {
+                Ok(c) if c.for_sale => (false, true),
+                Ok(c) if matches!(c.status, 404 | 410) => (false, false),
+                Ok(c) if c.status == 200 && silently_gone(&l.url, &c.to) => (true, false),
                 Ok(_) => return (l, Result::Good),
                 Err(_) => return (l, Result::Quiet),
             };
             let year = YEAR.find(&l.accessed).map(|m| m.as_str().to_string());
             // Same notation as the other date in the template; without an example the recommended YYYY-MM-DD.
             let infull = l.accessed.chars().any(char::is_alphabetic);
+            if for_sale && year.is_none() {
+                return (l, Result::ForSale);
+            }
             let u = match archive(&http, &l.url, year.as_deref(), infull).await {
-                Some((a, d)) => Result::Repaired(a, d, quiet),
+                Ok(Some((_, d))) if for_sale && !from_then(&d, year.as_deref()) => Result::ForSale,
+                Ok(None) if for_sale => Result::ForSale,
+                Err(()) => Result::NoAnswer,
+                Ok(Some((a, d))) => Result::Repaired(a, d, quiet),
                 // Without an archive, a silent redirect is too uncertain to report as dead.
-                None if quiet => Result::Good,
-                None => Result::NoneArchive,
+                Ok(None) if quiet => Result::Good,
+                Ok(None) => Result::NoneArchive,
             };
             (l, u)
         });
@@ -193,6 +218,8 @@ pub async fn repair(text: &str, templates: bool, plain: bool, local: bool) -> (S
                 }
             }
             Result::NoneArchive => notes.push(format!("Dead, without an archived version: {}", l.url)),
+            Result::NoAnswer => notes.push(format!("The Internet Archive did not respond. Try this link again later: {}", l.url)),
+            Result::ForSale => notes.push(format!("The domain is for sale. Look for an archived version from before that yourself: {}", l.url)),
             Result::Quiet => notes.push(format!("Not responding, not changed: {}", l.url)),
             Result::Good => {}
         }
@@ -215,6 +242,38 @@ mod tests {
     fn plain_links() {
         let v = locate_plain("[http://a.be/x Titel 2009] <ref> http://b.be/y </ref> {{X|[http://c.be z]}} [[http://d.be]] http://e.be [https://web.archive.org/web/1/x y] <ref>Zie http://f.be</ref> <!-- [http://g.be] -->");
         assert_eq!(v.iter().map(|l| (l.url.as_str(), l.kind)).collect::<Vec<_>>(), [("http://a.be/x", Kind::Brackets), ("http://b.be/y", Kind::Address), ("http://d.be", Kind::Brackets)]);
+    }
+    #[test]
+    fn archive_out_of_order() {
+        use serde_json::json;
+        assert_eq!(snapshot(&json!({"archived_snapshots": {}}), false), Ok(None));
+        assert_eq!(snapshot(&json!({"archived_snapshots": {}, "error": {"code": "timeout"}}), false), Err(()));
+        assert_eq!(snapshot(&json!({"message": "busy"}), false), Err(()));
+        let v = json!({"archived_snapshots": {"closest": {"available": true, "status": "200", "timestamp": "20090601120000", "url": "http://w/1"}}});
+        assert_eq!(snapshot(&v, false), Ok(Some(("https://w/1".into(), "2009-06-01".into()))));
+    }
+    #[test]
+    fn version_from_then() {
+        for (d, y, v) in [("1 juni 2009", Some("2009"), true), ("2010-01-03", Some("2009"), true), ("2023-08-16", Some("2009"), false), ("2023-08-16", None, false)] {
+            assert_eq!(from_then(d, y), v, "{d} {y:?}");
+        }
+    }
+    #[tokio::test]
+    async fn reports_domain_for_sale() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let s = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", s.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut c, _)) = s.accept().await {
+                let _ = c.read(&mut [0; 2048]).await;
+                let h = r#"<html><head><script>window.onload=function(){window.location.href="/lander"}</script></head></html>"#;
+                let _ = c.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{h}", h.len()).as_bytes()).await;
+            }
+        });
+        let t = format!("* [{url} Officiële website]");
+        let (text, n, notes) = repair(&t, true, true, true).await;
+        assert_eq!((text, n), (t, 0));
+        assert_eq!(notes, [format!("The domain is for sale. Look for an archived version from before that yourself: {url}")]);
     }
     #[test]
     fn quiet_redirect() {

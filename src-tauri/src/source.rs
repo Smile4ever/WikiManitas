@@ -56,18 +56,54 @@ pub fn is_in_page(html: &str, quote: &str) -> bool {
     normal(&html_escape::decode_html_entities(&t)).contains(&c)
 }
 
-/// HTTP status and final address after redirects, without reading the content.
-pub async fn condition(url: &str, local: bool) -> Result<(u16, String), String> {
+/// Sites that only sell or park domain names.
+const SELLERS: [&str; 11] = ["forsale.godaddy.com", "afternic.com", "hugedomains.com", "sedo.com", "sedoparking.com", "dan.com", "parkingcrew.net", "bodis.com", "buydomains.com", "domainmarket.com", "undeveloped.com"];
+
+fn sold_at(from: &Url, to: &Url) -> bool {
+    let at = |u: &Url, s: &str| u.host_str().is_some_and(|h| h == s || h.strip_suffix(s).is_some_and(|x| x.ends_with('.')));
+    // A link to such a site itself is an ordinary link.
+    SELLERS.iter().any(|s| at(to, s) && !at(from, s))
+}
+
+/// Parked pages answer with 200. Only code counts, so that an article about domain trading is not a match.
+fn parked(html: &str) -> bool {
+    static CODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)location(?:\.href)?\s*=\s*["']/lander\b|window\.LANDER_SYSTEM|<(?:script|link|i?frame|meta)\b[^>]*(?:/parking-lander/|/adsense/domains/caf\.js|\b(?:sedoparking\.com|parkingcrew\.net|forsale\.godaddy\.com|hugedomains\.com/domain_profile))"#).unwrap());
+    CODE.is_match(html)
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Condition {
+    pub status: u16,
+    /// Address after redirects
+    pub to: String,
+    pub for_sale: bool,
+}
+
+/// HTTP status and final address after redirects, and whether the domain is for sale. Reads only the start of the page.
+pub async fn condition(url: &str, local: bool) -> Result<Condition, String> {
+    const START: usize = 64_000;
     let mut u = Url::parse(url).map_err(|_| "Invalid URL".to_string())?;
     let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(20))
         .user_agent("Mozilla/5.0 (compatible; WikiManitas link check)").build().map_err(|e| e.to_string())?;
+    let from = u.clone();
     for _ in 0..8 {
+        // These sites often block bots, so the address is enough.
+        if sold_at(&from, &u) {
+            return Ok(Condition { status: 200, to: u.to_string(), for_sale: true });
+        }
         if !allowed(&u, local).await {
             return Err("Cannot be reached at a public address".into());
         }
-        let r = http.get(u.clone()).send().await.map_err(|_| "Does not load".to_string())?;
+        let mut r = http.get(u.clone()).send().await.map_err(|_| "Does not load".to_string())?;
         if !r.status().is_redirection() {
-            return Ok((r.status().as_u16(), u.to_string()));
+            let mut b = vec![];
+            if r.status().is_success() && r.headers().get("content-type").and_then(|h| h.to_str().ok()).is_some_and(|k| k.to_lowercase().contains("html")) {
+                while b.len() < START {
+                    let Ok(Some(c)) = r.chunk().await else { break };
+                    b.extend_from_slice(&c);
+                }
+            }
+            return Ok(Condition { status: r.status().as_u16(), to: u.to_string(), for_sale: parked(&String::from_utf8_lossy(&b)) });
         }
         let l = r.headers().get("location").and_then(|h| h.to_str().ok()).ok_or("Broken redirect")?;
         u = u.join(l).map_err(|_| "Broken redirect".to_string())?;
@@ -151,6 +187,24 @@ mod tests {
     fn reads_one_page() {
         let (t, x) = readable("<html><head><title>Tram &amp; bus</title><style>x</style></head><body><nav>menu</nav><h1>Kop</h1><p>De <b>tram</b> rijdt.</p><script>a()</script></body>");
         assert_eq!((t.as_str(), x.as_str()), ("Tram & bus", "Kop\nDe tram rijdt."));
+    }
+    #[test]
+    fn domain_for_sale() {
+        for (h, v) in [
+            (r#"<!DOCTYPE html><html><head><script>window.onload=function(){window.location.href="/lander"}</script></head></html>"#, true),
+            (r#"<script defer="defer" src="https://img1.wsimg.com/parking-lander/static/js/main.js"></script>"#, true),
+            (r#"<script src="https://www.google.com/adsense/domains/caf.js?abp=1"></script>"#, true),
+            (r#"<p>This domain is for sale at <a href="https://sedoparking.com/x">sedoparking.com</a></p>"#, false),
+            (r#"<script>location.href="/landerneau"</script><script src="https://www.google.com/adsense/x.js"></script>"#, false),
+        ] {
+            assert_eq!(parked(h), v, "{h}");
+        }
+        for (a, b, v) in [
+            ("http://upla.net/", "https://forsale.godaddy.com/forsale/upla.net", true), ("http://x.be/", "https://www.hugedomains.com/domain_profile.cfm?d=x", true),
+            ("http://sedo.com/a", "https://www.sedo.com/b", false), ("http://x.be/", "https://jordan.com/", false),
+        ] {
+            assert_eq!(sold_at(&Url::parse(a).unwrap(), &Url::parse(b).unwrap()), v, "{a} {b}");
+        }
     }
     #[tokio::test]
     async fn refuses_own_network() {

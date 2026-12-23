@@ -4,12 +4,15 @@ Uitgebreide uitleg in het Nederlands. Installeren staat in de [README](../README
 
 ## Eerste gebruik
 
-1. Vul bij Instellingen je botgebruikersnaam en botwachtwoord in (Speciaal:BotWachtwoorden).
-2. Kies de AI-route, als je AI wilt gebruiken:
+De eerste keer loopt de app vier stappen met je door. Je kunt ze later opnieuw tonen via Instellingen, onder "Over WikiManitas".
+
+1. **Taal.**
+2. **Aanmelden bij Wikipedia.** De app opent Speciaal:BotWachtwoorden voor je; maak er een botwachtwoord en vul het in. Zonder account kun je alles uitproberen, maar niets publiceren.
+3. **AI, als je dat wilt.** Kies de route en het model:
    - **Claude Code:** installeer het zelf en voer `claude auth login` uit. De app start `claude -p` en ziet je aanmeldgegevens niet.
    - **Anthropic API:** vul een sleutel in. API-tegoed van je Claude-abonnement werkt met een sleutel van de gekoppelde Console-organisatie.
    - Je kunt de API ook laten overnemen als Claude Code zijn limiet bereikt. Dat staat standaard uit.
-3. Werk eerst in proefmodus. Die staat standaard aan en publiceert niets.
+4. **Proefmodus of publiceren.** Begin in proefmodus: alles werkt, maar er wordt niets gepubliceerd. Wisselen kan altijd met de knop rechtsboven. Wat je in proefmodus goedkeurde, moet je daarna opnieuw goedkeuren.
 
 Botwachtwoord en API-sleutel staan in de sleutelbos van je systeem.
 
@@ -21,11 +24,18 @@ De app kijkt één keer per dag op GitHub of er een nieuwere versie is en meldt 
 
 De app vraagt bij het opstarten wat je wilt doen. Elk onderdeel opent in een tabblad; `+` of Ctrl+T toont het startscherm opnieuw. Je tabbladen van de vorige keer staan ernaast.
 
+Klik met de rechtermuisknop op een tabblad om het te verversen, te dupliceren of te sluiten. Met "Tabbladen aan de zijkant" zet je alle tabbladen onder elkaar in een kolom; dat kan ook bij Instellingen, onder "Algemeen".
+
+- **Verversen** laadt het scherm opnieuw. Een losse pagina zonder onafgewerkte bewerking wordt opnieuw van de wiki gehaald, en bij vandalismebestrijding worden de recente wijzigingen opnieuw opgehaald. Onafgewerkte bewerkingen aan een pagina blijven staan.
+- **Dupliceren** opent een tweede tabblad op dezelfde plaats. Een pagina, artikel of taak blijft wel één geheel: wat je in het ene tabblad wijzigt, zie je ook in het andere.
+
+Klik met de rechtermuisknop op een link in de tekst, in een verschil of in een melding om hem te openen: een pagina in een nieuw tabblad of in je browser, een externe link in je browser. Het werkt ook op paginatitels in lijsten. Heb je tekst geselecteerd of houd je Shift ingedrukt, dan krijg je het gewone menu met kopiëren en plakken. Op een bestandsnaam, zoals `Gent.jpg` in een infobox, open je de afbeelding in je browser; dat werkt ook als je de naam geselecteerd hebt.
+
 Alleen het zichtbare tabblad is geladen. De andere onthouden enkel hun plaats; teksten en concepten staan in de database. In een test met 25 grote pagina's kwam er per tabblad ongeveer 1,5 MB bij.
 
 ### Andere wiki's
 
-Elk nieuw tabblad begint op je standaardwiki (het API-adres bij Instellingen, normaal nl.wikipedia.org). Op het startscherm kies je voor dat tabblad een andere wiki, of voeg je er een toe met een taalcode (`fr`) of adres (`commons.wikimedia.org`). Alleen wiki's van Wikimedia worden aanvaard. Het tabblad krijgt een merkje, en rechtsboven staat op welke wiki je publiceert.
+Elk nieuw tabblad begint op je standaardwiki (het API-adres bij Instellingen, onder "Geavanceerd", normaal nl.wikipedia.org). Op het startscherm kies je voor dat tabblad een andere wiki, of voeg je er een toe met een taalcode (`fr`) of adres (`commons.wikimedia.org`). Alleen wiki's van Wikimedia worden aanvaard. Het tabblad krijgt een merkje, en rechtsboven staat op welke wiki je publiceert.
 
 De wiki hoort bij de taak of pagina zelf en verandert niet meer. Plak je een adres van een andere wiki, dan weigert de app dat.
 
@@ -33,8 +43,9 @@ De wiki hoort bij de taak of pagina zelf en verandert niet meer. Plak je een adr
 |---|---|
 | botwijzigingen, vandalismebestrijding, losse pagina's, sjabloonhulp, Wikidata-gegevens in de editor, IABot | nieuw artikel, vertalen, artikelen beoordelen, labels op Wikidata aanvullen, verouderde zinnen, zelf dode links herstellen, correcties voor Nederlandse tekst |
 
-- Bottoestemming geldt per wiki. Botwijzigingen op een andere wiki worden pas opgeslagen als je bij Instellingen bevestigt dat je bot daar toestemming heeft.
+- Bottoestemming geldt per wiki. Botwijzigingen op een andere wiki worden pas opgeslagen als je bij Instellingen, onder "Plaatsen", bevestigt dat je bot daar toestemming heeft.
 - Samenvattingen die de app zelf maakt, zijn op een andere wiki in het Engels. Bij terugdraaien gebruikt ze de standaardtekst van die wiki. Je kunt ze altijd aanpassen.
+- Bij één pagina beschrijft de voorgestelde samenvatting het eindresultaat, niet elke tussenstap. Typ je zelf iets, dan blijft dat staan; maak het veld leeg om weer een voorstel te krijgen bij de volgende stap.
 - De risicoscore bij vandalisme bestaat alleen voor Wikipedia's.
 
 ### Talen
@@ -43,9 +54,11 @@ Nederlands, Engels, Chinees, Hindi, Spaans, Arabisch, Frans, Bengaals, Portugees
 
 Op de standaardwiki zijn artikeltekst, bewerkingssamenvattingen en berichten aan gebruikers altijd Nederlands, welke taal je ook kiest. De uitleg van de AI volgt de taal van de app. De vertalingen zijn gemaakt met AI en niet nagelezen door moedertaalsprekers. Zeldzame foutmeldingen staan nog in het Nederlands.
 
-### Twee accounts
+### Accounts
 
-Botwijzigingen en verouderde zinnen gaan via je **botaccount**. Losse pagina's, vandalismebestrijding en berichten gaan via je **hoofdaccount**, altijd zonder botvlag. Vul je geen hoofdaccount in, dan gebruikt de app overal het botaccount. De noodrem geldt niet voor een apart hoofdaccount.
+Rechtsboven staat met welk account je werkt en of je aangemeld bent. Klik erop om een account toe te voegen, te wisselen of af te melden. Dezelfde lijst staat bij Instellingen, onder "Accounts".
+
+Met meer dan één account kies je er een voor **bewerkingen met de hand** (losse pagina's, vandalismebestrijding en berichten, altijd zonder botvlag) en een voor **botwijzigingen** (taken op veel pagina's en verouderde zinnen). Een nieuw account waarvan de naam op "bot" eindigt, krijgt de botwijzigingen; een ander nieuw account de bewerkingen met de hand. De noodrem geldt alleen voor het account voor botwijzigingen.
 
 ## Botwijzigingen
 
@@ -67,9 +80,13 @@ De stap "Inzicht" toont per regel of onderdeel hoe vaak je het ongewijzigd goedk
 
 De app controleert links in `{{Citeer web}}` en, als je dat aanvinkt, ook gewone externe links en voetnoten met alleen een adres. Dood is: HTTP 404 of 410, of een diep adres dat naar een start- of foutpagina doorstuurt. In dat laatste geval krijg je een waarschuwing om het na te kijken. Een site die niet reageert, wordt gemeld maar niet aangepast.
 
+Staat het domein te koop, dan vult de app alleen een archiefversie in van rond de bezochtdatum. Is die er niet, dan krijg je een melding en zoek je zelf een versie: het domein kan intussen van iemand anders zijn geweest.
+
 ### Lijsten vergelijken
 
 Kies bij "Wat met de resultaten?" of een bron de lijst aanvult, beperkt of inkort. Voorbeeld: haal categorie A op, en haal daarna sjabloon B op met "Uit de lijst halen". Je kunt ook vergelijken met een andere taak, sorteren, splitsen en exporteren.
+
+Haalde je te veel uit de lijst, kies dan "Verwijderde pagina's terugzetten". Voorstellen en concepten komen mee terug. Dat kan voor de laatste verwijdering, tot je de app sluit.
 
 ### Probleemlijst
 
@@ -98,14 +115,22 @@ De app toont elke link naar een doorverwijspagina met zijn zin en de mogelijke p
 
 ## Vandalismebestrijding
 
-1. Haal recente wijzigingen op, van alle artikelen of van je volglijst. Vink "Live volgen" aan om elke minuut aan te vullen.
+1. De recente wijzigingen van alle artikelen worden meteen opgehaald als je het tabblad opent. Kies je je volglijst, een ander aantal of alleen wijzigingen zonder account, klik dan op "Wijzigingen ophalen". Vink "Live volgen" aan om elke minuut aan te vullen.
 2. De app sorteert op de risicoscore van Wikimedia (Lift Wing, `revertrisk-language-agnostic`). Die score zit er vaak naast.
 3. Laat de AI de verdachte wijzigingen uitleggen, als je dat wilt.
-4. Jij beslist. Terugdraaien geldt voor alle opeenvolgende wijzigingen van die gebruiker, en lukt alleen als er intussen niets veranderde.
+4. Jij beslist. Terugdraaien geldt voor alle opeenvolgende wijzigingen van die gebruiker, en lukt alleen als er intussen niets veranderde. Was iemand je voor, dan zie je of de wijziging al weg is. Zo niet, dan bekijk je met één klik de nieuwste wijziging, of vergelijk je op Wikipedia met de versie van ervoor.
+
+Heeft alleen deze gebruiker de pagina bewerkt, bijvoorbeeld bij een nieuw artikel, dan is er niets om naar terug te draaien. Je ziet dan wel de laatste wijziging en kunt ze goedkeuren, bewerken of de maker bedanken.
+
+Hoeft een wijziging niet weg maar wel verbeterd, kies dan "Bewerken" (of B). De pagina opent in een eigen tabblad, met het AI-oordeel ernaast. Doet de AI een suggestie, dan laat je ze met "Uitwerken in de editor" omzetten in concrete wijzigingen, en kies je per wijziging of ze in de tekst komt. Er wordt niets gepubliceerd voor je zelf op "Publiceren" klikt.
+
+Is een wijziging juist goed, dan kun je de maker bedanken. Dat is openbaar en kun je niet ongedaan maken, dus de app vraagt een bevestiging. De wijziging geldt daarna als in orde. Bots kun je niet bedanken.
+
+Heb je je vergist, klik dan boven de lijst op "Ongedaan maken". Oudere terugdraaiingen maak je ongedaan vanuit het Logboek. Dat lukt alleen als latere bewerkingen niet in de weg zitten.
 
 Na een terugdraaiing kun je de maker een bericht sturen. Je leest en verstuurt het zelf. De app waarschuwt als je dezelfde pagina binnen 24 uur al terugdraaide.
 
-Wikimedia bouwt adressen op api.wikimedia.org geleidelijk af. Werkt de score niet meer, pas dan het adres aan bij Instellingen.
+Wikimedia bouwt adressen op api.wikimedia.org geleidelijk af. Werkt de score niet meer, pas dan het adres aan bij Instellingen, onder "Geavanceerd".
 
 **Quarry:** kies bij stap 1 "Zoekopdracht op Quarry" en plak het adres of nummer, zoals `https://quarry.wmcloud.org/query/12345`. Klik op "Resultaat bekijken": je ziet wanneer de zoekopdracht liep, over welke database ze gaat en welke kolommen er zijn. `page_title` wordt vanzelf de pagina en `page_namespace` de naamruimte; heet de kolom anders, kies ze dan zelf. Je kunt de pagina's toevoegen, of je lijst ermee versmallen.
 
@@ -115,13 +140,21 @@ Onder "Zoekopdracht maken voor Quarry" stelt de app de SQL op. Met "Uitvoeren op
 
 ## Linkonderhoud en IABot
 
-- **Zelf nakijken:** de app zoekt dode links en archiefversies en maakt voorstellen.
+Weet je niet welke pagina's je wilt nakijken? Kies bij "Hoe wil je kiezen?" een manier en klik op "Pagina's voorstellen": al gemarkeerd met een dode link (alleen nl- en enwiki), willekeurig, over een onderwerp, uit een categorie, onlangs door jou bewerkt, of van je volglijst. De titels komen in de lijst eronder; haal weg wat je niet wilt, of klik nog eens voor meer. Dezelfde hulp staat bij "Artikelen beoordelen" en Wikidata.
+
+- **Zelf nakijken:** de app zoekt dode links en archiefversies en maakt voorstellen. Dat wordt een taak bij Botwijzigingen, genoemd naar de eerste pagina en het aantal andere.
 - **InternetArchiveBot:** opent IABot in een apart venster met de titels ingevuld. Je meldt je daar aan en start hem zelf. IABot slaat op zonder voorstel vooraf; daarom kan het niet in proefmodus. IABot verwerkt één pagina niet via zijn API, vandaar het venster.
 - **Nakijken wat er wijzigde** toont welke pagina's veranderden sinds je IABot opende.
 
 ## Eén pagina bewerken
 
-Editor met zoeken en vervangen (Ctrl+F), opmaak opruimen, dode links herstellen en een vrije opdracht voor de AI. Alles komt eerst in je tekst; Ctrl+Z maakt het ongedaan. Bewerkte iemand de pagina intussen, dan blijft je tekst staan en vergelijkt de app met de nieuwste versie.
+Editor met zoeken en vervangen (Ctrl+F), opmaak opruimen, dode links herstellen en een vrije opdracht voor de AI. Alles komt eerst in je tekst, wijzigingen van de AI pas als je ze toepast; Ctrl+Z maakt het ongedaan. Bewerkte iemand de pagina intussen, dan blijft je tekst staan en vergelijkt de app met de nieuwste versie.
+
+Met "AI vragen" voer je per pagina een gesprek: stel een vraag of geef een opdracht, en verwijs gerust naar eerdere vragen, antwoorden en wijzigingen.
+
+De AI past je tekst nooit zelf aan. Je ziet elke wijziging apart, met de reden, en kiest "Toepassen" of "Niet toepassen". "Toon" wijst de plaats in de tekst aan. Met Ctrl+Z wordt een toegepaste wijziging weer een voorstel. De samenvatting noemt alleen wat je toepaste.
+
+Het gesprek blijft staan als je van tabblad wisselt en verdwijnt als je de app sluit of op "Nieuw gesprek" klikt.
 
 Bestaat de pagina nog niet, dan kun je ze hier aanmaken.
 
@@ -156,7 +189,7 @@ Plaatsen kan in je kladblok of als artikel. Voor een artikel bevestig je dat je 
 1. Geef titels, of haal ze uit een categorie, Quarry of een taak. Hoogstens 200 per keer.
 2. "Nakijken" zoekt zonder AI: alinea's zonder voetnoot, verouderde zinnen, een korte inleiding, lange alinea's, onderhoudssjablonen en een ontbrekende afbeelding, infobox, categorie of Wikidata-koppeling. Dode links kun je erbij aanvinken. De artikelen met de meeste werkpunten staan eerst.
 3. "Ook door de AI laten nakijken" kijkt naar neutraliteit, structuur, leesbaarheid, tegenspraak en ontbrekende onderdelen. Punten met een citaat dat niet in het artikel staat, laat de app weg.
-4. "Verbeteren" opent de editor met de werkpunten ernaast. Per punt toon je de plaats, vraag je een AI-voorstel of open je het passende hulpmiddel. Publiceren doe je zelf.
+4. "Verbeteren" opent de editor met de werkpunten ernaast. Per punt toon je de plaats, vraag je een AI-voorstel (je kiest zelf per wijziging) of open je het passende hulpmiddel. Publiceren doe je zelf.
 
 De app geeft geen cijfer en controleert geen feiten. Waar een bron nodig is, biedt ze geen AI-voorstel aan. Dit onderdeel werkt alleen op de standaardwiki.
 
@@ -186,4 +219,4 @@ Zoekt zinnen zoals "momenteel" en "zal in 2009" in je categorieën of in een dat
 - Claude Code krijgt alleen webzoeken: geen bestanden, opdrachten, hooks of MCP-servers.
 - Een AI-wijziging telt alleen als de oude tekst precies één keer voorkomt.
 - Archiefversies komen van de Wayback Machine. Zonder archiefversie verandert er niets.
-- AI-verbruik: stel bij Instellingen een grens in tokens of dollar per ronde in. De controle gebeurt na elke pagina of zin. Voor bedragen via de API vul je zelf de prijs van je model in.
+- AI-verbruik: stel bij Instellingen, onder "AI", een grens in tokens of dollar per ronde in. De controle gebeurt na elke pagina of zin. Kies je een model uit de lijst, dan vult de app de prijs per miljoen tokens in; bij een ander model doe je dat zelf.

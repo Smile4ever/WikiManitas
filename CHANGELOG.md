@@ -3,6 +3,54 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.13.0 (not released yet)
+
+### Added
+
+- *Fighting vandalism* fetches the recent changes as soon as you open it.
+- Right-click a tab to refresh, duplicate or close it.
+- Right-click a link in the text, or a page in a list, to open it in a new tab or in your browser.
+- Right-click a file name, also when it is selected or in an infobox, to open the image in your browser.
+- *Fighting vandalism*: see the page as readers see it below the difference.
+- No titles at hand? *Link maintenance*, *Assess articles* and *Wikidata* suggest pages: random, about a subject, from a category, your recent edits, your watchlist, or already marked with a dead link. Bot edits can also start from random articles.
+- *Fighting vandalism*: edit the page yourself, or let the AI work out its suggestion in the editor. You choose what to apply and publish.
+- *Ask AI* and *AI suggestion*: the AI no longer changes your text by itself. You see each edit apart, with the reason, and choose whether to apply it. The edit summary only names what you applied.
+- *Fighting vandalism*: thank a user for a good edit.
+- *Fighting vandalism*: undo your last revert with one click, or an older one from the *Log*.
+- Bot edits: put back the pages you last removed from a list, with their proposals and drafts.
+- Tabs in a column at the side: right-click a tab, or turn it on in *Settings*.
+- Welcome screens for language, logging in, AI and test mode.
+- The top of the window shows which account you are logged in with. Add accounts, and switch or log out there.
+- Choose the AI model from a list; its price is filled in for you.
+- Settings are divided into sections.
+- Clean-up: even out the spaces in templates with one parameter per line.
+
+### Changed
+
+- *Bot edits* opens with a list of your tasks, instead of a dropdown inside a task. Each tab holds one task, and a new task or a copy gets its own tab.
+- A task made with *Find dead links* is named after its pages instead of the date.
+- Press Enter in the edit summary to publish the page (in *Bot edits*: to approve it). The *Minor edit* checkbox now comes before the summary.
+- After you publish a single page, you see the article itself instead of the difference.
+- Switch test mode on or off with the button at the top right.
+- *Ask AI* is now a conversation: answers appear below your question, with lists and links you can click, and you can refer to earlier questions and answers. It stays until you close the app.
+
+### Fixed
+
+- Edit summary in the single-page editor: it now describes the end result in one phrase, instead of adding up every step. Undone steps and small clean-ups next to a real change are left out; a summary you typed yourself stays.
+- *Fighting vandalism*: a page that only one user has edited now shows the change and explains why it can't be reverted, instead of an error.
+- Clean-up: "double word" no longer removes a word that belongs there, as in `[[dorp]]en en`, "de de-escalatie" or "omdat het het grootste is". It now only looks at "de", "een" and "en".
+- Settings you changed but didn't save are still there when you come back from another tab, until you close the app.
+- A double click no longer confirms reverting, deleting a task or starting over.
+- Bot edits and single pages: a failed save stays on the screen until it succeeds or you close the message.
+- Differences: added text is no longer underlined, because that looked like underscores in the wikitext.
+- *Fighting vandalism*: when somebody was faster, the app now says whether the change is already gone or who edited on, and takes you to the newest change. You can still mark the earlier change as all right, also when you edited the page yourself.
+- Dead links: a domain that is for sale no longer counts as a working link.
+- Dead links: when the Internet Archive is out of order, a link is no longer reported as having no archived version.
+- *Assess articles*: dead links count more heavily again.
+- Without an account, the app asks you to log in with your Wikipedia account, no longer for a bot name.
+- Test mode: a tested revert no longer removes the edit from the list, and doesn't suggest a message about it.
+- Test mode: a text you approved can be changed and approved again.
+
 ## 0.12.0 (2026-12-23)
 
 The first public version. So far it has only been tested against a simulated Wikipedia, Wikidata and Quarry: start in test mode, then publish one small edit first.

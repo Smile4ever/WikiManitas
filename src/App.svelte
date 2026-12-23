@@ -3,10 +3,12 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
-  import { shared, say, loadInst } from './shared.svelte.js';
+  import { shared, say, call, loadInst, loadAccounts } from './shared.svelte.js';
   import Workbench from './Workbench.svelte';
   import Sentences from './Sentences.svelte';
   import Settings from './Settings.svelte';
+  import Accounts from './Accounts.svelte';
+  import Welcome from './Welcome.svelte';
   import Shortcuts from './Shortcuts.svelte';
   import Start from './Start.svelte';
   import Vandalism from './Vandalism.svelte';
@@ -17,8 +19,9 @@
   import Translation from './Translation.svelte';
   import Log from './Log.svelte';
   import SinglePage from './SinglePage.svelte';
+  import { fileIn, linkUnder } from './linkat.js';
   import { digit } from './shared.svelte.js';
-  import { tabs, active, choose, open, closetab, shift, reopen, loadTabs, snapshot, short } from './tabs.svelte.js';
+  import { tabs, active, choose, open, closetab, shift, tabWiki, reopen, duplicate, refresh, loadTabs, snapshot, short } from './tabs.svelte.js';
 
   const tab = $derived(active());
   $effect(() => {
@@ -30,10 +33,76 @@
   let stopswitch = $state(null);
   const look = async () => (stopswitch = await invoke('stopswitch'));
   // Every failed save can be the stop switch.
-  $effect(() => { shared.text; look(); });
+  $effect(() => { shared.text; shared.failed.length; look(); });
   async function clear() { try { await invoke('stopswitch_reset'); say('Saving works again.'); } catch (e) { say(e, true); } await look(); }
   let help = $state(false);
+  // What is open under the header: 'account' or 'mode'.
+  let panel = $state('');
+  const toggle = (p) => (panel = panel === p ? '' : p);
+  // Tasks use the bot account, everything else is done by hand.
+  const byBot = $derived(['workbench', 'sentences'].includes(tab?.kind));
+  const account = $derived(shared.accounts.find((a) => (byBot ? a.bot : a.hand)));
+  const login = $derived(account && shared.logins[account.login]);
+  async function setMode(testmode) {
+    try { await invoke('save_settings', { updated: { testmode } }); await loadInst(); say(''); panel = ''; } catch (e) { say(e, true); }
+  }
+  const vertical = $derived(!!shared.inst?.welcomed && shared.inst.vertical_tabs);
+  async function turn() { menu = null; await call('save_settings', { updated: { vertical_tabs: !vertical } }); await loadInst(); }
+  // The menu of a tab { id, x, y } or of a link { link, from, x, y }.
+  let menu = $state.raw(null);
+  function openMenu(e, t) {
+    e.preventDefault();
+    // The menu key gives no place of the mouse.
+    const r = e.currentTarget.getBoundingClientRect();
+    menu = e.clientX || e.clientY ? { id: t.id, x: e.clientX, y: e.clientY } : { id: t.id, x: r.left, y: r.bottom };
+  }
+  // With selected text, the ordinary menu (copy, paste) is more useful. Some systems select a word on a right click, so look before that.
+  // A selected file name is the exception: then you can open the file as well.
+  let selected = '';
+  function pointer(e) {
+    if (menu && !e.target.closest?.('.menu')) menu = null;
+    // A selection in a field only counts in that field.
+    const f = e.target;
+    selected = /^(TEXTAREA|INPUT)$/.test(f.tagName) ? f.value.slice(f.selectionStart ?? 0, f.selectionEnd ?? 0) : String(getSelection());
+  }
+  /** Right-click on a link in the text or on a page in a list. With Shift you get the ordinary menu. */
+  function linkMenu(e) {
+    if (e.defaultPrevented || e.shiftKey || !!(e.button === 2 && selected && !fileIn(selected))) return;
+    const link = (e.button === 2 && selected) ? { ...fileIn(selected), copy: selected } : linkUnder(e);
+    if (!link) return;
+    e.preventDefault();
+    const r = e.target.getBoundingClientRect();
+    menu = { link, from: e.target, ...(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.top }) };
+  }
+  function follow(what) {
+    const { link } = menu, wiki = link.wiki ?? tabWiki();
+    menu = null;
+    if (what === 'copy') navigator.clipboard.writeText(link.copy ?? link.file ?? link.url ?? `[[${link.title}]]`).then(() => say(link.file ? 'File name copied.' : 'Link copied.'), (e) => say(e, true));
+    else if (what === 'page') open('page', { title: link.title }, link.title, wiki);
+    else if (link.url) call('open_web', { url: link.url });
+    else call('open_wiki', { wiki, title: link.title, view: true });
+  }
+  /** Keeps the menu inside the window and puts the keyboard in it. */
+  function place(el) {
+    el.style.left = `${Math.max(4, Math.min(menu.x, innerWidth - el.offsetWidth - 4))}px`;
+    el.style.top = `${Math.max(4, Math.min(menu.y, innerHeight - el.offsetHeight - 4))}px`;
+    el.querySelector('button').focus();
+  }
+  function run(what) { const { id } = menu; menu = null; what(id); }
+  function menuKey(e) {
+    // Shortcuts keep working; other keys must not reach the screen behind the menu.
+    if (e.ctrlKey || e.metaKey || e.altKey || /^F\d+$/.test(e.key)) { menu = null; return; }
+    e.stopPropagation();
+    const items = [...e.currentTarget.querySelectorAll('button')];
+    const n = items.indexOf(document.activeElement);
+    const to = { ArrowDown: n + 1, ArrowUp: n - 1, Home: 0, End: -1 }[e.key];
+    if (to !== undefined) items.at(to % items.length).focus();
+    else if (e.key === 'Escape' || e.key === 'Tab') { const { id, from } = menu; menu = null; (from ?? document.querySelector(`.tab[data-id="${id}"] .name`))?.focus(); }
+    else return;
+    e.preventDefault();
+  }
   function onkey(e) {
+    if (!shared.inst?.welcomed) return;
     const n = digit(e);
     const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
     const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
@@ -46,44 +115,73 @@
     else if (e.ctrlKey && k === 'tab') shift(e.shiftKey ? -1 : 1);
     else if (e.key === 'F1' || (e.key === '?' && !typing)) help = !help;
     else if (e.key === 'Escape' && typing) e.target.blur();
-    else if (e.key === 'Escape' && help) help = false;
+    else if (e.key === 'Escape' && (help || panel)) { help = false; panel = ''; }
     else return;
     e.preventDefault();
   }
   // With many tabs, keep the active one in view.
-  $effect(() => { tabs.active; tabs.list.length; tick().then(() => document.querySelector('.tab[data-active=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })); });
+  $effect(() => { tabs.active; tabs.list.length; vertical; tick().then(() => document.querySelector('.tab[data-active=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })); });
   onMount(() => {
     loadInst().catch((e) => say(e, true));
+    loadAccounts().catch((e) => say(e, true));
     loadTabs();
     const u = [
       listen('progress', (e) => (shared.progress = { ...e.payload, text: tm(e.payload.text) })),
       // Also arrives when the tab with vandalism is not active.
       listen('quarry', (e) => { if (shared.quarry) shared.quarry = { ...shared.quarry, ...e.payload }; }),
-      listen('verdict', (e) => { const v = tabs.list.find((t) => t.kind === 'vandalism' && t.wiki === e.payload.wiki); if (v?.s.verdicts) v.s.verdicts[e.payload.rev] = e.payload; }),
+      listen('verdict', (e) => { for (const v of tabs.list) if (v.kind === 'vandalism' && v.wiki === e.payload.wiki && v.s.verdicts) v.s.verdicts[e.payload.rev] = e.payload; }),
     ];
     return () => u.forEach((x) => x.then((f) => f()));
   });
 </script>
 
-<svelte:window onkeydown={onkey} />
+<svelte:window onkeydown={onkey} onpointerdown={pointer} oncontextmenu={linkMenu} onblur={() => (menu = null)} onresize={() => (menu = null)} />
 
-<header>
-  <h1 class="hidden">WikiManitas</h1>
+{#snippet tablist()}
   <nav aria-label="Tabs">
     {#each tabs.list as t (t.id)}
-      <span class="tab" data-active={t.id === tabs.active}>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <span class="tab" data-id={t.id} data-active={t.id === tabs.active} oncontextmenu={(e) => openMenu(e, t)}>
         <button class="name" dir="auto" aria-current={t.id === tabs.active ? 'page' : undefined} title={t.wiki ? `${t.name} (${t.wiki})` : t.name} onclick={() => choose(t.id)} onauxclick={(e) => { if (e.button === 1) closetab(t.id); }}>{t.name}</button>{#if t.wiki}<span class="wiki" aria-hidden="true">{short(t.wiki)}</span>{/if}
         <button class="close" aria-label="Close {t.name}" onclick={() => closetab(t.id)}>×</button>
       </span>
     {/each}
   </nav>
   <button class="plus" aria-label="New tab" title="New tab (Ctrl+T)" onclick={() => open('start')}>+</button>
+{/snippet}
+
+{#if shared.inst?.welcomed}<header>
+  <h1 class="hidden">WikiManitas</h1>
+  {#if !vertical}{@render tablist()}{/if}
   <span class="space"></span>
   <button class="helpbutton" aria-expanded={help} onclick={() => (help = !help)}>Shortcuts</button>
   <button onclick={() => open('settings')}>Settings</button>
-  {#if shared.inst}<span class="mode" data-live={!shared.inst.testmode} title={shared.inst.testmode ? 'Nothing is published' : 'Approving publishes to Wikipedia'}>{shared.inst.testmode ? 'Test mode' : 'Publishing on'}{tab?.wiki ? `: ${tab.wiki}` : ''}</span>{/if}
+  <button class="account" aria-expanded={panel === 'account'} title={byBot ? 'Account for bot edits' : 'Account for edits by hand'} onclick={() => toggle('account')}>{#if !account}Log in{:else if login === 'ok'}<span dir="auto">{account.name}</span>{:else if login === 'busy'}Logging in{:else}<span class="error">{account.name}: not logged in</span>{/if}</button>
+  <button class="mode" data-live={!shared.inst.testmode} aria-expanded={panel === 'mode'} title={shared.inst.testmode ? 'Nothing is published' : 'Approving publishes to Wikipedia'} onclick={() => toggle('mode')}>{shared.inst.testmode ? 'Test mode' : 'Publishing on'}{tab?.wiki ? `: ${tab.wiki}` : ''}</button>
 </header>
+{#if menu}{#key menu}<div class="menu" role="menu" tabindex="-1" aria-label={menu.link ? (menu.link.file ?? menu.link.url ?? menu.link.title) : tabs.list.find((t) => t.id === menu.id)?.name} onkeydown={menuKey} oncontextmenu={(e) => e.preventDefault()} {@attach place}>
+  {#if menu.link}
+  <span class="target" dir="auto">{menu.link.file ?? menu.link.url ?? menu.link.title}</span>
+  {#if menu.link.title && !menu.link.other && !menu.link.file}<button role="menuitem" tabindex="-1" onclick={() => follow('page')}>Open page</button>{/if}
+  <button role="menuitem" tabindex="-1" onclick={() => follow('browser')}>{menu.link.image ? 'Open image in my browser' : menu.link.file ? 'Open file in my browser' : 'Open in my browser'}</button>
+  <button role="menuitem" tabindex="-1" onclick={() => follow('copy')}>{menu.link.file ? 'Copy file name' : 'Copy link'}</button>
+  {:else}
+  <button role="menuitem" tabindex="-1" onclick={() => run(refresh)}>Refresh</button>
+  <button role="menuitem" tabindex="-1" onclick={() => run(duplicate)}>Duplicate</button>
+  <button role="menuitem" tabindex="-1" onclick={() => run(closetab)}>Close</button>
+  <button role="menuitem" tabindex="-1" class="apart" onclick={turn}>{vertical ? 'Tabs at the top' : 'Tabs at the side'}</button>
+  {/if}
+</div>{/key}{/if}
+{#if panel}<div class="panel">
+  {#if panel === 'account'}<Accounts />
+  {:else if shared.inst.testmode}<p>Everything works, but nothing is published. What you already approved in test mode stays unpublished until you approve it again.</p><button class="main" onclick={() => setMode(false)}>Start publishing</button>
+  {:else}<p>What you approve appears on Wikipedia right away.</p><button class="main" onclick={() => setMode(true)}>Switch to test mode</button>{/if}
+  <button onclick={() => (panel = '')}>Close</button>
+</div>{/if}{/if}
 
+<div class="body">
+{#if vertical}<aside>{@render tablist()}</aside>{/if}
+<div class="screen">
 <div class="status" role="status">
   {#if shared.busy}
     {#if shared.progress?.total}<progress max={shared.progress.total} value={shared.progress.ready}></progress>{/if}
@@ -93,6 +191,13 @@
   {#if shared.saving}<span class="muted">{shared.saving} still to save</span>{/if}
 </div>
 
+{#if shared.failed.length}
+  <div class="failed" role="alert">
+    <strong>Not saved: {shared.failed.length}</strong>
+    <ul>{#each shared.failed as x (x.id)}<li>{tm(x.text)}</li>{/each}</ul>
+    <button onclick={() => (shared.failed = [])}>Close</button>
+  </div>
+{/if}
 {#if help}<Shortcuts letters={shared.inst?.letters ?? true} />{/if}
 {#if stopswitch}
   <div class="stopswitch" role="alert">
@@ -102,7 +207,8 @@
   </div>
 {/if}
 
-{#key tabs.active}
+{#if shared.inst && !shared.inst.welcomed}<Welcome />
+{:else}{#key `${tabs.active} ${tabs.round}`}
   {#if !tab || !shared.inst}<p></p>
   {:else if tab.kind === 'start'}<Start {tab} />
   {:else if tab.kind === 'workbench'}<Workbench {tab} />
@@ -116,24 +222,45 @@
   {:else if tab.kind === 'sentences'}<Sentences {tab} />
   {:else if tab.kind === 'log'}<Log />
   {:else}<Settings inst={shared.inst} {say} stored={loadInst} />{/if}
-{/key}
+{/key}{/if}
+</div>
+</div>
 
 <style>
   header { display: flex; gap: 8px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--edge); font-size: 14px; }
-  header > button, .mode { flex: none; }
+  header > button { flex: none; }
+  .account { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .panel { max-height: 60vh; overflow-y: auto; padding: 10px 16px 14px; border-bottom: 1px solid var(--edge); background: var(--calm); }
+  .panel > :global(*) { max-width: 640px; } .panel > button { margin-top: 10px; } .panel p { font-size: 14px; }
   @media (max-width: 900px) { header .helpbutton { display: none; } }
   nav { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
   .tab { display: flex; flex: 0 1 auto; min-width: 84px; max-width: 200px; border: 1px solid var(--edge); border-radius: 6px; }
   .tab[data-active='true'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }
-  .tab button, header > .plus { border: 0; background: none; }
+  .tab button, .plus { border: 0; background: none; }
+  .body { flex: 1; min-height: 0; display: flex; }
+  .screen { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  aside { flex: none; width: 230px; display: flex; flex-direction: column; padding: 8px; border-inline-end: 1px solid var(--edge); background: var(--calm); font-size: 14px; }
+  aside nav { flex-direction: column; overflow: hidden auto; }
+  aside .tab { flex: none; max-width: none; border-color: transparent; }
+  aside .tab:hover { border-color: var(--edge); }
+  aside .tab[data-active='true'] { border-color: var(--accent); }
+  aside .plus { align-self: start; margin-top: 4px; }
+  @media (max-width: 800px) { aside { width: 160px; } }
   .name { unicode-bidi: plaintext; flex: 1; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 2px; }
   .wiki { align-self: center; font-size: 12px; font-weight: 650; margin-inline-start: 3px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--on-accent); }
+  .menu { position: fixed; z-index: 10; display: grid; min-width: 150px; padding: 4px; background: var(--surface); border: 1px solid var(--edge); border-radius: 7px; box-shadow: 0 4px 16px rgb(0 0 0 / .25); font-size: 14px; }
+  .menu button { border: 0; background: none; text-align: start; }
+  .menu button:is(:hover, :focus) { background: var(--choose); outline: none; }
+  .menu .apart { margin-top: 4px; border-top: 1px solid var(--edge); border-radius: 0; }
+  .target { max-width: 340px; padding: 3px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
   .close { padding: 0 9px; }
   .space { flex: 1; }
   .plus { font-size: 19px; line-height: 1; flex: none; }
-  .mode { font-size: 13px; padding: 2px 9px; border-radius: 5px; border: 1px solid var(--edge); }
   .mode[data-live='true'] { background: var(--warning); }
   .stopswitch { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 9px 16px; background: var(--dropped); }
+  .failed { display: flex; gap: 12px; align-items: start; padding: 9px 16px; background: var(--dropped); font-size: 14px; }
+  .failed strong { flex: none; } .failed button { flex: none; }
+  .failed ul { flex: 1; min-width: 0; max-height: 110px; margin: 0; padding: 0; overflow-y: auto; overflow-wrap: anywhere; list-style: none; }
   .status { min-height: 34px; padding: 4px 16px; display: flex; gap: 10px; align-items: center; font-size: 14px; }
   .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .minor { padding: 1px 9px; font-size: 13px; }

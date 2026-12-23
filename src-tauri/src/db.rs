@@ -23,6 +23,10 @@ pub struct Settings {
     pub botflag: bool,
     /// Account for what you do by hand: vandalism and single pages. Empty means the bot account.
     pub mainuser: String,
+    /// Login names of all accounts you logged in with. The passwords are in the keychain.
+    pub accounts: Vec<String>,
+    /// The welcome screens have been completed.
+    pub welcomed: bool,
     /// In memory only: these settings apply to the main account.
     #[serde(skip)]
     pub main: bool,
@@ -46,6 +50,8 @@ pub struct Settings {
     pub stopswitch: bool,
     /// Single letters as shortcuts while reviewing.
     pub letters: bool,
+    /// Show the tabs in a column at the side instead of in a row at the top.
+    pub vertical_tabs: bool,
     pub dump_path: String,
     /// Dollars per million tokens for the API route; zero is not filled in.
     pub price_in: f64,
@@ -74,6 +80,8 @@ impl Default for Settings {
             user: String::new(),
             botflag: false,
             mainuser: String::new(),
+            accounts: vec![],
+            welcomed: false,
             main: false,
             wikidata_query: "https://query.wikidata.org/sparql".into(),
             language: String::new(),
@@ -85,6 +93,7 @@ impl Default for Settings {
             pause: 5,
             stopswitch: true,
             letters: true,
+            vertical_tabs: false,
             dump_path: String::new(),
             price_in: 0.0,
             price_out: 0.0,
@@ -130,6 +139,12 @@ pub fn wikihost(s: &str) -> Option<String> {
 }
 
 impl Settings {
+    /// These settings with some values replaced.
+    pub fn changed(&self, values: serde_json::Map<String, serde_json::Value>) -> Res<Self> {
+        let mut all = serde_json::to_value(self).map_err(|e| e.to_string())?;
+        all.as_object_mut().ok_or("Invalid settings")?.extend(values);
+        serde_json::from_value(all).map_err(|e| format!("Invalid settings: {e}"))
+    }
     /// Name of the wiki these settings apply to.
     pub fn host(&self) -> String {
         self.other.as_ref().map_or_else(|| url::Url::parse(&self.api_url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default(), |a| a.host.clone())

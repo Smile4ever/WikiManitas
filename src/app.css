@@ -18,6 +18,9 @@ button.main { background: var(--accent); color: var(--on-accent); border-color: 
 button.link { border: 0; background: none; color: var(--accent); padding: 0; text-decoration: underline; }
 input:not([type=checkbox], [type=radio]), select, textarea { background: var(--surface); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 9px; width: 100%; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+/* No line under added text: in wikitext it looks like an underscore. Without background colours it is still needed. */
+ins { text-decoration: none; }
+@media (forced-colors: active) { ins { text-decoration: underline; } }
 .muted { color: var(--muted); }
 .error { color: var(--error); }
 .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 9px 16px; border-top: 1px solid var(--edge); font-size: 14px; }

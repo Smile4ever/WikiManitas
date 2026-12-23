@@ -4,6 +4,7 @@
   import { LANGUAGES, language, chooseLanguage } from './i18n.js';
   import { call, digit, say, shared, loadInst } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
+  import { view } from './Settings.svelte';
   let { tab } = $props();
   let o = $state(null);
   $effect(() => { call('overview', { wiki: tab.wiki }).then((r) => (o = r ?? null)); });
@@ -62,7 +63,7 @@
     <li><button disabled={!can(k)} onclick={() => open(k)}><span class="nr">{i + 1}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span><span class="shared">{#if !can(k)}Only on {fallback}{:else}{ready[k] ?? ''}{/if}</span></button></li>
   {/each}</ul>
   <p class="muted">Or press the number.</p>
-  {#if o && !o.account}<p class="block">No Wikipedia account has been set up yet. You can try everything, but publish nothing. <button class="link" onclick={() => open('settings')}>Set up account</button></p>{/if}
+  {#if !shared.accounts.length}<p class="block">No Wikipedia account has been set up yet. You can try everything, but publish nothing. <button class="link" onclick={() => { view.section = 'accounts'; open('settings'); }}>Set up account</button></p>{/if}
 </section>
 
 <style>

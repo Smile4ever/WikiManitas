@@ -115,6 +115,8 @@ def q(p):
     if g("action") == "login":
         ok = g("lgpassword") == "secret" and g("lgtoken") == "T+\\"
         return {"login": {"result": "Success", "lgusername": "TestBot"} if ok else {"result": "Failed", "reason": "Onjuist wachtwoord"}}
+    if g("action") == "thank":
+        assert g("token") == "C+\\" and g("assert") == "user"; EDITS.append({"thank": g("rev")}); return {"result": {"success": 1, "recipient": "X"}}
     if g("action") == "edit":
         if g("section") == "new":
             assert g("title").startswith("User talk:") and g("token") and g("assert") == "user"
@@ -129,6 +131,9 @@ def q(p):
             n = next(n for n in VAND if VAND[n][0] == pid); revs = VAND[n][1]
             assert str(revs[0][0]) == g("undo") == g("baserevid") and "bot" not in p
             EDITS.append({k: g(k) for k in ("undo", "undoafter", "summary")}); revs.insert(0, (9999, "TestBot")); return {"edit": {"result": "Success", "newrevid": 9999}}
+        if g("undo") == "9999":  # your own revert of vandalism
+            revs = next(VAND[n][1] for n in VAND if VAND[n][0] == pid); assert revs[0][0] == 9999 and "bot" not in p
+            EDITS.append({"undo": g("undo"), "summary": g("summary")}); revs.insert(0, (10000, "TestBot")); return {"edit": {"result": "Success", "newrevid": 10000}}
         if g("undo"):
             assert g("undo") in PREVIOUS, PREVIOUS
             PAG[pid][1] = PREVIOUS.pop(g("undo")); REV[pid] += 1; EDITS.append({"undo": g("undo"), "summary": g("summary")})
@@ -138,6 +143,7 @@ def q(p):
         PREVIOUS[str(900 + len(EDITS))] = PAG[pid][1]; nr = 900 + len(EDITS)
         PAG[pid][1] = g("text"); REV[pid] += 1; EDITS.append({k: g(k) for k in ("pageid", "text", "summary", "bot", "minor")})
         return {"edit": {"result": "Success", "newrevid": nr}}
+    if g("list") == "random": assert g("rnfilterredir") == "nonredirects" and g("rnnamespace") == "0"; return {"continue": {"rncontinue": "0.1|0.2|3|0", "continue": "-||"}, "query": {"random": [{"id": 11, "ns": 0, "title": "Gent"}, {"id": 12, "ns": 0, "title": "Brugge"}]}}
     if g("list") == "querypage": return {"query": {"querypage": {"name": g("qppage"), "results": [{"ns": 0, "title": "Weesje"}, {"ns": 1, "title": "Overleg:Weesje"}]}}}
     if g("list") == "watchlistraw": assert g("assert") == "user"; return {"watchlistraw": [{"ns": 0, "title": "Gent"}, {"ns": 0, "title": "Aalst"}]}
     if g("list") == "watchlist":
@@ -149,8 +155,8 @@ def q(p):
     if g("list") == "usercontribs" and g("uclimit") == "15":
         return {"query": {"usercontribs": [{"title": "Fietspad", "revid": 5, "timestamp": "2026-12-22T08:00:00Z", "comment": "grapje", "sizediff": 12, "tags": ["mw-reverted"]}]}}
     if g("list") == "users": return {"query": {"users": [{"name": u, "editcount": 3 if u == "Nieuweling" else 5000} for u in g("ususers").split("|")]}}
-    if g("titles") in VAND and g("rvlimit") == "50":
-        v = VAND[g("titles")]; return {"query": {"pages": [{"pageid": v[0], "revisions": [{"revid": a, "user": b} for a, b in v[1]]}]}}
+    if g("titles") in VAND and g("rvlimit") in ("1", "50"):
+        v = VAND[g("titles")]; return {"query": {"pages": [{"pageid": v[0], "revisions": [{"revid": a, "user": b, "temp": b.startswith("~"), "timestamp": "2026-12-23T08:09:00Z", "comment": "", "size": len(v[2].get(a, ""))} for a, b in v[1]]}]}}
     if g("rvprop") == "ids|user|comment" and not g("rvlimit"):
         name = {PAG[i][0]: i for i in PAG}
         return {"query": {"pages": [{"title": t, "revisions": [{"revid": REV[name[t]] + IABREV.get(t, 0), "user": "InternetArchiveBot" if IABREV.get(t) else "A", "comment": "1 bron gered" if IABREV.get(t) else ""}]} if t in name else {"title": t, "missing": True} for t in g("titles").split("|")]}}
@@ -222,11 +228,17 @@ def instruction(t):
     if "Judge this edit" in t:
         w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]
         if "HAHA" in w["added_lines"]: assert w["removed_lines"] == "Sinds 1950.", w; return {"verdict": "vandalism", "explanation": "De regel over 1950 is vervangen door onzin.", "message": ""}
-        return {"verdict": "goodfaith", "explanation": "Er is een mening toegevoegd.", "message": "Hallo, bedankt voor je bijdrage. Een mening hoort niet in een artikel."}
+        return {"verdict": "goodfaith", "explanation": "Er is een mening toegevoegd.", "message": "Hallo, bedankt voor je bijdrage. Een mening hoort niet in een artikel.", "fix": "Haal de mening weg."}
     if "Carry out the instruction" not in t: return None
     w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]
+    if w["instruction"] == "Wat ontbreekt er?": return {"edits": [], "comment": "Dit ontbreekt:\n\n- **Voorzitter:** verouderd.\n- **Bron:** zie [de site](https://example.org/a_(b))."}
+    if w["instruction"] == "En het eerste punt?":
+        c = w["conversation_so_far"]; assert len(c) == 2 and c[0]["your_edits"] == [{"old": "is netjes", "updated": "is een stad", "decision": "applied"}] and "Voorzitter" in c[1]["you"], c
+        return {"edits": [], "comment": "Dat ging over de voorzitter."}
+    if w["instruction"] == "Drie dingen.":
+        return {"edits": [{"old": "Eerste zin.", "updated": "Zin een.", "reason": "eerste"}, {"old": "Tweede zin.", "updated": "Zin twee.", "reason": "tweede"}, {"old": "Derde zin.", "updated": "Zin drie.", "reason": "derde"}], "summary": "drie zinnen herschreven", "comment": ""}
     if "netjes" in w["wikitext"]:
-        return {"edits": [{"old": "is netjes", "updated": "is een stad", "reason": "neutrale formulering"}, {"old": "does not exist", "updated": "x", "reason": "y"}], "comment": ""}
+        return {"edits": [{"old": "is netjes", "updated": "is een stad", "reason": "neutrale formulering"}, {"old": "does not exist", "updated": "x", "reason": "y"}], "summary": "a phrase that does not count, because an edit was left out", "comment": ""}
     return {"edits": [], "comment": "De opdracht is niet van toepassing."}
 def verdict(sentence):
     if sentence == Z1: o = dict(verdict="outdated", reason="De jaarcijfers noemen een ander aantal haltes.", kind="refresh", new_sentence=Z1.replace("telt momenteel 40", "telde in 2025 52"), source_url=f"http://127.0.0.1:{P}/bron", source_title="Jaarverslag 2025", source_publisher="Voorbeeldtram", source_quote="In 2025 telde het net 52 haltes")
@@ -274,6 +286,8 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/wd": return self.send(wd({k: v[0] for k, v in parse_qs(u.query).items()}))
         if u.path == "/prompts": return self.send(PROMPTS)
         if u.path == "/bericht": TALK[:] = [TALK[0] + 1, "Moderator", "Stop even"]; return self.send({})
+        if u.path in ("/bewerk_tram", "/herstel_tram"):  # somebody else edits on, or puts the page back
+            v = VAND["Tram 1"]; n = v[1][0][0] + 1; v[1].insert(0, (n, "Snelle")); v[2][n] = v[2][3101] if u.path == "/herstel_tram" else v[2][3103] + "\nMeer."; return self.send({})
         if u.path == "/bewerk_leuven": PAG[15][1] += "\nExtra definitif."; REV[15] += 1; return self.send({})
         if u.path.startswith("/ander/"): return self.send(other(u.path.split("/")[2], {k: v[0] for k, v in parse_qs(u.query).items()}))
         if u.path == "/edits": return self.send(EDITS)

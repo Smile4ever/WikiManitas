@@ -91,7 +91,7 @@
       </label>
       <ul>
         {#each items as i (i.id)}
-          <li><button class="row" aria-current={i.id === chosen} onclick={() => (chosen = i.id)}>
+          <li><button class="row" data-page={i.title} aria-current={i.id === chosen} onclick={() => (chosen = i.id)}>
             <strong>{i.title}</strong><span class="muted">{i.signal}</span>
           </button></li>
         {/each}

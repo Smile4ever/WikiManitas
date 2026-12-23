@@ -2,7 +2,7 @@
   import { tm } from './i18n.js';
   // Without `run` this is a reading list; in the editor each point gets buttons.
   let { points = $bindable(), busy = false, run } = $props();
-  const KIND = { sources: 'Sources', outdated: 'Outdated', maintenance: 'Maintenance', intro: 'Introduction', structure: 'Structure', addition: 'Missing', links: 'Dead links', markup: 'Markup', neutrality: 'Neutrality', readability: 'Readability', contradiction: 'Contradiction', missing: 'Missing' };
+  const KIND = { sources: 'Sources', outdated: 'Outdated', maintenance: 'Maintenance', intro: 'Introduction', structure: 'Structure', addition: 'Missing', links: 'Dead links', markup: 'Markup', neutrality: 'Neutrality', readability: 'Readability', contradiction: 'Contradiction', missing: 'Missing', judgement: 'AI judgement' };
   const HELP = { links: 'Repair dead links', template: 'Template', wikidata: 'Wikidata' };
 </script>
 

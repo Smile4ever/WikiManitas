@@ -1,8 +1,8 @@
 <script>
-  import { LOCALE } from './i18n.js';
   import { onMount, untrack } from 'svelte';
   import { shared, say, call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
+  import PageFinder from './PageFinder.svelte';
   let { tab } = $props();
   let text = $state(untrack(() => tab.s.text ?? ''));
   let tasks = $state([]);
@@ -18,10 +18,18 @@
     say(`${r.length} waiting pages copied${r.length === 500 ? ', the maximum' : ''}.`);
   }
   async function itself() {
-    const day = new Date().toLocaleDateString(LOCALE);
-    const id = await call('task_new', { wiki: tab.wiki, name: `Dead links ${day}`, config: { dead_links: true, dead_links_plain: true } });
+    const config = { dead_links: true, dead_links_plain: true };
+    let name = 'Dead links';
+    const id = await call('task_new', { wiki: tab.wiki, name, config });
     if (!id || !(await call('list_paste', { id, text }))) return;
-    open('workbench', { task: id, step: 'reviewing', start: true }, `Dead links ${day}`);
+    // Named after its pages. The core has turned addresses and [[links]] into titles by now.
+    const pages = (await call('pages', { id, status: 'waiting' })) ?? [];
+    if (pages.length) {
+      const title = pages[0].title, more = count - 1;
+      name = more > 0 ? `Dead links: ${title} and ${more} more` : `Dead links: ${title}`;
+      await call('task_save', { id, name, config });
+    }
+    open('workbench', { task: id, step: 'reviewing', start: true }, name);
   }
   async function iabot(browser) {
     busy = true;
@@ -39,7 +47,8 @@
 
 <div class="columns">
   <div>
-    <h2>Which pages?</h2>
+    <h2>Choose pages</h2>
+    <PageFinder wiki={tab.wiki} bind:text deadLinks />
     <label>One title or address per line<textarea rows="12" bind:value={text}></textarea></label>
     {#if tasks.length}
       <p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>

@@ -248,7 +248,7 @@ impl Wiki {
     /// Titles from an AWB-like source: `kind` decides what `value` means.
     pub async fn list(&self, kind: &str, value: &str, spaces: &str, max: usize, depth: u32, stop: impl Fn() -> bool) -> Res<Vec<String>> {
         let w = value.trim();
-        if w.is_empty() && !matches!(kind, "updated" | "recent" | "watchlist") {
+        if w.is_empty() && !matches!(kind, "updated" | "recent" | "watchlist" | "random") {
             return Err("Enter a value first.".into());
         }
         let sources = if kind == "category" { self.categories(w, depth, 2000).await? } else { vec![w.to_string()] };
@@ -266,6 +266,7 @@ impl Wiki {
                 "prefix" => ("allpages", vec![("list", "allpages"), ("apprefix", b), ("aplimit", "500"), ("apnamespace", spaces.split('|').next().unwrap_or("0"))]),
                 "updated" => ("recentchanges", vec![("list", "recentchanges"), ("rctype", "new"), ("rcnamespace", spaces), ("rclimit", "500"), ("rcprop", "title")]),
                 "recent" => ("recentchanges", vec![("list", "recentchanges"), ("rctype", "edit|new"), ("rcnamespace", spaces), ("rclimit", "500"), ("rcprop", "title")]),
+                "random" => ("random", vec![("list", "random"), ("rnnamespace", spaces), ("rnfilterredir", "nonredirects"), ("rnlimit", "500")]),
                 "special" => ("querypage", vec![("list", "querypage"), ("qppage", b), ("qplimit", "500")]),
                 "watchlist" => ("watchlistraw", vec![("list", "watchlistraw"), ("wrnamespace", spaces), ("wrlimit", "500"), ("assert", "user")]),
                 "links" => ("links", vec![("prop", "links"), ("titles", b), ("plnamespace", spaces), ("pllimit", "500")]),
@@ -280,6 +281,7 @@ impl Wiki {
                 let mut p = q.clone();
                 p.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
                 let v = self.read(&p).await?;
+                let before = out.len();
                 let rows = match kind {
                     "links" => &v["query"]["pages"][0]["links"],
                     "special" => &v["query"][field]["results"],
@@ -296,7 +298,8 @@ impl Wiki {
                     }
                 }
                 further = continuation(&v);
-                if further.is_empty() {
+                // Random pages never run out, so on a small wiki it ends when nothing new comes.
+                if further.is_empty() || (kind == "random" && out.len() == before) {
                     break;
                 }
             }
@@ -369,6 +372,12 @@ impl Wiki {
         v["parse"]["text"].as_str().map(String::from).ok_or_else(|| format!("No preview: {}", v["error"]["info"].as_str().unwrap_or("unknown error")))
     }
 
+    /// HTML of a revision that is on the wiki.
+    pub async fn revision_html(&self, rev: i64) -> Res<String> {
+        let v = self.read(&[("action", "parse"), ("oldid", &rev.to_string()), ("prop", "text"), ("disableeditsection", "1"), ("disablelimitreport", "1")]).await?;
+        v["parse"]["text"].as_str().map(String::from).ok_or("This revision can no longer be read on Wikipedia.".into())
+    }
+
     /// Saves a full page, only if it did not change since `revision`.
     pub async fn edit_page(&self, page_id: i64, revision: i64, text: &str, summary: &str, minor: bool, botflag: bool) -> Res<Storage> {
         let pid = page_id.to_string();
@@ -429,7 +438,7 @@ impl Wiki {
     /// Logs in with a bot password (Special:BotPasswords).
     pub async fn login(&self, name: &str, password: &str) -> Res<String> {
         if name.trim().is_empty() || password.is_empty() {
-            return Err("First fill in your bot username and bot password in Settings.".into());
+            return Err("First log in with your Wikipedia account in Settings, under Accounts.".into());
         }
         let t = self.token("login").await?;
         let v = self.question(&[("action", "login"), ("lgname", name.trim()), ("lgpassword", password), ("lgtoken", &t)], true).await?;
@@ -624,6 +633,21 @@ impl Wiki {
         Ok((p["pageid"].as_i64().unwrap_or(0), revs))
     }
 
+    /// The last 50 revisions with all details, newest first. Empty if the page does not exist.
+    pub async fn latest_edits(&self, title: &str) -> Res<Vec<crate::vandal::Edit>> {
+        let v = self.read(&[("action", "query"), ("prop", "revisions"), ("titles", title), ("rvprop", "ids|user|comment|timestamp|size|flags"), ("rvlimit", "50")]).await?;
+        let revs: Vec<&Value> = v["query"]["pages"][0]["revisions"].as_array().into_iter().flatten().collect();
+        let size = |n: usize| revs.get(n).and_then(|r| r["size"].as_i64()).unwrap_or(0);
+        Ok(revs.iter().enumerate().filter_map(|(n, r)| {
+            let t = |k: &str| r[k].as_str().unwrap_or("").to_string();
+            Some(crate::vandal::Edit {
+                title: title.into(), rev: r["revid"].as_i64()?, user: t("user"),
+                without_account: r["anon"].as_bool().unwrap_or(false) || r["temp"].as_bool().unwrap_or(false), changes: None,
+                time: t("timestamp"), summary: t("comment"), diff: size(n) - size(n + 1), risk: None,
+            })
+        }).collect())
+    }
+
     pub async fn revisiontext(&self, rev: i64) -> Res<String> {
         let v = self.read(&[("action", "query"), ("prop", "revisions"), ("revids", &rev.to_string()), ("rvprop", "content"), ("rvslots", "main")]).await?;
         v["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"].as_str().map(String::from).ok_or("This revision can no longer be read on Wikipedia.".into())
@@ -652,6 +676,19 @@ impl Wiki {
     /// Puts a page back to `base`, if `rev` is still the latest revision.
     pub async fn revert_series(&self, page_id: i64, rev: i64, base: i64, summary: &str) -> Res<Storage> {
         self.undo(page_id, rev, Some(base), summary, false).await
+    }
+
+    /// Thanks the author of a revision. Everybody can see that in the log of the wiki, and it cannot be undone.
+    pub async fn thank(&self, rev: i64) -> Res<()> {
+        let token = self.token("csrf").await?;
+        let v = self.question(&[("action", "thank"), ("rev", &rev.to_string()), ("source", "wikimanitas"), ("assert", "user"), ("token", &token)], true).await?;
+        if v["result"]["success"] == 1 {
+            return Ok(());
+        }
+        if v["error"]["code"] == "assertuserfailed" {
+            return Err(SESSION_EXPIRED.into());
+        }
+        Err(format!("Not thanked: {}", v["error"]["info"].as_str().unwrap_or("Wikipedia did not confirm it")))
     }
 
     /// New heading on somebody's talk page.

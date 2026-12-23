@@ -29,7 +29,7 @@ export function tm(s, depth = 0) {
 }
 /** Stores the language and loads the screens again. */
 export async function chooseLanguage(k) {
-  await invoke('save_settings', { updated: { ...(await invoke('settings')), language: k } });
+  await invoke('save_settings', { updated: { language: k } });
   location.reload();
 }
 export async function loadLanguage() {
