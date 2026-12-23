@@ -8,7 +8,9 @@
   import { previewPage } from './preview.js';
   import Diff from './Diff.svelte';
   import Confirm from './Confirm.svelte';
-  let { tab } = $props();
+  let { tab: given } = $props();
+  // After a switch the property is the visible tab; an answer that comes late belongs to this one.
+  const tab = untrack(() => given);
   // The list belongs to the tab; the texts are loaded per edit.
   untrack(() => { if (!tab.s.rows) tab.s = { rows: [], verdicts: {}, chosen: null, count: 100, without: false, limit: 50, live: false, watchlist: false, messages: [] }; });
   const s = $derived(tab.s);

@@ -1,11 +1,13 @@
 <script>
   import { invoke } from '@tauri-apps/api/core';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { saving, say, call, inField, letter, isApproveKey } from './shared.svelte.js';
   import { alreadyOpen, open, refreshed } from './tabs.svelte.js';
   import Points from './Points.svelte';
   import PageDetail from './PageDetail.svelte';
-  let { tab } = $props();
+  let { tab: given } = $props();
+  // After a switch the property is the visible tab; an answer that comes late belongs to this one.
+  const tab = untrack(() => given);
   let p = $state.raw(null);
   let title = $state('');
   let loading = $state(false);
