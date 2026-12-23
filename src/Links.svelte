@@ -3,7 +3,9 @@
   import { shared, say, call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
   import PageFinder from './PageFinder.svelte';
-  let { tab } = $props();
+  let { tab: given } = $props();
+  // The property follows the visible tab; this screen belongs to one tab, also after a wait.
+  const tab = untrack(() => given);
   let text = $state(untrack(() => tab.s.text ?? ''));
   let tasks = $state([]);
   let task = $state(null);

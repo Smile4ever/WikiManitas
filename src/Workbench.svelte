@@ -1,5 +1,6 @@
 <script>
   import { tm } from './i18n.js';
+  import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
   import { shared, say, saving, settled, runCommand, call, inField, digit, letter, isApproveKey } from './shared.svelte.js';
@@ -9,7 +10,9 @@
   import PageDetail from './PageDetail.svelte';
   import Insight from './Insight.svelte';
   import Confirm from './Confirm.svelte';
-  let { tab } = $props();
+  let { tab: given } = $props();
+  // The property follows the visible tab; this screen belongs to one tab, also after a wait.
+  const tab = untrack(() => given);
   const begin = untrack(() => ({ ...tab.s }));
 
   const FILTERS = [['ready', 'To review'], ['trial', 'Approved (test)'], ['published', 'Published'], ['reverted', 'Reverted'], ['rejected', 'Rejected'], ['skipped', 'Skipped'], ['error', 'Error']];
@@ -40,6 +43,12 @@
     tab.name = taskId ? name || tab.name : NAMES.workbench;
   });
   const tally = $derived(task?.counts ?? {});
+  const total = $derived(Object.values(tally).reduce((a, b) => a + b, 0));
+  // Is there anything the task would do on a page?
+  const edits = $derived(!!config && (config.rules.some((r) => r.find) || config.templates.length > 0 || config.dead_links || config.dead_links_plain || config.dp
+    || [config.fixes, config.category_added, config.category_removed, config.cat_replace, config.files].some((x) => x.some((y) => y.trim()))
+    || [config.prepend, config.append, config.typo_page, config.ai_instruction].some((x) => x.trim())));
+  let calculating = $state(false);
 
   async function load() {
     const r = await call('tasks', { wiki: tab.wiki });
@@ -51,15 +60,14 @@
     await loadRows();
   }
   function choose(id) {
-    taskId = id; dirty = false; chosen = null; page = null;
+    taskId = id; typed = null; dirty = false; chosen = null; page = null;
     const t = tasks.find((x) => x.id === id);
     name = t?.name ?? ''; config = t ? structuredClone($state.snapshot(t.config)) : null;
   }
   /** From the list of tasks. A task that is already open in another tab stays there. */
   async function enter(id) {
     const other = tabs.list.find((t) => t.kind === 'workbench' && t.id !== tab.id && t.s.task === id);
-    // After choosing, `tab` is the other tab.
-    if (other) { const own = tab.id; chooseTab(other.id); closetab(own); return; }
+    if (other) { chooseTab(other.id); closetab(tab.id); return; }
     choose(id); step = tasks.find((t) => t.id === id)?.counts.ready ? 'reviewing' : 'list'; filter = 'ready';
     await loadRows();
   }
@@ -67,9 +75,46 @@
     if (dirty && !(await save()) && dirty) return;
     choose(null); await load();
   }
+  const numbered = (n) => `Task ${n}`;
+  /** Changes only the name: edits that are not saved yet stay that way. */
+  async function rename(to, quiet = false) {
+    const args = { id: taskId, name: to, config: $state.snapshot(task.config) };
+    const r = quiet ? await invoke('task_save', args).catch(() => null) : await call('task_save', args);
+    if (r && taskId === args.id) { name = to; await load(); }
+  }
+  /** After a change of the list. A task that still has its number is named after where its pages came from. */
+  async function listed(source) {
+    const id = taskId;
+    await load();
+    if (!source || !task || taskId !== id || !total || name !== task.name || name !== numbered(/\d+/.exec(name)?.[0])) return;
+    const base = (source === 'titles' ? (total > 1 ? `${task.first[0]} and ${total - 1} more` : task.first[0]) : source).slice(0, 120);
+    let to = base;
+    for (let n = 2; tasks.some((t) => t.name === to); n++) to = `${base} (${n})`;
+    await rename(to, true);
+  }
+  // The new name while you type it in the title.
+  let typed = $state(null);
+  function named() {
+    const to = typed?.trim();
+    typed = null;
+    if (to && to !== name) rename(to);
+  }
+  function nameKey(e) {
+    if (e.key === 'Escape') typed = null;
+    else if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault(); e.stopPropagation();
+    e.currentTarget.blur();
+  }
+  const putCursor = (el) => { el.focus(); el.select(); };
+  async function remove(id) {
+    if ((await call('task_delete', { id })) === undefined && shared.error) return;
+    say('Task deleted.'); await load();
+  }
   async function updated(since) {
     if (dirty) await save();
-    const id = await call('task_new', { wiki: tab.wiki, name: since ? `Copy of ${name}` : `Task ${tasks.length + 1}`, config: since ? $state.snapshot(config) : null });
+    let nr = 1;
+    while (tasks.some((t) => t.name === numbered(nr))) nr++;
+    const id = await call('task_new', { wiki: tab.wiki, name: since ? `Copy of ${name}` : numbered(nr), config: since ? $state.snapshot(config) : null });
     if (id === undefined) return;
     const to = since ? 'rules' : 'list';
     // A tab is one task, so the task that is open here keeps its tab.
@@ -108,7 +153,9 @@
   async function preparing() {
     if (dirty && !(await save())) return;
     filter = 'ready'; step = 'reviewing';
+    calculating = true;
     await runCommand('preparing', { id: taskId, target });
+    calculating = false;
     await load();
   }
   async function next() {
@@ -170,11 +217,11 @@
   <section class="tasks">
     <header><h2>Tasks</h2><button class="main" onclick={() => updated(false)}>New task</button></header>
     <ul>{#each tasks as t (t.id)}
-      {@const total = Object.values(t.counts).reduce((a, b) => a + b, 0)}
-      <li><button onclick={() => enter(t.id)}>
-        <span class="what"><strong dir="auto">{t.name}</strong><span class="muted" dir="auto">{t.first.join(', ')}{total > t.first.length ? ', …' : ''}</span></span>
-        <span class="numbers">{#if t.counts.ready}<strong>{'To review'}: {t.counts.ready}</strong>{/if}<span class="muted">{'Pages'}: {total}</span></span>
-      </button></li>
+      {@const n = Object.values(t.counts).reduce((a, b) => a + b, 0)}
+      <li><button class="open" onclick={() => enter(t.id)}>
+        <span class="what"><strong dir="auto">{t.name}</strong><span class="muted" dir="auto">{t.first.join(', ')}{n > t.first.length ? ', …' : ''}</span></span>
+        <span class="numbers">{#if t.counts.ready}<strong>{'To review'}: {t.counts.ready}</strong>{/if}<span class="muted">{'Pages'}: {n}</span></span>
+      </button><span class="remove"><Confirm label="Remove" yes={'Yes, delete, including the log'} action={() => remove(t.id)} /></span></li>
     {/each}</ul>
   </section>
 {:else if !task}
@@ -185,9 +232,10 @@
   </section>
 {:else}
   <div class="bar">
-    <h2 class="title" dir="auto" title={name}>{name}</h2>
+    {#if typed === null}<h2 class="title" dir="auto"><button title="Click to rename: {name}" onclick={() => (typed = name)}>{name}</button></h2>
+    {:else}<input class="title" dir="auto" aria-label="Name of the task" maxlength="200" bind:value={typed} onkeydown={nameKey} onblur={named} {@attach putCursor} />{/if}
     <div class="steps" role="group" aria-label="Steps">
-      <button aria-current={step === 'list' ? 'step' : undefined} onclick={() => (step = 'list')}>1. List ({Object.values(tally).reduce((a, b) => a + b, 0)})</button>
+      <button aria-current={step === 'list' ? 'step' : undefined} onclick={() => (step = 'list')}>1. List ({total})</button>
       <button aria-current={step === 'rules' ? 'step' : undefined} onclick={() => (step = 'rules')}>2. Edits{dirty ? ' (not saved)' : ''}</button>
       <button aria-current={step === 'reviewing' ? 'step' : undefined} onclick={() => (step = 'reviewing')}>3. Review ({tally.ready ?? 0})</button>
       <button aria-current={step === 'insight' ? 'step' : undefined} onclick={() => (step = 'insight')}>Insight</button>
@@ -196,7 +244,7 @@
   </div>
 
   {#if step === 'list'}
-    <div class="role"><List {task} {tasks} reload={load} /></div>
+    <div class="role"><List {task} {tasks} reload={listed} {edits} next={() => (step = edits ? 'reviewing' : 'rules')} /></div>
   {:else if step === 'insight'}
     <div class="role insight"><h2>What works well in this task?</h2><Insight data={insight} /></div>
   {:else if step === 'rules'}
@@ -218,7 +266,7 @@
     </div>
     <main>
       <nav aria-label="Pages">
-        <label><span class="muted">Show</span><select bind:value={filter} onchange={() => { chosen = null; loadRows(); }}>{#each FILTERS as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}</select></label>
+        <label><span class="muted">Show</span><select bind:value={filter} onchange={() => { chosen = null; loadRows(); }}>{#each FILTERS.filter(([k]) => k === 'ready' || k === filter || tally[k]) as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}</select></label>
         {#if filter === 'published' && tally.published}<p class="all">{#key taskId}<Confirm label={`Revert everything (${tally.published})`} yes={`Yes: revert all ${tally.published} on Wikipedia`} disabled={shared.busy || shared.inst?.testmode} action={revertAll} />{/key}</p>{/if}
         <ul>{#each rows as r (r.id)}
           <li><button class="row" data-page={r.title} aria-current={r.id === chosen} onclick={() => show(r.id)}><strong>{r.title}</strong><span class="muted">{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
@@ -229,8 +277,18 @@
       {:else}
         <section class="empty">
           {#if filter !== 'ready'}<p class="muted">This list is empty.</p>
-          {:else if tally.waiting}<h2>Nothing calculated yet</h2><p class="muted">Click Calculate proposals to process the next pages.</p>
-          {:else}<h2>Nothing to review</h2><p class="muted">Add pages in step 1 and choose in step 2 what should happen.</p>{/if}
+          {:else if calculating}<h2>Calculating proposals</h2><p class="muted">The first one appears here as soon as it is ready.</p>
+          {:else if !total}<h2>Nothing to review</h2><p class="muted">Add pages in step 1 and choose in step 2 what should happen.</p>
+            <p><button class="main" onclick={() => (step = 'list')}>Get pages</button></p>
+          {:else if tally.waiting && !edits}<h2>No edits chosen yet</h2><p class="muted">Choose in step 2 what should happen on these pages.</p>
+            <p><button class="main" onclick={() => (step = 'rules')}>Choose edits</button></p>
+          {:else if tally.waiting}
+            {#if tally.waiting === total}<h2>Nothing calculated yet</h2>{:else}<h2>Everything reviewed so far</h2>{/if}
+            <p class="muted">Click Calculate proposals to process the next pages.</p>
+          {:else}<h2>This task is finished</h2><p class="muted">Every page in the list has been handled.</p>{/if}
+          {#if filter === 'ready' && !calculating && total > (tally.waiting ?? 0)}
+            <p class="outcome">{#each FILTERS.filter(([k]) => k !== 'ready' && tally[k]) as [k, n]}<button onclick={() => { filter = k; chosen = null; loadRows(); }}>{n} ({tally[k]})</button>{/each}</p>
+          {/if}
         </section>
       {/if}
     </main>
@@ -239,16 +297,23 @@
 
 <style>
   .space { flex: 1; }
-  .title { max-width: 360px; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .title { display: flex; max-width: 360px; font-size: 16px; }
+  h2.title { margin-inline-start: -9px; }
+  .title button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-color: transparent; background: none; padding: 5px 8px; font-weight: 650; cursor: text; }
+  .title button:hover { border-color: var(--edge); }
+  .bar input.title { width: 360px; font-weight: 650; }
+  .outcome { display: flex; flex-wrap: wrap; gap: 8px; }
   .tasks { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 26px; border-top: 1px solid var(--edge); }
   .tasks > * { max-width: 760px; }
   .tasks header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
   .tasks h2 { font-size: 20px; }
   .tasks ul { margin-top: 14px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   .tasks li + li { border-top: 1px solid var(--edge); }
-  .tasks li button { width: 100%; display: flex; align-items: center; gap: 20px; text-align: start; border: 0; border-radius: 0; padding: 10px 16px; }
-  .tasks li button:hover { background: var(--choose); }
-  .tasks li button:focus-visible { outline-offset: -3px; }
+  .tasks li { display: flex; flex-wrap: wrap; align-items: center; }
+  .tasks .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 20px; text-align: start; border: 0; border-radius: 0; padding: 10px 16px; }
+  .remove { display: flex; flex-wrap: wrap; gap: 6px; padding-inline: 4px 12px; font-size: 13px; }
+  .tasks .open:hover { background: var(--choose); }
+  .tasks .open:focus-visible { outline-offset: -3px; }
   .what { flex: 1; min-width: 0; display: grid; }
   .what > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .what .muted, .numbers { font-size: 13px; }
