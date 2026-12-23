@@ -1,0 +1,159 @@
+Er loopt al een taak.
+Gestopt.
+AI denkt na
+Verbruik: {0}.
+{0} tokens
+{0}: teruggedraaid.
+{0}: geplaatst.
+{0} pagina's gevonden, {1} nieuw in de lijst.
+{0} titels gelezen, {1} nieuw in de lijst.
+{0} pagina's uit de lijst gehaald.
+{0} pagina's vergeleken, {1} uit de lijst gehaald.
+{0} pagina's bekeken, {1} met wijzigingen.
+{0} pagina's op de probleemlijst, {1} nieuw in de taak.
+{0} staan er niet meer op en zijn weggehaald.
+Lijst alfabetisch gesorteerd.
+Lijst ophalen
+Bewaard als {0}
+{0}: het voorstel staat klaar bij Beoordelen.
+{0} zinnen beoordeeld, {1} voorstellen klaar ({2}).
+{0} nieuwe kandidaten in {1} artikelen.
+{0} wijzigingen opgehaald.
+{0} zonder score staan onderaan.
+{0} wijzigingen beoordeeld door de AI.
+Recente wijzigingen ophalen
+Risico opvragen bij Wikimedia
+Bericht geplaatst op de overlegpagina van {0}.
+{0} van {1} bewerkingen teruggedraaid.
+{0} secties vertaald.
+Kijk elke zin na tegen de bron.
+{0} ophalen
+{0} vertalen, {1}
+{0} sectie in het artikel gezet.
+{0} secties in het artikel gezet.
+Bron {0} toegevoegd.
+Bron {0} toegevoegd, maar de app kan ze niet lezen ({1}).
+De AI gebruikt ze niet; je kunt er zelf naar verwijzen.
+Bron {0} toegevoegd, maar er staat weinig leesbare tekst op die pagina.
+Bron {0} staat nog als voetnoot in de tekst. Haal die eerst weg.
+Deze bron staat er al bij.
+{0} alinea heeft geen voetnoot.
+{0} alinea's hebben geen voetnoot.
+De voetnoten hebben nog geen lijst. Voeg de opzet toe.
+De inleiding noemt het onderwerp nog niet vet, zoals {0}.
+Er staat nog geen categorie in.
+De AI schreef zelf voetnoten; die zijn weggehaald.
+Nog geen Nederlands artikel, dus geen link: {0}.
+Getallen die in geen enkele bron staan: {0}.
+{0} verwijzingen naar een onbekende bron zijn weggehaald.
+Een wijziging paste niet precies en is weggelaten: {0}
+De AI liet {0} voetnoten of sjablonen weg. Ze staan onderaan deze {1}; zet ze zelf op de juiste plaats.
+Links die niet in de bron staan zijn weggehaald: {0}.
+Getallen uit de bron die ontbreken: {0}.
+Getallen die niet in de bron staan: {0}.
+De bron heeft {0} voetnoten, je vertaling {1}.
+Er staat nog een opmerking over een ontbrekend sjabloon in de tekst.
+Openende en sluitende haken van {0} zijn niet meer in evenwicht.
+Er zijn {0} voetnoten verdwenen.
+De pagina wordt meer dan 20% korter.
+Geen wijziging nodig
+Pagina bestaat niet
+De pagina is intussen gewijzigd.
+{0}: intussen opnieuw bewerkt of al teruggedraaid.
+Er is niets opgeslagen; je tekst is bewaard.
+De pagina staat weer in de wachtrij.
+Deze pagina bestaat al. Kies een andere titel, of werk de bestaande pagina bij.
+De pagina {0} bestaat niet.
+{0}: een nieuwe pagina kun je niet terugdraaien. Vraag op Wikipedia om verwijdering.
+Deze bewerking was al teruggedraaid.
+Latere bewerkingen maken automatisch terugdraaien onmogelijk. Doe het op Wikipedia zelf.
+Zet eerst de proefmodus uit om een bewerking terug te draaien.
+Vul een bewerkingssamenvatting in.
+Vul eerst je botgebruikersnaam en botwachtwoord in bij Instellingen.
+Aangemeld als {0}.
+Aanmelden mislukt: {0}
+Gestopt: {0} schreef op je overlegpagina ({1}).
+Wikipedia is niet bereikbaar: {0}
+Wikipedia: {0}
+Wikimedia: {0}
+Niet opgeslagen: {0}
+De risicodienst van Wikimedia is niet bereikbaar.
+De zoekdienst van Wikidata is niet bereikbaar.
+Wikidata begrijpt deze zoekvraag niet. Kijk de SPARQL na.
+Items zoeken op Wikidata
+Gegevens ophalen van Wikidata
+{0}: opgeslagen op Wikidata.
+Proefmodus: {0} is niet gewijzigd.
+Proefmodus: {0} is niet geplaatst.
+{0}: proefmodus, er is niets teruggedraaid.
+AI schrijft beschrijvingen
+Sjabloon {0} bestaat niet.
+Quarry is niet bereikbaar.
+Quarry heeft geen resultaat voor deze zoekopdracht. Voer ze daar eerst uit.
+IABot staat open in een apart venster.
+IABot staat open in je browser. Start de analyse daar.
+Deze pagina's bestaan niet: {0}.
+Claude Code is niet gevonden. Installeer het, of vul het pad in bij Instellingen.
+De limiet van Claude Code is bereikt. {0}
+Geen AI-route ingesteld
+Je grens per ronde is bereikt ({0}).
+Dubbele haken rond externe links herstellen
+Spatie tussen leesteken en voetnoot weghalen
+Dubbele categorieën weghalen
+Identieke voetnoten samenvoegen
+Datums: 03 Mei 2009 wordt 3 mei 2009
+Engelse datums in Citeer-sjablonen: 3 May 2009 wordt 2009-05-03
+Gelijke sorteersleutels in alle categorieën vervangen door DEFAULTSORT
+Foute regeleinden zoals </br> herstellen
+Dubbele woorden zoals 'de de' weghalen
+Links vereenvoudigen: [[Gent|Gent]] wordt [[Gent]]
+Engelse naamruimten vertalen (File, Image, Category)
+Spaties rond kopjes gelijkmaken
+Overtollige witregels en spaties op regeleinden weghalen
+Ik heb een voorstel gemaakt.
+{0} staat niet in je lijst met wiki's. Voeg die wiki eerst toe op het startscherm.
+Je bot heeft nog geen toestemming op {0}. Bevestig dat bij Instellingen zodra je die hebt.
+Dit adres hoort bij {0}, en dit tabblad werkt op {1}. Open een tabblad voor {0}.
+Dit is geen wiki van Wikimedia. Geef een taalcode zoals en, of een adres zoals commons.wikimedia.org.
+Er staat geen enkele voetnoot in dit artikel.
+Deze alinea heeft geen voetnoot.
+Nog {0} andere alinea's hebben geen voetnoot.
+Deze zin lijkt verouderd, door "{0}".
+Andere redacteuren vroegen al om verbetering, met dit sjabloon: {0}.
+De inleiding telt {0} tekens, voor een artikel van {1} tekens.
+Deze alinea is lang: {0} tekens.
+Dit lange artikel heeft bijna geen kopjes.
+Er staat geen afbeelding in.
+Er staat geen infobox in.
+Niet elk onderwerp heeft er een nodig.
+Dode links met een archiefversie: {0}.
+Dood, zonder archiefversie: {0}
+Reageert niet, niet aangepast: {0}
+De AI vond geen punten. Dat betekent niet dat het artikel in orde is.
+De AI gaf {0} punten. Kijk ze zelf na.
+{0} punten zijn weggelaten, want het citaat stond niet in het artikel.
+Artikelen nakijken
+Links controleren: {0}
+Doorverwijzing
+Dit staat al op Wikidata: {0}
+Er staat intussen iets anders op Wikidata: {0}. Er is niets overschreven; kijk het artikel opnieuw na.
+Kies eerst wat voor onderwerp dit is, bijvoorbeeld mens of gemeente.
+Deze bewerking kun je hier niet terugdraaien. Doe het op Wikidata zelf.
+Wikidata bevestigde het terugdraaien niet. Kijk de geschiedenis van het item na.
+{0}: terugdraaien lukt niet, misschien door latere bewerkingen. {1}
+Deze datum is onleesbaar. Schrijf bijvoorbeeld 3 mei 1950, mei 1950 of 1950.
+Datums van voor 1583 voeg je beter op Wikidata zelf toe, met de juiste kalender.
+Dit getal is onleesbaar. Schrijf bijvoorbeeld 265.086 of 12,5.
+Kies een item uit de lijst.
+Bij deze eigenschap hoort een eenheid. Voeg ze op Wikidata zelf toe.
+Dit is geen webadres.
+Dit soort waarde kan de app niet toevoegen. Doe het op Wikidata zelf.
+Kies eerst een eigenschap.
+Kies eerst een item.
+Geef een bron. Zonder bron kan niemand deze waarde nakijken.
+De bron is geen webadres.
+Wikipedia en Wikidata zijn geen bron. Gebruik de bron die in het artikel staat.
+Deze waarde staat al op Wikidata.
+Er staat al een andere waarde: {0}. Voeg er alleen een bij als beide kloppen.
+Een andere waarde heeft daar nog voorrang; pas de rang aan op Wikidata zelf als de nieuwe geldt.
+Dit artikel is nog niet gekoppeld aan Wikidata.

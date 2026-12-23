@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="WikiManitas">
+  <clipPath id="k"><rect width="512" height="512" rx="112"/></clipPath>
+  <g clip-path="url(#k)">
+  <rect width="512" height="512" fill="#1d4b5c"/>
+  <g transform="translate(-2 0) translate(256 256) scale(1.06) rotate(28) translate(-256 -256)">
+    <!-- onderarm -->
+    <path d="M330 262 H760 V392 H330 Z" fill="#f2b63d"/>
+    <rect x="352" y="246" width="34" height="162" rx="14" fill="#fff"/>
+    <!-- handpalm -->
+    <rect x="196" y="196" width="168" height="206" rx="58" fill="#f6d3b3"/>
+    <!-- potlood -->
+    <path d="M222 92 L256 18 L290 92 Z" fill="#f6e3c5"/>
+    <path d="M243.500 46 L256 18 L268.500 46 Z" fill="#17323d"/>
+    <rect x="222" y="92" width="68" height="318" fill="#e8543f"/>
+    <rect x="245" y="92" width="22" height="318" fill="#f47b66"/>
+    <rect x="222" y="410" width="68" height="22" fill="#cfd8dc"/>
+    <path d="M222 432 H290 V452 a24 24 0 0 1 -24 24 H246 a24 24 0 0 1 -24 -24 Z" fill="#f3a5b0"/>
+    <!-- vingers -->
+    <g fill="#f6d3b3" stroke="#1d4b5c" stroke-width="10">
+      <rect x="176" y="232" width="140" height="50" rx="25"/>
+      <rect x="170" y="278" width="146" height="50" rx="25"/>
+      <rect x="176" y="324" width="138" height="48" rx="24"/>
+      <rect x="188" y="368" width="118" height="42" rx="21"/>
+      <!-- duim -->
+      <path d="M346 262 C330 200 280 178 226 184 C194 188 194 232 226 234 C262 234 280 246 296 276 Z" stroke-linejoin="round"/>
+    </g>
+  </g>
+  </g>
+</svg>

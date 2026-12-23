@@ -1,0 +1,25 @@
+{
+  "name": "wikimanitas",
+  "private": true,
+  "version": "0.11.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "tauri": "tauri",
+    "start": "tauri dev",
+    "quick": "tauri build --debug --no-bundle",
+    "release": "tauri build"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "@tauri-apps/cli": "^2.13.1",
+    "magic-string": "^1.5.3",
+    "svelte": "^5.63.0",
+    "vite": "^8.4.5",
+    "zimmerframe": "^1.1.5"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0"
+  }
+}
