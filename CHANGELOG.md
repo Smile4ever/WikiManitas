@@ -77,6 +77,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - Template help on a single page is no longer squeezed to a thin strip, and the question field of the AI chat stays in view.
 - Small windows: the text field, page lists and buttons keep enough room in the editor, *Bot edits*, *Fighting vandalism* and *Assess articles*.
 - Arabic and Urdu: names in lists are on the right side and cut off at the end.
+- Bot edits: edits to a task that you did not save yet are kept when you go to another tab while a task is running.
 - When Claude Code gives no answer, the message says why if Claude Code tells it.
 
 ## 0.12.0 (2026-12-23)

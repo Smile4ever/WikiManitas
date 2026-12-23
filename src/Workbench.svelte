@@ -54,7 +54,10 @@
     const r = await call('tasks', { wiki: tab.wiki });
     if (!r) return;
     tasks = r;
-    if (!loaded && tasks.some((t) => t.id === begin.task)) { choose(begin.task); chosen = begin.chosen ?? null; }
+    if (!loaded && tasks.some((t) => t.id === begin.task)) {
+      choose(begin.task); chosen = begin.chosen ?? null;
+      if (begin.unsaved) { name = begin.unsaved.name; config = begin.unsaved.config; dirty = true; }
+    }
     else if (!tasks.some((t) => t.id === taskId)) choose(null);
     // Named after its pages in the meantime, by a list that was ready after you had left this tab.
     else if (!dirty) name = tasks.find((t) => t.id === taskId).name;
@@ -209,10 +212,15 @@
     else return;
     e.preventDefault();
   }
+  /** You leave the tab. While a task runs, saving is refused; then the edits wait in the tab until you come back. */
+  function leave() {
+    const mine = { name, config: $state.snapshot(config) };
+    invoke('task_save', { id: taskId, ...mine }).then((errors) => { if (errors.length) say(errors.join(' '), true); }, () => { tab.s = { ...tab.s, unsaved: mine }; });
+  }
   onMount(() => {
     load().then(() => { if (begin.updated) updated(false); else if (begin.start) preparing(); });
     const u = listen('refreshed', () => load());
-    return () => { u.then((f) => f()); if (dirty) save(); };
+    return () => { u.then((f) => f()); if (dirty) leave(); };
   });
 </script>
 
