@@ -345,6 +345,20 @@ def vertalen():
     e = a.edits()[-1]; print(e); assert e["title"] == "Voorbeeldtram (Gent)" and "\n[[Categorie:Tram]]" in e["text"] and "volledig nagekeken" in e["summary"] and "1972" in e["text"]
     a.sluit()
 
+def docsbeelden():
+    """Schermafdrukken voor de README, in het Engels: BEELDEN=map python3 test/e2e.py docsbeelden"""
+    en = json.load(open(HIER + "/../src/talen/en.json")); a = App(begin=None, taal="en", proefmodus=False, hoofdgebruiker="Hoofd@x")
+    k = lambda n: a.klik(en.get(n, n)); v = lambda n, w: a.vul(en.get(n, n), w); t = lambda n: a.tekst(en.get(n, n))
+    echt = lambda naam: (a.js("document.querySelectorAll('option').forEach(o=>{if(o.textContent==='127.0.0.1')o.textContent='nl.wikipedia.org'})"), a.beeld(naam))
+    a.tekst("What do you want to do?"); echt("start")
+    a.keuze(en["Vandalismebestrijding"]); k("Wijzigingen ophalen"); a.tekst("HAHA kaas"); a.beeld("vandalism")
+    a.nieuwtab(en["Eén pagina bewerken"]); v("Titel of adres", "Gent"); k("Pagina openen"); a.wacht("!!document.querySelector('textarea')", "veld")
+    a.js("""const t=document.querySelector('textarea');t.value="{{Infobox plaats\\n| naam = Gent\\n| land = [[België]]\\n| inwoners = 270.000<ref>{{Citeer web|url=https://voorbeeld.be/a|titel=Bevolkingscijfers}}</ref>\\n}}\\n"+t.value;t.dispatchEvent(new Event('input',{bubbles:true}))""")
+    k("Wikidata"); a.tekst("stad.gent"); k("Vergelijken met de infobox"); t("Verschilt"); a.beeld("wikidata")
+    a.nieuwtab(en["Botwijzigingen"]); k("Nieuwe taak"); v("Eén per regel, ook als [[link]] of URL", "Leuven\nGent"); k("Toevoegen"); time.sleep(.5); a.klik("2. Edits"); k("Regel toevoegen")
+    a.vul("Find, rule 1", "definitif"); a.vul("Replace with, rule 1", "definitief")
+    a.klik("3. Review"); k("Voorstellen berekenen"); a.wacht("document.body.innerText.includes('definitief')", "voorstel"); a.beeld("review"); a.sluit()
+
 def talen():
     """Elke taal start, wisselt van schrijfrichting, en laat geen Nederlandse schermtekst achter."""
     nl = json.load(open(HIER + "/../src/talen/en.json"))

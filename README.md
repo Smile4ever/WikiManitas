@@ -4,108 +4,99 @@
 
 **handy tools for Wikipedia editors**
 
-*[Nederlands](README.nl.md)*
+Edit many Wikipedia pages in a row, fight vandalism, repair links and fill in Wikidata, in one desktop app. An alternative to AutoWikiBrowser in which you see and approve every change before it is saved.
+Runs on Windows, macOS and Linux.
 
-A desktop app for improving many Wikipedia pages in a row, as an alternative to AutoWikiBrowser. You see every change before it is saved. Built with Rust, Tauri 2 and Svelte 5.
+![Reviewing a proposed edit in WikiManitas](docs/screenshots/review.png)
 
-> **Status: early version.** So far the app has only been tested against a simulated Wikipedia and Wikidata, on Linux. Start in test mode, then publish one small edit first.
+Everything WikiManitas can do is listed in [docs/features.md](docs/features.md); what changed per version is in the [changelog](CHANGELOG.md).
+There is a detailed manual in Dutch: [docs/handleiding.md](docs/handleiding.md).
+Want to work on WikiManitas itself? See [docs/development.md](docs/development.md).
 
-![The start screen of WikiManitas](merk/start.png)
+> **Early version:** so far WikiManitas has only been tested against a simulated Wikipedia and Wikidata. Start in test mode, then publish one small edit and check it.
 
-## What it does
+## Installing
 
-| Part | In short |
-|---|---|
-| **Bot edits** | Build a list of pages, choose the edits, review each proposal |
-| **Fighting vandalism** | Recent changes sorted by risk score, with optional AI explanation and revert |
-| **Link maintenance** | Find dead links and archived versions, or open InternetArchiveBot with your list |
-| **Edit a single page** | Editor with diff, preview, template help and Wikidata |
-| **Assess and improve articles** | List what an article lacks and solve it point by point |
-| **New article** | Write yourself, with an AI chat, or from a translation, all in one text |
-| **Wikidata** | Link articles, fill in labels, compare infoboxes, add statements with a source |
-| **Outdated sentences** | Find phrases like "currently" and propose an updated version |
-| **Log** | Everything you published, with a revert button |
+Download the newest version from [Releases](https://github.com/Smile4ever/WikiManitas/releases): an installer for Windows (`.exe`), an app for macOS (`.dmg`, Apple silicon) or a package for Linux (`.deb`, `.rpm` or `.AppImage`). No release there yet? Then [build it yourself](docs/development.md#building).
 
-It started on the Dutch Wikipedia. These parts work on **any Wikimedia wiki**: bot edits, fighting vandalism, single pages, template help, Wikidata facts in the editor and InternetArchiveBot. The other parts follow the conventions of the Dutch Wikipedia and only work on the wiki set in Settings, normally nl.wikipedia.org.
+The packages aren't signed. On Windows, SmartScreen may ask once (*More info › Run anyway*); on macOS, allow the app in *System Settings › Privacy & Security*.
 
-The interface is available in Dutch, English, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian and Urdu. The translations were made with AI and have not been checked by native speakers. Corrections are welcome.
+- **Windows 10 and 11** normally already have the WebView2 runtime that WikiManitas uses for its window.
+- **macOS** uses its own WebKit.
+- **Linux** needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-0` on Debian and Ubuntu; it comes with the `.deb`).
 
-## Getting started
+## The first time
 
-You need Rust, Node 20.19+ or 22.12+ and the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+WikiManitas asks what you want to do; each part opens in a tab. You can try everything without an account. To publish, open *Settings*:
 
-```
-npm install
-npm run quick      # fast build without installer: src-tauri/target/debug/wikimanitas
-npm start          # development mode with automatic reload
-npm run release    # full release with installer
-```
+1. **Your account.** Make a bot password on your wiki at *Special:BotPasswords* and enter its user name and password. If you have a bot, enter your main account too: then bot edits go out under the bot, and single pages, reverts and messages under your own name.
+2. **AI, if you want it.** Either install [Claude Code](https://claude.com/claude-code) and log in there with `claude auth login`, or enter your own Anthropic API key. Without AI, everything else works.
+3. **Test mode.** It is on by default and publishes nothing. Switch it off when you are ready.
 
-You can also have GitHub build the installers: run the "Installers" workflow under Actions. It targets Windows, macOS and Linux. The installers are not signed, so Windows and macOS show a warning.
+Passwords and keys are kept in your system's own keychain, not in WikiManitas's files. WikiManitas never sees your Claude login.
 
-### First use
+![The start screen](docs/screenshots/start.png)
 
-1. In Settings, enter your bot user name and bot password (Special:BotPasswords). Add your main account if you want single-page edits and reverts to appear under your own name.
-2. Choose an AI route, if you want to use AI:
-   - **Claude Code:** install it yourself and run `claude auth login`. The app runs `claude -p` and never sees your login details.
-   - **Anthropic API:** enter your own key.
-3. Work in test mode first. It is on by default and publishes nothing.
+## Using it
 
-Bot passwords and API keys are kept in your system's keychain.
+F1 shows the shortcuts of the screen you are in. Ctrl+T opens a new tab.
 
-## Bot edits
+### Bot edits
 
-1. **List:** collect pages from a category, search, template, links, contributions, watchlist, recent changes, Wikidata (SPARQL), a Quarry result, a problem list on a wiki page or a database dump. Or paste titles.
-2. **Edits:** find and replace with regular expressions, categories, templates and their parameters, images, links to disambiguation pages, dead links, clean-up, or an instruction for the AI.
-3. **Review:** approve, reject or change each proposal. F1 shows all shortcuts.
+1. *List*: collect pages from a category, a search, a template, your watchlist, Wikidata, Quarry, a problem list on a wiki page, a database dump and more. Or paste titles.
+2. *Edits*: find and replace, categories, templates, files, dead links, clean-up, or an instruction for the AI.
+3. *Review*: approve, change or reject each proposal. Your unfinished changes are kept when you close the app.
 
-Bot edits on another wiki are only saved after you confirm that your bot has permission there.
+Everything you published is in the *Log*, with a button to revert it.
 
-**Coming from AutoWikiBrowser?** Import your settings file: normal find-and-replace rules are taken over, advanced rules and C# modules are not. `<Typo>` rules, `$1` and `%%title%%` work too. Automatic saving, plug-ins, and moving, deleting or protecting pages are left out on purpose.
+**Coming from AutoWikiBrowser?** Import your settings file or your list of typo rules. Normal find-and-replace rules are taken over; advanced rules and C# modules are not. Saving without looking, and moving, deleting or protecting pages, are left out on purpose.
 
-## Wikidata
+### Fighting vandalism
 
-- **Check:** see which articles lack an item, a Dutch label or a Dutch description, and fill them in line by line.
-- **In the editor:** see each value with its date and source, and insert it with the source as a footnote. "Imported from Wikipedia" does not count as a source.
-- **Compare with the infobox:** for each field, choose whether to put the Wikidata value in the article or the article's value on Wikidata.
-- **Add statement:** with a date and a source from the article's footnotes. A source is required, except for images, "instance of", the official website and identifiers.
-- **In bot edits:** `%%wikidata:P569%%` fills in the current value. If the app cannot tell which value applies, it skips that action.
+Recent changes are sorted by Wikimedia's risk score, which is often wrong: you decide. Reverting undoes all consecutive changes by that user, and only works if nobody edited the page in between. Afterwards you can write the user a message.
 
-If someone changed a value in the meantime, nothing is overwritten. Edits to existing items can be reverted from the Log; creating a new item cannot. Writing to Wikidata always happens one edit at a time.
+![Fighting vandalism](docs/screenshots/vandalism.png)
 
-## AI
+### Links
 
-AI is optional. It only makes proposals, and you approve, change or reject them.
+WikiManitas finds dead links and archived versions itself, or opens InternetArchiveBot with your pages filled in. InternetArchiveBot saves without a proposal, so it isn't available in test mode.
 
-- An AI edit only counts if the old text occurs exactly once on the page.
-- For new articles the AI only uses sources you added. The app removes invented footnotes and reports numbers that appear in no source.
-- Claude Code only gets web search: no files, commands, hooks or MCP servers.
-- You can set a limit in tokens or dollars per run.
+### Articles
 
-You remain responsible for what you publish. Check your wiki's rules on AI-generated text: on the Dutch Wikipedia there is no consensus on it, and such articles may be deleted.
+- *Edit a single page*: an editor with difference and preview, and buttons for templates, Wikidata, clean-up, dead links and AI.
+- *Assess and improve articles*: finds what an article lacks and helps you solve it point by point. It gives no marks and checks no facts.
+- *New article*: write it yourself, with an AI chat, or from a translation, all in one text. The AI only uses sources you added.
 
-## Safeguards
+### Wikidata
 
-- Saving only happens after a click, one page at a time, with an adjustable pause for bot edits.
-- If a page changed in the meantime, nothing is saved.
-- If someone writes on your bot's talk page, saving stops until you mark the message as read.
-- Pages with `{{nobots}}` or `{{meebezig}}` (the Dutch "in use" template) are skipped.
-- InternetArchiveBot is the exception: it runs in its own window and saves without a proposal, so it is not available in test mode.
+Compare an infobox with Wikidata and choose, for each field, which side to change. A new statement needs a source, which you pick from the article's footnotes. If someone changed the item in the meantime, nothing is overwritten.
 
-## Development
+![Comparing an infobox with Wikidata](docs/screenshots/wikidata.png)
 
-```
-node sleutels.mjs                    # are all translations complete?
-cd src-tauri && cargo test --lib     # tests of the core
-npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
-```
+### Other wikis
 
-The last command operates the real app against a simulated server (`test/nep_server.py`). It needs `tauri-driver`, `WebKitWebDriver` (Linux) and `claude` in your PATH. Nothing is sent to Wikipedia or Anthropic.
+WikiManitas started on the Dutch Wikipedia. Choose another Wikimedia wiki per tab for bot edits, vandalism, single pages and InternetArchiveBot. Assessing, new articles, labels on Wikidata and outdated sentences follow the conventions of the Dutch Wikipedia and only work there.
 
-The code, comments and commit messages are in Dutch. Dutch interface text is also the key for translations, which are in `src/talen/<code>.json`. The [Dutch README](README.nl.md) describes every part in more detail and lists what each source file does.
+Bot edits on another wiki are only saved once you confirm that your bot has permission there.
+
+### AI-generated text
+
+You are responsible for what you publish, also when AI proposed it. Check the rules of your wiki first: the Dutch Wikipedia has no consensus on AI-generated text, and such articles may be deleted.
+
+## Where WikiManitas keeps its files
+
+Your tasks, drafts and log are in one database, `wikimanitas.db`, in the folder `org.itsafeature.WikiManitas`:
+
+- **Windows:** `%APPDATA%`
+- **macOS:** `~/Library/Application Support`
+- **Linux:** `~/.local/share`
+
+## Language
+
+The interface is in Dutch, English, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian or Urdu, and follows your system at first. Except for the Dutch, the texts were translated by AI and not yet checked by native speakers. Corrections are welcome: see [Translations](docs/development.md#translations).
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE).
+WikiManitas is licensed under the GNU GPL v3 or later (see [LICENSE](LICENSE)).
 
-WikiManitas is an independent project. It is not affiliated with or endorsed by the Wikimedia Foundation or Anthropic.
+WikiManitas is an independent project, not affiliated with or endorsed by the Wikimedia Foundation or Anthropic.

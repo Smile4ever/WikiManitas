@@ -1,23 +1,6 @@
-<img src="merk/logo.svg" width="96" alt="">
+# Handleiding van WikiManitas
 
-# WikiManitas
-
-**handy tools for Wikipedia editors**
-
-*[English](README.md)*
-
-Desktopapp (Tauri 2, Svelte 5, Rust) om veel Wikipedia-pagina's na elkaar te verbeteren, als alternatief voor AutoWikiBrowser. Je bekijkt elke wijziging voor ze wordt opgeslagen.
-
-## Starten
-
-Nodig: Rust, Node 20.19+ of 22.12+ en de [systeemvereisten van Tauri](https://v2.tauri.app/start/prerequisites/).
-
-```
-npm install
-npm run quick      # snelle build zonder installer: src-tauri/target/debug/wikimanitas
-npm start          # ontwikkelmodus met automatisch herladen
-npm run release    # volledige release met installer
-```
+Uitgebreide uitleg in het Nederlands. Installeren staat in de [README](../README.md) (Engels), bouwen en testen in [development.md](development.md) (Engels).
 
 ## Eerste gebruik
 
@@ -92,7 +75,7 @@ Kies bij stap 1 "Probleemlijst (wikipagina of Quarry)" en geef de titel of het a
 
 ### Databasedump
 
-Download een bestand met "pages-articles" in de naam van https://dumps.wikimedia.org/nlwiki/. Uitpakken is niet nodig. Een dump is altijd wat ouder dan Wikipedia; de app rekent daarom op de huidige tekst. Gebruik de releaseversie (`npm run release`), want de snelle build is hiervoor veel trager.
+Download een bestand met "pages-articles" in de naam van https://dumps.wikimedia.org/nlwiki/. Uitpakken is niet nodig. Een dump is altijd wat ouder dan Wikipedia; de app rekent daarom op de huidige tekst. Gebruik hiervoor een geïnstalleerde versie; de snelle ontwikkelbuild is veel trager.
 
 ### Zoeken en vervangen
 
@@ -196,45 +179,3 @@ Zoekt zinnen zoals "momenteel" en "zal in 2009" in je categorieën of in een dat
 - Een AI-wijziging telt alleen als de oude tekst precies één keer voorkomt.
 - Archiefversies komen van de Wayback Machine. Zonder archiefversie verandert er niets.
 - AI-verbruik: stel bij Instellingen een grens in tokens of dollar per ronde in. De controle gebeurt na elke pagina of zin. Voor bedragen via de API vul je zelf de prijs van je model in.
-
-## Installers zonder eigen computer
-
-Zet de map op GitHub en start onder Actions de workflow "Installers". Die bouwt voor Windows, macOS en Linux. De installers zijn niet ondertekend, dus Windows en macOS waarschuwen bij het openen.
-
-## Testen
-
-```
-cd src-tauri && cargo test --lib
-npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
-```
-
-De tweede test bedient de echte app tegen `test/nep_server.py`. Nodig: `tauri-driver`, `WebKitWebDriver` (Linux) en `claude` in je PATH. Er gaat niets naar Wikipedia of Anthropic.
-
-## Vertalen van de app
-
-De Nederlandse tekst in de code is de sleutel; bij het bouwen haalt `i18n-plugin.js` de teksten uit de schermen. De vertalingen staan in `src/talen/<code>.json`. `node sleutels.mjs` meldt per taal wat ontbreekt. Meldingen uit de Rust-kern die vertaald worden, staan in `i18n-kern.txt`. Zet tekst voor Wikipedia in `nl(...)`, dan blijft ze Nederlands.
-
-## Code
-
-| Bestand | Taak |
-|---|---|
-| `werkbank.rs` | taken, wachtrij, berekenen en goedkeuren |
-| `regels.rs` | zoek en vervang, correcties, categorieën, AWB-import |
-| `sjablonen.rs` | sjablonen, parameters en bestanden |
-| `doorverwijs.rs` | links naar doorverwijspagina's |
-| `dump.rs`, `bz2.rs` | databasedump doorzoeken, uitpakken op alle kernen |
-| `probleemlijst.rs` | werklijsten op een wikipagina lezen en afvinken |
-| `vandaal.rs` | recente wijzigingen, risicoscore, AI-oordeel, terugdraaien |
-| `vertaal.rs` | artikelen uit een andere taal omzetten, vertalen en plaatsen |
-| `beoordeling.rs` | werkpunten van een artikel, met en zonder AI |
-| `artikel.rs` | nieuw artikel: bronnen, chat, voorstellen en plaatsen |
-| `wikidata.rs` | items, labels, SPARQL en waarden voor sjablonen |
-| `wdschrijf.rs` | schrijven op Wikidata, terugdraaien en de infobox vergelijken |
-| `sjabloonhulp.rs` | parameters uit TemplateData of code |
-| `iabot.rs` | venster van InternetArchiveBot |
-| `links.rs` | dode links en archiefversies |
-| `scan.rs` | verouderde zinnen en beschermde delen herkennen |
-| `wiki.rs` | MediaWiki API: lijsten, lezen, opslaan |
-| `ai.rs`, `claude_code.rs` | de twee AI-routes |
-| `bron.rs`, `voorstel.rs` | citaatcontrole, voetnoot, waarschuwingen |
-| `db.rs` | SQLite |

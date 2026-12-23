@@ -249,7 +249,7 @@ pub async fn artikel_bron(s: State<'_, Staat>, id: i64, url: String) -> Res<Stri
     let lokaal = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
     let (titel, tekst, mis) = match bron::haal(&url, lokaal).await {
         Ok(h) => { let (t, x) = bron::leesbaar(&h); (t, x.chars().take(12_000).collect::<String>(), None) }
-        Err(e) if e == bron::GEEN_BRON => return Err(e.into()),
+        Err(e) if e == bron::GEEN_BRON => return Err(e),
         Err(e) => (String::new(), String::new(), Some(e)),
     };
     // Nummers blijven vast, want de tekst verwijst ernaar.

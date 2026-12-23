@@ -969,7 +969,7 @@ pub async fn los_openen(s: State<'_, Staat>, wiki: String, titel: String, vers: 
     let t = titels_uit(&titel).into_iter().next().ok_or("Vul de titel of het adres van een pagina in.")?;
     let i = s.db().instellingen()?.voor(&wiki)?;
     zelfde_wiki(&titel, &i)?;
-    let p = Wiki::nieuw(&i.api_url, &i.gebruiker)?.paginas(&[t.clone()]).await?.into_iter().next().map(|x| x.1);
+    let p = Wiki::nieuw(&i.api_url, &i.gebruiker)?.paginas(std::slice::from_ref(&t)).await?.into_iter().next().map(|x| x.1);
     let p = match p {
         Some(p) => p,
         // Paginanummer en revisie nul: de pagina bestaat nog niet.
