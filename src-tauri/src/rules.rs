@@ -74,6 +74,31 @@ pub struct Task {
     #[serde(skip)]
     pub spaces: Option<Spaces>,
 }
+/// Fills in data per page, such as %%wikidata:P569%% or %%quarry:column%%. Edits without a value for this page are dropped.
+pub fn fill_in(t: &Task, spot: &Regex, value: &dyn Fn(&regex::Captures) -> Option<String>) -> Task {
+    let fill = |s: &str, adjust: &dyn Fn(String) -> String| -> Option<String> {
+        let mut missed = false;
+        let u = spot.replace_all(s, |c: &regex::Captures| value(c).filter(|w| !w.is_empty()).map_or_else(|| { missed = true; String::new() }, adjust)).into_owned();
+        (!missed).then_some(u)
+    };
+    fn rules(v: &mut Vec<Rule>, fill: &dyn Fn(&str, &dyn Fn(String) -> String) -> Option<String>) {
+        v.retain_mut(|r| {
+            // In a regular expression a value is ordinary text.
+            let find = fill(&r.find, &|w| if r.regex { regex::escape(&w) } else { w });
+            let door = fill(&r.door, &|w| if r.regex { w.replace('$', "$$") } else { w });
+            match (find, door) { (Some(z), Some(d)) => { (r.find, r.door) = (z, d); rules(&mut r.sub, fill); true } _ => false }
+        });
+    }
+    let plain = |w: String| w;
+    let mut t = t.clone();
+    t.templates.retain_mut(|a| fill(&a.value, &plain).map(|w| a.value = w).is_some());
+    rules(&mut t.rules, &fill);
+    t.category_added.retain_mut(|c| fill(c, &plain).map(|w| *c = w).is_some());
+    for v in [&mut t.prepend, &mut t.append, &mut t.ai_instruction] {
+        *v = fill(v, &plain).unwrap_or_default();
+    }
+    t
+}
 /// What categories and files are called on another wiki.
 #[derive(Debug, Clone)]
 pub struct Spaces {

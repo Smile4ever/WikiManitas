@@ -243,7 +243,11 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/iabot/index.php":
             g = parse_qs(u.query); IAB.append(self.path)
             return self.send("<h1>IABot</h1><textarea name=pagelist></textarea><input name=pagesearch value='%s'>" % g.get("pagesearch", [""])[0], "text/html")
-        if u.path == "/query/1234/result/latest/0/json": return self.send({"meta": {}, "headers": ["page_namespace", "page_title", "aantal_links"], "rows": [[0, "Gent", 3], [0, "Brugge", 1]]})
+        if u.path in ("/query/1234/meta", "/query/99/meta"):
+            run = {"id": 5, "status": "complete" if "1234" in u.path else "running", "timestamp": "2026-01-02T03:04:05", "extra": {"resultsets": [{"headers": ["page_namespace", "page_title", "aantal_links"], "rowcount": 3}, {"headers": ["artikelnaam", "jaar"], "rowcount": 1}]}}
+            return self.send({"latest_run": run, "latest_rev": {"id": 4, "sql": "SELECT 1", "query_database": "dewiki_p"}, "query": {"id": 1234, "title": "Steden met weinig links", "description": "Voor het onderhoud"}})
+        if u.path == "/query/1234/result/latest/0/json": return self.send({"meta": {}, "headers": ["page_namespace", "page_title", "aantal_links"], "rows": [[0, "Gent", 3], [0, "Brugge", 1], [0, "Gent", 8]]})
+        if u.path == "/query/1234/result/latest/1/json": return self.send({"meta": {}, "headers": ["artikelnaam", "jaar"], "rows": [["Gent", 1900]]})
         if u.path == "/release": return self.send({"tag_name": RELEASE[-1]})
         if u.path == "/new_release": RELEASE.append("9.9.9"); return self.send({})
         if u.path == "/iabot-log": return self.send(IAB)

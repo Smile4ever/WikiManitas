@@ -73,7 +73,7 @@ Kies bij "Wat met de resultaten?" of een bron de lijst aanvult, beperkt of inkor
 
 ### Probleemlijst
 
-Kies bij stap 1 "Probleemlijst (wikipagina of Quarry)" en geef de titel of het adres van een pagina met werk, eventueel met een kopje. De app neemt de eerste link van elke regel met `*` of `#` en van elke tabelrij; doorgestreepte regels slaat ze over. De rest van de regel verschijnt als "Probleem" bij het beoordelen en gaat mee naar de AI, bijvoorbeeld met de opdracht "Los het vermelde probleem op als dat zeker kan".
+Kies bij stap 1 "Probleemlijst (wikipagina)" en geef de titel of het adres van een pagina met werk, eventueel met een kopje. De app neemt de eerste link van elke regel met `*` of `#` en van elke tabelrij; doorgestreepte regels slaat ze over. De rest van de regel verschijnt als "Probleem" bij het beoordelen en gaat mee naar de AI, bijvoorbeeld met de opdracht "Los het vermelde probleem op als dat zeker kan".
 
 "Lijst bijwerken" voegt nieuwe punten toe en haalt verdwenen punten weg die je nog niet behandelde. Met "Van de lijst halen" of "Doorstrepen" maakt de app een voorstel om gepubliceerde pagina's op de wikipagina af te vinken. Ook dat keur je zelf goed.
 
@@ -107,7 +107,11 @@ Na een terugdraaiing kun je de maker een bericht sturen. Je leest en verstuurt h
 
 Wikimedia bouwt adressen op api.wikimedia.org geleidelijk af. Werkt de score niet meer, pas dan het adres aan bij Instellingen.
 
-**Quarry:** plak het adres van een query, zoals `https://quarry.wmcloud.org/query/12345`. De app leest het laatste resultaat: `page_title` wordt de pagina, `page_namespace` de naamruimte, en de andere kolommen zie je bij het beoordelen. Voer de query op Quarry zelf opnieuw uit om verse gegevens te krijgen. Afvinken kan daar niet.
+**Quarry:** kies bij stap 1 "Zoekopdracht op Quarry" en plak het adres of nummer, zoals `https://quarry.wmcloud.org/query/12345`. Klik op "Resultaat bekijken": je ziet wanneer de zoekopdracht liep, over welke database ze gaat en welke kolommen er zijn. `page_title` wordt vanzelf de pagina en `page_namespace` de naamruimte; heet de kolom anders, kies ze dan zelf. Je kunt de pagina's toevoegen, of je lijst ermee versmallen.
+
+De andere kolommen zie je bij het beoordelen. Met `%%quarry:kolom%%` gebruik je de waarde ook in je wijzigingen: in sjabloonparameters, zoek-en-vervangregels, categorieën, de tekst vooraan of achteraan en de AI-opdracht. Heeft een pagina daar geen waarde, dan vervalt die wijziging voor die pagina. Staat een pagina meer dan eens in het resultaat, dan telt de waarde van de eerste rij; bij het beoordelen zie je hoogstens tien rijen.
+
+De app voert zelf niets uit op Quarry, want Wikimedia wil dat niet voor andere programma's. Onder "Zoekopdracht maken voor Quarry" stelt ze wel de SQL op: kopieer die, voer ze uit op Quarry en plak daarna het adres. Voor verse gegevens voer je de zoekopdracht daar opnieuw uit en klik je op "Lijst bijwerken". Afvinken kan niet.
 
 ## Linkonderhoud en IABot
 

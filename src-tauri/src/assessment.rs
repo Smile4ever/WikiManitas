@@ -1,5 +1,5 @@
 //! What is an article lacking? Measurable points without AI and, on request, points by the AI. Nothing is saved.
-use crate::{links, report, problemlist, rules, scan, templates, workbench, wiki::Wiki, Assistant, Res, AppState};
+use crate::{links, report, rules, scan, templates, workbench, wiki::Wiki, Assistant, Res, AppState};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -151,8 +151,8 @@ pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool
 pub async fn assess_source(s: State<'_, AppState>, source: String) -> Res<Vec<String>> {
     let i = s.db().settings()?;
     let w = Wiki::new(&i.api_url, &i.user)?;
-    if let Some(nr) = problemlist::quarry_nr(&source) {
-        return Ok(problemlist::quarry(&w.quarry(nr).await?, false)?.into_iter().map(|x| x.0).take(MAX).collect());
+    if let Some(b) = crate::quarry::Source::parse(&source) {
+        return Ok(b.fetch(&w, &i, "").await?.0.into_iter().map(|x| x.title).take(MAX).collect());
     }
     w.list("category", &source, "0", MAX, 0, || false).await
 }

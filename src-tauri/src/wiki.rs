@@ -126,14 +126,15 @@ impl Wiki {
         }
     }
 
-    /// Latest result of a query on Quarry.
-    pub async fn quarry(&self, nr: u64) -> Res<Value> {
-        let base = if cfg!(debug_assertions) { std::env::var("WIKIMANITAS_QUARRY").ok() } else { None }.unwrap_or("https://quarry.wmcloud.org".into());
-        let r = self.http.get(format!("{base}/query/{nr}/result/latest/0/json")).send().await.map_err(|_| "Quarry cannot be reached.".to_string())?;
-        if !r.status().is_success() {
-            return Err("Quarry has no result for this query. Run it there first.".into());
+    /// Reads a public address on Quarry.
+    pub async fn quarry(&self, path: &str) -> Res<Value> {
+        let base = if cfg!(debug_assertions) { std::env::var("WIKIMANITAS_QUARRY").ok() } else { None }.unwrap_or(crate::QUARRY.into());
+        let r = self.http.get(format!("{base}/{path}")).send().await.map_err(|_| "Quarry cannot be reached.".to_string())?;
+        match r.status().as_u16() {
+            200..=299 => r.json().await.map_err(|_| "Unreadable answer from Quarry.".into()),
+            404 | 500 => Err("Quarry has no result for this query. Run it there first.".into()),
+            n => Err(format!("Quarry cannot be reached. (HTTP {n})")),
         }
-        r.json().await.map_err(|_| "Unreadable answer from Quarry.".into())
     }
 
     /// Q-number per title, also through redirects.

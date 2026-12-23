@@ -229,7 +229,7 @@ fn item(r: &Row) -> rusqlite::Result<Item> {
 }
 
 /// Version of the tables. Raise it when they change, and convert older databases in `open`.
-const SCHEMA: i64 = 1;
+const SCHEMA: i64 = 2;
 
 impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
@@ -257,7 +257,7 @@ impl Db {
                reason TEXT NOT NULL DEFAULT '', page_id INTEGER, revision INTEGER, old TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '',
                actions TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '[]', summary TEXT NOT NULL DEFAULT '', minor INTEGER NOT NULL DEFAULT 0,
                new_revision INTEGER, changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-               dp TEXT NOT NULL DEFAULT '[]', sequence INTEGER NOT NULL DEFAULT 0, causes TEXT NOT NULL DEFAULT '[]', adjusted INTEGER NOT NULL DEFAULT 0, computed TEXT NOT NULL DEFAULT '', reject_reason TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '', problem_note TEXT NOT NULL DEFAULT '', from_list INTEGER NOT NULL DEFAULT 0, is_list INTEGER NOT NULL DEFAULT 0, UNIQUE(task_id, title));
+               dp TEXT NOT NULL DEFAULT '[]', sequence INTEGER NOT NULL DEFAULT 0, causes TEXT NOT NULL DEFAULT '[]', adjusted INTEGER NOT NULL DEFAULT 0, computed TEXT NOT NULL DEFAULT '', reject_reason TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '', source_row TEXT NOT NULL DEFAULT '', problem_note TEXT NOT NULL DEFAULT '', from_list INTEGER NOT NULL DEFAULT 0, is_list INTEGER NOT NULL DEFAULT 0, UNIQUE(task_id, title));
              CREATE INDEX IF NOT EXISTS page_status ON page(task_id, status, id);
              CREATE TABLE IF NOT EXISTS usage(day TEXT NOT NULL DEFAULT (date('now','localtime')), route TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, find INTEGER NOT NULL, cost REAL NOT NULL);
              CREATE TABLE IF NOT EXISTS typolist(title TEXT PRIMARY KEY, rules TEXT NOT NULL, count INTEGER NOT NULL, refreshed TEXT NOT NULL);
@@ -275,6 +275,10 @@ impl Db {
              UPDATE page SET status='ready' WHERE status='saving';
              CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         ).map_err(f)?;
+        // 2: the values of a Quarry result per page.
+        if v == 1 {
+            c.execute_batch("ALTER TABLE page ADD COLUMN source_row TEXT NOT NULL DEFAULT ''").map_err(f)?;
+        }
         c.pragma_update(None, "user_version", SCHEMA).map_err(f)?;
         Ok(Self(c))
     }
@@ -362,6 +366,11 @@ mod wikitests {
         for _ in 0..2 { Db::open(&path).unwrap().set_value("a", "b").unwrap(); }
         let d = Db::open(&path).unwrap();
         assert_eq!(d.value("a").unwrap().as_deref(), Some("b"));
+        // A database of version 1 gets the new column and keeps its pages.
+        d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; INSERT INTO page(task_id,title) VALUES(1,'Gent'); PRAGMA user_version=1").unwrap();
+        drop(d);
+        let d = Db::open(&path).unwrap();
+        assert_eq!(d.0.query_row("SELECT title||source_row FROM page", [], |r| r.get::<_, String>(0)).unwrap(), "Gent");
         d.0.pragma_update(None, "user_version", SCHEMA + 1).unwrap();
         drop(d);
         assert!(Db::open(&path).err().unwrap().contains("newer version"));

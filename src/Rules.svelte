@@ -97,7 +97,7 @@
       </div>
     {/each}
     <p><button type="button" onclick={() => { config.templates.push({ action: 'param_fill', template: '', param: '', value: '' }); vies(); }}>Add template action</button></p>
-    <p class="muted">As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page.</p>
+    <p class="muted">As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.</p>
     <label>Replace files, per line "Old.jpg &gt; New.jpg"<textarea rows="2" bind:value={files.v}></textarea></label>
     <p class="muted">Leave the part after &gt; empty to remove a file.</p>
   </fieldset>

@@ -439,26 +439,12 @@ static CHAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"%%wikidata:(P\d+)(:
 pub fn used(t: &crate::rules::Task) -> bool {
     serde_json::to_string(t).is_ok_and(|j| CHAR.is_match(&j))
 }
-/// Fills in %%wikidata:P569%%. `None`: the item does not have that value, so the edit is dropped.
-fn fill(s: &str, item: Option<&Item>, regex: bool) -> Option<String> {
-    let mut missed = false;
-    let u = CHAR.replace_all(s, |c: &regex::Captures| {
-        let w = item.and_then(|i| i.statements.iter().find(|u| u.p == c[1])).filter(|u| !u.choice.is_empty()).map(|u| u.choice.iter().filter_map(|k| u.values.get(*k)).map(|w| if c.get(2).is_some() { w.text.as_str() } else { w.wiki.as_str() }).collect::<Vec<_>>().join(", "));
-        missed |= w.is_none();
-        let w = w.unwrap_or_default();
-        if regex { w.replace('$', "$$") } else { w }
-    }).into_owned();
-    (!missed).then_some(u)
-}
 /// Task with the data of this item. Edits Wikidata knows nothing about are dropped.
 pub fn task_along(t: &crate::rules::Task, item: Option<&Item>) -> crate::rules::Task {
-    let mut t = t.clone();
-    t.templates.retain_mut(|a| match fill(&a.value, item, false) { Some(w) => { a.value = w; true } None => false });
-    t.rules.retain_mut(|r| match fill(&r.door, item, r.regex) { Some(w) => { r.door = w; true } None => false });
-    for v in [&mut t.prepend, &mut t.append] {
-        *v = fill(v, item, false).unwrap_or_default();
-    }
-    t
+    crate::rules::fill_in(t, &CHAR, &|c| {
+        let u = item?.statements.iter().find(|u| u.p == c[1]).filter(|u| !u.choice.is_empty())?;
+        Some(u.choice.iter().filter_map(|k| u.values.get(*k)).map(|w| if c.get(2).is_some() { w.text.as_str() } else { w.wiki.as_str() }).collect::<Vec<_>>().join(", "))
+    })
 }
 
 #[cfg(test)]

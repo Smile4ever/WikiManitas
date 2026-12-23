@@ -3,7 +3,7 @@
 use crate::rules::{self, Rule, Task};
 use crate::wiki::{Storage, Page, Wiki, SESSION_EXPIRED};
 use crate::disambig::{self, Dplink, Choice};
-use crate::{links, report, problemlist, proposal, Assistant, Res, AppState};
+use crate::{links, report, problemlist, quarry, proposal, Assistant, Res, AppState};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -305,29 +305,35 @@ pub fn list_split(s: State<AppState>, id: i64, per: usize) -> Res<String> {
 
 /// Reads a problem list: adds new pages, updates details, removes points that vanished.
 #[tauri::command]
-pub async fn problemlist_load(s: State<'_, AppState>, id: i64, title: String, heading: String) -> Res<String> {
+pub async fn problemlist_load(s: State<'_, AppState>, id: i64, title: String, heading: String, mode: String) -> Res<String> {
     let _busy = s.start()?;
     let i = inst(&s, id)?;
     let w = Wiki::new(&i.api_url, &i.user)?;
-    if let Some(nr) = problemlist::quarry_nr(&title) {
-        let points = problemlist::quarry(&w.quarry(nr).await?, i.other.is_some())?;
-        return set_points(&s, id, &format!("quarry:{nr}"), "", points);
+    if let Some(b) = quarry::Source::parse(&title) {
+        // For Quarry the heading is the column with the page.
+        let (rows, lost) = b.fetch(&w, &i, heading.trim()).await?;
+        let lost = if lost > 0 { format!(" {lost} rows without a usable page were left out.") } else { String::new() };
+        if mode != "add" {
+            return Ok(combine(&s, id, &rows.into_iter().map(|r| r.title).collect::<Vec<_>>(), &mode)? + &lost);
+        }
+        let points = rows.into_iter().map(|r| (r.title, r.note, serde_json::to_string(&r.values).unwrap_or_default())).collect();
+        return Ok(set_points(&s, id, &b.to_string(), heading.trim(), points)? + &lost);
     }
     let title = titles_from(&title).into_iter().next().ok_or("Enter the title or address of a wiki page.")?;
     let p = w.pages(std::slice::from_ref(&title)).await?.into_iter().next().ok_or_else(|| format!("The page {title} does not exist."))?.1;
-    let points = problemlist::read(&p.text, &heading)?.into_iter().map(|p| (p.title, p.problem)).collect();
+    let points = problemlist::read(&p.text, &heading)?.into_iter().map(|p| (p.title, p.problem, String::new())).collect();
     set_points(&s, id, &p.title, heading.trim(), points)
 }
 
 /// Brings the task in line with the list: adds new points, removes vanished points that were not handled yet.
-fn set_points(s: &AppState, id: i64, source: &str, heading: &str, points: Vec<(String, String)>) -> Res<String> {
+fn set_points(s: &AppState, id: i64, source: &str, heading: &str, points: Vec<(String, String, String)>) -> Res<String> {
     let updated = add_titles_to(s, id, &points.iter().map(|p| p.0.clone()).collect::<Vec<_>>())?;
     let mut db = s.db();
     let tx = db.0.transaction().map_err(f)?;
     tx.execute("UPDATE task SET problemlist=?2,problem_heading=?3 WHERE id=?1", params![id, source, heading]).map_err(f)?;
     // from_list=2 is temporary: seen in this version of the list.
-    for (title, problem) in &points {
-        tx.execute("UPDATE page SET problem_note=?3,from_list=2 WHERE task_id=?1 AND title=?2", params![id, title, problem]).map_err(f)?;
+    for (title, problem, row) in &points {
+        tx.execute("UPDATE page SET problem_note=?3,source_row=?4,from_list=2 WHERE task_id=?1 AND title=?2", params![id, title, problem, row]).map_err(f)?;
     }
     let dropped = tx.execute("DELETE FROM page WHERE task_id=?1 AND from_list=1 AND status IN ('waiting','skipped','error')", [id]).map_err(f)?;
     tx.execute("UPDATE page SET from_list=1 WHERE task_id=?1 AND from_list=2", [id]).map_err(f)?;
@@ -647,7 +653,9 @@ fn too_recent(t: &Task, p: &Page, account: &str) -> bool {
         && chrono::DateTime::parse_from_rfc3339(&p.time).is_ok_and(|d| chrono::Utc::now().signed_duration_since(d).num_minutes() < i64::from(t.recent_hours) * 60)
 }
 
-async fn compute(t: &Task, p: &Page, problem: &str, r: &Round<'_>) -> Res<Computed> {
+async fn compute(t: &Task, p: &Page, problem: &str, source_row: &str, r: &Round<'_>) -> Res<Computed> {
+    let filled;
+    let t = if quarry::used(t) { filled = quarry::task_along(t, source_row); &filled } else { t };
     let along;
     let t = if crate::wikidata::used(t) {
         along = crate::wikidata::task_along(t, r.wikidata.get(&p.title));
@@ -750,10 +758,10 @@ pub async fn preparing(app: AppHandle, s: State<'_, AppState>, id: i64, target: 
     let along_ai = round.ai.is_some();
     while if along_ai { viewed < target } else { ready < target } {
         let count = if along_ai { (target - viewed).min(10) } else { 50 };
-        let row: Vec<(i64, String, String)> = {
+        let row: Vec<(i64, String, String, String)> = {
             let db = s.db();
-            let mut q = db.0.prepare("SELECT id,title,problem_note FROM page WHERE task_id=?1 AND status='waiting' ORDER BY sequence,id LIMIT ?2").map_err(f)?;
-            let r = q.query_map(params![id, count as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
+            let mut q = db.0.prepare("SELECT id,title,problem_note,source_row FROM page WHERE task_id=?1 AND status='waiting' ORDER BY sequence,id LIMIT ?2").map_err(f)?;
+            let r = q.query_map(params![id, count as i64], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
             r
         };
         if row.is_empty() {
@@ -766,7 +774,7 @@ pub async fn preparing(app: AppHandle, s: State<'_, AppState>, id: i64, target: 
             round.wikidata = crate::wikidata::items(&i, &w, &titles, || s.stop.load(SeqCst)).await?;
         }
         let ai = &round.ai;
-        for (pid, title, problem) in row {
+        for (pid, title, problem, source_row) in row {
             if s.stop.load(SeqCst) {
                 return Ok(slot(viewed, ready, "Stopped. "));
             }
@@ -783,7 +791,7 @@ pub async fn preparing(app: AppHandle, s: State<'_, AppState>, id: i64, target: 
                 continue;
             };
             let r = tokio::select! {
-                r = compute(&t, p, &problem, &round) => r,
+                r = compute(&t, p, &problem, &source_row, &round) => r,
                 _ = async { while !s.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => continue,
             };
             let full = ai.as_ref().and_then(|a| a.book(&s));
@@ -1015,7 +1023,7 @@ pub async fn single_help(s: State<'_, AppState>, wiki: String, title: String, te
     let ai = if what == "ai" { Some(Assistant::new(&i, &s.workdir)?) } else { None };
     let p = Page { id: 0, revision: 0, title, text, time: String::new(), author: String::new() };
     let round = Round { other: i.other.is_some(), ai, typos: vec![], account: String::new(), w: &w, choices: Default::default(), wikidata: Default::default(), earlier: vec![] };
-    let r = compute(&t, &p, "", &round).await;
+    let r = compute(&t, &p, "", "", &round).await;
     if let Some(a) = &round.ai {
         a.book(&s);
     }

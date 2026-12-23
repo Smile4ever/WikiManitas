@@ -2,9 +2,10 @@
   import { tm } from './i18n.js';
   import { call, runCommand, shared, say } from './shared.svelte.js';
   import Dump from './Dump.svelte';
+  import Quarry from './Quarry.svelte';
   let { task, tasks, reload } = $props();
   const SOURCES = [
-    ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page or Quarry)', ''], ['wikidata', 'Query on Wikidata', ''], ['search', 'Search', 'For example insource:"momenteel"'],
+    ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['wikidata', 'Query on Wikidata', ''], ['search', 'Search', 'For example insource:"momenteel"'],
     ['template', 'Pages with a template', 'Name of the template'], ['whatlinkshere', 'Links to a page', 'Page title'],
     ['links', 'Links on a page', 'Page title'], ['external_links', 'External link', 'For example *.example.org'],
     ['contributions', 'Contributions of a user', 'Username'], ['prefix', 'Titles starting with', 'Start of the title'],
@@ -33,10 +34,12 @@
   async function pasteList() { const r = await call('list_paste', { id: task.id, text: paste }); if (r) { say(r); paste = ''; reload(); } }
   async function instruction(cmd, args = {}) { const r = await call(cmd, { id: task.id, ...args }); if (r) { say(r); reload(); } }
   let pl = $state({ title: '', heading: '' });
-  const quarry = $derived(/^quarry:|quarry\.[^/]+\/query\//.test(pl.title.trim()));
+  // An address on Quarry pasted as a problem list goes to the right form.
+  let start = $state('');
+  const toQuarry = () => { if (/^quarry:|quarry\.[^/]+\/(query|run|history)\/\d/.test(pl.title.trim())) { start = pl.title.trim(); pl.title = ''; v.kind = 'quarry'; } };
   let previousTask = null;
-  $effect(() => { if (task.id !== previousTask) { previousTask = task.id; pl = { title: task.problemlist, heading: task.problem_heading }; if (task.problemlist) v.kind = 'problemlist'; } });
-  async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading }); reload(); }
+  $effect(() => { if (task.id !== previousTask) { previousTask = task.id; const q = task.problemlist.startsWith('quarry:'); start = ''; pl = q ? { title: '', heading: '' } : { title: task.problemlist, heading: task.problem_heading }; if (task.problemlist) v.kind = q ? 'quarry' : 'problemlist'; } });
+  async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading, mode: 'add' }); reload(); }
   async function filtering(preserve, pattern = filter) { const r = await call('list_filter', { id: task.id, pattern, preserve }); if (r) { say(r); reload(); } }
 </script>
 
@@ -44,21 +47,22 @@
   <div>
     <h2>Get pages</h2>
       <label>Source<select bind:value={v.kind}>{#each SOURCES as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
-      {#if !['problemlist', 'wikidata'].includes(v.kind)}<fieldset><legend>Namespaces</legend>
+      {#if !['problemlist', 'wikidata', 'quarry'].includes(v.kind)}<fieldset><legend>Namespaces</legend>
         {#each SPACES as [n, name]}<label class="checkrow"><input type="checkbox" value={n} bind:group={v.spaces} /> {name}</label>{/each}
       </fieldset>{/if}
     {#if v.kind === 'problemlist'}
       <form onsubmit={loadProblemlist}>
-        <label>Wiki page with the list, or address on Quarry<input bind:value={pl.title} placeholder="Title, or https://quarry.wmcloud.org/query/..." required /></label>
-        {#if !quarry}<label>Only under this heading (optional)<input bind:value={pl.heading} /></label>{/if}
-        <p><button class="main" disabled={shared.busy}>{task.problemlist ? 'Update list' : 'Get list'}</button></p>
-        <p class="muted">{#if quarry}The page_title column becomes the page, page_namespace the namespace. You see the other columns as a description when reviewing.{:else}The app takes the first link of each list line or table row. You see the rest of the line as a description when reviewing.{/if}</p>
+        <label>Wiki page with the list<input bind:value={pl.title} oninput={toQuarry} required /></label>
+        <label>Only under this heading (optional)<input bind:value={pl.heading} /></label>
+        <p><button class="main" disabled={shared.busy}>{task.problemlist && !task.problemlist.startsWith('quarry:') ? 'Update list' : 'Get list'}</button></p>
+        <p class="muted">The app takes the first link of each list line or table row. You see the rest of the line as a description when reviewing.</p>
       </form>
       {#if task.problemlist && !task.problemlist.startsWith('quarry:')}
         <h2>Finished on {task.problemlist}</h2>
         <p class="row"><button disabled={shared.busy || !task.counts.published} onclick={() => instruction('problemlist_finish', { strike: false })}>Remove from the list</button><button disabled={shared.busy || !task.counts.published} onclick={() => instruction('problemlist_finish', { strike: true })}>Strike through</button></p>
         <p class="muted">Applies to pages you published in this task. You get a proposal that you still approve yourself.</p>
       {/if}
+    {:else if v.kind === 'quarry'}<Quarry {task} {start} ready={reload} />
     {:else if v.kind === 'dump'}<Dump task={task.id} spaces={v.spaces} ready={reload} />{:else}
     <form onsubmit={make}>
       {#if v.kind === 'special'}<label>List<select bind:value={special}>{#each SPECIAL as [k, n]}<option value={k}>{n}</option>{/each}</select></label>{/if}

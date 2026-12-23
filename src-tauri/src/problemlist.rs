@@ -12,31 +12,13 @@ pub struct Point {
     pub in_table: bool,
 }
 
-/// Number of a query on Quarry, from its address.
-pub fn quarry_nr(s: &str) -> Option<u64> {
-    let s = s.trim();
-    let r = s.strip_prefix("quarry:").or_else(|| s.split_once("quarry.").and_then(|x| x.1.split_once("/query/")).map(|x| x.1))?;
-    r.split(['/', '?', '#']).next()?.trim().parse().ok()
-}
 const SPACES: [(i64, &str); 16] = [(0, ""), (1, "Overleg"), (2, "Gebruiker"), (3, "Overleg gebruiker"), (4, "Wikipedia"), (5, "Overleg Wikipedia"), (6, "Bestand"), (7, "Overleg bestand"), (8, "MediaWiki"), (10, "Sjabloon"), (11, "Overleg sjabloon"), (12, "Help"), (14, "Categorie"), (100, "Portaal"), (101, "Overleg portaal"), (828, "Module")];
 /// These names work on every wiki.
 const ENGLISH: [(i64, &str); 16] = [(0, ""), (1, "Talk"), (2, "User"), (3, "User talk"), (4, "Project"), (5, "Project talk"), (6, "File"), (7, "File talk"), (8, "MediaWiki"), (10, "Template"), (11, "Template talk"), (12, "Help"), (14, "Category"), (100, "Portal"), (101, "Portal talk"), (828, "Module")];
-/// Titles from a Quarry result. The column page_title or titel is the page, page_namespace the namespace; the other columns become the details.
-pub fn quarry(v: &serde_json::Value, english: bool) -> Result<Vec<(String, String)>, String> {
-    let headings: Vec<String> = v["headers"].as_array().ok_or("Quarry did not return a table.")?.iter().map(|h| h.as_str().unwrap_or("").to_lowercase()).collect();
-    let find = |names: &[&str]| headings.iter().position(|k| names.contains(&k.as_str()));
-    let title = find(&["page_title", "titel", "title", "pagina", "page", "artikel"]).ok_or_else(|| format!("This result has no column page_title. The columns are: {}.", headings.join(", ")))?;
-    let space = find(&["page_namespace", "naamruimte", "namespace", "ns"]);
-    let text = |x: &serde_json::Value| x.as_str().map_or_else(|| if x.is_null() { String::new() } else { x.to_string() }, String::from);
-    let mut seen = std::collections::HashSet::new();
-    Ok(v["rows"].as_array().into_iter().flatten().filter_map(|r| {
-        let t = title_from(&text(&r[title]));
-        let ns = space.map_or(0, |i| r[i].as_i64().or_else(|| r[i].as_str()?.parse().ok()).unwrap_or(0));
-        let before = if english { &ENGLISH } else { &SPACES }.iter().find(|x| x.0 == ns)?.1;
-        let t = if before.is_empty() { t } else { format!("{before}:{t}") };
-        let rest: Vec<String> = headings.iter().enumerate().filter(|(i, k)| *i != title && Some(*i) != space && *k != "page_id").map(|(i, k)| (k, text(&r[i]))).filter(|x| !x.1.is_empty()).map(|(k, w)| format!("{k}: {}", w.replace('_', " "))).collect();
-        (!t.is_empty() && seen.insert(t.clone())).then(|| (t, rest.join(", ")))
-    }).collect())
+/// Full title from a bare title and the number of its namespace. `None`: an unknown namespace.
+pub fn in_namespace(t: &str, ns: i64, english: bool) -> Option<String> {
+    let before = if english { &ENGLISH } else { &SPACES }.iter().find(|x| x.0 == ns)?.1;
+    Some(if before.is_empty() { t.to_string() } else { format!("{before}:{t}") })
 }
 
 pub fn title_from(s: &str) -> String {
@@ -183,14 +165,6 @@ mod tests {
     const T: &str = "Inleiding met [[Link]].\n== Bronnen ==\n* [[gent]]: bron ''ontbreekt'' ([[Gebruiker:X|X]])\n** al sinds 2009\n* <s>[[Brugge]]</s>\n* [[Gebruiker:X]] meldt [[:Categorie:Y]] en [[Aalst#Kop|de stad]] is fout\n* zonder link\n=== Diep ===\n# [[Leuven]]\n== Tabel ==\n{| class=\"wikitable\"\n! Pagina !! Probleem\n|-\n| [[Mechelen]] || style=\"x\" | dode link\n|-\n| 2\n| [[Hasselt]]\n| verouderd\n|}\n* [[gent]] dubbel\n<!-- * [[Nee]] -->";
     fn short(k: &str) -> Vec<String> {
         read(T, k).unwrap().iter().map(|p| format!("{}={}", p.title, p.problem)).collect()
-    }
-    #[test]
-    fn reads_quarry() {
-        assert_eq!(quarry_nr("https://quarry.wmcloud.org/query/1234?x"), Some(1234));
-        assert_eq!((quarry_nr("quarry:7"), quarry_nr("Wikipedia:Quarry"), quarry_nr("https://quarry.wmcloud.org/")), (Some(7), None, None));
-        let v = serde_json::json!({"headers": ["page_namespace", "page_title", "aantal", "wat", "page_id"], "rows": [[0, "rode_tram", 3, null, 9], [14, "Trams", 1, "leeg_x", 8], [0, "Rode tram", 3, null, 9], [999, "Y", 1, null, 1]]});
-        assert_eq!(quarry(&v, false).unwrap(), [("Rode tram".to_string(), "aantal: 3".to_string()), ("Categorie:Trams".into(), "aantal: 1, wat: leeg x".into())]);
-        assert!(quarry(&serde_json::json!({"headers": ["a"], "rows": []}), false).is_err());
     }
     #[test]
     fn reads_lists_and_tables() {

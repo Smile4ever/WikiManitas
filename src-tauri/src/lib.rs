@@ -10,6 +10,7 @@ pub mod links;
 pub mod disambig;
 pub mod dump;
 pub mod problemlist;
+pub mod quarry;
 pub mod rules;
 pub mod templatehelp;
 pub mod templates;
@@ -150,8 +151,10 @@ fn stopswitch_reset(s: State<AppState>) -> Res<()> {
     }
     Ok(())
 }
+pub const QUARRY: &str = "https://quarry.wmcloud.org";
+
 #[tauri::command]
-fn open_address(app: AppHandle, s: State<AppState>, what: String, wiki: Option<String>) -> Res<()> {
+fn open_address(app: AppHandle, s: State<AppState>, what: String, wiki: Option<String>, source: Option<String>) -> Res<()> {
     use tauri_plugin_opener::OpenerExt;
     let from = s.stopswitch.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|n| n.wiki.clone()).filter(|_| what == "talk").unwrap_or_default();
     let i = s.db().settings()?.for_wiki(if what == "dumps" { wiki.as_deref().unwrap_or("") } else { &from })?;
@@ -160,6 +163,7 @@ fn open_address(app: AppHandle, s: State<AppState>, what: String, wiki: Option<S
         "talk" => { u.query_pairs_mut().append_pair("title", &format!("User talk:{}", account(&i))); }
         "dumps" => u = url::Url::parse(&format!("https://dumps.wikimedia.org/{}/", i.site())).map_err(|_| "Unknown address")?,
         "release" => u = url::Url::parse(&format!("{}/latest", update::RELEASES)).map_err(|_| "Unknown address")?,
+        "quarry" => u = url::Url::parse(&quarry::Source::parse(source.as_deref().unwrap_or("")).map_or(format!("{QUARRY}/query/new"), |b| b.address())).map_err(|_| "Unknown address")?,
         _ => return Err("Unknown address".into()),
     }
     app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())
@@ -745,7 +749,7 @@ pub fn run() {
             verify, approve, reject_sentence, requeue, open_link,
             sentence_revert, sentence_draft, sentences_insight, usage, workbench::page_revert, workbench::page_draft, workbench::task_insight,
             update::update_check, update::app_version, stopswitch, stopswitch_reset, open_address, choose_dump, dump_search,
-            workbench::problemlist_load, workbench::problemlist_finish,
+            quarry::quarry_look, quarry::quarry_sql, workbench::problemlist_load, workbench::problemlist_finish,
             vandal::vandal_fetch, vandal::vandal_view, vandal::vandal_contributions, wikidata::wd_item, wikidata::wd_find, wikidata::wd_check, wdwrite::wd_set, wdwrite::wd_new, wdwrite::wd_add, wdwrite::wd_revert, wdwrite::wd_candidates, wdwrite::wd_property, wdwrite::wd_compare, wikidata::wd_ai,
             templatehelp::template_find, templatehelp::template_info, templatehelp::template_spot, templatehelp::template_build,
             article::articles, article::article_new, article::article, article::article_save, article::article_delete, article::article_check, article::article_outline, article::article_source, article::article_source_set, article::article_source_delete, article::article_footnote,

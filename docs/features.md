@@ -10,7 +10,10 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - Pages from a category (with subcategories), search, template, links, external link, contributions, title prefix, new pages, recent changes, watchlist or maintenance list; or pasted titles and addresses
 - Wikidata: conditions such as `P27=Q31; P18=`, or your own SPARQL query
 - Problem list: a wiki page with work to do. The rest of each line is shown while reviewing and goes to the AI; published pages can be ticked off on the wiki page
-- Quarry: the latest result of a query, with its other columns shown while reviewing
+- Quarry: the latest result of a query or one particular run, with its date, database and size before you use it
+  - choose the table and the column with the page; add to the list, or keep or remove the pages in the result
+  - the other columns are shown while reviewing, and `%%quarry:column%%` puts their values into your edits
+  - makes ready-to-run queries per category: without an image or a Wikidata item, short, not edited for years, with a template, with red links or links to disambiguation pages
 - Database dump (`pages-articles`), without unpacking it first
 - Each source can add to, narrow or shorten the list; compare with another task, sort, split and export
 

@@ -5,7 +5,7 @@
 import { readFileSync as read, readdirSync } from 'node:fs';
 import { translate, keys } from './i18n-plugin.js';
 // Names and codes that are the same in every language.
-const FIXED = new Set(['WikiManitas', 'handy tools for Wikipedia editors', 'Wikidata', 'Wikipedia', 'AI', 'Esc', 'Regex', 'InternetArchiveBot', 'User@wikimanitas', 'en: {0}', 'AI: {0}', 'nlwiki-…-pages-articles.xml.bz2']);
+const FIXED = new Set(['%%quarry:{0}%%', 'WikiManitas', 'handy tools for Wikipedia editors', 'Wikidata', 'Wikipedia', 'AI', 'Esc', 'Regex', 'InternetArchiveBot', 'User@wikimanitas', 'en: {0}', 'AI: {0}', 'nlwiki-…-pages-articles.xml.bz2']);
 for (const f of readdirSync('src').filter((x) => x.endsWith('.svelte')).sort()) translate(read(`src/${f}`, 'utf8'), f);
 for (const m of read('src/tabs.svelte.js', 'utf8').matchAll(/\b_t\('((?:[^'\\]|\\.)*)'/g)) keys.set(m[1], 'tabs');
 export const list = [...new Set([...keys.keys(), ...read('i18n-core.txt', 'utf8').split('\n').filter(Boolean)])].filter((k) => !FIXED.has(k));

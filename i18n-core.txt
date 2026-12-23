@@ -158,3 +158,10 @@ Enter from when the value applies before giving it priority.
 There is already another value: {0}. Only add one if both are correct.
 Another value still has priority there; change the rank on Wikidata itself if the new one applies.
 This article is not linked to Wikidata yet.
+The query is still running on Quarry. Try again later.
+The query failed on Quarry: {0}
+The last run was stopped on Quarry. Run the query there again.
+This is not an address of a query on Quarry.
+This result has no column {0}. The columns are: {1}.
+{0} rows without a usable page were left out.
+Enter a category first.
