@@ -24,7 +24,8 @@
     values = Object.fromEntries(info.fields.map((v) => { const k = [v.name, ...v.aliases].find((a) => a in now) ?? v.name; return [k, now[k] ?? '']; }));
     for (const [k, w] of spot.values) if (!(k in values)) values[k] = w;
   }
-  onMount(() => { if (spot.name) fetch(); });
+  let first = $state();
+  onMount(() => { if (spot.name) fetch(); else first.focus(); });
   const key = (v) => [v.name, ...v.aliases].find((a) => a in values) ?? v.name;
   const visible = $derived(info?.fields.filter((v) => !v.outdated || values[key(v)]).filter((v) => all || !info.documented || v.required || v.suggested || values[key(v)] || !info.fields.some((x) => x.required || x.suggested)) ?? []);
   const foreign = $derived(info ? Object.keys(values).filter((k) => !info.fields.some((v) => v.name === k || v.aliases.includes(k))) : []);
@@ -42,7 +43,7 @@
 
 <section aria-label="Template help">
   <form onsubmit={(e) => { e.preventDefault(); fetch(); }}>
-    <label>Template<input bind:value={name} oninput={find} disabled={!!spot.name} placeholder="For example Infobox" /></label>
+    <label>Template<input bind:this={first} bind:value={name} oninput={find} disabled={!!spot.name} placeholder="For example Infobox" /></label>
     {#if !spot.name}<button disabled={!name.trim() || loading}>Show parameters</button>{/if}
     <button type="button" disabled={!info || !!item} onclick={fromWikidata}>Suggestions from Wikidata</button>
     <span class="space"></span><button type="button" onclick={close}>Close</button>
