@@ -265,8 +265,8 @@
   .frame { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 380px); border-top: 1px solid var(--edge); }
   .links { display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; overflow-y: auto; }
-  .heading { display: flex; gap: 8px; align-items: center; font-size: 14px; }
-  .title { flex: 1; font-size: 18px; font-weight: 650; min-width: 120px; }
+  .heading { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+  .title { flex: 1 1 240px; font-size: 18px; font-weight: 650; min-width: 0; }
   .links > textarea { flex: 1; min-height: 240px; margin-top: 10px; padding: 10px 13px; resize: none; }
   iframe { flex: 1; min-height: 300px; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 10px; }
   .proposal { margin-top: 10px; }

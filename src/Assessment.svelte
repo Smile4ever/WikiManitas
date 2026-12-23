@@ -104,8 +104,9 @@
 </div>
 
 <style>
-  .frame { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; border-top: 1px solid var(--edge); }
+  .frame { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; container-type: inline-size; border-top: 1px solid var(--edge); }
   .top { padding: 9px 20px; font-size: 14px; }
+  .heading, .explanation { flex: none; }
   .heading { display: grid; grid-template-columns: minmax(260px, 420px) minmax(0, 520px); gap: 8px 32px; padding: 14px 20px; }
   .heading > div { display: grid; gap: 8px; align-content: start; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
@@ -116,7 +117,7 @@
   nav { overflow-y: auto; padding: 10px; border-inline-end: 1px solid var(--edge); }
   nav p { font-size: 13px; padding: 0 6px 6px; }
   ul { list-style: none; margin: 0; padding: 0; }
-  .rowbutton { width: 100%; text-align: start; border-color: transparent; }
+  .rowbutton { width: 100%; text-align: start; border-color: transparent; background: none; }
   .rowbutton[aria-current='true'] { background: var(--choose); border-color: var(--accent); }
   .rowbutton strong, .rowbutton span { display: block; overflow-wrap: anywhere; }
   .rowbutton span { font-size: 13px; }

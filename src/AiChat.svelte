@@ -62,7 +62,8 @@
   header { display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 13px; border-bottom: 1px solid var(--edge); }
   header button { padding: 2px 10px; font-size: 13px; }
   h3 { flex: 1; font-size: 14px; }
-  .turns { max-height: 38vh; overflow-y: auto; padding: 10px 13px 12px; overflow-wrap: anywhere; user-select: text; }
+  /* The question field stays in view below the conversation. */
+  .turns { max-height: max(150px, min(38vh, 100vh - 490px)); overflow-y: auto; padding: 10px 13px 12px; overflow-wrap: anywhere; user-select: text; }
   .turn + .turn { margin-top: 16px; }
   .turn > :global(* + *) { margin-top: 8px; }
   .question { width: fit-content; max-width: 80ch; padding: 6px 11px; border-radius: 7px; background: var(--choose); white-space: pre-wrap; }

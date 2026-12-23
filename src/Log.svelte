@@ -50,8 +50,9 @@
   .filter { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; }
   .filter label:first-child { flex: 0 1 420px; }
   table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: start; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
+  th, td { text-align: start; vertical-align: top; padding-block: 6px; padding-inline: 0 12px; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
   th, td:nth-child(4) { white-space: nowrap; }
+  td > .muted { margin-inline-start: 5px; }
   .time { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .actions { text-align: end; } .actions :global(button) { margin-inline-start: 6px; }
 </style>

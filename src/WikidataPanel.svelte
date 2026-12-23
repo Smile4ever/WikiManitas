@@ -87,6 +87,7 @@
 <style>
   section { margin-top: 10px; padding: 10px 13px 12px; border: 1px solid var(--edge); border-radius: 7px; background: var(--calm); font-size: 14px; max-height: 56vh; overflow-y: auto; flex: none; }
   form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  form:has(> strong) { align-items: center; }
   .space { flex: 1; }
   .parts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; } .parts button { padding: 3px 10px; }
   .parts [aria-pressed='true'] { border-color: var(--accent); font-weight: 600; }
@@ -99,7 +100,7 @@
   .value { padding: 0 8px; font-size: 14px; text-align: start; overflow-wrap: anywhere; }
   .minor { font-size: 13px; } button.minor { padding: 1px 8px; margin-top: 3px; }
   table { border-collapse: collapse; width: 100%; margin-top: 8px; }
-  th, td { text-align: start; vertical-align: top; padding: 6px 12px 6px 0; border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
+  th, td { text-align: start; vertical-align: top; padding-block: 6px; padding-inline: 0 12px; border-top: 1px solid var(--edge); overflow-wrap: anywhere; }
   thead th { border: 0; } th:first-child { width: 24%; } td { width: 38%; }
   tr[data-outcome='different'] th { border-inline-start: 3px solid var(--error); padding-inline-start: 8px; }
 </style>

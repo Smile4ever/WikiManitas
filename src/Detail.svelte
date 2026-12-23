@@ -83,14 +83,14 @@
     {#if item.note}<p class="block caution">{item.note}</p>{/if}
 
     <h3>Now in the article</h3>
-    <p class="block wiki">{#if text}{#each d.old as s}{#if s.w}<del>{s.t}</del>{:else}{s.t}{/if}{/each}{:else}{item.sentence}{/if}</p>
+    <p class="block wiki" dir="auto">{#if text}{#each d.old as s}{#if s.w}<del>{s.t}</del>{:else}{s.t}{/if}{/each}{:else}{item.sentence}{/if}</p>
 
     {#if text || editing}
       <h3>Proposal</h3>
       {#if editing}
         <textarea bind:this={field} bind:value={text} rows="6" aria-label="New sentence in wikitext" spellcheck="true" lang="nl"></textarea>
       {:else}
-        <p class="block wiki">{#each d.updated as s}{#if s.w}<ins>{s.t}</ins>{:else}{s.t}{/if}{/each}</p>
+        <p class="block wiki" dir="auto">{#each d.updated as s}{#if s.w}<ins>{s.t}</ins>{:else}{s.t}{/if}{/each}</p>
       {/if}
       {#if checks.length}<ul class="block caution">{#each checks as c}<li>{c}</li>{/each}</ul>{/if}
     {/if}

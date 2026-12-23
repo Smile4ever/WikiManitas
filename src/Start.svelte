@@ -92,7 +92,7 @@
   header { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 860px; }
   header select { width: auto; font-size: 14px; }
   .wiki { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; max-width: 860px; font-size: 14px; }
-  .wiki label { flex: 1 1 220px; }
+  .wiki label { flex: 0 1 360px; }
   h2 { font-size: 24px; }
   ul { list-style: none; margin: 16px 0 10px; padding: 0; max-width: 860px; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   li + li { border-top: 1px solid var(--edge); }

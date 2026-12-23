@@ -257,7 +257,7 @@
     <ul>{#each s.rows as r (r.rev)}
       <li><button class="row" data-page={r.title} aria-current={r.rev === s.chosen} onclick={() => (tab.s.chosen = r.rev)}>
         <span class="risk" data-high={(r.risk ?? 0) >= 0.9}>{pct(r)}</span>
-        <span class="what"><strong>{r.title}</strong><span class="muted">{r.user}</span>{#if s.verdicts[r.rev]}<span>AI: {VERDICT[s.verdicts[r.rev].verdict]}</span>{/if}</span>
+        <span class="what"><strong dir="auto">{r.title}</strong><span class="muted" dir="ltr">{r.user}</span>{#if s.verdicts[r.rev]}<span>AI: {VERDICT[s.verdicts[r.rev].verdict]}</span>{/if}</span>
       </button></li>
     {/each}</ul>
     {#if s.passed}<p class="passed"><button disabled={busy} title={s.passed.row.title} onclick={putBack}>Put back: {s.passed.row.title}</button></p>{/if}
@@ -315,6 +315,8 @@
   .minor input { width: 76px; }
   .message { padding: 10px 16px; border-top: 1px solid var(--edge); background: var(--choose); font-size: 14px; }
   .message label { display: block; margin-bottom: 6px; max-width: 760px; }
+  .message .muted { margin-inline-start: 6px; }
+  @media (max-height: 640px) { .message textarea { height: 60px; } }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(210px, 290px) 1fr; border-top: 1px solid var(--edge); }
   nav { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--edge); }
   nav ul { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
@@ -323,7 +325,7 @@
   ul { list-style: none; margin: 0; padding: 0; }
   .row { width: 100%; display: flex; gap: 10px; text-align: start; border-color: transparent; background: none; padding: 6px 8px; font-size: 14px; }
   .row[aria-current='true'] { background: var(--choose); border-color: var(--accent); }
-  .what { min-width: 0; } .what > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; } .what strong { font-size: 14px; }
+  .what { flex: 1; min-width: 0; } .what > * { display: block; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; } .what strong { font-size: 14px; }
   .risk { width: 40px; flex: none; text-align: end; font-variant-numeric: tabular-nums; }
   .risk[data-high='true'] { color: var(--error); font-weight: 650; }
   section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -338,5 +340,6 @@
   iframe { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 4px; }
   .sam { display: block; margin-top: 16px; font-weight: 600; font-size: 14px; } .sam input { font-weight: 400; margin-top: 4px; }
   footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; border-top: 1px solid var(--edge); font-size: 14px; }
+  @media (max-width: 900px) { main { grid-template-columns: 210px minmax(0, 1fr); } }
   .empty { padding: 30px 26px; } .empty p { max-width: 520px; margin-top: 8px; }
 </style>
