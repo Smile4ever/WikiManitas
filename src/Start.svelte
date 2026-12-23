@@ -50,7 +50,7 @@
 
 <section>
   <p class="marker"><img src={logo} width="44" height="44" alt="" /><span><strong>WikiManitas</strong><span class="muted" lang="en">handy tools for Wikipedia editors</span></span></p>
-  {#if version}<p class="block">Version {version} of WikiManitas is available. <button class="link" onclick={() => call('open_address', { what: 'release' })}>View it on GitHub</button></p>{/if}
+  {#if version}<p class="block release">Version {version} of WikiManitas is available. <button class="link" onclick={() => call('open_address', { what: 'release' })}>View it on GitHub</button></p>{/if}
   <header><h2>What do you want to do?</h2>
     <select aria-label="App language" value={language} onchange={(e) => chooseLanguage(e.currentTarget.value)}>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select></header>
   <form class="wiki" onsubmit={(e) => { e.preventDefault(); addNew(); }}>
@@ -66,6 +66,7 @@
 </section>
 
 <style>
+  .release { margin-bottom: 18px; }
   .marker { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; }
   .marker span { display: grid; } .marker strong { font-size: 19px; }
   section { overflow-y: auto; flex: 1; padding: 34px 26px; border-top: 1px solid var(--edge); }

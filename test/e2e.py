@@ -470,7 +470,7 @@ def updates():
     a = App(begin=None); a.text("What do you want to do?"); time.sleep(1); assert "is available" not in a.js("return document.body.innerText")
     http("GET", "http://127.0.0.1:8099/new_release"); a.click("Settings"); a.text("About WikiManitas"); a.click("Check now"); a.text("Version 9.9.9 is available."); a.shot("y1-about")
     a.newtab("Log"); a.js("document.querySelector('.plus').click()"); a.text("Version 9.9.9 of WikiManitas is available."); a.shot("y2-start"); a.close()
-    a = App(begin=None, updates=False); http("GET", "http://127.0.0.1:8099/new_release"); a.newtab("Log"); a.js("document.querySelector('.plus').click()"); time.sleep(1); assert "is available" not in a.js("return document.body.innerText"); a.close()
+    a = App(begin=None, updates=False); a.text("What do you want to do?"); http("GET", "http://127.0.0.1:8099/new_release"); a.newtab("Log"); a.js("document.querySelector('.plus').click()"); time.sleep(1); assert "is available" not in a.js("return document.body.innerText"); a.close()
 
 def screens():
     a = App(begin=None, testmode=False, mainuser="Hoofd@x"); a.text("What do you want to do?"); a.shot("s1-start")
