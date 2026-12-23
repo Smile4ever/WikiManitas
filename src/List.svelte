@@ -3,7 +3,7 @@
   import { call, runCommand, shared, say } from './shared.svelte.js';
   import Dump from './Dump.svelte';
   import Quarry from './Quarry.svelte';
-  let { task, tasks, reload } = $props();
+  let { task, tasks, reload, edits, next } = $props();
   const SOURCES = [
     ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['wikidata', 'Query on Wikidata', ''], ['random', 'Random articles', ''], ['search', 'Search', 'For example insource:"momenteel"'],
     ['template', 'Pages with a template', 'Name of the template'], ['whatlinkshere', 'Links to a page', 'Page title'],
@@ -32,9 +32,11 @@
   async function make(e) {
     e.preventDefault();
     await runCommand('list_build', { id: task.id, kind: v.kind, value: v.kind === 'special' ? special : v.value, spaces: (v.spaces.length ? v.spaces : [0]).join('|'), max: v.max, depth: v.depth, mode: v.mode });
-    reload();
+    // What the list was made from; for a new task this becomes the name.
+    const what = v.kind === 'special' ? SPECIAL.find((x) => x[0] === special)[1] : source[1] && v.kind !== 'wikidata' ? `${source[1]}: ${v.value.trim()}` : source[1];
+    reload(what);
   }
-  async function pasteList() { const r = await call('list_paste', { id: task.id, text: paste }); if (r) { say(r); paste = ''; reload(); } }
+  async function pasteList() { const r = await call('list_paste', { id: task.id, text: paste }); if (r) { say(r); paste = ''; reload('titles'); } }
   async function instruction(cmd, args = {}) { const r = await call(cmd, { id: task.id, ...args }); if (r) { say(r); reload(); } }
   let pl = $state({ title: '', heading: '' });
   // An address on Quarry pasted as a problem list goes to the right form.
@@ -42,7 +44,7 @@
   const toQuarry = () => { if (/^quarry:|quarry\.[^/]+\/(query|run|history)\/\d/.test(pl.title.trim())) { start = pl.title.trim(); pl.title = ''; v.kind = 'quarry'; } };
   let previousTask = null;
   $effect(() => { if (task.id !== previousTask) { previousTask = task.id; const q = task.problemlist.startsWith('quarry:'); start = ''; pl = q ? { title: '', heading: '' } : { title: task.problemlist, heading: task.problem_heading }; if (task.problemlist) v.kind = q ? 'quarry' : 'problemlist'; } });
-  async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading, mode: 'add' }); reload(); }
+  async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading, mode: 'add' }); reload(pl.title.trim()); }
   async function filtering(preserve, pattern = filter) { const r = await call('list_filter', { id: task.id, pattern, preserve }); if (r) { say(r); reload(); } }
 </script>
 
@@ -65,8 +67,8 @@
         <p class="row"><button disabled={shared.busy || !task.counts.published} onclick={() => instruction('problemlist_finish', { strike: false })}>Remove from the list</button><button disabled={shared.busy || !task.counts.published} onclick={() => instruction('problemlist_finish', { strike: true })}>Strike through</button></p>
         <p class="muted">Applies to pages you published in this task. You get a proposal that you still approve yourself.</p>
       {/if}
-    {:else if v.kind === 'quarry'}<Quarry {task} {start} ready={reload} />
-    {:else if v.kind === 'dump'}<Dump task={task.id} spaces={v.spaces} ready={reload} />{:else}
+    {:else if v.kind === 'quarry'}<Quarry {task} {start} ready={() => reload(source[1])} />
+    {:else if v.kind === 'dump'}<Dump task={task.id} spaces={v.spaces} ready={() => reload(source[1])} />{:else}
     <form onsubmit={make}>
       {#if v.kind === 'special'}<label>List<select bind:value={special}>{#each SPECIAL as [k, n]}<option value={k}>{n}</option>{/each}</select></label>{/if}
       {#if v.kind === 'wikidata'}<label>Conditions or SPARQL<textarea rows="3" class="mono" bind:value={v.value} placeholder="P31=Q5; P27=Q31; P18=" required></textarea></label>
@@ -100,6 +102,7 @@
   <div>
     <h2>{total} pages in this task</h2>
     <dl>{#each Object.entries(STATUS) as [k, n]}{#if task.counts[k]}<dt>{n}</dt><dd>{task.counts[k]}</dd>{/if}{/each}</dl>
+    {#if total}<p><button class="main" onclick={next}>{edits ? 'Continue to reviewing' : 'Choose edits'}</button></p>{/if}
     {#if titles.length}
       <h2>Next in the list</h2>
       <ul>{#each titles as t (t.id)}<li>{t.title}{t.problem_note ? `: ${t.problem_note}` : ''}{t.reason ? ` (${tm(t.reason)})` : ''}</li>{/each}</ul>

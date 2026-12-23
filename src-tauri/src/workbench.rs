@@ -126,7 +126,9 @@ pub fn task_save(s: State<AppState>, id: i64, name: String, config: Task) -> Res
     let db = s.db();
     let old: String = db.0.query_row("SELECT config FROM task WHERE id=?1", [id], |r| r.get(0)).map_err(f)?;
     db.0.execute("UPDATE task SET name=?2,config=?3 WHERE id=?1", params![id, if name.trim().is_empty() { "Unnamed" } else { name.trim() }, updated]).map_err(f)?;
-    if serde_json::from_str::<Value>(&old).ok() != serde_json::from_str::<Value>(&updated).ok() {
+    // Compared as tasks: a task stored by an older version lacks newer fields, and renaming it must not undo the calculation.
+    let old = serde_json::from_str::<Task>(&old).ok().and_then(|t| serde_json::to_value(t).ok());
+    if old != serde_json::from_str::<Value>(&updated).ok() {
         db.0.execute("UPDATE page SET status='waiting',reason='' WHERE task_id=?1 AND draft='' AND is_list=0 AND status IN ('ready','skipped','error')", [id]).map_err(f)?;
     }
     Ok(errors)

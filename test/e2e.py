@@ -101,8 +101,8 @@ def workbench():
     a.text("neutrale formulering"); a.text("did not fit exactly"); a.shot("7-ai"); assert a.js("return [...document.querySelectorAll('.sam input')][0].value").endswith("(AI-voorstel, nagekeken door mens)")
     a.click("2. Edits"); a.click("Remove"); a.click("Yes, "); a.text("Task deleted."); assert a.db("select count(*) from task")[0][0] == 1
     # Without a task the tab shows all tasks; a task that is open elsewhere is not opened twice.
-    a.wait("!!document.querySelector('.tasks')", "list of tasks"); assert "Bot edits" in a.tabs(), a.tabs(); n = len(a.tabs()); a.pick("Task 1"); assert "Bot edits" not in a.tabs() and len(a.tabs()) == n - 1, a.tabs()
-    a.click("All tasks"); a.pick("Task 1"); a.text("1. List"); a.shot("8-taken")
+    a.wait("!!document.querySelector('.tasks')", "list of tasks"); assert "Bot edits" in a.tabs(), a.tabs(); n = len(a.tabs()); a.pick("Category: Werk"); assert "Bot edits" not in a.tabs() and len(a.tabs()) == n - 1, a.tabs()
+    a.click("All tasks"); a.pick("Category: Werk"); a.text("1. List"); a.shot("8-taken"); a.click("Category: Werk"); a.fill("Name of the task", "Spelling"); a.js("document.activeElement.blur()"); a.wait("document.querySelector('.tab[data-active=true] .name').innerText.trim()==='Spelling'", "renamed"); assert a.db("select name from task") == [("Spelling",)]
     a.close()
 
 def sentences(name, quota, expected, **inst):
@@ -163,12 +163,12 @@ def further():
     a.onkey("b"); a.wait("!!document.querySelector('textarea')", "bewerkveld"); t = a.js("return document.querySelector('textarea').value"); print(t)
     W = "https://web.archive.org/web/20090601120000/http://x/dood"
     assert t == f"Zie [{W} Titel 2009].<ref>[{W} http://127.0.0.1:8099/diep/pagina]</ref> En [http://127.0.0.1:8099/bron Goed]."
-    a.fill("New text of the page", t + " Eigen zin."); a.click("Settings"); time.sleep(.4); a.tab("Task 1"); a.text("Your earlier edits have been restored"); a.text("Draft."); a.shot("v2-concept")
+    a.fill("New text of the page", t + " Eigen zin."); a.click("Settings"); time.sleep(.4); a.tab("Linkpagina and 2 more"); a.text("Your earlier edits have been restored"); a.text("Draft."); a.shot("v2-concept")
     # a changed task does not throw away the draft
     a.click("2. Edits"); a.fill("What should the AI", "Maak de toon neutraal."); a.click("Save"); a.text("Task saved."); a.click("3. Review"); a.text("Your earlier edits have been restored")
     a.click("Approve and publish"); a.text("Linkpagina: published."); assert a.edits()[0]["text"].endswith("Eigen zin.")
     # revert
-    a.fill("Show", "published"); a.click("Revert"); a.click("Yes, revert"); a.text("Linkpagina: reverted."); e = a.edits(); print(e[1]); assert e[1]["undo"] == "900" and e[1]["summary"].startswith("Eigen bewerking teruggedraaid: ")
+    a.wait("!!document.querySelector('option[value=published]')", "published pages"); a.fill("Show", "published"); a.click("Revert"); a.click("Yes, revert"); a.text("Linkpagina: reverted."); e = a.edits(); print(e[1]); assert e[1]["undo"] == "900" and e[1]["summary"].startswith("Eigen bewerking teruggedraaid: ")
     # reject with a reason, then the AI learns from it; limit per run
     a.db("select 1"); c = sqlite3.connect(DATA + "/wikimanitas.db"); d = json.loads(c.execute("select value from setting where key='all'").fetchone()[0]); d["max_tokens"] = 1; c.execute("update setting set value=? where key='all'", [json.dumps(d)]); c.commit(); c.close()
     a.click("Calculate proposals"); a.text("1 pages processed, 1 with changes. Your limit per round", timeout=60); a.fill("Reason for rejecting", "te kort door de bocht"); a.shot("v3-grens"); a.click("Reject"); a.text("Brugge: rejected.")
@@ -183,7 +183,7 @@ def further():
     a.click("Search articles"); a.text("3 new candidates"); a.click("Make proposals"); a.text("3 sentences assessed"); a.text("$0,00")
     a.onkey("b"); a.fill("New sentence in wikitext", "De nieuwe versie stond gepland voor 2009."); time.sleep(.6); a.newtab("Bot edits"); a.tab("Outdated sentences"); a.text("Your earlier edits have been restored"); a.click("Approve and publish"); a.text("published.")
     assert "stond gepland voor 2009" in a.edits()[0]["text"]; assert a.db("select ai_new from item where status='published'") == [("De nieuwe versie was aangekondigd voor 2009.",)]
-    a.fill("Show", "published"); a.click("Revert"); a.click("Yes, "); a.text("reverted."); a.click("Insight"); a.text("zal in [jaar]"); a.shot("v6-zinnen")
+    a.wait("!!document.querySelector('option[value=published]')", "published pages"); a.fill("Show", "published"); a.click("Revert"); a.click("Yes, "); a.text("reverted."); a.click("Insight"); a.text("zal in [jaar]"); a.shot("v6-zinnen")
     a.close()
 
 def keyboard():
@@ -285,7 +285,7 @@ def reverting():
     a.click("Edit"); a.click("Start over"); a.click("Yes, discard my"); a.wait("document.querySelector('textarea')?.value==='Damme is netjes.'", "nieuwe versie")
     a.click("Settings"); a.click("Publish"); a.fill("Test mode", False); a.text("Settings saved.")
     a.newtab("Bot edits"); a.click("New task"); a.fill("One per line", "Brugge\nDamme"); a.click("Add"); a.click("2. Edits"); a.fill("Replace, per line", "Oud > Nieuw"); a.click("Add rule"); a.fill("Find, rule 1", "netjes"); a.fill("Replace with, rule 1", "fraai"); a.click("Save"); a.click("3. Review"); a.click("Calculate proposals"); a.text("2 pages processed, 2 with")
-    a.click("Approve and publish"); a.text("Brugge: published."); a.click("Approve and publish"); a.text("Damme: published."); a.fill("Show", "published"); a.click("Revert everything (2)"); a.shot("t1-alles"); a.click("Yes: revert all 2"); a.text("2 of 2 edits reverted.")
+    a.click("Approve and publish"); a.text("Brugge: published."); a.click("Approve and publish"); a.text("Damme: published."); a.wait("!!document.querySelector('option[value=published]')", "published pages"); a.fill("Show", "published"); a.click("Revert everything (2)"); a.shot("t1-alles"); a.click("Yes: revert all 2"); a.text("2 of 2 edits reverted.")
     a.click("New task"); a.fill("Source", "special"); a.fill("List", "Lonelypages"); a.click("Get"); a.text("1 pages found, 1 new"); a.text("Weesje"); a.fill("Source", "watchlist"); a.click("Get"); a.text("2 pages found, 2 new"); a.shot("t2-bronnen")
     e = a.edits(); print([x.get("undo") for x in e]); assert [bool(x.get("undo")) for x in e] == [False, False, True, True]
     a.close()
@@ -459,7 +459,7 @@ def other_wikis():
     a.click("Add rule"); a.fill("Find, rule 1", "teh"); a.fill("Replace with, rule 1", "the"); a.fill("Add, one per line", "New"); a.click("Save"); a.shot("m2-regels")
     a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.wait("document.querySelector('.tab[data-active=true] .wiki')?.innerText==='en'", "merk en"); a.text("Approve and publish", timeout=40); a.shot("m3-voorstel")
     a.click("Approve and publish"); a.text("Your bot is not approved on en.wikipedia.org"); assert a.edits() == []
-    a.click("Settings"); a.click("Publish"); a.text("Other wikis"); a.fill("Bot is approved on en.wikipedia.org", True); a.shot("m4-instellingen"); a.click("Save"); a.text("Settings saved."); a.tab("Task 1")
+    a.click("Settings"); a.click("Publish"); a.text("Other wikis"); a.fill("Bot is approved on en.wikipedia.org", True); a.shot("m4-instellingen"); a.click("Save"); a.text("Settings saved."); a.tab("Category: ")
     a.click("Approve and publish"); a.text("Gent: published."); e = ed(); print(e)
     assert e["wiki"] == "en.wikipedia.org" and "is the city. [[File:teh.jpg|thumb|x]]" in e["text"] and e["text"].rstrip().endswith("[[Category:Old]]\n[[Category:New]]") and e["summary"] == "teh → the; category New added", e
     # dezelfde titel los bewerkt op twee wiki's
@@ -530,7 +530,7 @@ def recover():
     a = App(testmode=False); a.click("New task"); a.fill("One per line", "Brugge\nDamme"); a.click("Add"); a.text("2 pages in this task")
     a.click("Empty the list"); a.text("0 pages in this task"); a.click("Put back removed pages (2)"); a.text("2 pages put back in the list."); a.text("2 pages in this task")
     a.click("2. Edits"); a.click("Remove"); a.click("Remove"); assert a.db("select count(*) from task")[0][0] == 1; a.click("Cancel")
-    a.click("Settings"); a.fill("Single letters as shortcuts", False); a.text("Not saved yet."); a.tab("Task 1"); a.tab("Settings"); a.text("Not saved yet."); a.click("Discard"); assert "Not saved yet." not in a.js("return document.body.innerText")
+    a.click("Settings"); a.fill("Single letters as shortcuts", False); a.text("Not saved yet."); a.tab("Brugge and 1 more"); a.tab("Settings"); a.text("Not saved yet."); a.click("Discard"); assert "Not saved yet." not in a.js("return document.body.innerText")
     a.newtab("Fighting vandalism"); a.text("HAHA kaas"); a.click("Revert"); a.text("Tram 1: reverted."); a.click("Undo"); a.text("Tram 1: your revert has been undone.")
     e = a.edits(); assert len(e) == 2 and e[1]["undo"] != "3103" and "undoafter" not in e[1], e
     assert a.db("select decision from vandal where rev=3103") == [("undone",)]
