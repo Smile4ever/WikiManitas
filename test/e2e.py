@@ -104,7 +104,7 @@ def workbench():
     a.click("2. Edits"); a.click("Remove"); a.click("Yes, "); a.text("Task deleted."); assert a.db("select count(*) from task")[0][0] == 1
     # Without a task the tab shows all tasks; a task that is open elsewhere is not opened twice.
     a.wait("!!document.querySelector('.tasks')", "list of tasks"); assert "Bot edits" in a.tabs(), a.tabs(); n = len(a.tabs()); a.pick("Category: Werk"); assert "Bot edits" not in a.tabs() and len(a.tabs()) == n - 1, a.tabs()
-    a.click("All tasks"); a.pick("Category: Werk"); a.text("1. List"); a.shot("8-taken"); a.click("Category: Werk"); a.fill("Name of the task", "Spelling"); a.js("document.activeElement.blur()"); a.wait("document.querySelector('.tab[data-active=true] .name').innerText.trim()==='Spelling'", "renamed"); assert a.db("select name from task") == [("Spelling",)]
+    a.click("All tasks"); a.pick("Category: Werk"); a.text("1. List"); a.shot("8-taken"); a.js("document.querySelector('.title button').click()"); a.fill("Name of the task", "Spelling"); a.js("document.activeElement.blur()"); a.wait("document.querySelector('.tab[data-active=true] .name').innerText.trim()==='Spelling'", "renamed"); assert a.db("select name from task") == [("Spelling",)]
     a.close()
 
 def sentences(name, quota, expected, **inst):

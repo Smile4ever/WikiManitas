@@ -44,7 +44,7 @@
   const toQuarry = () => { if (/^quarry:|quarry\.[^/]+\/(query|run|history)\/\d/.test(pl.title.trim())) { start = pl.title.trim(); pl.title = ''; v.kind = 'quarry'; } };
   let previousTask = null;
   $effect(() => { if (task.id !== previousTask) { previousTask = task.id; const q = task.problemlist.startsWith('quarry:'); start = ''; pl = q ? { title: '', heading: '' } : { title: task.problemlist, heading: task.problem_heading }; if (task.problemlist) v.kind = q ? 'quarry' : 'problemlist'; } });
-  async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading, mode: 'add' }); reload(pl.title.trim()); }
+  async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading, mode: 'add' }); reload('problemlist'); }
   async function filtering(preserve, pattern = filter) { const r = await call('list_filter', { id: task.id, pattern, preserve }); if (r) { say(r); reload(); } }
 </script>
 

@@ -60,7 +60,9 @@
   {/if}
   <footer>
     {#if step > 0}<button disabled={busy} onclick={() => step--}>Back</button>
-      <button class="main" disabled={busy} form={step === 2 ? 'ai' : undefined} type={step === 2 ? 'submit' : 'button'} onclick={step === 2 ? undefined : next}>{step === 3 ? 'Get started' : step === 1 && !shared.accounts.length ? 'Continue without account' : 'Next'}</button>
+      <!-- A button of its own per step: one that turns into a submit button during the click sends the form right away, and skips the step. -->
+      {#if step === 2}<button class="main" disabled={busy} form="ai">Next</button>
+      {:else}<button class="main" type="button" disabled={busy} onclick={next}>{step === 3 ? 'Get started' : !shared.accounts.length ? 'Continue without account' : 'Next'}</button>{/if}
     {:else}<button class="main" onclick={() => language_(language)}>Next</button>{/if}
   </footer>
 </section>

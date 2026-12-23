@@ -71,10 +71,13 @@ fn task(s: &AppState, id: i64) -> Res<Task> {
 pub fn tasks(s: State<AppState>, wiki: String) -> Res<Vec<TaskRow>> {
     let db = s.db();
     let host = if wiki.is_empty() { db.settings()?.host() } else { wiki };
-    let mut q = db.0.prepare("SELECT id,name,config,problemlist,problem_heading FROM task WHERE single=0 AND wiki=?1 ORDER BY name COLLATE NOCASE, id").map_err(f)?;
+    task_rows(&db.0, &host)
+}
+fn task_rows(c: &rusqlite::Connection, host: &str) -> Res<Vec<TaskRow>> {
+    let mut q = c.prepare("SELECT id,name,config,problemlist,problem_heading FROM task WHERE single=0 AND wiki=?1 ORDER BY name COLLATE NOCASE, id").map_err(f)?;
     let rows: Vec<(i64, String, String, String, String)> = q.query_map([host], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
-    let mut t = db.0.prepare("SELECT status,count(*) FROM page WHERE task_id=?1 GROUP BY status").map_err(f)?;
-    let mut p = db.0.prepare("SELECT title FROM page WHERE task_id=?1 ORDER BY sequence,id LIMIT 3").map_err(f)?;
+    let mut t = c.prepare("SELECT status,count(*) FROM page WHERE task_id=?1 GROUP BY status").map_err(f)?;
+    let mut p = c.prepare("SELECT title FROM page WHERE task_id=?1 ORDER BY sequence,id LIMIT 3").map_err(f)?;
     rows.into_iter().map(|(id, name, c, problemlist, problem_heading)| {
         let counts = t.query_map([id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
         let first = p.query_map([id], |r| r.get(0)).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
@@ -122,16 +125,19 @@ pub fn task_save(s: State<AppState>, id: i64, name: String, config: Task) -> Res
     if let Err(e) = rules::skip(&config, "x") {
         errors.push(e);
     }
-    let updated = serde_json::to_string(&config).map_err(f)?;
-    let db = s.db();
-    let old: String = db.0.query_row("SELECT config FROM task WHERE id=?1", [id], |r| r.get(0)).map_err(f)?;
-    db.0.execute("UPDATE task SET name=?2,config=?3 WHERE id=?1", params![id, if name.trim().is_empty() { "Unnamed" } else { name.trim() }, updated]).map_err(f)?;
+    store_task(&s.db().0, id, &name, &config)?;
+    Ok(errors)
+}
+fn store_task(c: &rusqlite::Connection, id: i64, name: &str, config: &Task) -> Res<()> {
+    let updated = serde_json::to_string(config).map_err(f)?;
+    let old: String = c.query_row("SELECT config FROM task WHERE id=?1", [id], |r| r.get(0)).map_err(f)?;
+    c.execute("UPDATE task SET name=?2,config=?3 WHERE id=?1", params![id, if name.trim().is_empty() { "Unnamed" } else { name.trim() }, updated]).map_err(f)?;
     // Compared as tasks: a task stored by an older version lacks newer fields, and renaming it must not undo the calculation.
     let old = serde_json::from_str::<Task>(&old).ok().and_then(|t| serde_json::to_value(t).ok());
     if old != serde_json::from_str::<Value>(&updated).ok() {
-        db.0.execute("UPDATE page SET status='waiting',reason='' WHERE task_id=?1 AND draft='' AND is_list=0 AND status IN ('ready','skipped','error')", [id]).map_err(f)?;
+        c.execute("UPDATE page SET status='waiting',reason='' WHERE task_id=?1 AND draft='' AND is_list=0 AND status IN ('ready','skipped','error')", [id]).map_err(f)?;
     }
-    Ok(errors)
+    Ok(())
 }
 
 #[tauri::command]
@@ -1198,14 +1204,16 @@ pub struct Logline {
 #[tauri::command]
 pub fn log(s: State<AppState>, find: String, kind: String) -> Res<Vec<Logline>> {
     let db = s.db();
-    let here = db.settings()?.host();
-    let mut q = db.0.prepare(
+    log_lines(&db.0, &db.settings()?.host(), &find, &kind)
+}
+fn log_lines(c: &rusqlite::Connection, here: &str, find: &str, kind: &str) -> Res<Vec<Logline>> {
+    let mut q = c.prepare(
         "SELECT * FROM (SELECT 'page' AS kind,id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id) FROM page WHERE status IN ('published','reverted')
          UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,'' FROM item WHERE status IN ('published','reverted')
          UNION ALL SELECT 'vandalism',rev,title,summary,time,decision='undone',updated,wiki FROM vandal WHERE decision IN ('reverted','undone')
          UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,reverted,rev,'' FROM publication)
          WHERE instr(lower(title||' '||summary),lower(?1))>0 AND ?2 IN ('',kind) ORDER BY time DESC LIMIT 500").map_err(f)?;
-    let r = q.query_map([find.trim(), kind.as_str()], |r| Ok(Logline { kind: r.get(0)?, id: r.get(1)?, title: r.get(2)?, summary: r.get(3)?, time: r.get::<_, String>(4)?.replace(' ', "T") + "Z", reverted: r.get(5)?, rev: r.get(6)?, wiki: r.get::<_, Option<String>>(7)?.filter(|w| *w != here).unwrap_or_default() })).map_err(f)?.collect::<Result<_, _>>().map_err(f);
+    let r = q.query_map([find.trim(), kind], |r| Ok(Logline { kind: r.get(0)?, id: r.get(1)?, title: r.get(2)?, summary: r.get(3)?, time: r.get::<_, String>(4)?.replace(' ', "T") + "Z", reverted: r.get(5)?, rev: r.get(6)?, wiki: r.get::<_, Option<String>>(7)?.filter(|w| w != here).unwrap_or_default() })).map_err(f)?.collect::<Result<_, _>>().map_err(f);
     r
 }
 
@@ -1320,6 +1328,50 @@ mod tests {
         assert_eq!(take_out(&c, &[2]).unwrap(), 1);
         assert_eq!(put_back(&c, 1).unwrap(), 1);
         assert_eq!(list()[0], "B");
+    }
+    /// The real tables, without a file.
+    fn tables() -> crate::db::Db { crate::db::Db::open(std::path::Path::new(":memory:")).unwrap() }
+    #[test]
+    fn the_log_shows_one_kind() {
+        let d = tables();
+        d.0.execute_batch("INSERT INTO task(id,name,config,wiki) VALUES(1,'T','{}','en.wikipedia.org'),(2,'U','{}','nl.wikipedia.org');
+            INSERT INTO page(task_id,title,status,summary,changed) VALUES(1,'Gent','published','x','2026-01-01 10:00:00'),(2,'Brugge','reverted','x','2026-01-02 10:00:00'),(2,'Damme','ready','x','2026-01-03 10:00:00');
+            INSERT INTO vandal(rev,title,user,decision,time) VALUES(5,'Tram','A','reverted','2026-01-04 10:00:00'),(6,'Bus','A','fine','2026-01-05 10:00:00');
+            INSERT INTO publication(translation,title,summary,time) VALUES(-1,'Q1','label','2026-01-06 10:00:00'),(3,'Gent (stad)','new','2026-01-07 10:00:00');").unwrap();
+        let titles = |find: &str, kind: &str| log_lines(&d.0, "nl.wikipedia.org", find, kind).unwrap().into_iter().map(|r| r.title).collect::<Vec<_>>();
+        assert_eq!(titles("", ""), ["Gent (stad)", "Q1", "Tram", "Brugge", "Gent"]);
+        assert_eq!(titles("", "page"), ["Brugge", "Gent"]);
+        assert_eq!([titles("", "vandalism"), titles("", "wikidata"), titles("", "translation")], [["Tram"], ["Q1"], ["Gent (stad)"]]);
+        assert_eq!(titles(" gent ", "page"), ["Gent"]);
+        assert!(titles("", "sentence").is_empty());
+        // Only another wiki than your own is named.
+        let r = log_lines(&d.0, "nl.wikipedia.org", "", "page").unwrap();
+        assert_eq!(r.iter().map(|r| (r.wiki.as_str(), r.reverted)).collect::<Vec<_>>(), [("", true), ("en.wikipedia.org", false)]);
+    }
+    #[test]
+    fn renaming_an_old_task_keeps_what_is_ready() {
+        let d = tables();
+        // Stored by a version that knew fewer fields.
+        d.0.execute_batch("INSERT INTO task(id,name,config) VALUES(1,'Old','{\"append\":\"x\"}');
+            INSERT INTO page(task_id,title,status,draft) VALUES(1,'A','ready',''),(1,'B','skipped',''),(1,'C','ready','mine'),(1,'D','published','');").unwrap();
+        let status = || d.0.query_row("SELECT group_concat(status) FROM (SELECT status FROM page ORDER BY id)", [], |r| r.get::<_, String>(0)).unwrap();
+        let mut config = task_rows(&d.0, "").unwrap().remove(0).config;
+        store_task(&d.0, 1, " New ", &config).unwrap();
+        assert_eq!((task_rows(&d.0, "").unwrap()[0].name.as_str(), status()), ("New", "ready,skipped,ready,published".to_string()));
+        // A real change calculates again, but not your own text or what is published.
+        config.append = "y".into();
+        store_task(&d.0, 1, "", &config).unwrap();
+        assert_eq!((task_rows(&d.0, "").unwrap()[0].name.as_str(), status()), ("Unnamed", "waiting,waiting,ready,published".to_string()));
+    }
+    #[test]
+    fn a_task_shows_its_first_pages() {
+        let d = tables();
+        d.0.execute_batch("INSERT INTO task(id,name,config,wiki,single) VALUES(1,'b','{}','w',0),(2,'A','{}','w',0),(3,'c','{}','other',0),(4,'d','{}','w',1);
+            INSERT INTO page(task_id,title,status,sequence) VALUES(1,'Last','ready',9),(1,'P','waiting',0),(1,'Q','waiting',0),(1,'First','waiting',-1);").unwrap();
+        let r = task_rows(&d.0, "w").unwrap();
+        assert_eq!(r.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["A", "b"]);
+        assert!(r[0].first.is_empty() && r[0].counts.is_empty());
+        assert_eq!((r[1].first.join(","), r[1].counts["waiting"], r[1].counts["ready"]), ("First,P,Q".to_string(), 3, 1));
     }
     #[test]
     fn one_summary_for_the_whole_edit() {
