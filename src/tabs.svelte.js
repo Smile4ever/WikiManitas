@@ -1,68 +1,68 @@
 import { invoke } from '@tauri-apps/api/core';
-import { zeg } from './stand.svelte.js';
+import { say } from './shared.svelte.js';
 import { t as _t } from './i18n.js';
-// Een tabblad is een plaats: soort, naam en enkele waarden. Alleen het actieve tabblad bestaat als scherm;
-// de rest neemt zo goed als geen geheugen in. Teksten en concepten staan in de database.
-export const NAMEN = { start: _t('Nieuw tabblad'), werkbank: _t('Botwijzigingen'), vandalisme: _t('Vandalisme'), links: _t('Linkonderhoud'), pagina: _t('Pagina'), artikel: _t('Nieuw artikel'), vertaling: _t('Vertaling'), wikidata: _t('Wikidata'), beoordeling: _t('Artikelen beoordelen'), zinnen: _t('Verouderde zinnen'), logboek: _t('Logboek'), instellingen: _t('Instellingen') };
-const UNIEK = ['vandalisme', 'zinnen', 'instellingen', 'links', 'logboek', 'wikidata', 'beoordeling'];
-const dicht = [];
-let teller = 1;
-export const tabs = $state({ lijst: [], actief: 0, klaar: false });
-export const actief = () => tabs.lijst.find((t) => t.id === tabs.actief);
-/** De wiki van het zichtbare tabblad; leeg is de standaardwiki. */
-export const nuWiki = () => actief()?.wiki ?? '';
-/** "en" voor en.wikipedia.org; andere wiki's voluit. */
-export const kort = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
-const EEN = ['instellingen', 'logboek', 'artikel', 'vertaling', 'wikidata', 'zinnen', 'beoordeling'];
+// A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
+// the others take next to no memory. Texts and drafts are in the database.
+export const NAMES = { start: _t('New tab'), workbench: _t('Bot edits'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), log: _t('Log'), settings: _t('Settings') };
+const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'wikidata', 'assessment'];
+const close = [];
+let counter = 1;
+export const tabs = $state({ list: [], active: 0, ready: false });
+export const active = () => tabs.list.find((t) => t.id === tabs.active);
+/** The wiki of the visible tab; empty is the home wiki. */
+export const tabWiki = () => active()?.wiki ?? '';
+/** "en" for en.wikipedia.org; other wikis in full. */
+export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
+const EEN = ['settings', 'log', 'article', 'translation', 'wikidata', 'sentences', 'assessment'];
 
-const maak = (soort, s = {}, naam = NAMEN[soort], wiki = '') => ({ id: teller++, soort, naam, s, wiki: EEN.includes(soort) ? '' : wiki });
-export function kies(id) { if (id !== tabs.actief) { tabs.actief = id; zeg(''); } }
-/** Opent een scherm op de wiki van dit tabblad. Een nieuw tabblad begint altijd op de standaardwiki. */
-export function open(soort, s = {}, naam = NAMEN[soort], wiki = soort === 'start' ? '' : nuWiki()) {
-  if (EEN.includes(soort)) wiki = '';
-  const er = tabs.lijst.find((t) => t.soort === soort && t.wiki === wiki && (UNIEK.includes(soort) || (soort === 'start') || (['pagina', 'vertaling', 'artikel'].includes(soort) && s?.id && t.s.id === s.id)));
+const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: EEN.includes(kind) ? '' : wiki });
+export function choose(id) { if (id !== tabs.active) { tabs.active = id; say(''); } }
+/** Opens a screen on the wiki of this tab. A new tab always starts on the home wiki. */
+export function open(kind, s = {}, name = NAMES[kind], wiki = kind === 'start' ? '' : tabWiki()) {
+  if (EEN.includes(kind)) wiki = '';
+  const er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'start') || (['page', 'translation', 'article'].includes(kind) && s?.id && t.s.id === s.id)));
   if (er) {
-    const nu = actief();
-    // Nieuwe werkpunten vervangen de oude in een tabblad dat al openstond.
-    if (s.punten) er.s = { ...er.s, punten: s.punten };
-    if (s.hulp) er.s.hulp = s.hulp;
-    kies(er.id);
-    if (nu?.soort === 'start' && nu.id !== er.id) tabs.lijst = tabs.lijst.filter((t) => t.id !== nu.id);
+    const now = active();
+    // New points replace the old ones in a tab that was already open.
+    if (s.points) er.s = { ...er.s, points: s.points };
+    if (s.help) er.s.help = s.help;
+    choose(er.id);
+    if (now?.kind === 'start' && now.id !== er.id) tabs.list = tabs.list.filter((t) => t.id !== now.id);
     return;
   }
-  const t = maak(soort, s, naam, wiki);
-  const n = tabs.lijst.findIndex((x) => x.id === tabs.actief);
-  if (n >= 0 && tabs.lijst[n].soort === 'start') tabs.lijst[n] = t;
-  else tabs.lijst.splice(n + 1, 0, t);
-  tabs.actief = t.id; zeg('');
+  const t = make(kind, s, name, wiki);
+  const n = tabs.list.findIndex((x) => x.id === tabs.active);
+  if (n >= 0 && tabs.list[n].kind === 'start') tabs.list[n] = t;
+  else tabs.list.splice(n + 1, 0, t);
+  tabs.active = t.id; say('');
 }
-/** Staat deze pagina of vertaling al open in een ander tabblad? Ga er dan naartoe en sluit dit. */
-export function staatOpen(id, dit) {
-  const soort = tabs.lijst.find((t) => t.id === dit)?.soort;
-  const er = tabs.lijst.find((t) => t.soort === soort && t.s.id === id && t.id !== dit);
-  if (er) { kies(er.id); sluit(dit); }
+/** Is this page or translation already open in another tab? Then go there and close this one. */
+export function alreadyOpen(id, own) {
+  const kind = tabs.list.find((t) => t.id === own)?.kind;
+  const er = tabs.list.find((t) => t.kind === kind && t.s.id === id && t.id !== own);
+  if (er) { choose(er.id); closetab(own); }
   return !!er;
 }
-export function sluit(id) {
-  const n = tabs.lijst.findIndex((t) => t.id === id);
+export function closetab(id) {
+  const n = tabs.list.findIndex((t) => t.id === id);
   if (n < 0) return;
-  const was = id === tabs.actief;
-  const [weg] = tabs.lijst.splice(n, 1);
-  if (weg.soort !== 'start') { dicht.push({ soort: weg.soort, naam: weg.naam, wiki: weg.wiki, s: $state.snapshot(weg.s) }); if (dicht.length > 10) dicht.shift(); }
-  if (!tabs.lijst.length) tabs.lijst.push(maak('start'));
-  if (was) kies(tabs.lijst[Math.min(n, tabs.lijst.length - 1)].id);
+  const was = id === tabs.active;
+  const [dropped] = tabs.list.splice(n, 1);
+  if (dropped.kind !== 'start') { close.push({ kind: dropped.kind, name: dropped.name, wiki: dropped.wiki, s: $state.snapshot(dropped.s) }); if (close.length > 10) close.shift(); }
+  if (!tabs.list.length) tabs.list.push(make('start'));
+  if (was) choose(tabs.list[Math.min(n, tabs.list.length - 1)].id);
 }
-export function heropen() { const t = dicht.pop(); if (t) open(t.soort, t.s, t.naam, t.wiki); }
-export function schuif(d) {
-  const n = tabs.lijst.findIndex((t) => t.id === tabs.actief);
-  kies(tabs.lijst[(n + d + tabs.lijst.length) % tabs.lijst.length].id);
+export function reopen() { const t = close.pop(); if (t) open(t.kind, t.s, t.name, t.wiki); }
+export function shift(d) {
+  const n = tabs.list.findIndex((t) => t.id === tabs.active);
+  choose(tabs.list[(n + d + tabs.list.length) % tabs.list.length].id);
 }
-/** Bij het opstarten: het startscherm vooraan, met de tabbladen van vorige keer erachter. */
-export async function laadTabs() {
-  let oud = [];
-  try { oud = JSON.parse((await invoke('tabs')) ?? '[]'); } catch { /* onleesbaar: leeg beginnen */ }
-  tabs.lijst = [maak('start'), ...oud.filter((t) => NAMEN[t.soort] && t.soort !== 'start').map((t) => maak(t.soort, t.s ?? {}, t.naam, t.wiki))];
-  tabs.actief = tabs.lijst[0].id; tabs.klaar = true;
+/** At startup: the start screen first, with the tabs of last time behind it. */
+export async function loadTabs() {
+  let old = [];
+  try { old = JSON.parse((await invoke('tabs')) ?? '[]'); } catch { /* unreadable: start empty */ }
+  tabs.list = [make('start'), ...old.filter((t) => NAMES[t.kind] && t.kind !== 'start').map((t) => make(t.kind, t.s ?? {}, t.name, t.wiki))];
+  tabs.active = tabs.list[0].id; tabs.ready = true;
 }
-/** De lijst met recente wijzigingen is morgen verouderd en gaat niet mee. */
-export const beeld = () => JSON.stringify(tabs.lijst.filter((t) => t.soort !== 'start').map(({ soort, naam, s, wiki }) => ({ soort, wiki: wiki || undefined, naam: naam === NAMEN[soort] ? undefined : naam, s: soort === 'vandalisme' ? {} : { ...s, start: undefined, nieuw: undefined } })));
+/** The list of recent changes is outdated tomorrow and is not kept. */
+export const snapshot = () => JSON.stringify(tabs.list.filter((t) => t.kind !== 'start').map(({ kind, name, s, wiki }) => ({ kind, wiki: wiki || undefined, name: name === NAMES[kind] ? undefined : name, s: kind === 'vandalism' ? {} : { ...s, start: undefined, updated: undefined } })));

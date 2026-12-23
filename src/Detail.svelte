@@ -1,147 +1,147 @@
 <script>
-  import { LOKAAL, nl } from './i18n.js';
+  import { LOCALE, nl } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, tick, untrack } from 'svelte';
   import { diff } from './diff.js';
-  let { item, proef, klaar, zeg, herlaad } = $props();
+  let { item, trial, ready, say, reload } = $props();
 
-  const oudConcept = untrack(() => { try { return item.concept ? JSON.parse(item.concept) : null; } catch { return null; } });
-  let tekst = $state(untrack(() => oudConcept?.tekst ?? item.nieuw));
-  let samenvatting = $state(untrack(() => oudConcept?.samenvatting ?? item.samenvatting));
-  let reden = $state('');
-  let zeker = $state(false);
-  let bewerken = $state(false);
-  let bezig = $state(false);
-  let controles = $state([]);
-  let veld = $state();
-  const open = $derived(['voorstel', 'twijfel', 'proef', 'conflict'].includes(item.status));
-  const d = $derived(diff(item.zin, tekst));
-  const kan = $derived(open && !bezig && tekst.trim() && tekst.trim() !== item.zin && samenvatting.trim() && !(proef && item.status === 'proef'));
-  const datum = $derived(item.toegevoegd ? new Date(item.toegevoegd).toLocaleDateString(LOKAAL, { month: 'long', year: 'numeric' }) : null);
+  const oldDraft = untrack(() => { try { return item.draft ? JSON.parse(item.draft) : null; } catch { return null; } });
+  let text = $state(untrack(() => oldDraft?.text ?? item.updated));
+  let summary = $state(untrack(() => oldDraft?.summary ?? item.summary));
+  let reason = $state('');
+  let sure = $state(false);
+  let editing = $state(false);
+  let busy = $state(false);
+  let checks = $state([]);
+  let field = $state();
+  const open = $derived(['proposal', 'doubt', 'trial', 'conflict'].includes(item.status));
+  const d = $derived(diff(item.sentence, text));
+  const can = $derived(open && !busy && text.trim() && text.trim() !== item.sentence && summary.trim() && !(trial && item.status === 'trial'));
+  const date = $derived(item.added ? new Date(item.added).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }) : null);
 
   $effect(() => {
-    const t = tekst;
-    if (!open || !t.trim()) { controles = []; return; }
-    let oud = false;
-    const h = setTimeout(() => invoke('controleer', { id: item.id, tekst: t }).then((r) => { if (!oud) controles = r; }), 150);
-    return () => { oud = true; clearTimeout(h); };
+    const t = text;
+    if (!open || !t.trim()) { checks = []; return; }
+    let old = false;
+    const h = setTimeout(() => invoke('verify', { id: item.id, text: t }).then((r) => { if (!old) checks = r; }), 150);
+    return () => { old = true; clearTimeout(h); };
   });
 
-  // Onafgewerkt werk blijft bewaard, ook als je van zin wisselt of de app sluit.
-  let laatst = untrack(() => item.concept);
-  let weg = false;
-  const concept = () => (tekst !== item.nieuw || samenvatting !== item.samenvatting ? JSON.stringify({ tekst, samenvatting }) : '');
-  function bewaar(c) {
-    if (!open || weg || c === laatst) return;
-    laatst = c; item.concept = c;
-    invoke('zin_concept', { id: item.id, concept: c }).catch((e) => zeg(e, true));
+  // Unfinished work is kept, also when you switch sentences or close the app.
+  let last = untrack(() => item.draft);
+  let dropped = false;
+  const draft = () => (text !== item.updated || summary !== item.summary ? JSON.stringify({ text, summary }) : '');
+  function save(c) {
+    if (!open || dropped || c === last) return;
+    last = c; item.draft = c;
+    invoke('sentence_draft', { id: item.id, draft: c }).catch((e) => say(e, true));
   }
-  $effect(() => { const c = concept(); const h = setTimeout(() => bewaar(c), 400); return () => clearTimeout(h); });
-  onDestroy(() => bewaar(concept()));
+  $effect(() => { const c = draft(); const h = setTimeout(() => save(c), 400); return () => clearTimeout(h); });
+  onDestroy(() => save(draft()));
 
-  async function doe(f) {
-    if (bezig) return;
-    bezig = true;
-    try { await f(); } catch (e) { zeg(e, true); }
-    bezig = false;
+  async function call(f) {
+    if (busy) return;
+    busy = true;
+    try { await f(); } catch (e) { say(e, true); }
+    busy = false;
   }
-  const goedkeuren = () => kan && doe(async () => {
-    const r = await invoke('goedkeur', { id: item.id, tekst, samenvatting });
-    weg = true;
-    if (r.status === 'conflict') { await klaar(`${r.titel}: ${r.melding} Het voorstel staat bij Conflict.`); return; }
-    await klaar(r.status === 'proef' ? `${r.titel}: goedgekeurd in proefmodus, niet gepubliceerd.` : `${r.titel}: gepubliceerd.`);
+  const approve = () => can && call(async () => {
+    const r = await invoke('approve', { id: item.id, text, summary });
+    dropped = true;
+    if (r.status === 'conflict') { await ready(`${r.title}: ${r.note} The proposal is under Conflict.`); return; }
+    await ready(r.status === 'trial' ? `${r.title}: approved in test mode, not published.` : `${r.title}: published.`);
   });
-  const afkeuren = () => doe(async () => { await invoke('keur_af', { id: item.id, reden }); weg = true; await klaar(`${item.titel}: afgekeurd.`); });
-  const terug = () => doe(async () => { await invoke('zet_terug', { id: item.id }); await klaar(`${item.titel}: teruggezet.`); });
-  const terugdraaien = () => doe(async () => { const r = await invoke('zin_terugdraaien', { id: item.id }); await klaar(r); });
-  async function bewerk() {
+  const reject = () => call(async () => { await invoke('approve_off', { id: item.id, reason }); dropped = true; await ready(`${item.title}: rejected.`); });
+  const back = () => call(async () => { await invoke('set_back', { id: item.id }); await ready(`${item.title}: put back.`); });
+  const reverting = () => call(async () => { const r = await invoke('sentence_reverting', { id: item.id }); await ready(r); });
+  async function edit() {
     if (!open) return;
-    if (!tekst) tekst = item.zin;
-    if (!samenvatting) samenvatting = nl('Verouderde informatie bijgewerkt');
-    bewerken = !bewerken;
-    if (bewerken) { await tick(); veld?.focus(); }
+    if (!text) text = item.sentence;
+    if (!summary) summary = nl('Verouderde informatie bijgewerkt');
+    editing = !editing;
+    if (editing) { await tick(); field?.focus(); }
   }
-  const link = (wat) => invoke('open_link', { id: item.id, wat }).catch((e) => zeg(e, true));
-  export function toets(k) {
-    if (k === 'g') goedkeuren();
-    else if (k === 'a' && !['gepubliceerd', 'afgekeurd', 'teruggedraaid'].includes(item.status)) afkeuren();
-    else if (k === 'b') bewerk();
+  const link = (what) => invoke('open_link', { id: item.id, what }).catch((e) => say(e, true));
+  export function onkey(k) {
+    if (k === 'g') approve();
+    else if (k === 'a' && !['published', 'rejected', 'reverted'].includes(item.status)) reject();
+    else if (k === 'b') edit();
   }
 </script>
 
-<section aria-label={item.titel}>
-  <div class="inhoud">
-    <h2>{item.titel}</h2>
-    <p class="zacht">
-      {item.categorie}{datum ? `, zin toegevoegd rond ${datum}` : ''}.
-      <button class="link" onclick={() => link('artikel')}>Artikel</button>
-      <button class="link" onclick={() => link('geschiedenis')}>Geschiedenis</button>
-      {#if item.revisie}<button class="link" onclick={() => link('wijziging')}>Wijziging bekijken</button>{/if}
+<section aria-label={item.title}>
+  <div class="content">
+    <h2>{item.title}</h2>
+    <p class="muted">
+      {item.category}{date ? `, sentence added around ${date}` : ''}.
+      <button class="link" onclick={() => link('article')}>Article</button>
+      <button class="link" onclick={() => link('history')}>History</button>
+      {#if item.revision}<button class="link" onclick={() => link('edit')}>View change</button>{/if}
     </p>
-    {#if oudConcept && open}<p class="blok letop">Je eerdere aanpassingen zijn teruggezet. <button class="link" onclick={() => { tekst = item.nieuw; samenvatting = item.samenvatting; }}>Weggooien</button></p>{/if}
-    {#if item.afkeurreden}<p class="blok letop">Afgekeurd: {item.afkeurreden}</p>{/if}
-    {#if item.melding}<p class="blok letop">{item.melding}</p>{/if}
+    {#if oldDraft && open}<p class="block caution">Your earlier edits have been restored. <button class="link" onclick={() => { text = item.updated; summary = item.summary; }}>Discard</button></p>{/if}
+    {#if item.rejectreason}<p class="block caution">Rejected: {item.rejectreason}</p>{/if}
+    {#if item.note}<p class="block caution">{item.note}</p>{/if}
 
-    <h3>Nu in het artikel</h3>
-    <p class="blok wiki">{#if tekst}{#each d.oud as s}{#if s.w}<del>{s.t}</del>{:else}{s.t}{/if}{/each}{:else}{item.zin}{/if}</p>
+    <h3>Now in the article</h3>
+    <p class="block wiki">{#if text}{#each d.old as s}{#if s.w}<del>{s.t}</del>{:else}{s.t}{/if}{/each}{:else}{item.sentence}{/if}</p>
 
-    {#if tekst || bewerken}
-      <h3>Voorstel</h3>
-      {#if bewerken}
-        <textarea bind:this={veld} bind:value={tekst} rows="6" aria-label="Nieuwe zin in wikitekst" spellcheck="true" lang="nl"></textarea>
+    {#if text || editing}
+      <h3>Proposal</h3>
+      {#if editing}
+        <textarea bind:this={field} bind:value={text} rows="6" aria-label="New sentence in wikitext" spellcheck="true" lang="nl"></textarea>
       {:else}
-        <p class="blok wiki">{#each d.nieuw as s}{#if s.w}<ins>{s.t}</ins>{:else}{s.t}{/if}{/each}</p>
+        <p class="block wiki">{#each d.updated as s}{#if s.w}<ins>{s.t}</ins>{:else}{s.t}{/if}{/each}</p>
       {/if}
-      {#if controles.length}<ul class="blok letop">{#each controles as c}<li>{c}</li>{/each}</ul>{/if}
+      {#if checks.length}<ul class="block caution">{#each checks as c}<li>{c}</li>{/each}</ul>{/if}
     {/if}
 
-    {#if item.reden}<h3>Uitleg van de AI{item.herkomst ? ` (${item.herkomst})` : ''}</h3><p>{item.reden}</p>{/if}
+    {#if item.reason}<h3>Explanation by the AI{item.origin ? ` (${item.origin})` : ''}</h3><p>{item.reason}</p>{/if}
 
-    {#if item.bron_url}
-      <h3>Bron</h3>
-      <p><button class="link" onclick={() => link('bron')}>{item.bron_titel || item.bron_url}</button> <span class="zacht url">{item.bron_url}</span></p>
-      {#if item.bron_citaat}<blockquote>{item.bron_citaat}</blockquote>{/if}
-      {#if item.bron_fout}<p class="blok letop">Citaat niet bevestigd: {item.bron_fout}. Er is geen voetnoot toegevoegd.</p>
-      {:else if item.soort === 'actualiseren'}<p class="zacht">Het citaat staat letterlijk op deze pagina.</p>{/if}
+    {#if item.source_url}
+      <h3>Source</h3>
+      <p><button class="link" onclick={() => link('source')}>{item.source_title || item.source_url}</button> <span class="muted url">{item.source_url}</span></p>
+      {#if item.source_quote}<blockquote>{item.source_quote}</blockquote>{/if}
+      {#if item.source_error}<p class="block caution">Quote not confirmed: {item.source_error}. No footnote was added.</p>
+      {:else if item.kind === 'refresh'}<p class="muted">The quote appears literally on this page.</p>{/if}
     {/if}
 
-    {#if open && (tekst || bewerken)}
-      <label class="sam"><h3>Bewerkingssamenvatting</h3><input bind:value={samenvatting} maxlength="400" /></label>
-      <label class="sam"><h3>Reden bij afkeuren (optioneel)</h3><input bind:value={reden} maxlength="300" onkeydown={(e) => { if (e.key === 'Enter' && reden.trim()) afkeuren(); }} /></label>
+    {#if open && (text || editing)}
+      <label class="sam"><h3>Edit summary</h3><input bind:value={summary} maxlength="400" /></label>
+      <label class="sam"><h3>Reason for rejecting (optional)</h3><input bind:value={reason} maxlength="300" onkeydown={(e) => { if (e.key === 'Enter' && reason.trim()) reject(); }} /></label>
     {/if}
   </div>
 
   <footer>
     {#if open}
-      <button class="hoofd" disabled={!kan} onclick={goedkeuren}>{proef ? 'Goedkeuren (proef)' : 'Goedkeuren en publiceren'}</button>
-      <button onclick={bewerk} aria-pressed={bewerken}>{bewerken ? 'Voorbeeld tonen' : 'Bewerken'}</button>
+      <button class="main" disabled={!can} onclick={approve}>{trial ? 'Approve (test)' : 'Approve and publish'}</button>
+      <button onclick={edit} aria-pressed={editing}>{editing ? 'Show preview' : 'Edit'}</button>
     {/if}
-    {#if item.status === 'gepubliceerd' && item.revisie}
-      <button disabled={bezig} onclick={() => (zeker ? terugdraaien() : (zeker = true))}>{zeker ? 'Definitief terugdraaien op Wikipedia' : 'Terugdraaien'}</button>
-      {#if zeker}<button onclick={() => (zeker = false)}>Annuleren</button>{/if}
+    {#if item.status === 'published' && item.revision}
+      <button disabled={busy} onclick={() => (sure ? reverting() : (sure = true))}>{sure ? 'Yes, revert on Wikipedia' : 'Revert'}</button>
+      {#if sure}<button onclick={() => (sure = false)}>Cancel</button>{/if}
     {/if}
-    {#if !['gepubliceerd', 'afgekeurd', 'teruggedraaid'].includes(item.status)}<button disabled={bezig} onclick={afkeuren}>Afkeuren</button>{/if}
-    {#if ['afgekeurd', 'proef', 'conflict', 'tijdloos'].includes(item.status)}<button disabled={bezig} onclick={terug}>Terug in de wachtrij</button>{/if}
-    {#if open}<span class="zacht">F1 toont sneltoetsen</span>{/if}
+    {#if !['published', 'rejected', 'reverted'].includes(item.status)}<button disabled={busy} onclick={reject}>Reject</button>{/if}
+    {#if ['rejected', 'trial', 'conflict', 'timeless'].includes(item.status)}<button disabled={busy} onclick={back}>Back to the queue</button>{/if}
+    {#if open}<span class="muted">F1 shows shortcuts</span>{/if}
   </footer>
 </section>
 
 <style>
   section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-  .inhoud { flex: 1; overflow-y: auto; padding: 18px 26px 26px; }
-  .inhoud > * { max-width: 820px; }
+  .content { flex: 1; overflow-y: auto; padding: 18px 26px 26px; }
+  .content > * { max-width: 820px; }
   h2 { font-size: 22px; line-height: 1.25; }
   h3 { font-size: 14px; margin: 20px 0 5px; }
-  .blok { background: var(--vlak); border: 1px solid var(--rand); border-radius: 7px; padding: 10px 13px; }
+  .block { background: var(--surface); border: 1px solid var(--edge); border-radius: 7px; padding: 10px 13px; }
   .wiki, textarea { font: 14px/1.6 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; white-space: pre-wrap; }
   textarea { padding: 10px 13px; resize: vertical; }
-  del { background: var(--weg); }
-  ins { background: var(--bij); }
-  .letop { background: var(--let-op); margin: 8px 0 0; font-size: 14px; }
-  ul.letop { padding-inline-start: 30px; }
-  blockquote { margin: 6px 0; padding-inline-start: 14px; border-inline-start: 2px solid var(--rand); }
+  del { background: var(--dropped); }
+  ins { background: var(--at); }
+  .caution { background: var(--let-op); margin: 8px 0 0; font-size: 14px; }
+  ul.caution { padding-inline-start: 30px; }
+  blockquote { margin: 6px 0; padding-inline-start: 14px; border-inline-start: 2px solid var(--edge); }
   .url { font-size: 13px; overflow-wrap: anywhere; }
   .sam { display: block; }
-  footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 11px 26px; border-top: 1px solid var(--rand); background: var(--vlak); }
+  footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 11px 26px; border-top: 1px solid var(--edge); background: var(--surface); }
   footer span { font-size: 13px; margin-inline-start: 8px; }
 </style>

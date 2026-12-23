@@ -1,0 +1,35 @@
+<script>
+  import { tm } from './i18n.js';
+  // Without `run` this is a reading list; in the editor each point gets buttons.
+  let { points = $bindable(), busy = false, run } = $props();
+  const KIND = { sources: 'Sources', outdated: 'Outdated', maintenance: 'Maintenance', intro: 'Introduction', structure: 'Structure', addition: 'Missing', links: 'Dead links', markup: 'Markup', neutrality: 'Neutrality', readability: 'Readability', contradiction: 'Contradiction', missing: 'Missing' };
+  const HELP = { links: 'Repair dead links', template: 'Template', wikidata: 'Wikidata' };
+</script>
+
+<ul class:narrow={run}>{#each points as p}
+  <li class:ready={p.ready}>
+    <strong>{KIND[p.kind] ?? p.kind}</strong>{#if p.ai}<span class="ai">AI</span>{/if}
+    <p>{p.ai ? p.text : tm(p.text)}</p>
+    {#if p.quote}<blockquote lang="nl">{p.quote.length > 180 ? `${p.quote.slice(0, 180)}…` : p.quote}</blockquote>{/if}
+    {#if run}<div class="buttons">
+      {#if p.quote}<button onclick={() => run(p, 'show')}>Show</button>{/if}
+      {#if p.instruction}<button disabled={busy} onclick={() => run(p, 'ai')}>AI suggestion</button>{/if}
+      {#if p.help}<button disabled={busy} onclick={() => run(p, p.help)}>{HELP[p.help]}</button>{/if}
+      <label class="checkrow"><input type="checkbox" bind:checked={p.ready} /> Done</label>
+    </div>{/if}
+  </li>
+{/each}</ul>
+
+<style>
+  ul { list-style: none; margin: 14px 0 0; padding: 0; max-width: 760px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+  li { padding: 10px 14px; font-size: 14px; }
+  li + li { border-top: 1px solid var(--edge); }
+  .narrow li { padding: 9px 11px; }
+  .ready > :not(.buttons) { opacity: .5; }
+  p { margin: 1px 0 0; }
+  .ai { font-size: 12px; font-weight: 650; margin-inline-start: 7px; padding: 0 5px; border-radius: 4px; background: var(--choose); }
+  blockquote { margin: 5px 0 0; padding-inline-start: 10px; border-inline-start: 3px solid var(--edge); color: var(--muted); overflow-wrap: anywhere; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 7px; }
+  .buttons button { padding: 3px 9px; font-size: 13px; }
+  .buttons .checkrow { font-size: 13px; }
+</style>

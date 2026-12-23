@@ -1,0 +1,124 @@
+<script>
+  import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
+  import { onMount, tick, untrack } from 'svelte';
+  import Detail from './Detail.svelte';
+  import Dump from './Dump.svelte';
+  import Insight from './Insight.svelte';
+  import { shared, say, runCommand, loadInst, inField, letter, isApprove } from './shared.svelte.js';
+
+  let { tab } = $props();
+  const LISTS = [
+    ['proposal', 'To review'], ['doubt', 'Doubt'], ['candidate', 'Candidates'], ['conflict', 'Conflict'],
+    ['trial', 'Approved (test)'], ['published', 'Published'], ['reverted', 'Reverted'], ['rejected', 'Rejected'], ['timeless', 'Not outdated'],
+  ];
+  let filter = $state(untrack(() => tab.s.filter ?? 'proposal'));
+  let items = $state([]);
+  let tally = $state({});
+  let chosen = $state(untrack(() => tab.s.chosen ?? null));
+  $effect(() => { tab.s = { filter, chosen }; });
+  let detail = $state();
+  let dump = $state(false);
+  let insight = $state(null);
+  async function showInsight() { if (insight) { insight = null; return; } try { insight = await invoke('sentences_insight'); } catch (e) { say(e, true); } }
+  const item = $derived(items.find((i) => i.id === chosen));
+  const inst = $derived(shared.inst);
+  const busy = $derived(shared.busy);
+
+  async function load() {
+    const f = filter;
+    const [l, t] = await Promise.all([invoke('list', { status: f }), invoke('counts'), loadInst()]);
+    if (f !== filter) return;
+    items = l; tally = t;
+    if (!l.some((x) => x.id === chosen)) chosen = l[0]?.id ?? null;
+  }
+  async function task(cmd, to) {
+    if (await runCommand(cmd)) { filter = to; chosen = null; }
+    await load();
+  }
+  // After a decision, on to the next item.
+  async function ready(text) {
+    const n = items.findIndex((i) => i.id === chosen);
+    const next = items[n + 1]?.id ?? items[n - 1]?.id ?? null;
+    chosen = next;
+    say(text);
+    await load();
+    await tick();
+    document.querySelector('.row[aria-current=true]')?.focus();
+  }
+  function shift(d) {
+    const n = items.findIndex((i) => i.id === chosen);
+    const v = items[Math.min(items.length - 1, Math.max(0, n + d))];
+    if (v) { chosen = v.id; tick().then(() => document.querySelector('.row[aria-current=true]')?.focus()); }
+  }
+  function onkey(e) {
+    if (isApprove(e)) { e.preventDefault(); detail?.onkey('g'); return; }
+    if (e.key === 'F5') { e.preventDefault(); return; }
+    if (inField(e)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'arrowdown' || (letter(e, 'j'))) shift(1);
+    else if (k === 'arrowup' || letter(e, 'k')) shift(-1);
+    else if (letter(e, 'gab')) detail?.onkey(k);
+    else return;
+    e.preventDefault();
+  }
+  onMount(() => {
+    load().catch((e) => say(e, true));
+    const u = listen('refreshed', () => load());
+    return () => u.then((f) => f());
+  });
+</script>
+
+<svelte:window onkeydown={onkey} />
+
+<div class="bar">
+  <button disabled={busy} onclick={() => task('find', 'candidate')}>Search articles</button>
+  <button disabled={busy || !tally.candidate} onclick={() => task('make_proposals', 'proposal')}>
+    Make proposals{tally.candidate ? ` (${Math.min(tally.candidate, inst?.per_round ?? 10)})` : ''}
+  </button>
+  <button aria-expanded={dump} onclick={() => (dump = !dump)}>Database dump</button>
+  <button aria-expanded={!!insight} onclick={showInsight}>Insight</button>
+  <span class="muted">Searches {inst?.categories.join(', ')} for sentences that seem outdated.</span>
+</div>
+{#if insight}<div class="insight"><Insight data={insight} heading="Signal" /></div>{/if}
+{#if dump}<div class="dump"><Dump ready={async () => { dump = false; filter = 'candidate'; chosen = null; await load(); }} /></div>{/if}
+  <main>
+    <nav aria-label="Sentences">
+      <label><span class="muted">Show</span>
+        <select bind:value={filter} onchange={() => { chosen = null; load(); }}>
+          {#each LISTS as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}
+        </select>
+      </label>
+      <ul>
+        {#each items as i (i.id)}
+          <li><button class="row" aria-current={i.id === chosen} onclick={() => (chosen = i.id)}>
+            <strong>{i.title}</strong><span class="muted">{i.signal}</span>
+          </button></li>
+        {/each}
+      </ul>
+    </nav>
+    {#if item}
+      {#key item.id + item.status}<Detail bind:this={detail} {item} trial={inst?.testmode} {ready} {say} reload={load} />{/key}
+    {:else}
+      <section class="empty">
+        {#if filter === 'proposal'}
+          <h2>Nothing to review</h2>
+          <p class="muted">{tally.candidate ? 'There are candidates ready. Let the AI make proposals for them.' : 'First search the articles in your categories. Then the AI makes proposals.'}</p>
+        {:else}<p class="muted">This list is empty.</p>{/if}
+      </section>
+    {/if}
+  </main>
+
+<style>
+  .insight { padding: 6px 20px 16px; max-height: 45vh; overflow-y: auto; }
+  .dump { padding: 4px 20px 16px; max-width: 560px; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(220px, 300px) 1fr; border-top: 1px solid var(--edge); }
+  nav { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--edge); }
+  nav label { padding: 10px 12px; font-size: 13px; }
+  ul { list-style: none; margin: 0; padding: 0 6px 12px; overflow-y: auto; flex: 1; }
+  .row { width: 100%; text-align: start; border-color: transparent; background: none; display: flex; flex-direction: column; padding: 7px 10px; }
+  .row span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row[aria-current='true'] { background: var(--choose); border-color: var(--accent); }
+  .empty { padding: 48px; max-width: 520px; }
+  .empty h2 { font-size: 20px; margin-bottom: 6px; }
+</style>

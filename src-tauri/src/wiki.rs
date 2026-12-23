@@ -1,5 +1,5 @@
-//! Kleine MediaWiki-client: lezen, zinnen dateren en één goedgekeurde wijziging opslaan.
-use crate::scan::normaal;
+//! Small MediaWiki client: read, date sentences and save one approved edit.
+use crate::scan::normal;
 use reqwest::Client;
 use serde_json::Value;
 use std::collections::{HashSet, VecDeque};
@@ -7,30 +7,30 @@ use std::time::Duration;
 
 pub type Res<T> = Result<T, String>;
 
-pub struct Pagina {
+pub struct Page {
     pub id: i64,
-    pub revisie: i64,
-    pub titel: String,
-    pub tekst: String,
-    pub tijd: String,
-    pub auteur: String,
+    pub revision: i64,
+    pub title: String,
+    pub text: String,
+    pub time: String,
+    pub author: String,
 }
 
-pub struct Bronartikel {
-    pub pagina: Pagina,
-    pub nederlands: String,
+pub struct Sourcearticle {
+    pub page: Page,
+    pub dutch: String,
     pub wikidata: String,
 }
 
-pub const SESSIE_VERLOPEN: &str = "Je bent niet meer aangemeld bij Wikipedia.";
+pub const SESSION_EXPIRED: &str = "You are no longer logged in to Wikipedia.";
 
-fn pagina(p: &Value) -> Option<Pagina> {
+fn page(p: &Value) -> Option<Page> {
     let r = &p["revisions"][0];
-    Some(Pagina { id: p["pageid"].as_i64()?, revisie: r["revid"].as_i64()?, titel: p["title"].as_str()?.into(), tekst: r["slots"]["main"]["content"].as_str()?.into(),
-        tijd: r["timestamp"].as_str().unwrap_or("").into(), auteur: r["user"].as_str().unwrap_or("").into() })
+    Some(Page { id: p["pageid"].as_i64()?, revision: r["revid"].as_i64()?, title: p["title"].as_str()?.into(), text: r["slots"]["main"]["content"].as_str()?.into(),
+        time: r["timestamp"].as_str().unwrap_or("").into(), author: r["user"].as_str().unwrap_or("").into() })
 }
 
-fn voortzetting(v: &Value) -> Vec<(String, String)> {
+fn continuation(v: &Value) -> Vec<(String, String)> {
     v["continue"].as_object().map(|o| o.iter().map(|(k, w)| (k.clone(), w.as_str().map_or_else(|| w.to_string(), String::from))).collect()).unwrap_or_default()
 }
 
@@ -40,16 +40,16 @@ pub struct Wiki {
 }
 
 #[derive(Debug, PartialEq)]
-pub enum Opslag {
-    Gelukt(i64),
-    /// Het artikel is intussen veranderd; er is niets opgeslagen.
+pub enum Storage {
+    Succeeded(i64),
+    /// The article changed in the meantime; nothing was saved.
     Conflict(String),
 }
 
 impl Wiki {
-    pub fn nieuw(api: &str, gebruiker: &str) -> Res<Self> {
-        let contact = gebruiker.split('@').next().unwrap_or("").trim();
-        let ua = format!("WikiManitas/{} (User:{})", env!("CARGO_PKG_VERSION"), if contact.is_empty() { "onbekend" } else { contact });
+    pub fn new(api: &str, user: &str) -> Res<Self> {
+        let contact = user.split('@').next().unwrap_or("").trim();
+        let ua = format!("WikiManitas/{} (User:{})", env!("CARGO_PKG_VERSION"), if contact.is_empty() { "unknown" } else { contact });
         let http = Client::builder()
             .user_agent(ua.chars().map(|c| if c.is_ascii() && !c.is_control() { c } else { '?' }).collect::<String>())
             .cookie_store(true)
@@ -59,635 +59,635 @@ impl Wiki {
         Ok(Self { http, api: api.into() })
     }
 
-    async fn vraag(&self, params: &[(&str, &str)], post: bool) -> Res<Value> {
+    async fn question(&self, params: &[(&str, &str)], post: bool) -> Res<Value> {
         let mut p: Vec<(&str, &str)> = vec![("format", "json"), ("formatversion", "2"), ("maxlag", "5")];
         p.extend_from_slice(params);
-        for poging in 0..5u64 {
+        for attempt in 0..5u64 {
             let r = if post { self.http.post(&self.api).form(&p) } else { self.http.get(&self.api).query(&p) };
-            let r = r.send().await.map_err(|e| format!("Wikipedia is niet bereikbaar: {}", e.without_url()))?;
-            let wacht = r.headers().get("retry-after").and_then(|h| h.to_str().ok()?.parse().ok()).unwrap_or(2 + poging * 3).min(60);
+            let r = r.send().await.map_err(|e| format!("Wikipedia cannot be reached: {}", e.without_url()))?;
+            let waiting = r.headers().get("retry-after").and_then(|h| h.to_str().ok()?.parse().ok()).unwrap_or(2 + attempt * 3).min(60);
             let status = r.status();
-            // Een POST met serverfout herhalen we niet: hij kan toch verwerkt zijn.
+            // We do not repeat a POST with a server error: it may have been processed after all.
             if status.as_u16() == 429 || (status.is_server_error() && !post) {
-                tokio::time::sleep(Duration::from_secs(wacht)).await;
+                tokio::time::sleep(Duration::from_secs(waiting)).await;
                 continue;
             }
             if !status.is_success() {
-                return Err(format!("Wikipedia gaf HTTP {status}"));
+                return Err(format!("Wikipedia returned HTTP {status}"));
             }
-            let v: Value = r.json().await.map_err(|_| "Onleesbaar antwoord van Wikipedia".to_string())?;
+            let v: Value = r.json().await.map_err(|_| "Unreadable answer from Wikipedia".to_string())?;
             if v["error"]["code"] == "maxlag" {
-                tokio::time::sleep(Duration::from_secs(wacht)).await;
+                tokio::time::sleep(Duration::from_secs(waiting)).await;
                 continue;
             }
             return Ok(v);
         }
-        Err("Wikipedia is overbelast; probeer het later opnieuw".into())
+        Err("Wikipedia is overloaded; try again later".into())
     }
 
-    async fn lees(&self, params: &[(&str, &str)]) -> Res<Value> {
-        let v = self.vraag(params, false).await?;
+    async fn read(&self, params: &[(&str, &str)]) -> Res<Value> {
+        let v = self.question(params, false).await?;
         match v.get("error") {
-            Some(e) => Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("onbekende fout"))),
+            Some(e) => Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("unknown error"))),
             None => Ok(v),
         }
     }
 
-    /// Leesvraag voor andere onderdelen; POST, want de lijsten kunnen lang zijn.
-    pub async fn opvragen(&self, params: &[(&str, &str)]) -> Res<Value> {
-        let v = self.vraag(params, true).await?;
+    /// Read request for other parts; POST, because the lists can be long.
+    pub async fn query(&self, params: &[(&str, &str)]) -> Res<Value> {
+        let v = self.question(params, true).await?;
         match v.get("error") {
-            Some(e) => Err(format!("Wikimedia: {}", e["info"].as_str().unwrap_or("onbekende fout"))),
+            Some(e) => Err(format!("Wikimedia: {}", e["info"].as_str().unwrap_or("unknown error"))),
             None => Ok(v),
         }
     }
 
-    /// Schrijfvraag met token. Vereist dat `aanmelden` gelukt is.
-    pub async fn met_token(&self, params: &[(&str, &str)]) -> Res<Value> {
+    /// Write request with a token. Requires that `login` succeeded.
+    pub async fn along_token(&self, params: &[(&str, &str)]) -> Res<Value> {
         let token = self.token("csrf").await?;
         let mut q = params.to_vec();
         q.extend([("assert", "user"), ("token", token.as_str())]);
-        let v = self.vraag(&q, true).await?;
+        let v = self.question(&q, true).await?;
         match v.get("error") {
             None => Ok(v),
-            Some(e) if e["code"] == "assertuserfailed" => Err(SESSIE_VERLOPEN.into()),
-            Some(e) => Err(format!("Niet opgeslagen: {}", e["info"].as_str().unwrap_or("onbekende fout"))),
+            Some(e) if e["code"] == "assertuserfailed" => Err(SESSION_EXPIRED.into()),
+            Some(e) => Err(format!("Not saved: {}", e["info"].as_str().unwrap_or("unknown error"))),
         }
     }
 
-    pub async fn sparql(&self, adres: &str, vraag: &str) -> Res<Value> {
-        let r = self.http.post(adres).header("accept", "application/sparql-results+json").form(&[("query", vraag)]).send().await.map_err(|_| "De zoekdienst van Wikidata is niet bereikbaar.".to_string())?;
+    pub async fn sparql(&self, address: &str, question: &str) -> Res<Value> {
+        let r = self.http.post(address).header("accept", "application/sparql-results+json").form(&[("query", question)]).send().await.map_err(|_| "The Wikidata query service cannot be reached.".to_string())?;
         match r.status().as_u16() {
-            200..=299 => r.json().await.map_err(|_| "Onleesbaar antwoord van de zoekdienst van Wikidata.".into()),
-            400 => Err("Wikidata begrijpt deze zoekvraag niet. Kijk de SPARQL na.".into()),
-            429 => Err("De zoekdienst van Wikidata vraagt om even te wachten.".into()),
-            403 | 404 | 410 => Err("De zoekdienst van Wikidata weigert de vraag. Controleer het adres bij Instellingen; Wikidata verhuist die dienst in 2027.".into()),
-            _ => Err("De zoekvraag duurde te lang of mislukte. Maak ze strenger of verlaag het maximum.".into()),
+            200..=299 => r.json().await.map_err(|_| "Unreadable answer from Wikidata's query service.".into()),
+            400 => Err("Wikidata does not understand this query. Check the SPARQL.".into()),
+            429 => Err("Wikidata's query service asks you to wait a moment.".into()),
+            403 | 404 | 410 => Err("Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.".into()),
+            _ => Err("The query took too long or failed. Make it stricter or lower the maximum.".into()),
         }
     }
 
-    /// Laatste resultaat van een zoekopdracht op Quarry.
+    /// Latest result of a query on Quarry.
     pub async fn quarry(&self, nr: u64) -> Res<Value> {
-        let basis = if cfg!(debug_assertions) { std::env::var("WIKIMANITAS_QUARRY").ok() } else { None }.unwrap_or("https://quarry.wmcloud.org".into());
-        let r = self.http.get(format!("{basis}/query/{nr}/result/latest/0/json")).send().await.map_err(|_| "Quarry is niet bereikbaar.".to_string())?;
+        let base = if cfg!(debug_assertions) { std::env::var("WIKIMANITAS_QUARRY").ok() } else { None }.unwrap_or("https://quarry.wmcloud.org".into());
+        let r = self.http.get(format!("{base}/query/{nr}/result/latest/0/json")).send().await.map_err(|_| "Quarry cannot be reached.".to_string())?;
         if !r.status().is_success() {
-            return Err("Quarry heeft geen resultaat voor deze zoekopdracht. Voer ze daar eerst uit.".into());
+            return Err("Quarry has no result for this query. Run it there first.".into());
         }
-        r.json().await.map_err(|_| "Onleesbaar antwoord van Quarry.".into())
+        r.json().await.map_err(|_| "Unreadable answer from Quarry.".into())
     }
 
-    /// Q-nummer per titel, ook via doorverwijzingen.
-    pub async fn wikidata_ids(&self, titels: &[String]) -> Res<std::collections::HashMap<String, String>> {
-        let mut uit = std::collections::HashMap::new();
-        for deel in titels.chunks(50) {
-            let v = self.opvragen(&[("action", "query"), ("prop", "pageprops"), ("ppprop", "wikibase_item"), ("redirects", "1"), ("titles", &deel.join("|"))]).await?;
-            let mut naar: std::collections::HashMap<String, String> = Default::default();
+    /// Q-number per title, also through redirects.
+    pub async fn wikidata_ids(&self, titles: &[String]) -> Res<std::collections::HashMap<String, String>> {
+        let mut out = std::collections::HashMap::new();
+        for part in titles.chunks(50) {
+            let v = self.query(&[("action", "query"), ("prop", "pageprops"), ("ppprop", "wikibase_item"), ("redirects", "1"), ("titles", &part.join("|"))]).await?;
+            let mut to: std::collections::HashMap<String, String> = Default::default();
             for k in ["normalized", "redirects"] {
-                naar.extend(v["query"][k].as_array().into_iter().flatten().filter_map(|n| Some((n["from"].as_str()?.to_string(), n["to"].as_str()?.to_string()))));
+                to.extend(v["query"][k].as_array().into_iter().flatten().filter_map(|n| Some((n["from"].as_str()?.to_string(), n["to"].as_str()?.to_string()))));
             }
             let per: std::collections::HashMap<&str, &str> = v["query"]["pages"].as_array().into_iter().flatten().filter_map(|p| Some((p["title"].as_str()?, p["pageprops"]["wikibase_item"].as_str()?))).collect();
-            for t in deel {
+            for t in part {
                 let mut n = t;
                 for _ in 0..3 {
-                    match naar.get(n) { Some(x) => n = x, None => break }
+                    match to.get(n) { Some(x) => n = x, None => break }
                 }
                 if let Some(q) = per.get(n.as_str()) {
-                    uit.insert(t.clone(), q.to_string());
+                    out.insert(t.clone(), q.to_string());
                 }
             }
         }
-        Ok(uit)
+        Ok(out)
     }
 
-    /// Wikitekst van een sjabloon, met doorverwijzingen gevolgd.
-    pub async fn sjablooncode(&self, titel: &str) -> Res<Option<String>> {
-        let v = self.opvragen(&[("action", "query"), ("prop", "revisions"), ("titles", titel), ("redirects", "1"), ("rvprop", "content"), ("rvslots", "main")]).await?;
+    /// Wikitext of a template, following redirects.
+    pub async fn templatecode(&self, title: &str) -> Res<Option<String>> {
+        let v = self.query(&[("action", "query"), ("prop", "revisions"), ("titles", title), ("redirects", "1"), ("rvprop", "content"), ("rvslots", "main")]).await?;
         Ok(v["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"].as_str().map(String::from))
     }
 
-    /// Taal en naamruimten van een wiki. Mislukt als er geen MediaWiki antwoordt.
-    pub async fn wikigegevens(&self) -> Res<crate::db::WikiKeuze> {
-        let v = self.opvragen(&[("action", "query"), ("meta", "siteinfo"), ("siprop", "general|namespaces|namespacealiases")]).await?;
+    /// Language and namespaces of a wiki. Fails if no MediaWiki answers.
+    pub async fn wikifacts(&self) -> Res<crate::db::WikiChoice> {
+        let v = self.query(&[("action", "query"), ("meta", "siteinfo"), ("siprop", "general|namespaces|namespacealiases")]).await?;
         let q = &v["query"];
-        let taal = q["general"]["lang"].as_str().ok_or("Onleesbaar antwoord van Wikipedia")?.to_string();
-        let namen = |n: i64| {
+        let language = q["general"]["lang"].as_str().ok_or("Unreadable answer from Wikipedia")?.to_string();
+        let names = |n: i64| {
             let r = &q["namespaces"][n.to_string().as_str()];
             let mut u: Vec<String> = [&r["name"], &r["canonical"]].into_iter().filter_map(|x| x.as_str()).map(String::from).collect();
             u.extend(q["namespacealiases"].as_array().into_iter().flatten().filter(|a| a["id"] == n).filter_map(|a| a["alias"].as_str()).map(String::from));
             u.dedup();
             u
         };
-        Ok(crate::db::WikiKeuze { taal, cat: namen(14), bestand: namen(6), ..Default::default() })
+        Ok(crate::db::WikiChoice { language, cat: names(14), file: names(6), ..Default::default() })
     }
 
-    /// De samenvatting die deze wiki zelf voorstelt bij ongedaan maken, in haar eigen taal.
-    pub async fn ongedaan(&self, rev: i64, gebruiker: &str) -> Res<Option<String>> {
-        let args = format!("{rev}|{gebruiker}");
-        let v = self.opvragen(&[("action", "query"), ("meta", "allmessages"), ("ammessages", "undo-summary"), ("amargs", &args), ("amlang", "content")]).await;
-        // Niet elke versie kent "content"; zonder amlang geldt de inhoudstaal voor wie niet aangemeld is.
-        let v = match v { Ok(v) if v["query"]["allmessages"][0]["content"].is_string() => v, _ => self.opvragen(&[("action", "query"), ("meta", "allmessages"), ("ammessages", "undo-summary"), ("amargs", &args)]).await? };
+    /// The summary this wiki itself suggests for undoing, in its own language.
+    pub async fn undone(&self, rev: i64, user: &str) -> Res<Option<String>> {
+        let args = format!("{rev}|{user}");
+        let v = self.query(&[("action", "query"), ("meta", "allmessages"), ("ammessages", "undo-summary"), ("amargs", &args), ("amlang", "content")]).await;
+        // Not every version knows "content"; without amlang the content language applies to anyone not logged in.
+        let v = match v { Ok(v) if v["query"]["allmessages"][0]["content"].is_string() => v, _ => self.query(&[("action", "query"), ("meta", "allmessages"), ("ammessages", "undo-summary"), ("amargs", &args)]).await? };
         Ok(v["query"]["allmessages"][0]["content"].as_str().filter(|s| !s.trim().is_empty()).map(String::from))
     }
 
-    /// Categorieën tot en met `diepte`, zonder dubbels of lussen.
-    pub async fn categorieen(&self, start: &str, diepte: u32, max: usize) -> Res<Vec<String>> {
+    /// Categories up to `depth`, without duplicates or loops.
+    pub async fn categories(&self, start: &str, depth: u32, max: usize) -> Res<Vec<String>> {
         let start = if start.starts_with("Category:") { start.to_string() } else { format!("Categorie:{}", start.trim().trim_start_matches("Categorie:")) };
-        let v = self.lees(&[("action", "query"), ("prop", "categoryinfo"), ("titles", &start)]).await?;
+        let v = self.read(&[("action", "query"), ("prop", "categoryinfo"), ("titles", &start)]).await?;
         let p = &v["query"]["pages"][0];
         if p["categoryinfo"]["size"].as_i64().unwrap_or(0) == 0 {
-            return Err(format!("{start} bestaat niet of is leeg. Pas de naam aan bij Instellingen."));
+            return Err(format!("{start} does not exist or is empty. Change the name in Settings."));
         }
         let start = p["title"].as_str().unwrap_or(&start).to_string();
-        let mut gezien = HashSet::from([start.clone()]);
-        let mut rij = VecDeque::from([(start, 0)]);
-        let mut uit = vec![];
-        while let Some((cat, d)) = rij.pop_front() {
-            uit.push(cat.clone());
-            if uit.len() >= max {
+        let mut seen = HashSet::from([start.clone()]);
+        let mut row = VecDeque::from([(start, 0)]);
+        let mut out = vec![];
+        while let Some((cat, d)) = row.pop_front() {
+            out.push(cat.clone());
+            if out.len() >= max {
                 break;
             }
-            if d >= diepte {
+            if d >= depth {
                 continue;
             }
-            let mut verder = String::new();
+            let mut further = String::new();
             loop {
                 let mut q = vec![("action", "query"), ("list", "categorymembers"), ("cmtype", "subcat"), ("cmlimit", "500"), ("cmtitle", cat.as_str())];
-                if !verder.is_empty() {
-                    q.push(("cmcontinue", &verder));
+                if !further.is_empty() {
+                    q.push(("cmcontinue", &further));
                 }
-                let v = self.lees(&q).await?;
+                let v = self.read(&q).await?;
                 for s in v["query"]["categorymembers"].as_array().into_iter().flatten() {
                     if let Some(t) = s["title"].as_str() {
-                        if gezien.insert(t.into()) {
-                            rij.push_back((t.into(), d + 1));
+                        if seen.insert(t.into()) {
+                            row.push_back((t.into(), d + 1));
                         }
                     }
                 }
                 match v["continue"]["cmcontinue"].as_str() {
-                    Some(c) => verder = c.into(),
+                    Some(c) => further = c.into(),
                     None => break,
                 }
             }
         }
-        Ok(uit)
+        Ok(out)
     }
 
-    /// Eén portie artikelen uit een categorie; `verder` bevat de voortzetting.
-    pub async fn artikelen(&self, cat: &str, verder: &mut Vec<(String, String)>) -> Res<Vec<Pagina>> {
+    /// One batch of articles from a category; `further` holds the continuation.
+    pub async fn articles(&self, cat: &str, further: &mut Vec<(String, String)>) -> Res<Vec<Page>> {
         let mut q = vec![
             ("action", "query"), ("generator", "categorymembers"), ("gcmtitle", cat), ("gcmnamespace", "0"), ("gcmlimit", "50"),
             ("prop", "revisions"), ("rvprop", "ids|content"), ("rvslots", "main"),
         ];
-        q.extend(verder.iter().map(|(a, b)| (a.as_str(), b.as_str())));
-        let v = self.lees(&q).await?;
-        *verder = voortzetting(&v);
-        Ok(v["query"]["pages"].as_array().into_iter().flatten().filter_map(pagina).collect())
+        q.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+        let v = self.read(&q).await?;
+        *further = continuation(&v);
+        Ok(v["query"]["pages"].as_array().into_iter().flatten().filter_map(page).collect())
     }
 
-    /// Titels uit een AWB-achtige bron: `soort` bepaalt wat `waarde` betekent.
-    pub async fn lijst(&self, soort: &str, waarde: &str, ruimten: &str, max: usize, diepte: u32, stop: impl Fn() -> bool) -> Res<Vec<String>> {
-        let w = waarde.trim();
-        if w.is_empty() && !matches!(soort, "nieuw" | "recent" | "volglijst") {
-            return Err("Vul eerst een waarde in.".into());
+    /// Titles from an AWB-like source: `kind` decides what `value` means.
+    pub async fn list(&self, kind: &str, value: &str, spaces: &str, max: usize, depth: u32, stop: impl Fn() -> bool) -> Res<Vec<String>> {
+        let w = value.trim();
+        if w.is_empty() && !matches!(kind, "updated" | "recent" | "watchlist") {
+            return Err("Enter a value first.".into());
         }
-        let bronnen = if soort == "categorie" { self.categorieen(w, diepte, 2000).await? } else { vec![w.to_string()] };
-        let sjabloon = if w.contains(':') { w.to_string() } else { format!("Sjabloon:{w}") };
-        let kaal = w.split_once("://").map_or(w, |x| x.1);
-        let (mut gezien, mut uit) = (HashSet::new(), vec![]);
-        for b in &bronnen {
-            let (veld, mut q): (&str, Vec<(&str, &str)>) = match soort {
-                "categorie" => ("categorymembers", vec![("list", "categorymembers"), ("cmtitle", b), ("cmnamespace", ruimten), ("cmtype", "page|file"), ("cmlimit", "500")]),
-                "verwijzingen" => ("backlinks", vec![("list", "backlinks"), ("bltitle", b), ("blnamespace", ruimten), ("bllimit", "500")]),
-                "sjabloon" => ("embeddedin", vec![("list", "embeddedin"), ("eititle", &sjabloon), ("einamespace", ruimten), ("eilimit", "500")]),
-                "zoeken" => ("search", vec![("list", "search"), ("srsearch", b), ("srnamespace", ruimten), ("srlimit", "500"), ("srprop", ""), ("srinfo", "")]),
-                "bijdragen" => ("usercontribs", vec![("list", "usercontribs"), ("ucuser", b), ("ucnamespace", ruimten), ("uclimit", "500"), ("ucprop", "title")]),
-                "externe_links" => ("exturlusage", vec![("list", "exturlusage"), ("euquery", kaal), ("eunamespace", ruimten), ("eulimit", "500"), ("euprop", "title")]),
-                "voorvoegsel" => ("allpages", vec![("list", "allpages"), ("apprefix", b), ("aplimit", "500"), ("apnamespace", ruimten.split('|').next().unwrap_or("0"))]),
-                "nieuw" => ("recentchanges", vec![("list", "recentchanges"), ("rctype", "new"), ("rcnamespace", ruimten), ("rclimit", "500"), ("rcprop", "title")]),
-                "recent" => ("recentchanges", vec![("list", "recentchanges"), ("rctype", "edit|new"), ("rcnamespace", ruimten), ("rclimit", "500"), ("rcprop", "title")]),
-                "speciaal" => ("querypage", vec![("list", "querypage"), ("qppage", b), ("qplimit", "500")]),
-                "volglijst" => ("watchlistraw", vec![("list", "watchlistraw"), ("wrnamespace", ruimten), ("wrlimit", "500"), ("assert", "user")]),
-                "links" => ("links", vec![("prop", "links"), ("titles", b), ("plnamespace", ruimten), ("pllimit", "500")]),
-                _ => return Err("Onbekende bron".into()),
+        let sources = if kind == "category" { self.categories(w, depth, 2000).await? } else { vec![w.to_string()] };
+        let template = if w.contains(':') { w.to_string() } else { format!("Sjabloon:{w}") };
+        let plain = w.split_once("://").map_or(w, |x| x.1);
+        let (mut seen, mut out) = (HashSet::new(), vec![]);
+        for b in &sources {
+            let (field, mut q): (&str, Vec<(&str, &str)>) = match kind {
+                "category" => ("categorymembers", vec![("list", "categorymembers"), ("cmtitle", b), ("cmnamespace", spaces), ("cmtype", "page|file"), ("cmlimit", "500")]),
+                "whatlinkshere" => ("backlinks", vec![("list", "backlinks"), ("bltitle", b), ("blnamespace", spaces), ("bllimit", "500")]),
+                "template" => ("embeddedin", vec![("list", "embeddedin"), ("eititle", &template), ("einamespace", spaces), ("eilimit", "500")]),
+                "search" => ("search", vec![("list", "search"), ("srsearch", b), ("srnamespace", spaces), ("srlimit", "500"), ("srprop", ""), ("srinfo", "")]),
+                "contributions" => ("usercontribs", vec![("list", "usercontribs"), ("ucuser", b), ("ucnamespace", spaces), ("uclimit", "500"), ("ucprop", "title")]),
+                "external_links" => ("exturlusage", vec![("list", "exturlusage"), ("euquery", plain), ("eunamespace", spaces), ("eulimit", "500"), ("euprop", "title")]),
+                "prefix" => ("allpages", vec![("list", "allpages"), ("apprefix", b), ("aplimit", "500"), ("apnamespace", spaces.split('|').next().unwrap_or("0"))]),
+                "updated" => ("recentchanges", vec![("list", "recentchanges"), ("rctype", "new"), ("rcnamespace", spaces), ("rclimit", "500"), ("rcprop", "title")]),
+                "recent" => ("recentchanges", vec![("list", "recentchanges"), ("rctype", "edit|new"), ("rcnamespace", spaces), ("rclimit", "500"), ("rcprop", "title")]),
+                "special" => ("querypage", vec![("list", "querypage"), ("qppage", b), ("qplimit", "500")]),
+                "watchlist" => ("watchlistraw", vec![("list", "watchlistraw"), ("wrnamespace", spaces), ("wrlimit", "500"), ("assert", "user")]),
+                "links" => ("links", vec![("prop", "links"), ("titles", b), ("plnamespace", spaces), ("pllimit", "500")]),
+                _ => return Err("Unknown source".into()),
             };
             q.push(("action", "query"));
-            let mut verder: Vec<(String, String)> = vec![];
+            let mut further: Vec<(String, String)> = vec![];
             loop {
                 if stop() {
-                    return Ok(uit);
+                    return Ok(out);
                 }
                 let mut p = q.clone();
-                p.extend(verder.iter().map(|(a, b)| (a.as_str(), b.as_str())));
-                let v = self.lees(&p).await?;
-                let rijen = match soort {
+                p.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+                let v = self.read(&p).await?;
+                let rows = match kind {
                     "links" => &v["query"]["pages"][0]["links"],
-                    "speciaal" => &v["query"][veld]["results"],
-                    // Deze lijst staat bij MediaWiki buiten "query".
-                    "volglijst" if v[veld].is_array() => &v[veld],
-                    _ => &v["query"][veld],
+                    "special" => &v["query"][field]["results"],
+                    // In MediaWiki, this list is outside "query".
+                    "watchlist" if v[field].is_array() => &v[field],
+                    _ => &v["query"][field],
                 };
-                for t in rijen.as_array().into_iter().flatten().filter(|r| soort != "speciaal" || r["ns"].as_i64().is_some_and(|n| ruimten.split('|').any(|x| x == n.to_string()))).filter_map(|r| r["title"].as_str()) {
-                    if gezien.insert(t.to_string()) {
-                        uit.push(t.to_string());
-                        if uit.len() >= max {
-                            return Ok(uit);
+                for t in rows.as_array().into_iter().flatten().filter(|r| kind != "special" || r["ns"].as_i64().is_some_and(|n| spaces.split('|').any(|x| x == n.to_string()))).filter_map(|r| r["title"].as_str()) {
+                    if seen.insert(t.to_string()) {
+                        out.push(t.to_string());
+                        if out.len() >= max {
+                            return Ok(out);
                         }
                     }
                 }
-                verder = voortzetting(&v);
-                if verder.is_empty() {
+                further = continuation(&v);
+                if further.is_empty() {
                     break;
                 }
             }
         }
-        Ok(uit)
+        Ok(out)
     }
 
-    /// Tekst van hoogstens 50 titels. Ontbrekende pagina's staan niet in het antwoord.
-    /// De eerste waarde is de titel zoals gevraagd, ook als Wikipedia hem anders schrijft.
-    pub async fn paginas(&self, titels: &[String]) -> Res<Vec<(String, Pagina)>> {
-        let samen = titels.join("|");
-        let mut uit = vec![];
-        let mut verder: Vec<(String, String)> = vec![];
+    /// Text of at most 50 titles. Missing pages are not in the answer.
+    /// The first value is the title as requested, even if Wikipedia writes it differently.
+    pub async fn pages(&self, titles: &[String]) -> Res<Vec<(String, Page)>> {
+        let together = titles.join("|");
+        let mut out = vec![];
+        let mut further: Vec<(String, String)> = vec![];
         loop {
-            let mut q = vec![("action", "query"), ("prop", "revisions"), ("rvprop", "ids|content|timestamp|user"), ("rvslots", "main"), ("titles", samen.as_str())];
-            q.extend(verder.iter().map(|(a, b)| (a.as_str(), b.as_str())));
-            // POST, want 50 titels passen niet altijd in een URL.
-            let v = self.vraag(&q, true).await?;
+            let mut q = vec![("action", "query"), ("prop", "revisions"), ("rvprop", "ids|content|timestamp|user"), ("rvslots", "main"), ("titles", together.as_str())];
+            q.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+            // POST, because 50 titles do not always fit in a URL.
+            let v = self.question(&q, true).await?;
             if let Some(e) = v.get("error") {
-                return Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("onbekende fout")));
+                return Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("unknown error")));
             }
-            let van: std::collections::HashMap<&str, &str> = v["query"]["normalized"].as_array().into_iter().flatten()
+            let from: std::collections::HashMap<&str, &str> = v["query"]["normalized"].as_array().into_iter().flatten()
                 .filter_map(|n| Some((n["to"].as_str()?, n["from"].as_str()?))).collect();
-            for p in v["query"]["pages"].as_array().into_iter().flatten().filter_map(pagina) {
-                uit.push((van.get(p.titel.as_str()).map_or_else(|| p.titel.clone(), |s| s.to_string()), p));
+            for p in v["query"]["pages"].as_array().into_iter().flatten().filter_map(page) {
+                out.push((from.get(p.title.as_str()).map_or_else(|| p.title.clone(), |s| s.to_string()), p));
             }
-            verder = voortzetting(&v);
-            if verder.is_empty() {
-                return Ok(uit);
+            further = continuation(&v);
+            if further.is_empty() {
+                return Ok(out);
             }
         }
     }
 
-    /// Welke titels een doorverwijspagina zijn, ook via een doorverwijzing. Waarde is de titel van die pagina.
-    pub async fn doorverwijspaginas(&self, titels: &[String]) -> Res<std::collections::HashMap<String, String>> {
-        let mut uit = std::collections::HashMap::new();
-        for deel in titels.chunks(50) {
-            let v = self.vraag(&[("action", "query"), ("prop", "pageprops"), ("ppprop", "disambiguation"), ("redirects", "1"), ("titles", &deel.join("|"))], true).await?;
+    /// Which titles are disambiguation pages, also through a redirect. The value is the title of that page.
+    pub async fn disambigpages(&self, titles: &[String]) -> Res<std::collections::HashMap<String, String>> {
+        let mut out = std::collections::HashMap::new();
+        for part in titles.chunks(50) {
+            let v = self.question(&[("action", "query"), ("prop", "pageprops"), ("ppprop", "disambiguation"), ("redirects", "1"), ("titles", &part.join("|"))], true).await?;
             if let Some(e) = v.get("error") {
-                return Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("onbekende fout")));
+                return Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("unknown error")));
             }
-            let kaart = |k: &str| -> std::collections::HashMap<String, String> {
+            let map = |k: &str| -> std::collections::HashMap<String, String> {
                 v["query"][k].as_array().into_iter().flatten().filter_map(|n| Some((n["from"].as_str()?.into(), n["to"].as_str()?.into()))).collect()
             };
-            let (normaal, door) = (kaart("normalized"), kaart("redirects"));
+            let (normal, door) = (map("normalized"), map("redirects"));
             let dp: HashSet<&str> = v["query"]["pages"].as_array().into_iter().flatten()
                 .filter(|p| p["pageprops"].get("disambiguation").is_some()).filter_map(|p| p["title"].as_str()).collect();
-            for t in deel {
-                let n = normaal.get(t).unwrap_or(t);
+            for t in part {
+                let n = normal.get(t).unwrap_or(t);
                 let e = door.get(n).unwrap_or(n);
                 if dp.contains(e.as_str()) {
-                    uit.insert(t.clone(), e.clone());
+                    out.insert(t.clone(), e.clone());
                 }
             }
         }
-        Ok(uit)
+        Ok(out)
     }
 
-    /// Laatste revisie van een pagina: nummer, auteur en samenvatting. Nul als ze niet bestaat.
-    pub async fn laatste_revisie(&self, titel: &str) -> Res<(i64, String, String)> {
-        let v = self.lees(&[("action", "query"), ("prop", "revisions"), ("titles", titel), ("rvprop", "ids|user|comment"), ("rvlimit", "1")]).await?;
+    /// Last revision of a page: number, author and summary. Zero if it does not exist.
+    pub async fn last_revision(&self, title: &str) -> Res<(i64, String, String)> {
+        let v = self.read(&[("action", "query"), ("prop", "revisions"), ("titles", title), ("rvprop", "ids|user|comment"), ("rvlimit", "1")]).await?;
         let r = &v["query"]["pages"][0]["revisions"][0];
         let s = |k: &str| r[k].as_str().unwrap_or("").to_string();
         Ok((r["revid"].as_i64().unwrap_or(0), s("user"), s("comment")))
     }
 
-    /// HTML van een nog niet opgeslagen tekst.
-    pub async fn voorbeeld(&self, titel: &str, tekst: &str) -> Res<String> {
-        let v = self.vraag(&[("action", "parse"), ("title", titel), ("text", tekst), ("contentmodel", "wikitext"), ("prop", "text"), ("pst", "1"), ("disableeditsection", "1"), ("disablelimitreport", "1"), ("preview", "1")], true).await?;
-        v["parse"]["text"].as_str().map(String::from).ok_or_else(|| format!("Geen voorbeeld: {}", v["error"]["info"].as_str().unwrap_or("onbekende fout")))
+    /// HTML of a text that is not saved yet.
+    pub async fn example(&self, title: &str, text: &str) -> Res<String> {
+        let v = self.question(&[("action", "parse"), ("title", title), ("text", text), ("contentmodel", "wikitext"), ("prop", "text"), ("pst", "1"), ("disableeditsection", "1"), ("disablelimitreport", "1"), ("preview", "1")], true).await?;
+        v["parse"]["text"].as_str().map(String::from).ok_or_else(|| format!("No preview: {}", v["error"]["info"].as_str().unwrap_or("unknown error")))
     }
 
-    /// Slaat een volledige pagina op, alleen als ze sinds `revisie` niet veranderde.
-    pub async fn bewerk_pagina(&self, page_id: i64, revisie: i64, tekst: &str, samenvatting: &str, klein: bool, botvlag: bool) -> Res<Opslag> {
+    /// Saves a full page, only if it did not change since `revision`.
+    pub async fn edit_page(&self, page_id: i64, revision: i64, text: &str, summary: &str, minor: bool, botflag: bool) -> Res<Storage> {
         let pid = page_id.to_string();
-        let v = self.lees(&[("action", "query"), ("pageids", &pid), ("prop", "revisions"), ("rvprop", "ids"), ("curtimestamp", "1")]).await?;
+        let v = self.read(&[("action", "query"), ("pageids", &pid), ("prop", "revisions"), ("rvprop", "ids"), ("curtimestamp", "1")]).await?;
         match v["query"]["pages"][0]["revisions"][0]["revid"].as_i64() {
-            Some(r) if r == revisie => {}
-            Some(_) => return Ok(Opslag::Conflict("De pagina is intussen gewijzigd.".into())),
-            None => return Ok(Opslag::Conflict("De pagina bestaat niet meer.".into())),
+            Some(r) if r == revision => {}
+            Some(_) => return Ok(Storage::Conflict("The page has been changed in the meantime.".into())),
+            None => return Ok(Storage::Conflict("The page no longer exists.".into())),
         }
-        self.opslaan(&pid, revisie, v["curtimestamp"].as_str().unwrap_or("now"), tekst, samenvatting, klein, botvlag).await
+        self.saving(&pid, revision, v["curtimestamp"].as_str().unwrap_or("now"), text, summary, minor, botflag).await
     }
 
-    /// Benadert wanneer een zin is toegevoegd, met een binaire zoektocht in de geschiedenis.
-    pub async fn dateer(&self, titel: &str, anker: &str) -> Res<Option<String>> {
+    /// Estimates when a sentence was added, with a binary search in the history.
+    pub async fn redate(&self, title: &str, anchor: &str) -> Res<Option<String>> {
         let mut revs: Vec<(i64, String)> = vec![];
-        let mut verder = String::new();
+        let mut further = String::new();
         for _ in 0..10 {
-            let mut q = vec![("action", "query"), ("prop", "revisions"), ("titles", titel), ("rvprop", "ids|timestamp"), ("rvlimit", "500"), ("rvdir", "newer")];
-            if !verder.is_empty() {
-                q.push(("rvcontinue", &verder));
+            let mut q = vec![("action", "query"), ("prop", "revisions"), ("titles", title), ("rvprop", "ids|timestamp"), ("rvlimit", "500"), ("rvdir", "newer")];
+            if !further.is_empty() {
+                q.push(("rvcontinue", &further));
             }
-            let v = self.lees(&q).await?;
+            let v = self.read(&q).await?;
             for r in v["query"]["pages"][0]["revisions"].as_array().into_iter().flatten() {
                 if let (Some(i), Some(t)) = (r["revid"].as_i64(), r["timestamp"].as_str()) {
                     revs.push((i, t.into()));
                 }
             }
             match v["continue"]["rvcontinue"].as_str() {
-                Some(c) => verder = c.into(),
-                None => { verder.clear(); break }
+                Some(c) => further = c.into(),
+                None => { further.clear(); break }
             }
         }
-        if revs.is_empty() || !verder.is_empty() {
+        if revs.is_empty() || !further.is_empty() {
             return Ok(None);
         }
         let (mut lo, mut hi) = (0, revs.len() - 1);
-        if !self.bevat(revs[hi].0, anker).await? {
+        if !self.contains(revs[hi].0, anchor).await? {
             return Ok(None);
         }
         while lo < hi {
             let mid = (lo + hi) / 2;
-            if self.bevat(revs[mid].0, anker).await? { hi = mid } else { lo = mid + 1 }
+            if self.contains(revs[mid].0, anchor).await? { hi = mid } else { lo = mid + 1 }
         }
         Ok(Some(revs[lo].1.clone()))
     }
 
-    async fn bevat(&self, rev: i64, anker: &str) -> Res<bool> {
+    async fn contains(&self, rev: i64, anchor: &str) -> Res<bool> {
         let id = rev.to_string();
-        let v = self.lees(&[("action", "query"), ("prop", "revisions"), ("revids", &id), ("rvprop", "content"), ("rvslots", "main")]).await?;
-        Ok(v["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"].as_str().is_some_and(|t| normaal(t).contains(anker)))
+        let v = self.read(&[("action", "query"), ("prop", "revisions"), ("revids", &id), ("rvprop", "content"), ("rvslots", "main")]).await?;
+        Ok(v["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"].as_str().is_some_and(|t| normal(t).contains(anchor)))
     }
 
-    async fn token(&self, soort: &str) -> Res<String> {
-        let v = self.lees(&[("action", "query"), ("meta", "tokens"), ("type", soort)]).await?;
-        v["query"]["tokens"][format!("{soort}token")].as_str().map(String::from).ok_or("Geen token van Wikipedia gekregen".into())
+    async fn token(&self, kind: &str) -> Res<String> {
+        let v = self.read(&[("action", "query"), ("meta", "tokens"), ("type", kind)]).await?;
+        v["query"]["tokens"][format!("{kind}token")].as_str().map(String::from).ok_or("No token received from Wikipedia".into())
     }
 
-    /// Meldt aan met een botwachtwoord (Speciaal:BotWachtwoorden).
-    pub async fn aanmelden(&self, naam: &str, wachtwoord: &str) -> Res<String> {
-        if naam.trim().is_empty() || wachtwoord.is_empty() {
-            return Err("Vul eerst je botgebruikersnaam en botwachtwoord in bij Instellingen.".into());
+    /// Logs in with a bot password (Special:BotPasswords).
+    pub async fn login(&self, name: &str, password: &str) -> Res<String> {
+        if name.trim().is_empty() || password.is_empty() {
+            return Err("First fill in your bot username and bot password in Settings.".into());
         }
         let t = self.token("login").await?;
-        let v = self.vraag(&[("action", "login"), ("lgname", naam.trim()), ("lgpassword", wachtwoord), ("lgtoken", &t)], true).await?;
+        let v = self.question(&[("action", "login"), ("lgname", name.trim()), ("lgpassword", password), ("lgtoken", &t)], true).await?;
         if v["login"]["result"] == "Success" {
-            return Ok(v["login"]["lgusername"].as_str().unwrap_or(naam).into());
+            return Ok(v["login"]["lgusername"].as_str().unwrap_or(name).into());
         }
-        let reden = v["login"]["reason"].as_str().or(v["login"]["reason"]["text"].as_str()).or(v["error"]["info"].as_str()).unwrap_or("onbekende reden");
-        Err(format!("Aanmelden mislukt: {reden}"))
+        let reason = v["login"]["reason"].as_str().or(v["login"]["reason"]["text"].as_str()).or(v["error"]["info"].as_str()).unwrap_or("unknown reason");
+        Err(format!("Login failed: {reason}"))
     }
 
-    /// Vervangt precies één zin. Vereist dat `aanmelden` gelukt is.
-    pub async fn bewerk(&self, page_id: i64, oud: &str, nieuw: &str, samenvatting: &str, botvlag: bool) -> Res<Opslag> {
+    /// Replaces exactly one sentence. Requires that `login` succeeded.
+    pub async fn edit(&self, page_id: i64, old: &str, updated: &str, summary: &str, botflag: bool) -> Res<Storage> {
         let pid = page_id.to_string();
-        let v = self.lees(&[("action", "query"), ("pageids", &pid), ("prop", "revisions"), ("rvprop", "ids|content"), ("rvslots", "main"), ("curtimestamp", "1")]).await?;
+        let v = self.read(&[("action", "query"), ("pageids", &pid), ("prop", "revisions"), ("rvprop", "ids|content"), ("rvslots", "main"), ("curtimestamp", "1")]).await?;
         let r = &v["query"]["pages"][0]["revisions"][0];
-        let (Some(tekst), Some(rev)) = (r["slots"]["main"]["content"].as_str(), r["revid"].as_i64()) else {
-            return Ok(Opslag::Conflict("Het artikel bestaat niet meer.".into()));
+        let (Some(text), Some(rev)) = (r["slots"]["main"]["content"].as_str(), r["revid"].as_i64()) else {
+            return Ok(Storage::Conflict("The article no longer exists.".into()));
         };
-        match tekst.matches(oud).count() {
+        match text.matches(old).count() {
             1 => {}
-            0 => return Ok(Opslag::Conflict("Deze zin staat niet meer zo in het artikel.".into())),
-            _ => return Ok(Opslag::Conflict("Deze zin staat meer dan één keer in het artikel.".into())),
+            0 => return Ok(Storage::Conflict("This sentence is no longer like this in the article.".into())),
+            _ => return Ok(Storage::Conflict("This sentence is in the article more than once.".into())),
         }
-        let nieuw = tekst.replacen(oud, nieuw, 1);
-        self.opslaan(&pid, rev, v["curtimestamp"].as_str().unwrap_or("now"), &nieuw, samenvatting, false, botvlag).await
+        let updated = text.replacen(old, updated, 1);
+        self.saving(&pid, rev, v["curtimestamp"].as_str().unwrap_or("now"), &updated, summary, false, botflag).await
     }
 
-    /// Draait één eigen bewerking terug. Latere bewerkingen van anderen blijven staan, of het mislukt.
-    pub async fn draai_terug(&self, page_id: i64, revisie: i64, samenvatting: &str, botvlag: bool) -> Res<Opslag> {
-        self.undo(page_id, revisie, None, samenvatting, botvlag).await
+    /// Reverts one of your own edits. Later edits by others stay, or it fails.
+    pub async fn turn_back(&self, page_id: i64, revision: i64, summary: &str, botflag: bool) -> Res<Storage> {
+        self.undo(page_id, revision, None, summary, botflag).await
     }
 
-    async fn undo(&self, page_id: i64, revisie: i64, na: Option<i64>, samenvatting: &str, botvlag: bool) -> Res<Opslag> {
-        let na = na.map(|n| n.to_string());
-        let (pid, rev, token) = (page_id.to_string(), revisie.to_string(), self.token("csrf").await?);
-        let mut q = vec![("action", "edit"), ("pageid", pid.as_str()), ("undo", rev.as_str()), ("summary", samenvatting), ("nocreate", "1"), ("assert", "user")];
-        if botvlag {
+    async fn undo(&self, page_id: i64, revision: i64, after: Option<i64>, summary: &str, botflag: bool) -> Res<Storage> {
+        let after = after.map(|n| n.to_string());
+        let (pid, rev, token) = (page_id.to_string(), revision.to_string(), self.token("csrf").await?);
+        let mut q = vec![("action", "edit"), ("pageid", pid.as_str()), ("undo", rev.as_str()), ("summary", summary), ("nocreate", "1"), ("assert", "user")];
+        if botflag {
             q.push(("bot", "1"));
         }
-        if let Some(n) = &na {
-            // Met baserevid weigert Wikipedia als iemand er net tussen kwam.
+        if let Some(n) = &after {
+            // With baserevid, Wikipedia refuses if somebody just got in between.
             q.extend([("undoafter", n.as_str()), ("baserevid", rev.as_str())]);
         }
         q.push(("token", &token));
-        let v = self.vraag(&q, true).await?;
+        let v = self.question(&q, true).await?;
         if v["edit"]["result"] == "Success" {
             return Ok(match v["edit"]["newrevid"].as_i64() {
-                Some(r) => Opslag::Gelukt(r),
-                None => Opslag::Conflict("Deze bewerking was al teruggedraaid.".into()),
+                Some(r) => Storage::Succeeded(r),
+                None => Storage::Conflict("This edit had already been reverted.".into()),
             });
         }
         match v["error"]["code"].as_str() {
-            Some("undofailure" | "undo-failure" | "editconflict") => Ok(Opslag::Conflict("Latere bewerkingen maken automatisch terugdraaien onmogelijk. Doe het op Wikipedia zelf.".into())),
-            Some("assertuserfailed") => Err(SESSIE_VERLOPEN.into()),
-            _ => Err(format!("Niet teruggedraaid: {}", v["error"]["info"].as_str().unwrap_or("Wikipedia weigerde de bewerking"))),
+            Some("undofailure" | "undo-failure" | "editconflict") => Ok(Storage::Conflict("Later edits make automatic reverting impossible. Do it on Wikipedia itself.".into())),
+            Some("assertuserfailed") => Err(SESSION_EXPIRED.into()),
+            _ => Err(format!("Not reverted: {}", v["error"]["info"].as_str().unwrap_or("Wikipedia refused the edit"))),
         }
     }
 
-    /// Nieuwste wijzigingen in artikelen die nog bovenaan de geschiedenis staan, zonder bots.
-    /// Met `volglijst` alleen pagina's die je volgt; daarvoor moet je aangemeld zijn.
-    pub async fn recente_wijzigingen(&self, max: usize, volglijst: bool) -> Res<Vec<crate::vandaal::Wijziging>> {
+    /// Newest edits in articles that are still at the top of the history, without bots.
+    /// With `watchlist` only pages you watch; you have to be logged in for that.
+    pub async fn recent_edits(&self, max: usize, watchlist: bool) -> Res<Vec<crate::vandal::Edit>> {
         let max = max.to_string();
-        let v = if volglijst {
-            let v = self.vraag(&[("action", "query"), ("list", "watchlist"), ("wltype", "edit"), ("wlnamespace", "0"), ("wlshow", "!bot"), ("wlprop", "title|ids|sizes|flags|user|timestamp|comment"), ("wllimit", &max), ("assert", "user")], false).await?;
+        let v = if watchlist {
+            let v = self.question(&[("action", "query"), ("list", "watchlist"), ("wltype", "edit"), ("wlnamespace", "0"), ("wlshow", "!bot"), ("wlprop", "title|ids|sizes|flags|user|timestamp|comment"), ("wllimit", &max), ("assert", "user")], false).await?;
             match v["error"]["code"].as_str() {
                 None => v,
-                Some("assertuserfailed") => return Err(SESSIE_VERLOPEN.into()),
-                Some("permissiondenied") => return Err("Je botwachtwoord mag je volglijst niet lezen. Geef het op Speciaal:BotWachtwoorden het recht om je volglijst te bekijken.".into()),
-                Some(_) => return Err(format!("Wikipedia: {}", v["error"]["info"].as_str().unwrap_or("onbekende fout"))),
+                Some("assertuserfailed") => return Err(SESSION_EXPIRED.into()),
+                Some("permissiondenied") => return Err("Your bot password may not read your watchlist. Give it the right to view your watchlist on Special:BotPasswords.".into()),
+                Some(_) => return Err(format!("Wikipedia: {}", v["error"]["info"].as_str().unwrap_or("unknown error"))),
             }
-        } else { self.lees(&[("action", "query"), ("list", "recentchanges"), ("rctype", "edit"), ("rcnamespace", "0"), ("rcshow", "!bot"), ("rctoponly", "1"), ("rcprop", "title|ids|sizes|flags|user|timestamp|comment"), ("rclimit", &max)]).await? };
-        Ok(v["query"][if volglijst { "watchlist" } else { "recentchanges" }].as_array().into_iter().flatten().filter_map(|r| {
+        } else { self.read(&[("action", "query"), ("list", "recentchanges"), ("rctype", "edit"), ("rcnamespace", "0"), ("rcshow", "!bot"), ("rctoponly", "1"), ("rcprop", "title|ids|sizes|flags|user|timestamp|comment"), ("rclimit", &max)]).await? };
+        Ok(v["query"][if watchlist { "watchlist" } else { "recentchanges" }].as_array().into_iter().flatten().filter_map(|r| {
             let t = |k: &str| r[k].as_str().unwrap_or("").to_string();
-            Some(crate::vandaal::Wijziging {
-                titel: r["title"].as_str()?.into(), rev: r["revid"].as_i64()?, gebruiker: r["user"].as_str().filter(|u| !u.is_empty())?.into(),
-                zonder_account: r["anon"].as_bool().unwrap_or(false) || r["temp"].as_bool().unwrap_or(false), bewerkingen: None,
-                tijd: t("timestamp"), samenvatting: t("comment"), verschil: r["newlen"].as_i64().unwrap_or(0) - r["oldlen"].as_i64().unwrap_or(0), risico: None,
+            Some(crate::vandal::Edit {
+                title: r["title"].as_str()?.into(), rev: r["revid"].as_i64()?, user: r["user"].as_str().filter(|u| !u.is_empty())?.into(),
+                without_account: r["anon"].as_bool().unwrap_or(false) || r["temp"].as_bool().unwrap_or(false), changes: None,
+                time: t("timestamp"), summary: t("comment"), diff: r["newlen"].as_i64().unwrap_or(0) - r["oldlen"].as_i64().unwrap_or(0), risk: None,
             })
         }).collect())
     }
 
-    /// Bronartikel met zijn Nederlandse tegenhanger en Wikidata-item, als die er zijn.
-    pub async fn bronartikel(&self, titel: &str) -> Res<Bronartikel> {
-        let v = self.lees(&[("action", "query"), ("prop", "revisions|langlinks|pageprops"), ("titles", titel), ("redirects", "1"), ("rvprop", "ids|content|timestamp|user"), ("rvslots", "main"), ("lllang", "nl"), ("ppprop", "wikibase_item")]).await?;
+    /// Source article with its Dutch counterpart and Wikidata item, if they exist.
+    pub async fn sourcearticle(&self, title: &str) -> Res<Sourcearticle> {
+        let v = self.read(&[("action", "query"), ("prop", "revisions|langlinks|pageprops"), ("titles", title), ("redirects", "1"), ("rvprop", "ids|content|timestamp|user"), ("rvslots", "main"), ("lllang", "nl"), ("ppprop", "wikibase_item")]).await?;
         let p = &v["query"]["pages"][0];
         let t = |x: &Value| x.as_str().unwrap_or("").to_string();
-        Ok(Bronartikel { nederlands: t(&p["langlinks"][0]["title"]), wikidata: t(&p["pageprops"]["wikibase_item"]), pagina: pagina(p).ok_or_else(|| format!("Het artikel {titel} bestaat niet in die taal."))? })
+        Ok(Sourcearticle { dutch: t(&p["langlinks"][0]["title"]), wikidata: t(&p["pageprops"]["wikibase_item"]), page: page(p).ok_or_else(|| format!("The article {title} does not exist in that language."))? })
     }
 
-    /// Nederlandse titel per titel, ook via doorverwijzingen. Titels zonder Nederlandse pagina ontbreken.
-    pub async fn in_het_nederlands(&self, titels: &[String]) -> Res<Vec<(String, String)>> {
-        let mut uit = vec![];
-        for deel in titels.chunks(50) {
-            let samen = deel.join("|");
-            let (mut per, mut naar): (std::collections::HashMap<String, String>, std::collections::HashMap<String, String>) = Default::default();
-            let mut verder: Vec<(String, String)> = vec![];
+    /// Dutch title per title, also through redirects. Titles without a Dutch page are missing.
+    pub async fn in_het_dutch(&self, titles: &[String]) -> Res<Vec<(String, String)>> {
+        let mut out = vec![];
+        for part in titles.chunks(50) {
+            let together = part.join("|");
+            let (mut per, mut to): (std::collections::HashMap<String, String>, std::collections::HashMap<String, String>) = Default::default();
+            let mut further: Vec<(String, String)> = vec![];
             loop {
-                let mut q = vec![("action", "query"), ("prop", "langlinks"), ("lllang", "nl"), ("lllimit", "500"), ("redirects", "1"), ("titles", samen.as_str())];
-                q.extend(verder.iter().map(|(a, b)| (a.as_str(), b.as_str())));
-                let v = self.vraag(&q, true).await?;
+                let mut q = vec![("action", "query"), ("prop", "langlinks"), ("lllang", "nl"), ("lllimit", "500"), ("redirects", "1"), ("titles", together.as_str())];
+                q.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+                let v = self.question(&q, true).await?;
                 if let Some(e) = v.get("error") {
-                    return Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("onbekende fout")));
+                    return Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("unknown error")));
                 }
                 for k in ["normalized", "redirects"] {
-                    naar.extend(v["query"][k].as_array().into_iter().flatten().filter_map(|n| Some((n["from"].as_str()?.to_string(), n["to"].as_str()?.to_string()))));
+                    to.extend(v["query"][k].as_array().into_iter().flatten().filter_map(|n| Some((n["from"].as_str()?.to_string(), n["to"].as_str()?.to_string()))));
                 }
                 per.extend(v["query"]["pages"].as_array().into_iter().flatten().filter_map(|p| Some((p["title"].as_str()?.to_string(), p["langlinks"][0]["title"].as_str()?.to_string()))));
-                verder = voortzetting(&v);
-                if verder.is_empty() {
+                further = continuation(&v);
+                if further.is_empty() {
                     break;
                 }
             }
-            for t in deel {
+            for t in part {
                 let mut n = t;
                 for _ in 0..3 {
-                    match naar.get(n) { Some(x) => n = x, None => break }
+                    match to.get(n) { Some(x) => n = x, None => break }
                 }
                 if let Some(x) = per.get(n) {
-                    uit.push((t.clone(), x.clone()));
+                    out.push((t.clone(), x.clone()));
                 }
             }
         }
-        Ok(uit)
+        Ok(out)
     }
 
-    /// Bestanden die hier niet bestaan en ook niet op Commons.
-    pub async fn onbekende_bestanden(&self, namen: &[String]) -> Res<std::collections::BTreeSet<String>> {
-        let mut uit = std::collections::BTreeSet::new();
-        for deel in namen.chunks(50) {
-            let t: Vec<String> = deel.iter().map(|n| format!("File:{n}")).collect();
-            let v = self.vraag(&[("action", "query"), ("prop", "imageinfo"), ("titles", &t.join("|"))], true).await?;
-            // De app vergelijkt op naam zonder naamruimte.
-            uit.extend(v["query"]["pages"].as_array().into_iter().flatten().filter(|p| p.get("imageinfo").is_none())
+    /// Files that exist neither here nor on Commons.
+    pub async fn unknown_files(&self, names: &[String]) -> Res<std::collections::BTreeSet<String>> {
+        let mut out = std::collections::BTreeSet::new();
+        for part in names.chunks(50) {
+            let t: Vec<String> = part.iter().map(|n| format!("File:{n}")).collect();
+            let v = self.question(&[("action", "query"), ("prop", "imageinfo"), ("titles", &t.join("|"))], true).await?;
+            // The app compares by name without namespace.
+            out.extend(v["query"]["pages"].as_array().into_iter().flatten().filter(|p| p.get("imageinfo").is_none())
                 .filter_map(|p| p["title"].as_str()?.split_once(':').map(|x| x.1.to_string())));
         }
-        Ok(uit)
+        Ok(out)
     }
 
-    /// Maakt een nieuwe pagina. Bestaat ze al, dan gebeurt er niets.
-    pub async fn maak_pagina(&self, titel: &str, tekst: &str, samenvatting: &str) -> Res<(i64, Opslag)> {
+    /// Creates a new page. If it already exists, nothing happens.
+    pub async fn make_page(&self, title: &str, text: &str, summary: &str) -> Res<(i64, Storage)> {
         let token = self.token("csrf").await?;
-        let v = self.vraag(&[("action", "edit"), ("title", titel), ("text", tekst), ("summary", samenvatting), ("createonly", "1"), ("notminor", "1"), ("assert", "user"), ("token", &token)], true).await?;
+        let v = self.question(&[("action", "edit"), ("title", title), ("text", text), ("summary", summary), ("createonly", "1"), ("notminor", "1"), ("assert", "user"), ("token", &token)], true).await?;
         if v["edit"]["result"] == "Success" {
-            return Ok((v["edit"]["pageid"].as_i64().unwrap_or(0), Opslag::Gelukt(v["edit"]["newrevid"].as_i64().unwrap_or(0))));
+            return Ok((v["edit"]["pageid"].as_i64().unwrap_or(0), Storage::Succeeded(v["edit"]["newrevid"].as_i64().unwrap_or(0))));
         }
         match v["error"]["code"].as_str() {
-            Some("articleexists") => Ok((0, Opslag::Conflict("Deze pagina bestaat al. Kies een andere titel, of werk de bestaande pagina bij.".into()))),
-            Some("assertuserfailed") => Err(SESSIE_VERLOPEN.into()),
-            _ => Err(format!("Niet geplaatst: {}", v["error"]["info"].as_str().or(v["edit"]["info"].as_str()).unwrap_or("Wikipedia weigerde de bewerking"))),
+            Some("articleexists") => Ok((0, Storage::Conflict("This page already exists. Choose another title, or update the existing page.".into()))),
+            Some("assertuserfailed") => Err(SESSION_EXPIRED.into()),
+            _ => Err(format!("Not published: {}", v["error"]["info"].as_str().or(v["edit"]["info"].as_str()).unwrap_or("Wikipedia refused the edit"))),
         }
     }
 
-    /// Kans op terugdraaien volgens Lift Wing. `None` als het model deze revisie niet kan beoordelen.
-    pub async fn risico(&self, adres: &str, taal: &str, rev: i64) -> Res<Option<f64>> {
-        let r = self.http.post(adres).json(&serde_json::json!({"rev_id": rev, "lang": taal})).timeout(Duration::from_secs(20)).send().await
-            .map_err(|_| "De risicodienst van Wikimedia is niet bereikbaar.".to_string())?;
+    /// Chance of a revert according to Lift Wing. `None` if the model cannot judge this revision.
+    pub async fn risk(&self, address: &str, language: &str, rev: i64) -> Res<Option<f64>> {
+        let r = self.http.post(address).json(&serde_json::json!({"rev_id": rev, "lang": language})).timeout(Duration::from_secs(20)).send().await
+            .map_err(|_| "The Wikimedia risk service cannot be reached.".to_string())?;
         match r.status().as_u16() {
             200..=299 => {}
-            429 => return Err("De risicodienst van Wikimedia vraagt om even te wachten.".into()),
-            401 | 403 | 404 | 410 => return Err(format!("De risicodienst van Wikimedia weigert de vraag (HTTP {}). Wikimedia verandert deze adressen stap voor stap; controleer het adres bij Instellingen.", r.status().as_u16())),
+            429 => return Err("Wikimedia's risk service asks you to wait a moment.".into()),
+            401 | 403 | 404 | 410 => return Err(format!("Wikimedia's risk service refuses the request (HTTP {}). Wikimedia is changing these addresses step by step; check the address in Settings.", r.status().as_u16())),
             _ => return Ok(None),
         }
         let v: Value = r.json().await.unwrap_or_default();
         Ok(v["output"]["probabilities"]["true"].as_f64())
     }
 
-    pub async fn bewerkingsaantallen(&self, namen: &[String]) -> Res<std::collections::HashMap<String, i64>> {
-        let mut uit = std::collections::HashMap::new();
-        let namen: Vec<String> = namen.iter().cloned().collect::<HashSet<_>>().into_iter().collect();
-        for deel in namen.chunks(50) {
-            let v = self.vraag(&[("action", "query"), ("list", "users"), ("usprop", "editcount"), ("ususers", &deel.join("|"))], true).await?;
-            uit.extend(v["query"]["users"].as_array().into_iter().flatten().filter_map(|u| Some((u["name"].as_str()?.to_string(), u["editcount"].as_i64()?))));
+    pub async fn editcounts(&self, names: &[String]) -> Res<std::collections::HashMap<String, i64>> {
+        let mut out = std::collections::HashMap::new();
+        let names: Vec<String> = names.iter().cloned().collect::<HashSet<_>>().into_iter().collect();
+        for part in names.chunks(50) {
+            let v = self.question(&[("action", "query"), ("list", "users"), ("usprop", "editcount"), ("ususers", &part.join("|"))], true).await?;
+            out.extend(v["query"]["users"].as_array().into_iter().flatten().filter_map(|u| Some((u["name"].as_str()?.to_string(), u["editcount"].as_i64()?))));
         }
-        Ok(uit)
+        Ok(out)
     }
 
-    /// Laatste artikelwijzigingen van een gebruiker.
-    pub async fn bijdragen(&self, wie: &str) -> Res<Vec<crate::vandaal::Bijdrage>> {
-        let v = self.lees(&[("action", "query"), ("list", "usercontribs"), ("ucuser", wie), ("ucnamespace", "0"), ("uclimit", "15"), ("ucprop", "title|ids|timestamp|comment|sizediff|tags|flags")]).await?;
-        Ok(v["query"]["usercontribs"].as_array().into_iter().flatten().filter_map(|r| Some(crate::vandaal::Bijdrage {
-            titel: r["title"].as_str()?.into(), rev: r["revid"].as_i64()?, tijd: r["timestamp"].as_str().unwrap_or("").into(), samenvatting: r["comment"].as_str().unwrap_or("").into(),
-            verschil: r["sizediff"].as_i64().unwrap_or(0), laatste: r["top"].as_bool().unwrap_or(false),
-            teruggedraaid: r["tags"].as_array().into_iter().flatten().any(|t| t == "mw-reverted"),
+    /// Last article edits by a user.
+    pub async fn contributions(&self, who: &str) -> Res<Vec<crate::vandal::Contribution>> {
+        let v = self.read(&[("action", "query"), ("list", "usercontribs"), ("ucuser", who), ("ucnamespace", "0"), ("uclimit", "15"), ("ucprop", "title|ids|timestamp|comment|sizediff|tags|flags")]).await?;
+        Ok(v["query"]["usercontribs"].as_array().into_iter().flatten().filter_map(|r| Some(crate::vandal::Contribution {
+            title: r["title"].as_str()?.into(), rev: r["revid"].as_i64()?, time: r["timestamp"].as_str().unwrap_or("").into(), summary: r["comment"].as_str().unwrap_or("").into(),
+            diff: r["sizediff"].as_i64().unwrap_or(0), last: r["top"].as_bool().unwrap_or(false),
+            reverted: r["tags"].as_array().into_iter().flatten().any(|t| t == "mw-reverted"),
         })).collect())
     }
 
-    /// Paginanummer en de nieuwste revisies met hun gebruiker; een verborgen gebruiker is leeg.
-    pub async fn geschiedenis(&self, titel: &str, max: usize) -> Res<(i64, Vec<(i64, String)>)> {
-        let v = self.lees(&[("action", "query"), ("prop", "revisions"), ("titles", titel), ("rvprop", "ids|user"), ("rvlimit", &max.to_string())]).await?;
+    /// Page number and the newest revisions with their user; a hidden user is empty.
+    pub async fn history(&self, title: &str, max: usize) -> Res<(i64, Vec<(i64, String)>)> {
+        let v = self.read(&[("action", "query"), ("prop", "revisions"), ("titles", title), ("rvprop", "ids|user"), ("rvlimit", &max.to_string())]).await?;
         let p = &v["query"]["pages"][0];
         let revs = p["revisions"].as_array().into_iter().flatten().filter_map(|r| Some((r["revid"].as_i64()?, r["user"].as_str().unwrap_or("").to_string()))).collect();
         Ok((p["pageid"].as_i64().unwrap_or(0), revs))
     }
 
-    pub async fn revisietekst(&self, rev: i64) -> Res<String> {
-        let v = self.lees(&[("action", "query"), ("prop", "revisions"), ("revids", &rev.to_string()), ("rvprop", "content"), ("rvslots", "main")]).await?;
-        v["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"].as_str().map(String::from).ok_or("Deze versie is niet meer leesbaar op Wikipedia.".into())
+    pub async fn revisiontext(&self, rev: i64) -> Res<String> {
+        let v = self.read(&[("action", "query"), ("prop", "revisions"), ("revids", &rev.to_string()), ("rvprop", "content"), ("rvslots", "main")]).await?;
+        v["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"].as_str().map(String::from).ok_or("This revision can no longer be read on Wikipedia.".into())
     }
 
-    /// Laatste revisie per bestaande titel: nummer, gebruiker en samenvatting.
-    pub async fn revisies(&self, titels: &[String]) -> Res<std::collections::HashMap<String, (i64, String, String)>> {
-        let mut uit = std::collections::HashMap::new();
-        for deel in titels.chunks(50) {
-            let v = self.vraag(&[("action", "query"), ("prop", "revisions"), ("rvprop", "ids|user|comment"), ("titles", &deel.join("|"))], true).await?;
+    /// Last revision per existing title: number, user and summary.
+    pub async fn revisions(&self, titles: &[String]) -> Res<std::collections::HashMap<String, (i64, String, String)>> {
+        let mut out = std::collections::HashMap::new();
+        for part in titles.chunks(50) {
+            let v = self.question(&[("action", "query"), ("prop", "revisions"), ("rvprop", "ids|user|comment"), ("titles", &part.join("|"))], true).await?;
             if let Some(e) = v.get("error") {
-                return Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("onbekende fout")));
+                return Err(format!("Wikipedia: {}", e["info"].as_str().unwrap_or("unknown error")));
             }
-            let van: std::collections::HashMap<&str, &str> = v["query"]["normalized"].as_array().into_iter().flatten().filter_map(|n| Some((n["from"].as_str()?, n["to"].as_str()?))).collect();
+            let from: std::collections::HashMap<&str, &str> = v["query"]["normalized"].as_array().into_iter().flatten().filter_map(|n| Some((n["from"].as_str()?, n["to"].as_str()?))).collect();
             let per: std::collections::HashMap<&str, &Value> = v["query"]["pages"].as_array().into_iter().flatten().filter_map(|p| Some((p["title"].as_str()?, p["revisions"].get(0)?))).collect();
-            for t in deel {
-                if let Some(r) = per.get(van.get(t.as_str()).copied().unwrap_or(t)) {
+            for t in part {
+                if let Some(r) = per.get(from.get(t.as_str()).copied().unwrap_or(t)) {
                     let s = |k: &str| r[k].as_str().unwrap_or("").to_string();
-                    uit.insert(t.clone(), (r["revid"].as_i64().unwrap_or(0), s("user"), s("comment")));
+                    out.insert(t.clone(), (r["revid"].as_i64().unwrap_or(0), s("user"), s("comment")));
                 }
             }
         }
-        Ok(uit)
+        Ok(out)
     }
 
-    /// Zet een pagina terug op `basis`, als `rev` nog de laatste versie is.
-    pub async fn draai_reeks_terug(&self, page_id: i64, rev: i64, basis: i64, samenvatting: &str) -> Res<Opslag> {
-        self.undo(page_id, rev, Some(basis), samenvatting, false).await
+    /// Puts a page back to `base`, if `rev` is still the latest revision.
+    pub async fn turn_series_back(&self, page_id: i64, rev: i64, base: i64, summary: &str) -> Res<Storage> {
+        self.undo(page_id, rev, Some(base), summary, false).await
     }
 
-    /// Nieuw kopje op iemands overlegpagina.
-    pub async fn overleg(&self, gebruiker: &str, kop: &str, tekst: &str) -> Res<()> {
+    /// New heading on somebody's talk page.
+    pub async fn talk(&self, user: &str, heading: &str, text: &str) -> Res<()> {
         let token = self.token("csrf").await?;
-        let v = self.vraag(&[("action", "edit"), ("title", &format!("User talk:{gebruiker}")), ("section", "new"), ("sectiontitle", kop), ("text", tekst), ("assert", "user"), ("token", &token)], true).await?;
+        let v = self.question(&[("action", "edit"), ("title", &format!("User talk:{user}")), ("section", "new"), ("sectiontitle", heading), ("text", text), ("assert", "user"), ("token", &token)], true).await?;
         if v["edit"]["result"] == "Success" {
             return Ok(());
         }
         if v["error"]["code"] == "assertuserfailed" {
-            return Err(SESSIE_VERLOPEN.into());
+            return Err(SESSION_EXPIRED.into());
         }
-        Err(format!("Bericht niet geplaatst: {}", v["error"]["info"].as_str().unwrap_or("Wikipedia weigerde de bewerking")))
+        Err(format!("Message not placed: {}", v["error"]["info"].as_str().unwrap_or("Wikipedia refused the edit")))
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn opslaan(&self, pid: &str, rev: i64, begonnen: &str, nieuw: &str, samenvatting: &str, klein: bool, botvlag: bool) -> Res<Opslag> {
+    async fn saving(&self, pid: &str, rev: i64, started: &str, updated: &str, summary: &str, minor: bool, botflag: bool) -> Res<Storage> {
         let (rev, token) = (rev.to_string(), self.token("csrf").await?);
         let mut q = vec![
-            ("action", "edit"), ("pageid", pid), ("text", nieuw), ("summary", samenvatting), ("baserevid", rev.as_str()),
-            ("starttimestamp", begonnen), ("nocreate", "1"), ("assert", "user"),
+            ("action", "edit"), ("pageid", pid), ("text", updated), ("summary", summary), ("baserevid", rev.as_str()),
+            ("starttimestamp", started), ("nocreate", "1"), ("assert", "user"),
         ];
-        if botvlag {
+        if botflag {
             q.push(("bot", "1"));
         }
-        q.push(if klein { ("minor", "1") } else { ("notminor", "1") });
+        q.push(if minor { ("minor", "1") } else { ("notminor", "1") });
         q.push(("token", &token));
-        let v = self.vraag(&q, true).await?;
+        let v = self.question(&q, true).await?;
         if v["edit"]["result"] == "Success" {
-            return Ok(Opslag::Gelukt(v["edit"]["newrevid"].as_i64().unwrap_or(0)));
+            return Ok(Storage::Succeeded(v["edit"]["newrevid"].as_i64().unwrap_or(0)));
         }
         if v["error"]["code"] == "editconflict" {
-            return Ok(Opslag::Conflict("Iemand anders bewerkte het artikel net. Probeer opnieuw.".into()));
+            return Ok(Storage::Conflict("Somebody else just edited the article. Try again.".into()));
         }
         if v["error"]["code"] == "assertuserfailed" {
-            return Err(SESSIE_VERLOPEN.into());
+            return Err(SESSION_EXPIRED.into());
         }
-        Err(format!("Niet opgeslagen: {}", v["error"]["info"].as_str().or(v["edit"]["info"].as_str()).unwrap_or("Wikipedia weigerde de bewerking")))
+        Err(format!("Not saved: {}", v["error"]["info"].as_str().or(v["edit"]["info"].as_str()).unwrap_or("Wikipedia refused the edit")))
     }
 }

@@ -1,0 +1,296 @@
+<script>
+  import { nl, tm } from './i18n.js';
+  import { invoke } from '@tauri-apps/api/core';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { shared, say, call, runCommand } from './shared.svelte.js';
+  import { open, alreadyOpen } from './tabs.svelte.js';
+  import { pagediff } from './pagediff.js';
+  import Toolbar from './Toolbar.svelte';
+  import Diff from './Diff.svelte';
+  let { tab } = $props();
+  const LANGUAGES = [['en', 'English'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish'], ['it', 'Italian']];
+  const QUICK = ['Find reliable sources on this subject.', 'Write a first version based on the sources.', 'What information is still missing?', 'Make the text more factual and shorter.'];
+  let a = $state(null);
+  let list = $state([]);
+  let title = $state('');
+  let loading = $state(false);
+  let sureDropped = $state(null);
+  let part = $state(untrack(() => tab.s.part ?? 'chat'));
+  let question = $state(untrack(() => tab.s.question ?? ''));
+  let viewed = $state(null);
+  let sureOver = $state(false);
+  let example = $state('');
+  let check = $state([]);
+  let sourceUrl = $state('');
+  let vert = $state({ input: '', language: 'en' });
+  let sandbox = $state(true);
+  let summary = $state('');
+  let ownSam = $state(false);
+  let busy = $state(false);
+  let field = $state();
+  let bar = $state();
+  let conversation = $state();
+  $effect(() => { const [d, v] = [part, question]; untrack(() => { if (tab.s.id) tab.s = { id: tab.s.id, part: d, question: v }; }); });
+
+  async function load() {
+    if (!tab.s.id) { a = null; list = (await call('articles')) ?? []; if (tab.s.title) { const t = tab.s.title; tab.s = {}; await begin(t); } return; }
+    try { a = await invoke('article', { id: tab.s.id }); tab.name = a.title; saved = snapshot(); }
+    catch { tab.s = {}; await load(); return; }
+    await tick(); conversation?.scrollTo(0, conversation.scrollHeight);
+  }
+  onMount(() => { load(); });
+  async function begin(t, d = 'chat') {
+    loading = true;
+    const id = await call('article_new', { title: t });
+    loading = false;
+    if (!id || alreadyOpen(id, tab.id)) return;
+    part = d; tab.s = { id, part: d, question: '' };
+    await load();
+    if (d === 'itself') { part = 'sources'; await tick(); field?.focus(); }
+  }
+  async function dropped(id) {
+    if (sureDropped !== id) { sureDropped = id; return; }
+    sureDropped = null; await call('article_dropped', { id }); await load();
+  }
+
+  // Saving happens by itself; also when switching tabs.
+  let saved = '';
+  const snapshot = () => (a ? JSON.stringify([a.title, a.text, a.checked]) : '');
+  async function save() {
+    const now = snapshot();
+    if (!a || now === saved) return;
+    saved = now;
+    await invoke('article_save', { id: a.id, title: a.title, text: a.text, checked: a.checked }).catch((e) => say(e, true));
+  }
+  $effect(() => { snapshot(); const h = setTimeout(save, 400); return () => clearTimeout(h); });
+  onDestroy(() => { save(); });
+  $effect(() => {
+    if (!a) return;
+    const [t, n] = [a.text, a.title];
+    let old = false;
+    const h = setTimeout(() => invoke('article_check', { title: n, text: t }).then((r) => { if (!old) check = r; }, () => {}), 350);
+    return () => { old = true; clearTimeout(h); };
+  });
+  // Every change undoes the check.
+  const changed = () => { if (a.checked) a.checked = false; };
+  let previousText = null;
+  $effect(() => { const t = a?.text ?? null; untrack(() => { if (previousText !== null && t !== null && t !== previousText && a.checked) changed(); previousText = t; }); });
+
+  async function send(text = question) {
+    if (shared.busy || !text.trim()) return;
+    await save();
+    if (await runCommand('article_chat', { id: a.id, question: text }, true)) {
+      question = '';
+      const n = await call('article', { id: a.id });
+      if (n) { a.messages = n.messages; const b = n.messages.at(-1); if (b?.proposal) look(b); }
+    }
+    await tick(); conversation?.scrollTo(0, conversation.scrollHeight);
+  }
+  function look(b) { viewed = b; sureOver = false; example = ''; }
+  async function decision(b, over) {
+    await save();
+    // You typed on since the proposal: accepting then asks for a second click.
+    if (over && b.base !== a.text && !sureOver) { sureOver = true; return; }
+    await call('article_proposal', { id: a.id, message: b.id, over });
+    viewed = null; sureOver = false;
+    if (over) previousText = null;
+    await load();
+  }
+  async function source(url) {
+    busy = true;
+    const r = await call('article_source', { id: a.id, url });
+    busy = false;
+    if (!r) return false;
+    say(r);
+    const n = await call('article', { id: a.id });
+    if (n) a.sources = n.sources;
+    return true;
+  }
+  const has = (url) => a.sources.some((b) => b.url === url);
+  async function sourceDropped(nr) {
+    await save();
+    if ((await invoke('article_source_dropped', { id: a.id, nr }).then(() => true, (e) => say(e, true)))) a.sources = a.sources.filter((b) => b.nr !== nr);
+  }
+  async function footnote(nr) {
+    viewed = null; example = '';
+    await tick();
+    const r = await call('article_footnote', { id: a.id, nr, text: a.text });
+    if (r) bar.addIn(r);
+  }
+  async function translation(e) {
+    e.preventDefault();
+    if (shared.busy) return;
+    shared.busy = true; shared.progress = null;
+    let id;
+    try { id = await invoke('translate_new', { input: vert.input, language: vert.language, article: a.id }); say(''); } catch (x) { say(x, true); }
+    shared.busy = false; shared.progress = null;
+    if (id) { await save(); open('translation', { id }); }
+  }
+  async function setIn(v) {
+    await save();
+    const r = await call('article_translation', { id: a.id, translation: v.id });
+    if (r) { previousText = null; await load(); say(r); }
+  }
+  async function outline() { const r = await call('article_outline', { title: a.title, text: a.text }); if (r) a.text = r; }
+  async function showExample() {
+    if (example) { example = ''; return; }
+    viewed = null; busy = true;
+    const r = await call('article_example', { title: a.title, text: a.text });
+    busy = false;
+    if (r) example = `<style>body{font:15px/1.6 sans-serif;color:#202122;background:#fff;margin:16px;overflow-wrap:anywhere}a{color:#36c;text-decoration:none;pointer-events:none}a.new{color:#d73333}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #a2a9b1;padding:4px 8px}.reference{font-size:.75em}</style>${r.replace(/(src(?:set)?=")\/\//g, '$1https://')}`;
+  }
+  const target = $derived(!a ? '' : sandbox ? nl(`Gebruiker:${a.account}/${a.title}`) : a.title);
+  const outTranslation = $derived(a?.text.match(/\{\{Bronvermelding anderstalige Wikipedia\|taal=([^|}]+)\|titel=([^|}]+)/));
+  // Summaries end up on Wikipedia and therefore stay Dutch.
+  $effect(() => {
+    if (!a || ownSam) return;
+    summary = [nl('nieuw artikel'), outTranslation ? nl(`deels vertaald vanaf [[:${outTranslation[1]}:${outTranslation[2]}]]`) : '', a.ai ? nl(`met hulp van AI, ${a.checked ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}`) : ''].filter(Boolean).join('; ');
+  });
+  async function place() {
+    busy = true;
+    await save();
+    const r = await call('article_place', { id: a.id, sandbox, summary });
+    busy = false;
+    if (r) { say(r); const n = await call('article', { id: a.id }); if (n) a.placed = n.placed; }
+  }
+  const rows = $derived(viewed ? pagediff(a.text, viewed.proposal) : []);
+</script>
+
+{#if a}
+  <main>
+    <div class="links">
+      <div class="heading">
+        <input class="title" aria-label="Article title" bind:value={a.title} oninput={() => (tab.name = a.title || 'New article')} />
+        <button onclick={outline}>Insert outline</button>
+        <button aria-pressed={!!example} disabled={busy || !a.text.trim()} onclick={showExample}>{example ? 'Keep writing' : 'Preview'}</button>
+      </div>
+      {#if a.present && !a.placed[a.title]}<p class="block caution">An article with this title already exists. <button class="link" onclick={() => call('open_wiki', { title: a.title })}>View</button></p>{/if}
+      {#if viewed}
+        <div class="proposal">
+          <p class="row"><strong>AI proposal</strong><span class="space"></span>
+            <button class="main" onclick={() => decision(viewed, true)}>{sureOver ? 'Accept anyway, my later changes are lost' : 'Accept'}</button><button onclick={() => decision(viewed, false)}>Do not accept</button><button onclick={() => (viewed = null)}>Decide later</button></p>
+          {#if viewed.notes.length}<ul class="block caution">{#each viewed.notes as m}<li>{tm(m)}</li>{/each}</ul>{/if}
+          <Diff {rows} />
+        </div>
+      {:else if example}<iframe title="Preview of {a.title}" sandbox="" srcdoc={example}></iframe>
+      {:else}
+        <Toolbar bind:this={bar} {field} bind:text={a.text} bind:summary title={a.title} help ai={false} />
+        <textarea class="mono" bind:this={field} bind:value={a.text} aria-label="Article text" lang="nl" spellcheck="true" placeholder="Write wikitext here, or ask for a proposal on the right."></textarea>
+      {/if}
+      {#if !viewed && check.length}<ul class="attention">{#each check as m}<li>{tm(m)}</li>{/each}</ul>{/if}
+    </div>
+
+    <aside>
+      <div class="steps" role="group" aria-label="Tools">
+        {#each [['chat', 'AI chat'], ['sources', `Sources (${a.sources.length})`], ['translation', 'Translation']] as [k, n]}<button aria-current={part === k ? 'true' : undefined} onclick={() => (part = k)}>{n}</button>{/each}
+      </div>
+      {#if part === 'chat'}
+        <div class="conversation" bind:this={conversation}>
+          <p class="muted">Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. The AI only uses your sources. Check everything and rewrite where needed.</p>
+          {#each a.messages as b (b.id)}
+            <div class="message" class:me={b.role === 'me'}>
+              <p class="text">{b.text}</p>
+              {#if b.sources.length}<ul>{#each b.sources as x}<li><strong>{x.title || x.url}</strong> {x.why}<br /><span class="muted address">{x.url}</span><br />{#if has(x.url)}<span class="muted">Added</span>{:else}<button class="minor" disabled={busy} onclick={() => source(x.url)}>Add as source</button>{/if}</li>{/each}</ul>{/if}
+              {#if b.proposal}<p><button class="minor" aria-pressed={viewed?.id === b.id} onclick={() => look(b)}>View proposal</button></p>
+              {:else if b.status}<p class="muted">{b.status === 'accepted' ? 'Accepted' : 'Not accepted'}</p>{/if}
+            </div>
+          {/each}
+          {#if !a.messages.length}<div class="quick">{#each QUICK as t}<button disabled={shared.busy} onclick={() => send(t)}>{t}</button>{/each}</div>{/if}
+          {#if shared.busy}<p class="muted">AI is thinking</p>{/if}
+        </div>
+        <form class="input" onsubmit={(e) => { e.preventDefault(); send(); }}>
+          <textarea rows="3" aria-label="Message to the AI" placeholder="Ask something, or say what should change" bind:value={question} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}></textarea>
+          <button class="main" disabled={shared.busy || !question.trim()}>Send</button>
+        </form>
+      {:else if part === 'sources'}
+        <div class="conversation">
+          <form onsubmit={async (e) => { e.preventDefault(); if (await source(sourceUrl)) sourceUrl = ''; }}>
+            <label>Address of a source<input bind:value={sourceUrl} required placeholder="https://" /></label>
+            <p><button disabled={busy || !sourceUrl.trim()}>{busy ? 'Reading source' : 'Add'}</button></p>
+          </form>
+          <p class="muted">The app reads the page so the AI can work with it. Put the cursor in your text and click Footnote to refer to it.</p>
+          {#each a.sources as b (b.nr)}
+            <div class="source">
+              <label>Source {b.nr}<input aria-label="Title of source {b.nr}" bind:value={b.title} onchange={() => call('article_source_set', { id: a.id, nr: b.nr, title: b.title, publisher: b.publisher })} /></label>
+              <label>Publisher<input aria-label="Publisher of source {b.nr}" bind:value={b.publisher} onchange={() => call('article_source_set', { id: a.id, nr: b.nr, title: b.title, publisher: b.publisher })} /></label>
+              <p class="muted address">{b.url}{#if !b.text}<br />Not readable for the AI.{/if}</p>
+              <p class="row"><button class="minor" onclick={() => footnote(b.nr)}>Footnote</button><button class="minor" onclick={() => sourceDropped(b.nr)}>Remove</button></p>
+            </div>
+          {/each}
+        </div>
+      {:else}
+        <div class="conversation">
+          <form onsubmit={translation}>
+            <label>Address or title of an article in another language<input bind:value={vert.input} required placeholder="https://en.wikipedia.org/wiki/..." /></label>
+            <label>Language, if you give a title<select bind:value={vert.language}>{#each LANGUAGES as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
+            <p><button disabled={shared.busy || !vert.input.trim()}>Start translation</button></p>
+          </form>
+          <p class="muted">The translation opens in its own tab. You then add checked sections to your text here, with the required attribution.</p>
+          {#each a.translations as v (v.id)}
+            <div class="source"><button class="link" onclick={async () => { await save(); open('translation', { id: v.id }, v.source); }}>{v.source}</button> ({v.language})
+              <p class="muted">{v.total - v.open} of {v.total} sections checked, {v.ready} ready to insert.</p>
+              <p><button class="minor" disabled={!v.ready} onclick={() => setIn(v)}>Put into the article</button></p></div>
+          {/each}
+        </div>
+      {/if}
+    </aside>
+  </main>
+  <footer>
+    <label class="checkrow"><input type="checkbox" bind:checked={a.checked} disabled={!a.text.trim()} /> Whole text checked against the sources</label>
+    <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox</option><option value={false}>Article</option></select></label>
+    <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSam = true)} maxlength="480" /></label>
+    <button class="main" disabled={busy || !a.text.trim() || !summary.trim() || (!sandbox && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
+    {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button>{/if}
+    <span class="muted">Becomes {target}</span>
+  </footer>
+{:else if !tab.s.id}
+  <section>
+    <h2>New article</h2>
+    <form onsubmit={(e) => { e.preventDefault(); begin(title); }}>
+      <!-- svelte-ignore a11y_autofocus -->
+      <label>What is it about?<input bind:value={title} required autofocus placeholder="Article title" /></label>
+      <p class="row"><button class="main" disabled={loading || !title.trim()}>Start with AI chat</button><button type="button" disabled={loading || !title.trim()} onclick={() => begin(title, 'itself')}>Write it myself</button><button type="button" disabled={loading || !title.trim()} onclick={() => begin(title, 'translation')}>Translate</button></p>
+    </form>
+    <p class="muted">You can combine everything afterwards: it comes together in one text.</p>
+    {#if list.length}
+      <h3>Your drafts</h3>
+      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button> {#if x.placed}<span class="muted">published</span>{/if} <button class="minor" onclick={() => dropped(x.id)}>{sureDropped === x.id ? 'Yes, delete' : 'Remove'}</button></li>{/each}</ul>
+    {/if}
+    <p><button class="link" onclick={() => open('translation')}>Separate translations</button></p>
+  </section>
+{/if}
+
+<style>
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 380px); border-top: 1px solid var(--edge); }
+  .links { display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; overflow-y: auto; }
+  .heading { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+  .title { flex: 1; font-size: 18px; font-weight: 650; min-width: 120px; }
+  .links > textarea { flex: 1; min-height: 240px; margin-top: 10px; padding: 10px 13px; resize: none; }
+  iframe { flex: 1; min-height: 300px; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 10px; }
+  .proposal { margin-top: 10px; }
+  .attention { margin: 8px 0 0; padding-inline-start: 20px; font-size: 13px; color: var(--muted); }
+  .block { margin-top: 10px; font-size: 14px; } ul.block { padding-inline-start: 30px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+  .space { flex: 1; }
+  aside { display: flex; flex-direction: column; min-height: 0; border-inline-start: 1px solid var(--edge); font-size: 14px; }
+  .steps { display: flex; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--edge); }
+  .steps button { padding: 5px 10px; } .steps button[aria-current='true'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }
+  .conversation { flex: 1; overflow-y: auto; padding: 10px 12px; }
+  .conversation p { margin-top: 7px; } .conversation form label { display: block; margin-top: 6px; }
+  .message { margin-top: 12px; padding: 8px 11px; border: 1px solid var(--edge); border-radius: 7px; }
+  .message.me { background: var(--choose); margin-inline-start: 28px; }
+  .message .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .message ul { margin: 6px 0 0; padding-inline-start: 18px; } .message li + li { margin-top: 7px; }
+  .address { overflow-wrap: anywhere; font-size: 13px; }
+  .quick { display: grid; gap: 6px; margin-top: 12px; } .quick button { text-align: start; }
+  .input { padding: 10px 12px; border-top: 1px solid var(--edge); display: grid; gap: 7px; } .input textarea { resize: vertical; } .input button { justify-self: end; }
+  .source { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--edge); } .source label { display: block; margin-top: 4px; }
+  .minor { padding: 1px 9px; font-size: 13px; }
+  footer { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: end; padding: 9px 16px 11px; border-top: 1px solid var(--edge); font-size: 14px; }
+  footer .checkrow { padding-bottom: 7px; } .sam { flex: 1 1 260px; }
+  section { overflow-y: auto; flex: 1; padding: 26px; border-top: 1px solid var(--edge); }
+  section form { max-width: 560px; } section p { margin-top: 12px; }
+  h2 { font-size: 21px; margin-bottom: 12px; } h3 { font-size: 16px; margin-top: 24px; }
+  ul { margin: 6px 0; padding-inline-start: 20px; } li { margin-top: 5px; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr) 280px; } }
+</style>

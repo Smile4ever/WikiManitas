@@ -1,0 +1,160 @@
+A task is already running.
+Stopped.
+AI is thinking
+Usage: {0}.
+{0} tokens
+{0}: reverted.
+{0}: published.
+{0} pages found, {1} new in the list.
+{0} titles read, {1} new in the list.
+{0} pages removed from the list.
+{0} pages compared, {1} removed from the list.
+{0} pages processed, {1} with changes.
+{0} pages on the problem list, {1} new in the task.
+{0} are no longer on it and have been removed.
+List sorted alphabetically.
+Get list
+Saved as {0}
+{0}: the proposal is ready under Review.
+{0} sentences assessed, {1} proposals ready ({2}).
+{0} new candidates in {1} articles.
+{0} changes fetched.
+{0} without a score are at the bottom.
+{0} changes assessed by the AI.
+Fetching recent changes
+Asking Wikimedia for the risk
+Message posted on the talk page of {0}.
+{0} of {1} edits reverted.
+{0} sections translated.
+Check every sentence against the source.
+Fetching {0}
+Translating {0}, {1}
+{0} section added to the article.
+{0} sections added to the article.
+Source {0} added.
+Source {0} added, but the app cannot read it ({1}).
+The AI does not use it; you can refer to it yourself.
+Source {0} added, but there is little readable text on that page.
+Source {0} is still used as a footnote in the text. Remove that first.
+This source is already listed.
+{0} paragraph has no footnote.
+{0} paragraphs have no footnote.
+The footnotes have no list yet. Insert the outline.
+The introduction does not yet name the subject in bold, such as {0}.
+There is no category in it yet.
+The AI wrote its own footnotes; they were removed.
+No Dutch article yet, so no link: {0}.
+Numbers that are in none of the sources: {0}.
+{0} references to an unknown source were removed.
+A change did not match exactly and was left out: {0}
+The AI left out {0} footnotes or templates. They are at the bottom of this {1}; put them in the right place yourself.
+Links that are not in the source were removed: {0}.
+Numbers from the source that are missing: {0}.
+Numbers that are not in the source: {0}.
+The source has {0} footnotes, your translation {1}.
+There is still a note about a missing template in the text.
+Opening and closing brackets of {0} are no longer balanced.
+{0} footnotes have disappeared.
+The page becomes more than 20% shorter.
+No change needed
+Page does not exist
+The page has been changed in the meantime.
+{0}: edited again or already reverted in the meantime.
+Nothing was saved; your text is kept.
+The page is back in the queue.
+This page already exists. Choose another title, or update the existing page.
+The page {0} does not exist.
+{0}: you cannot revert a new page. Request deletion on Wikipedia.
+This edit had already been reverted.
+Later edits make automatic reverting impossible. Do it on Wikipedia itself.
+Turn off test mode first to revert an edit.
+Fill in an edit summary.
+First fill in your bot username and bot password in Settings.
+Logged in as {0}.
+Login failed: {0}
+Stopped: {0} wrote on your talk page ({1}).
+Wikipedia cannot be reached: {0}
+Wikipedia: {0}
+Wikimedia: {0}
+Not saved: {0}
+The Wikimedia risk service cannot be reached.
+The Wikidata query service cannot be reached.
+Wikidata does not understand this query. Check the SPARQL.
+Looking up items on Wikidata
+Fetching data from Wikidata
+{0}: saved on Wikidata.
+Test mode: {0} was not changed.
+Test mode: {0} was not published.
+{0}: test mode, nothing was reverted.
+AI is writing descriptions
+Template {0} does not exist.
+Quarry cannot be reached.
+Quarry has no result for this query. Run it there first.
+IABot is open in a separate window.
+IABot is open in your browser. Start the analysis there.
+These pages do not exist: {0}.
+Claude Code was not found. Install it, or enter the path in Settings.
+The Claude Code limit has been reached. {0}
+No AI route set up
+Your limit per round has been reached ({0}).
+Repair double brackets around external links
+Remove space between punctuation and footnote
+Remove duplicate categories
+Merge identical footnotes
+Dates: 03 Mei 2009 becomes 3 mei 2009
+English dates in Citeer templates: 3 May 2009 becomes 2009-05-03
+Replace identical sort keys in all categories with DEFAULTSORT
+Repair faulty line breaks such as </br>
+Remove double words such as 'de de'
+Simplify links: [[Gent|Gent]] becomes [[Gent]]
+Translate English namespaces (File, Image, Category)
+Even out spaces around headings
+Remove superfluous blank lines and trailing spaces
+I have made a proposal.
+{0} is not in your list of wikis. Add that wiki on the start screen first.
+Your bot is not approved on {0} yet. Confirm it in Settings once it is.
+This address belongs to {0}, and this tab works on {1}. Open a tab for {0}.
+This is not a Wikimedia wiki. Give a language code such as en, or an address such as commons.wikimedia.org.
+There is not a single footnote in this article.
+This paragraph has no footnote.
+{0} other paragraphs have no footnote either.
+This sentence seems outdated, because of "{0}".
+Other editors already asked for improvement, with this template: {0}.
+The introduction has {0} characters, for an article of {1} characters.
+This paragraph is long: {0} characters.
+This long article has hardly any headings.
+There is no image in it.
+There is no infobox in it.
+Not every subject needs one.
+Dead links with an archived version: {0}.
+Dead, without an archived version: {0}
+Not responding, not changed: {0}
+The AI found no points. That does not mean the article is fine.
+The AI gave {0} points. Check them yourself.
+{0} points were left out, because the quote was not in the article.
+Checking articles
+Checking links: {0}
+Redirect
+This is already on Wikidata: {0}
+Wikidata now shows something else: {0}. Nothing was overwritten; check the article again.
+First choose what kind of subject this is, for example human or municipality.
+You cannot revert this edit here. Do it on Wikidata itself.
+Wikidata did not confirm the revert. Check the history of the item.
+{0}: the revert failed, perhaps because of later edits. {1}
+This date is unreadable. Write it in Dutch, for example 3 mei 1950, mei 1950 or 1950.
+Dates before 1583 are better added on Wikidata itself, with the right calendar.
+This number is unreadable. Write for example 265.086 or 12,5.
+Choose an item from the list.
+This property needs a unit. Add it on Wikidata itself.
+This is not a web address.
+The app cannot add this kind of value. Do it on Wikidata itself.
+First choose a property.
+First choose an item.
+Give a source. Without a source nobody can check this value.
+The source is not a web address.
+Wikipedia and Wikidata are not sources. Use the source given in the article.
+This value is already on Wikidata.
+Enter from when the value applies before giving it priority.
+There is already another value: {0}. Only add one if both are correct.
+Another value still has priority there; change the rank on Wikidata itself if the new one applies.
+This article is not linked to Wikidata yet.

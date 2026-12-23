@@ -1,0 +1,161 @@
+//! Checks whether a quote really is on the given page.
+use crate::scan::normal;
+use regex::Regex;
+use std::net::IpAddr;
+use std::sync::LazyLock;
+use std::time::Duration;
+use url::{Host, Url};
+
+static DROPPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<script\b.*?</script\s*>|<style\b.*?</style\s*>|<!--.*?-->").unwrap());
+static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)</?(?:a|b|i|em|strong|span|abbr|sup|sub|mark|u)(?:\s[^>]*)?>").unwrap());
+static BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").unwrap());
+
+fn public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(a) => {
+            let o = a.octets();
+            !(a.is_private() || a.is_loopback() || a.is_link_local() || a.is_unspecified() || a.is_broadcast() || a.is_multicast() || o[0] == 0 || (o[0] == 100 && (64..128).contains(&o[1])))
+        }
+        IpAddr::V6(a) => match a.to_ipv4_mapped() {
+            Some(v4) => public_ip(v4.into()),
+            None => !(a.is_loopback() || a.is_unspecified() || a.is_multicast() || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80),
+        },
+    }
+}
+
+/// The AI chooses the URL, so addresses in the local network are forbidden.
+async fn allowed(u: &Url, local: bool) -> bool {
+    if !matches!(u.scheme(), "http" | "https") {
+        return false;
+    }
+    if local {
+        return true;
+    }
+    match u.host() {
+        Some(Host::Ipv4(a)) => public_ip(a.into()),
+        Some(Host::Ipv6(a)) => public_ip(a.into()),
+        Some(Host::Domain(d)) => match tokio::net::lookup_host((d, u.port_or_known_default().unwrap_or(443))).await {
+            Ok(it) => {
+                let v: Vec<_> = it.collect();
+                !v.is_empty() && v.iter().all(|s| public_ip(s.ip()))
+            }
+            Err(_) => false,
+        },
+        None => false,
+    }
+}
+
+pub fn is_in_page(html: &str, quote: &str) -> bool {
+    let c = normal(quote);
+    if c.split(' ').count() < 4 {
+        return false;
+    }
+    let t = DROPPED.replace_all(html, " ");
+    let t = TAG.replace_all(&t, "");
+    let t = BLOCK.replace_all(&t, " ");
+    normal(&html_escape::decode_html_entities(&t)).contains(&c)
+}
+
+/// HTTP status and final address after redirects, without reading the content.
+pub async fn condition(url: &str, local: bool) -> Result<(u16, String), String> {
+    let mut u = Url::parse(url).map_err(|_| "Invalid URL".to_string())?;
+    let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(20))
+        .user_agent("Mozilla/5.0 (compatible; WikiManitas link check)").build().map_err(|e| e.to_string())?;
+    for _ in 0..8 {
+        if !allowed(&u, local).await {
+            return Err("Cannot be reached at a public address".into());
+        }
+        let r = http.get(u.clone()).send().await.map_err(|_| "Does not load".to_string())?;
+        if !r.status().is_redirection() {
+            return Ok((r.status().as_u16(), u.to_string()));
+        }
+        let l = r.headers().get("location").and_then(|h| h.to_str().ok()).ok_or("Broken redirect")?;
+        u = u.join(l).map_err(|_| "Broken redirect".to_string())?;
+    }
+    Err("Too many redirects".into())
+}
+
+/// Ok(()) if the quote was found, otherwise the reason.
+pub async fn verify(url: &str, quote: &str, local: bool) -> Result<(), String> {
+    if is_in_page(&fetch(url, local).await?, quote) { Ok(()) } else { Err("The quote is not literally on the source page".into()) }
+}
+
+pub const NONE_SOURCE: &str = "Wikipedia itself is not a source";
+
+/// Title and readable text of a web page.
+pub fn readable(html: &str) -> (String, String) {
+    static TITLE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<title[^>]*>(.*?)</title\s*>").unwrap());
+    static ASIDE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<nav\b.*?</nav\s*>|<footer\b.*?</footer\s*>|<form\b.*?</form\s*>|<noscript\b.*?</noscript\s*>|<svg\b.*?</svg\s*>|<head\b.*?</head\s*>").unwrap());
+    let straight = |s: &str| html_escape::decode_html_entities(s).split_whitespace().collect::<Vec<_>>().join(" ");
+    let title = TITLE.captures(html).map_or(String::new(), |c| straight(&c[1]));
+    let t = DROPPED.replace_all(html, " ");
+    let t = ASIDE.replace_all(&t, " ");
+    let t = TAG.replace_all(&t, "");
+    let t = BLOCK.replace_all(&t, "\n");
+    (title.chars().take(200).collect(), t.lines().map(straight).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n"))
+}
+
+/// HTML of a public web page.
+pub async fn fetch(url: &str, local: bool) -> Result<String, String> {
+    let mut u = Url::parse(url).map_err(|_| "Invalid source URL".to_string())?;
+    if u.host_str().is_some_and(|h| h == "wikipedia.org" || h.ends_with(".wikipedia.org")) {
+        return Err(NONE_SOURCE.into());
+    }
+    let http = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(25))
+        .user_agent("Mozilla/5.0 (compatible; WikiManitas source check)")
+        .build()
+        .map_err(|e| e.to_string())?;
+    for _ in 0..6 {
+        if !allowed(&u, local).await {
+            return Err("The source cannot be reached at a public address".into());
+        }
+        let mut r = http.get(u.clone()).send().await.map_err(|_| "The source page does not load".to_string())?;
+        if r.status().is_redirection() {
+            let l = r.headers().get("location").and_then(|h| h.to_str().ok()).ok_or("Broken redirect")?;
+            u = u.join(l).map_err(|_| "Broken redirect".to_string())?;
+            continue;
+        }
+        if !r.status().is_success() {
+            return Err(format!("The source page returned HTTP {}", r.status().as_u16()));
+        }
+        let kind = r.headers().get("content-type").and_then(|h| h.to_str().ok()).unwrap_or("").to_lowercase();
+        if kind.contains("pdf") {
+            return Err("The source is a PDF; check it yourself".into());
+        }
+        let mut b = vec![];
+        while let Some(c) = r.chunk().await.map_err(|_| "The source page broke off".to_string())? {
+            b.extend_from_slice(&c);
+            if b.len() > 6_000_000 {
+                break;
+            }
+        }
+        let latin = kind.contains("8859-1") || kind.contains("1252");
+        return Ok(if latin { b.iter().map(|&x| x as char).collect() } else { String::from_utf8_lossy(&b).into_owned() });
+    }
+    Err("Too many redirects".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn quote() {
+        let h = "<p>De lijn telt <b>12</b>&nbsp;haltes sinds 2024.</p><script>de lijn telt 99 haltes sinds</script>";
+        assert!(is_in_page(h, "De lijn telt 12 haltes sinds 2024"));
+        assert!(!is_in_page(h, "De lijn telt 99 haltes sinds"));
+        assert!(!is_in_page(h, "12 haltes"));
+    }
+    #[test]
+    fn reads_een_page() {
+        let (t, x) = readable("<html><head><title>Tram &amp; bus</title><style>x</style></head><body><nav>menu</nav><h1>Kop</h1><p>De <b>tram</b> rijdt.</p><script>a()</script></body>");
+        assert_eq!((t.as_str(), x.as_str()), ("Tram & bus", "Kop\nDe tram rijdt."));
+    }
+    #[tokio::test]
+    async fn refuses_own_network() {
+        for u in ["http://127.0.0.1/", "http://192.168.1.1/", "http://[::1]/", "http://[::ffff:10.0.0.1]/", "file:///etc/passwd", "http://localhost/"] {
+            assert!(!allowed(&Url::parse(u).unwrap(), false).await, "{u}");
+        }
+    }
+}

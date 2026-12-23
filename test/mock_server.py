@@ -1,0 +1,289 @@
+"""Simulated Wikipedia and AI service for local tests: python3 test/mock_server.py 8099"""
+import json, sys, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+P = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
+Z1 = "Het netwerk telt momenteel 40 [[tramhalte|haltes]].<ref>{{Citeer web|url=http://oud.example|titel=Oud}}</ref>"
+Z2 = "De nieuwe versie zal in 2009 verschijnen."
+Z3 = "Het pakket wordt momenteel door 300 bedrijven gebruikt."
+PAG = {1: ["Voorbeeldtram", "'''Voorbeeldtram''' is een tramnet. " + Z1 + "\n\n== Geschiedenis ==\nHet net opende in 1950."],
+       2: ["Voorbeeldsoftware", "'''Voorbeeldsoftware''' is een programma. " + Z2 + " " + Z3]}
+CATS = {"Categorie:Informatica": ([2], []), "Categorie:Mobiliteit": ([], ["Categorie:Tram"]), "Categorie:Tram": ([1], ["Categorie:Mobiliteit"])}
+EDITS = []; QUOTA = []; ROUTES = []
+WORK = {
+    11: ["Gent", "'''Gent''' is een stad. Het is definitif de de mooiste [[Stad|stad]].\n\n==Kop==\nTekst.<ref>{{Citeer web |url=http://127.0.0.1:%d/dood |titel=Oud |bezochtdatum=3 mei 2009}}</ref>\n\n[[Categorie:Oud]]" % P],
+    12: ["Brugge", "Brugge is netjes.\n\n==Kop==\n[[Categorie:Oud]]"],
+    13: ["Omleiding", "#DOORVERWIJZING [[Gent]]"],
+    14: ["Bezig", "{{meebezig}} definitif"],
+    15: ["Leuven", "Leuven heeft een definitif plan. {{x|definitif}}\n\n[[Categorie:Oud]]"],
+}
+WORK[16] = ["Astronomie", "De [[Mercurius]] draait om de zon. De god [[mercurius|Mercurius]] is wiens naam hij draagt, zie [[Gent]]. Een definitif besluit.\n\n{{Infobox hemel\n| naam = Zon\n| straal = \n}}\n[[Bestand:Oud.jpg|mini|Tekst]]\n\n[[Categorie:Hemel]]"]
+WORK[17] = ["Mercurius", "Mercurius kan zijn:\n* [[Mercurius (planeet)]], een planeet\n* [[Mercurius (god)]], een Romeinse god\n{{dp}}"]
+WORK[18] = ["Gebruiker:T/Typo", '<Typo word="x" find="\\b([Dd])efinitif\\b" replace="$1efinitief" />\n<Typo word="stuk" find="(" replace="" />']
+WORK[19] = ["Linkpagina", "Zie [http://127.0.0.1:%d/dood Titel 2009].<ref>http://127.0.0.1:%d/diep/pagina</ref> En [http://127.0.0.1:%d/bron Goed]." % (P, P, P)]
+WORK[20] = ["Damme", "Damme is netjes."]
+WORK[21] = ["Wikipedia:Werklijst", "== Toon ==\n* [[Brugge]]: klinkt als reclame\n* [[Damme]] idem\n== Spelling ==\n* [[leuven]]: tikfout\n"]
+for n in range(25): WORK[100 + n] = [f'Groot {n}', '\n\n'.join(f'Alinea {k} van pagina {n}. ' + 'Een gewone zin met [[een link]] en wat tekst. ' * 8 for k in range(400))]
+VAND = {  # rev: text; the history has the newest first
+    "Tram 1": (31, [(3103, "~2026-77"), (3102, "~2026-77"), (3101, "Vaste")], {3103: "Tram 1 rijdt.\nHAHA kaas\nLOL", 3102: "Tram 1 rijdt.\nHAHA kaas", 3101: "Tram 1 rijdt.\nSinds 1950."}),
+    "Fiets": (32, [(3202, "Nieuweling"), (3201, "Vaste")], {3202: "Een fiets is het beste vervoermiddel.", 3201: "Een fiets is een vervoermiddel."}),
+    "Bus": (33, [(3302, "Vaste"), (3301, "Ander")], {3302: "Een bus rijdt op straat.", 3301: "Een bus rijdt op staat."}),
+}
+IAB = []; IABREV = {}
+FRESH = {}
+WD = {"Q100": {"labels": {"nl": {"value": "Gent"}, "en": {"value": "Ghent"}}, "descriptions": {"en": {"value": "city in Belgium"}}, "sitelinks": {"nlwiki": {"title": "Gent"}}, "claims": {
+        "P17": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datatype": "wikibase-item", "datavalue": {"type": "wikibase-entityid", "value": {"id": "Q31"}}}}],
+        "P1082": [{"rank": "preferred", "mainsnak": {"snaktype": "value", "datatype": "quantity", "datavalue": {"type": "quantity", "value": {"amount": "+265086", "unit": "1"}}}}, {"rank": "normal", "mainsnak": {"snaktype": "value", "datatype": "quantity", "datavalue": {"type": "quantity", "value": {"amount": "+1", "unit": "1"}}}}],
+        "P214": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datatype": "external-id", "datavalue": {"type": "string", "value": "123"}}}]}},
+      "Q31": {"labels": {"nl": {"value": "België"}}, "sitelinks": {"nlwiki": {"title": "België"}}}, "P17": {"datatype": "wikibase-item", "labels": {"nl": {"value": "land"}}}, "P1082": {"datatype": "quantity", "labels": {"nl": {"value": "inwonertal"}}}, "P6": {"datatype": "wikibase-item", "labels": {"nl": {"value": "burgemeester"}}}, "Q5": {"labels": {"nl": {"value": "human"}}, "descriptions": {"nl": {"value": "kind"}}}, "Q400": {"labels": {"nl": {"value": "Mathias"}}},
+      "Q200": {"labels": {"en": {"value": "Damme"}}, "descriptions": {"en": {"value": "town"}}, "sitelinks": {}, "claims": {}}}
+# The population has a date and a source; the mayor only "imported from Wikipedia".
+_w = lambda x: [{"snaktype": "value", "datavalue": {"value": x}}]
+WD["Q100"]["claims"]["P1082"][0].update(qualifiers={"P585": _w({"time": "+2024-01-01T00:00:00Z", "precision": 11})}, references=[{"snaks": {"P854": _w("https://stad.gent/cijfers"), "P1476": _w({"text": "Gent in cijfers", "language": "nl"})}}])
+WD["Q100"]["claims"]["P6"] = [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"type": "wikibase-entityid", "value": {"id": "Q400"}}}, "references": [{"snaks": {"P143": _w({"id": "Q10000"})}}]}]
+WD["Q100"]["claims"]["P1082"][0]["id"] = "Q100$1"
+for _c in WD["Q100"]["claims"]["P1082"]: _c["mainsnak"]["property"] = "P1082"
+WDREV = {}; WDOUD = {}
+WDID = {"Gent": "Q100"}
+TD = {"title": "Sjabloon:Infobox plaats", "description": {"nl": "Gegevens over een plaats"}, "format": "block", "paramOrder": ["naam", "land", "inwoners", "burgemeester", "oud"], "params": {"naam": {"label": {"nl": "Naam"}, "type": "string", "required": True}, "land": {"type": "wiki-page-name", "suggested": True}, "inwoners": {"type": "number", "suggested": True, "description": {"nl": "Aantal inwoners"}}, "burgemeester": {"type": "string"}, "oud": {"deprecated": True}}}
+EN = "The '''Voorbeeldtram''' is a [[tram]] in [[Ghent]], opened in 1950.<ref>{{cite web |last=Doe |title=Trams |url=http://x.be |access-date=3 May 2009}}</ref> It has 12 stops near [[Nowhere]].\n[[File:Local.png|thumb|A [[tram]]]]\n\n== History ==\nThe line was extended in 1972 by {{convert|5.5|km|mi}}. {{Weird|x}}\n\n== References ==\n{{reflist}}\n\n[[Category:Trams]]\n[[Category:Odd]]"
+NLNAAM = {"Tram": "Tram", "Ghent": "Gent", "Category:Trams": "Categorie:Tram"}
+PREVIOUS = {}; PROMPTS = []
+TALK = [700, "TestBot", ""]
+PAG.update(WORK); REV = {i: i * 100 + 9 for i in PAG}
+CATS["Categorie:Werk"] = ([11, 12, 13, 14, 15], [])
+# Other wikis, deliberately with the same titles, page numbers and revisions as above: only the address differs.
+OTHER = {"en.wikipedia.org": {11: ["Gent", "'''Ghent''' is teh city. [[File:teh.jpg|thumb|x]]\n\n[[Category:Old]]"]}, "fr.wikipedia.org": {11: ["Gent", "'''Gand''' est une ville."]}}
+SPACE = {"en.wikipedia.org": ("en", "Category", "File"), "fr.wikipedia.org": ("fr", "Catégorie", "Fichier")}
+AREV = {h: 1109 for h in OTHER}
+def other(host, p):
+    g = lambda k: p.get(k, ""); pag = OTHER[host]; language, cat, best = SPACE[host]
+    if g("meta") == "siteinfo": return {"query": {"general": {"lang": language}, "namespaces": {"6": {"name": best, "canonical": "File"}, "14": {"name": cat, "canonical": "Category"}}, "namespacealiases": [{"id": 6, "alias": "Image"}]}}
+    if g("meta") == "allmessages":
+        if g("amlang") == "content": return {"error": {"code": "x", "info": "onbekende taal"}}
+        r, u = g("amargs").split("|"); return {"query": {"allmessages": [{"name": "undo-summary", "content": f"Annulation de la modification {r} de {u}"}]}}
+    if g("action") == "login" or g("meta") == "tokens" or g("list") in ("users", "recentchanges") or g("titles").startswith("User talk:"): return q(p)
+    if g("action") == "edit":
+        assert g("token") == "C+\\" and g("assert") == "user"
+        EDITS.append({"wiki": host, **{k: g(k) for k in ("pageid", "text", "summary", "bot", "undo") if k in p}})
+        if not g("undo"): assert g("baserevid") == str(AREV[host]); pag[11][1] = g("text"); AREV[host] += 1
+        return {"edit": {"result": "Success", "newrevid": 1110}}
+    if g("prop") == "categoryinfo": assert g("titles") == "Category:Work", p; return {"query": {"pages": [{"title": "Category:Work", "categoryinfo": {"size": 1}}]}}
+    if g("list") == "categorymembers": assert g("cmtitle") == "Category:Work", p; return {"query": {"categorymembers": [{"title": "Gent"}] if g("cmtype") == "page|file" else []}}
+    if g("titles") in VAND or (g("revids") and int(g("revids")) > 3000): return q(p)
+    if g("prop") == "revisions" and "content" in g("rvprop"):
+        return {"query": {"pages": [{"pageid": 11, "title": t, "revisions": [{"revid": AREV[host], "slots": {"main": {"content": pag[11][1]}}}]} if t == "Gent" else {"title": t, "missing": True} for t in g("titles").split("|")]}}
+    if g("pageids"): return {"curtimestamp": "2026-12-23T00:00:00Z", "query": {"pages": [{"pageid": 11, "title": "Gent", "revisions": [{"revid": AREV[host], "slots": {"main": {"content": pag[11][1]}}}]}]}}
+    return {"error": {"code": "x", "info": "onbekende vraag aan " + host}}
+def rev(pid, r): return PAG[pid][1] if r % 100 >= 4 else "Oude tekst zonder de zin."
+def wd(p):
+    g = lambda k: p.get(k, "")
+    if g("action") == "login" or g("meta") == "tokens": return q(p)
+    if g("action") == "wbgetentities" and g("titles"): return {"entities": {"-1": {"missing": ""}}}
+    if g("action") == "wbgetentities": return {"entities": {i: {"id": i, "lastrevid": WDREV.get(i, 1000), **WD[i]} if i in WD else {"id": i, "missing": ""} for i in g("ids").split("|")}}
+    if g("action") == "wbsearchentities" and g("search") in ("human", "Mathias"): i = {"human": "Q5", "Mathias": "Q400"}[g("search")]; return {"search": [{"id": i, "label": g("search"), "description": "x"}]}
+    if g("action") == "wbsearchentities" and g("type") == "property": return {"search": [{"id": "P1082", "label": "inwonertal", "description": "count"}]}
+    if g("action") == "wbsearchentities": return {"search": [{"id": "Q200", "label": "Damme", "description": "town"}] if g("search") == "Damme" else []}
+    assert g("token") == "C+\\" and g("assert") == "user", p
+    EDITS.append({k: g(k) for k in ("action", "id", "new", "baserevid", "data", "title", "undo", "summary") if g(k)})
+    if g("action") == "edit":
+        i = g("title"); assert g("undo") == str(WDREV[i]) and g("nocreate"); WD[i] = json.loads(WDOUD[i]); WDREV[i] += 1
+        return {"edit": {"result": "Success", "newrevid": WDREV[i]}}
+    d = json.loads(g("data")); i = g("id")
+    if g("new"): return {"success": 1, "entity": {"id": "Q300", "lastrevid": 1}}
+    if g("baserevid") != str(WDREV.get(i, 1000)): return {"error": {"code": "editconflict", "info": "conflict"}}
+    WDOUD[i] = json.dumps(WD[i]); WDREV[i] = WDREV.get(i, 1000) + 1
+    for k in ("labels", "descriptions", "sitelinks"): WD[i].setdefault(k, {}).update(d.get(k, {}))
+    for s in d.get("sitelinks", {}).values(): WDID[s["title"]] = i
+    for c in d.get("claims", []):
+        if c.get("id"): er = WD[i]["claims"][c["mainsnak"]["property"]]; er[[x.get("id") for x in er].index(c["id"])] = c; continue
+        WD[i].setdefault("claims", {}).setdefault(c["mainsnak"]["property"], []).append(c)
+    return {"success": 1, "entity": {"id": i, "lastrevid": WDREV[i]}}
+def q(p):
+    g = lambda k: p.get(k, "")
+    if g("action") == "templatedata": return {"pages": {"1": TD}} if g("titles") == "Template:Infobox plaats" else {"pages": {"-1": {"title": g("titles"), "missing": True}}}
+    if g("list") == "prefixsearch": return {"query": {"prefixsearch": [{"title": "Sjabloon:Infobox plaats"}, {"title": "Sjabloon:Infobox plaats/doc"}]}}
+    if g("ppprop") == "wikibase_item" and g("prop") == "pageprops": return {"query": {"pages": [{"title": x, **({"pageprops": {"wikibase_item": WDID[x]}} if x in WDID else {})} for x in g("titles").split("|")]}}
+    if g("action") == "login":
+        ok = g("lgpassword") == "secret" and g("lgtoken") == "T+\\"
+        return {"login": {"result": "Success", "lgusername": "TestBot"} if ok else {"result": "Failed", "reason": "Onjuist wachtwoord"}}
+    if g("action") == "edit":
+        if g("section") == "new":
+            assert g("title").startswith("User talk:") and g("token") and g("assert") == "user"
+            EDITS.append({k: g(k) for k in ("title", "sectiontitle", "text")}); return {"edit": {"result": "Success", "newrevid": 991}}
+        if g("createonly"):
+            assert g("assert") == "user" and "bot" not in p and "nocreate" not in p
+            if g("title") in FRESH: return {"error": {"code": "articleexists", "info": "present"}}
+            FRESH[g("title")] = g("text"); n = 500 + len(FRESH); PAG[n] = [g("title"), g("text")]; REV[n] = 5000 + len(FRESH)
+            EDITS.append({k: g(k) for k in ("title", "text", "summary")}); return {"edit": {"result": "Success", "pageid": n, "newrevid": REV[n]}}
+        pid = int(g("pageid"))
+        if g("undoafter"):
+            n = next(n for n in VAND if VAND[n][0] == pid); revs = VAND[n][1]
+            assert str(revs[0][0]) == g("undo") == g("baserevid") and "bot" not in p
+            EDITS.append({k: g(k) for k in ("undo", "undoafter", "summary")}); revs.insert(0, (9999, "TestBot")); return {"edit": {"result": "Success", "newrevid": 9999}}
+        if g("undo"):
+            assert g("undo") in PREVIOUS, PREVIOUS
+            PAG[pid][1] = PREVIOUS.pop(g("undo")); REV[pid] += 1; EDITS.append({"undo": g("undo"), "summary": g("summary")})
+            return {"edit": {"result": "Success", "newrevid": 990}}
+        assert g("token") == "C+\\" and g("assert") == "user" and g("nocreate") == "1" and g("baserevid") == str(REV[pid]), (g("baserevid"), REV[pid])
+        assert ("minor" in p) != ("notminor" in p)
+        PREVIOUS[str(900 + len(EDITS))] = PAG[pid][1]; nr = 900 + len(EDITS)
+        PAG[pid][1] = g("text"); REV[pid] += 1; EDITS.append({k: g(k) for k in ("pageid", "text", "summary", "bot", "minor")})
+        return {"edit": {"result": "Success", "newrevid": nr}}
+    if g("list") == "querypage": return {"query": {"querypage": {"name": g("qppage"), "results": [{"ns": 0, "title": "Weesje"}, {"ns": 1, "title": "Overleg:Weesje"}]}}}
+    if g("list") == "watchlistraw": assert g("assert") == "user"; return {"watchlistraw": [{"ns": 0, "title": "Gent"}, {"ns": 0, "title": "Aalst"}]}
+    if g("list") == "watchlist":
+        assert g("assert") == "user"; v = VAND["Fiets"]
+        return {"query": {"watchlist": [{"title": "Fiets", "revid": 3202, "user": "Nieuweling", "timestamp": "2026-12-23T08:00:00Z", "comment": "", "newlen": 30, "oldlen": 20}]}}
+    if g("list") == "recentchanges" and g("rctoponly"):
+        assert g("rcshow") == "!bot"
+        return {"query": {"recentchanges": [{"title": n, "revid": v[1][0][0], "user": v[1][0][1], "temp": v[1][0][1].startswith("~"), "timestamp": "2026-12-23T08:0%d:00Z" % (v[0] % 10), "comment": "", "newlen": 30, "oldlen": 20} for n, v in VAND.items()]}}
+    if g("list") == "usercontribs" and g("uclimit") == "15":
+        return {"query": {"usercontribs": [{"title": "Fietspad", "revid": 5, "timestamp": "2026-12-22T08:00:00Z", "comment": "grapje", "sizediff": 12, "tags": ["mw-reverted"]}]}}
+    if g("list") == "users": return {"query": {"users": [{"name": u, "editcount": 3 if u == "Nieuweling" else 5000} for u in g("ususers").split("|")]}}
+    if g("titles") in VAND and g("rvlimit") == "50":
+        v = VAND[g("titles")]; return {"query": {"pages": [{"pageid": v[0], "revisions": [{"revid": a, "user": b} for a, b in v[1]]}]}}
+    if g("rvprop") == "ids|user|comment" and not g("rvlimit"):
+        name = {PAG[i][0]: i for i in PAG}
+        return {"query": {"pages": [{"title": t, "revisions": [{"revid": REV[name[t]] + IABREV.get(t, 0), "user": "InternetArchiveBot" if IABREV.get(t) else "A", "comment": "1 bron gered" if IABREV.get(t) else ""}]} if t in name else {"title": t, "missing": True} for t in g("titles").split("|")]}}
+    if g("revids") and any(int(g("revids")) in v[2] for v in VAND.values()):
+        return {"query": {"pages": [{"revisions": [{"slots": {"main": {"content": next(v[2][int(g("revids"))] for v in VAND.values() if int(g("revids")) in v[2])}}}]}]}}
+    if g("meta") == "tokens": return {"query": {"tokens": {g("type") + "token": "T+\\" if g("type") == "login" else "C+\\"}}}
+    if g("prop") == "revisions|langlinks|pageprops":
+        if g("titles") != "Example tram": return {"query": {"pages": [{"title": g("titles"), "missing": True}]}}
+        return {"query": {"pages": [{"pageid": 900, "title": "Example tram", "revisions": [{"revid": 4242, "slots": {"main": {"content": EN}}}], "pageprops": {"wikibase_item": "Q42"}}]}}
+    if g("prop") == "langlinks":
+        return {"query": {"pages": [{"title": x, **({"langlinks": [{"lang": "nl", "title": NLNAAM[x]}]} if x in NLNAAM else {})} for x in g("titles").split("|")]}}
+    if g("prop") == "imageinfo": return {"query": {"pages": [{"title": x, "missing": True} for x in g("titles").split("|")]}}
+    if g("prop") == "categoryinfo":
+        t = g("titles"); return {"query": {"pages": [{"title": t, **({"categoryinfo": {"size": 5}} if t in CATS else {"missing": True})}]}}
+    if g("action") == "parse":
+        import html
+        return {"parse": {"text": "<p>Voorbeeld van <b>" + html.escape(g("title")) + "</b> <script>document.title='ERROR'</script></p>"}}
+    if g("list") == "categorymembers" and g("cmtype") == "page|file":
+        # Two batches, to test the continuation.
+        t = [PAG[i][0] for i in CATS[g("cmtitle")][0]]; n = int(g("cmcontinue") or 0)
+        return {"query": {"categorymembers": [{"title": x} for x in t[n:n + 3]]}, **({"continue": {"cmcontinue": str(n + 3), "continue": "-||"}} if n + 3 < len(t) else {})}
+    if g("prop") == "pageprops":
+        t = g("titles").split("|"); assert g("redirects") == "1" and len(t) <= 50
+        return {"query": {"pages": [{"title": x, **({"pageprops": {"disambiguation": ""}} if x == "Mercurius" else {})} for x in t]}}
+    if g("titles").startswith("User talk:"):
+        assert g("titles") == "User talk:TestBot"
+        return {"query": {"pages": [{"revisions": [{"revid": TALK[0], "user": TALK[1], "comment": TALK[2]}]}]}}
+    if g("prop") == "revisions" and "content" in g("rvprop") and g("titles"):
+        name = {PAG[i][0]: i for i in PAG}
+        return {"query": {"pages": [pg(name[t]) if t in name else {"title": t, "missing": True} for t in g("titles").split("|")]}}
+    if g("list") == "categorymembers": return {"query": {"categorymembers": [{"title": t} for t in CATS[g("cmtitle")][1]]}}
+    if g("generator"): return {"query": {"pages": [pg(i) for i in CATS[g("gcmtitle")][0]]}}
+    if g("revids"):
+        r = int(g("revids")); return {"query": {"pages": [{"revisions": [{"slots": {"main": {"content": rev(r // 100, r)}}}]}]}}
+    if g("titles"):
+        i = next(i for i in PAG if PAG[i][0] == g("titles"))
+        return {"query": {"pages": [{"revisions": [{"revid": i * 100 + n, "timestamp": f"{2004 + n}-03-01T00:00:00Z"} for n in range(10)]}]}}
+    if g("pageids"): return {"curtimestamp": "2026-12-23T00:00:00Z", "query": {"pages": [pg(int(g("pageids")))]}}
+    return {"error": {"code": "x", "info": "onbekende vraag"}}
+def pg(i): return {"pageid": i, "title": PAG[i][0], "revisions": [{"revid": REV[i], "slots": {"main": {"content": PAG[i][1]}}}]}
+def ai(b):
+    assert b["tools"][0]["name"] == "deliver_answer" and b["tools"][1]["type"] == "web_search_20250305"
+    t = b["messages"][0]["content"]
+    sentence = json.loads(t[t.index("{"):])["sentence"]
+    if sentence == Z1 and len(b["messages"]) == 1:  # also tests the continuation after a pause
+        return {"stop_reason": "pause_turn", "content": [{"type": "text", "text": "Ik zoek."}], "usage": {"input_tokens": 10, "output_tokens": 5}}
+    return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "a", "name": "deliver_answer", "input": verdict(sentence)}], "usage": {"input_tokens": 100, "output_tokens": 50}}
+def instruction(t):
+    PROMPTS.append(t)
+    if "Choose the right titles" in t:
+        w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; assert "[Mercurius]" in w["links"][0]["context"], w
+        return {"answers": [{"nr": 0, "title": "Mercurius (planeet)", "reason": "draait om de zon"}, {"nr": 1, "title": "Verzonnen", "reason": "x"}]}
+    if "Write descriptions for Wikidata" in t: return {"descriptions": [{"title": "Gent", "description": "stad in Oost-Vlaanderen, België."}, {"title": "Onbekend", "description": "x"}]}
+    if "Check this article" in t:
+        return {"points": [{"kind": "neutrality", "quote": "Brugge is netjes.", "explanation": "Netjes is een waardeoordeel.", "instruction": "Beschrijf wat Brugge is, zonder oordeel."}, {"kind": "readability", "quote": "staat er niet", "explanation": "Verzonnen punt", "instruction": ""}, {"kind": "missing", "quote": "", "explanation": "Er staat niets over de geschiedenis.", "instruction": "x"}]}
+    if "Help with this new article" in t:
+        w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; v = w["question_from_the_editor"]
+        if v.startswith(("Zoek", "Find")): return {"answer": "Ik vond een jaarverslag.", "kind": "none", "sources": [{"url": "http://127.0.0.1:%d/bron" % P, "title": "Jaarverslag 2025", "why": "noemt het aantal haltes"}]}
+        if v.startswith(("Schrijf", "Write")):
+            assert "In 2025 telde het net 52 haltes" in w["sources"][0]["text"] and w["sources"][0]["marker"] == "⟦B1⟧", w
+            return {"answer": "Hier is een eerste versie.", "kind": "full", "wikitext": "'''Testtram''' is een [[tram]]net in [[Gent]] en [[Nergenshuizen]].⟦B1⟧<ref>verzonnen</ref> In 2025 telde het 52 haltes.⟦B1⟧ Het bestaat sinds 1887.⟦B7⟧"}
+        assert "⟦B1⟧" in w["current_text"] and "<ref" not in w["current_text"] and len(w["conversation_so_far"]) >= 4, w
+        return {"answer": "Korter gemaakt.", "kind": "edits", "edits": [{"old": "is een", "updated": "vormt een"}]}
+    if "Translate this section" in t:
+        w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; s = w["section"]; assert "<ref" not in s and "{{" not in s, s
+        if "1972" in s: assert "tramlijn" in w["already_translated_for_terms"]; return {"translation": "== Geschiedenis ==\nDe lijn werd in 1973 met 5,5 km verlengd.", "doubts": ["'extended' kan ook 'uitgebreid' zijn."]}
+        assert "[[Tram|tram]]" in s and "Nowhere" in s and "Local.png" not in s, s
+        return {"translation": "De '''Voorbeeldtram''' is een tramlijn, een [[Tram|tram]] in [[Gent|Gent]], geopend in 1950.⟦1⟧ Hij heeft 12 haltes bij [[Nergens]].", "doubts": []}
+    if "Judge this edit" in t:
+        w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]
+        if "HAHA" in w["added_lines"]: assert w["removed_lines"] == "Sinds 1950.", w; return {"verdict": "vandalism", "explanation": "De regel over 1950 is vervangen door onzin.", "message": ""}
+        return {"verdict": "goodfaith", "explanation": "Er is een mening toegevoegd.", "message": "Hallo, bedankt voor je bijdrage. Een mening hoort niet in een artikel."}
+    if "Carry out the instruction" not in t: return None
+    w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]
+    if "netjes" in w["wikitext"]:
+        return {"edits": [{"old": "is netjes", "updated": "is een stad", "reason": "neutrale formulering"}, {"old": "does not exist", "updated": "x", "reason": "y"}], "comment": ""}
+    return {"edits": [], "comment": "De opdracht is niet van toepassing."}
+def verdict(sentence):
+    if sentence == Z1: o = dict(verdict="outdated", reason="De jaarcijfers noemen een ander aantal haltes.", kind="refresh", new_sentence=Z1.replace("telt momenteel 40", "telde in 2025 52"), source_url=f"http://127.0.0.1:{P}/bron", source_title="Jaarverslag 2025", source_publisher="Voorbeeldtram", source_quote="In 2025 telde het net 52 haltes")
+    elif sentence == Z2: o = dict(verdict="outdated", reason="De verwachte datum ligt in het verleden. Ik vond geen bron voor de verschijning zelf.", kind="date", new_sentence="De nieuwe versie was aangekondigd voor 2009.")
+    else: o = dict(verdict="outdated", reason="Een recentere pagina noemt een ander aantal.", kind="refresh", new_sentence="Het pakket werd in 2025 door 900 bedrijven gebruikt.", source_url=f"http://127.0.0.1:{P}/bron", source_title="Klanten", source_quote="900 bedrijven gebruiken het pakket in 2025")
+    return o
+SYSTEM = []
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, o, kind="application/json"):
+        d = o.encode() if isinstance(o, str) else json.dumps(o).encode()
+        self.send_response(200); self.send_header("content-type", kind + "; charset=utf-8"); self.send_header("content-length", str(len(d))); self.end_headers(); self.wfile.write(d)
+    def do_GET(self):
+        u = urlparse(self.path)
+        if u.path == "/bron": return self.send("<title>Jaarverslag 2025</title><p>In 2025 telde het net <b>52</b>&nbsp;haltes.</p>" + "<p>Gewone woorden over het jaar.</p>" * 9, "text/html")
+        if u.path == "/dood": self.send_response(404); self.end_headers(); return
+        if u.path == "/archief":
+            assert parse_qs(u.query).get("timestamp") in (["2009"], None)
+            return self.send({"archived_snapshots": {"closest": {"available": True, "status": "200", "timestamp": "20090601120000", "url": "http://web.archive.org/web/20090601120000/http://x/dood"}}})
+        if u.path == "/diep/pagina": self.send_response(302); self.send_header("location", "/"); self.end_headers(); return
+        if u.path == "/": return self.send("<p>Start</p>", "text/html")
+        if u.path == "/iabot/index.php":
+            g = parse_qs(u.query); IAB.append(self.path)
+            return self.send("<h1>IABot</h1><textarea name=pagelist></textarea><input name=pagesearch value='%s'>" % g.get("pagesearch", [""])[0], "text/html")
+        if u.path == "/query/1234/result/latest/0/json": return self.send({"meta": {}, "headers": ["page_namespace", "page_title", "aantal_links"], "rows": [[0, "Gent", 3], [0, "Brugge", 1]]})
+        if u.path == "/iabot-log": return self.send(IAB)
+        if u.path == "/iabot-klaar": IABREV["Gent"] = 1; return self.send({})
+        if u.path == "/wd": return self.send(wd({k: v[0] for k, v in parse_qs(u.query).items()}))
+        if u.path == "/prompts": return self.send(PROMPTS)
+        if u.path == "/bericht": TALK[:] = [TALK[0] + 1, "Moderator", "Stop even"]; return self.send({})
+        if u.path == "/bewerk_leuven": PAG[15][1] += "\nExtra definitif."; REV[15] += 1; return self.send({})
+        if u.path.startswith("/ander/"): return self.send(other(u.path.split("/")[2], {k: v[0] for k, v in parse_qs(u.query).items()}))
+        if u.path == "/edits": return self.send(EDITS)
+        if u.path == "/systeem": return self.send(SYSTEM)
+        if u.path == "/limiet": QUOTA.append(1); return self.send({})
+        if u.path == "/routes": return self.send(ROUTES)
+        if u.path == "/verander": PAG[2][1] = PAG[2][1].replace("verschijnen", "uitkomen"); return self.send({})
+        self.send(q({k: v[0] for k, v in parse_qs(u.query).items()}))
+    def claude_code(self, b):
+        """Streaming, as the real Claude Code CLI asks for."""
+        ROUTES.append("claude_code")
+        if QUOTA:
+            d = json.dumps({"type": "error", "error": {"type": "rate_limit_error", "message": "quota"}}).encode()
+            self.send_response(429); self.send_header("x-should-retry", "false"); self.send_header("content-length", str(len(d))); self.end_headers(); return self.wfile.write(d)
+        assert {t["name"] for t in b["tools"]} <= {"StructuredOutput", "DeferredToolPlaceholder", "WebSearch"}, b["tools"]
+        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", ""))
+        o = instruction(t) or verdict(json.JSONDecoder().raw_decode(t[t.index("{"):])[0]["sentence"])
+        ev = [{"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": b["model"], "content": [], "stop_reason": None, "usage": {"input_tokens": 100, "output_tokens": 1}}},
+              {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "toolu_1", "name": "StructuredOutput", "input": {}}},
+              {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": json.dumps(o)}},
+              {"type": "content_block_stop", "index": 0}, {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 50}}, {"type": "message_stop"}]
+        self.send("".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in ev), "text/event-stream")
+    def do_HEAD(self): self.send_response(404); self.end_headers()
+    def do_POST(self):
+        b = self.rfile.read(int(self.headers["content-length"])).decode()
+        if self.path == "/sparql":
+            v = parse_qs(b)["query"][0]; assert "FILTER NOT EXISTS { ?item wdt:P18 [] }" in v and "json" in self.headers["accept"], v
+            return self.send({"results": {"bindings": [{"article": {"type": "uri", "value": "https://nl.wikipedia.org/wiki/Gent"}}, {"article": {"type": "uri", "value": "https://nl.wikipedia.org/wiki/Damme_%28stad%29"}}]}})
+        if self.path.startswith("/ander/"): return self.send(other(self.path.split("/")[2], {k: v[0] for k, v in parse_qs(b).items()}))
+        if self.path == "/wd": return self.send(wd({k: v[0] for k, v in parse_qs(b).items()}))
+        if self.path == "/risico":
+            v = json.loads(b); assert v["lang"] in ("nl", "fr"); k = {3103: .97, 3202: .71, 3302: .08}[v["rev_id"]]
+            return self.send({"output": {"prediction": k > .5, "probabilities": {"true": k, "false": 1 - k}}})
+        if self.path.startswith("/v1/messages"): SYSTEM.append(json.dumps(json.loads(b).get("system"), ensure_ascii=False))
+        if self.path.startswith("/v1/messages") and json.loads(b).get("stream"): return self.claude_code(json.loads(b))
+        if self.path == "/v1/messages": ROUTES.append("api")
+        self.send(ai(json.loads(b)) if self.path == "/v1/messages" else q({k: v[0] for k, v in parse_qs(b).items()}))
+ThreadingHTTPServer(("127.0.0.1", P), H).serve_forever()

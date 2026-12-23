@@ -1,99 +1,99 @@
-//! InternetArchiveBot starten in een eigen venster. IABot laat één pagina alleen via zijn website verwerken,
-//! met aanmelding bij Wikimedia; daarom vult de app de titels in en klikt de gebruiker zelf.
-use crate::{wiki::Wiki, Res, Staat};
+//! Starts InternetArchiveBot in its own window. IABot only processes a single page through its website,
+//! with a Wikimedia login; so the app fills in the titles and the user clicks.
+use crate::{wiki::Wiki, Res, AppState};
 use serde::{Deserialize, Serialize};
 use tauri::{webview::PageLoadEvent, AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use url::Url;
 
-const SLEUTEL: &str = "iabot_basis";
+const KEY: &str = "iabot_base";
 
-fn thuis() -> String {
+fn home() -> String {
     std::env::var("WIKIMANITAS_IABOT").ok().filter(|_| cfg!(debug_assertions)).unwrap_or_else(|| "https://iabot.wmcloud.org/index.php".into())
 }
 
-/// Eén pagina gaat naar het formulier voor één pagina, meer pagina's worden een opdracht in de wachtrij.
-pub fn adres(basis: &str, wiki: &str, titels: &[String]) -> Res<Url> {
-    let mut u = Url::parse(basis).map_err(|e| e.to_string())?;
-    match titels {
-        [] => return Err("Kies eerst minstens één pagina.".into()),
+/// One page goes to the single-page form, several pages become a job in the queue.
+pub fn address(base: &str, wiki: &str, titles: &[String]) -> Res<Url> {
+    let mut u = Url::parse(base).map_err(|e| e.to_string())?;
+    match titles {
+        [] => return Err("Choose at least one page first.".into()),
         [een] => { u.query_pairs_mut().append_pair("page", "runbotsingle").append_pair("wiki", wiki).append_pair("pagesearch", een); }
         _ => { u.query_pairs_mut().append_pair("page", "runbotqueue").append_pair("wiki", wiki); }
     }
     Ok(u)
 }
 
-/// Alleen IABot en Wikimedia openen in het venster; de rest gaat naar de gewone browser.
-pub fn mag(u: &Url, basis: &str) -> bool {
-    let thuis = Url::parse(basis).ok();
-    if thuis.is_some_and(|t| t.origin() == u.origin()) || u.as_str() == "about:blank" {
+/// Only IABot and Wikimedia open in this window; everything else goes to the normal browser.
+pub fn mag(u: &Url, base: &str) -> bool {
+    let home = Url::parse(base).ok();
+    if home.is_some_and(|t| t.origin() == u.origin()) || u.as_str() == "about:blank" {
         return true;
     }
     u.scheme() == "https" && u.host_str().is_some_and(|h| ["wikimedia.org", "wikipedia.org", "mediawiki.org"].iter().any(|d| h == *d || h.ends_with(&format!(".{d}"))))
 }
 
-fn vraagt(u: &Url, sleutel: &str, waarde: &str) -> bool {
-    u.query_pairs().any(|(k, v)| k == sleutel && v == waarde)
+fn asks(u: &Url, key: &str, value: &str) -> bool {
+    u.query_pairs().any(|(k, v)| k == key && v == value)
 }
 
-fn sleutel(i: &crate::db::Instellingen) -> String {
-    i.ander.as_ref().map_or_else(|| SLEUTEL.to_string(), |a| format!("{SLEUTEL}:{}", a.host))
+fn key(i: &crate::db::Settings) -> String {
+    i.other.as_ref().map_or_else(|| KEY.to_string(), |a| format!("{KEY}:{}", a.host))
 }
 
 #[derive(Serialize, Deserialize)]
-struct Basis {
-    titel: String,
+struct Base {
+    title: String,
     rev: i64,
 }
 #[derive(Serialize)]
-pub struct Bewerkt {
-    titel: String,
-    oud: i64,
-    nieuw: i64,
-    gebruiker: String,
-    samenvatting: String,
+pub struct Edited {
+    title: String,
+    old: i64,
+    updated: i64,
+    user: String,
+    summary: String,
 }
 
 #[tauri::command]
-pub async fn iabot_openen(app: AppHandle, s: State<'_, Staat>, wiki: String, tekst: String, browser: bool) -> Res<String> {
-    let i = s.db().instellingen()?.voor(&wiki)?;
-    if i.proefmodus {
-        return Err("IABot slaat zelf op bij Wikipedia, zonder voorstel vooraf. Zet eerst de proefmodus uit bij Instellingen.".into());
+pub async fn iabot_open(app: AppHandle, s: State<'_, AppState>, wiki: String, text: String, browser: bool) -> Res<String> {
+    let i = s.db().settings()?.before(&wiki)?;
+    if i.testmode {
+        return Err("IABot saves to Wikipedia itself, without a proposal. First switch off test mode in Settings.".into());
     }
-    let mut titels = crate::werkbank::titels_uit(&tekst);
-    let mut gezien = std::collections::HashSet::new();
-    titels.retain(|t| gezien.insert(t.clone()));
-    if titels.len() > 5000 {
-        return Err("IABot aanvaardt hoogstens 5000 pagina's per opdracht, en 500 als je minder dan 1000 bewerkingen hebt.".into());
+    let mut titles = crate::workbench::titles_out(&text);
+    let mut seen = std::collections::HashSet::new();
+    titles.retain(|t| seen.insert(t.clone()));
+    if titles.len() > 5000 {
+        return Err("IABot accepts at most 5000 pages per job, and 500 if you have fewer than 1000 edits.".into());
     }
-    let basis = thuis();
-    let u = adres(&basis, &i.site(), &titels)?;
-    let revs = Wiki::nieuw(&i.api_url, &i.gebruiker)?.revisies(&titels).await?;
-    let ontbreekt: Vec<&str> = titels.iter().filter(|t| !revs.contains_key(*t)).map(String::as_str).collect();
-    if !ontbreekt.is_empty() {
-        return Err(format!("Deze pagina's bestaan niet: {}.", ontbreekt.iter().take(10).copied().collect::<Vec<_>>().join(", ")));
+    let base = home();
+    let u = address(&base, &i.site(), &titles)?;
+    let revs = Wiki::new(&i.api_url, &i.user)?.revisions(&titles).await?;
+    let missing: Vec<&str> = titles.iter().filter(|t| !revs.contains_key(*t)).map(String::as_str).collect();
+    if !missing.is_empty() {
+        return Err(format!("These pages do not exist: {}.", missing.iter().take(10).copied().collect::<Vec<_>>().join(", ")));
     }
-    let start: Vec<Basis> = titels.iter().map(|t| Basis { titel: t.clone(), rev: revs[t].0 }).collect();
-    s.db().zet_waarde(&sleutel(&i), &serde_json::to_string(&start).map_err(|e| e.to_string())?)?;
+    let start: Vec<Base> = titles.iter().map(|t| Base { title: t.clone(), rev: revs[t].0 }).collect();
+    s.db().set_value(&key(&i), &serde_json::to_string(&start).map_err(|e| e.to_string())?)?;
     if browser {
         use tauri_plugin_opener::OpenerExt;
         app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())?;
-        return Ok(if titels.len() > 1 { "IABot staat open in je browser. Plak de titels daar in het tekstvak.".into() } else { "IABot staat open in je browser. Start de analyse daar.".into() });
+        return Ok(if titles.len() > 1 { "IABot is open in your browser. Paste the titles in the text field there.".into() } else { "IABot is open in your browser. Start the analysis there.".into() });
     }
-    *s.iabot.lock().unwrap_or_else(|e| e.into_inner()) = if titels.len() > 1 { titels } else { vec![] };
+    *s.iabot.lock().unwrap_or_else(|e| e.into_inner()) = if titles.len() > 1 { titles } else { vec![] };
     if let Some(v) = app.get_webview_window("iabot") {
         v.navigate(u).map_err(|e| e.to_string())?;
         let _ = v.set_focus();
-        return Ok("IABot staat open in een apart venster.".into());
+        return Ok("IABot is open in a separate window.".into());
     }
-    let (app2, basis2) = (app.clone(), basis.clone());
-    // Dit venster staat niet in capabilities, dus de website kan geen opdrachten van de app uitvoeren.
+    let (app2, base2) = (app.clone(), base.clone());
+    // This window is not in capabilities, so the website cannot run commands of the app.
     WebviewWindowBuilder::new(&app, "iabot", WebviewUrl::External(u)).title("IABot").inner_size(1000.0, 760.0)
         .on_navigation(move |u| {
-            // Na het indienen niet nog eens invullen, anders dien je dezelfde lijst per ongeluk twee keer in.
-            if vraagt(u, "action", "submitbotjob") {
-                app2.state::<Staat>().iabot.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            // Do not fill in again after submitting, or you would submit the same list twice by accident.
+            if asks(u, "action", "submitbotjob") {
+                app2.state::<AppState>().iabot.lock().unwrap_or_else(|e| e.into_inner()).clear();
             }
-            if mag(u, &basis) {
+            if mag(u, &base) {
                 return true;
             }
             if matches!(u.scheme(), "http" | "https") {
@@ -103,33 +103,33 @@ pub async fn iabot_openen(app: AppHandle, s: State<'_, Staat>, wiki: String, tek
             false
         })
         .on_page_load(move |v, p| {
-            // Het adres in de titelbalk toont waar je je aanmeldt.
+            // The address in the title bar shows where you log in.
             let _ = v.set_title(&format!("IABot: {}", p.url().host_str().unwrap_or("")));
-            let eigen = Url::parse(&basis2).is_ok_and(|b| b.origin() == p.url().origin());
-            if matches!(p.event(), PageLoadEvent::Finished) && eigen && vraagt(p.url(), "page", "runbotqueue") && !p.url().query_pairs().any(|(k, _)| k == "action") {
-                let t = v.state::<Staat>().iabot.lock().unwrap_or_else(|e| e.into_inner()).join("\n");
+            let own = Url::parse(&base2).is_ok_and(|b| b.origin() == p.url().origin());
+            if matches!(p.event(), PageLoadEvent::Finished) && own && asks(p.url(), "page", "runbotqueue") && !p.url().query_pairs().any(|(k, _)| k == "action") {
+                let t = v.state::<AppState>().iabot.lock().unwrap_or_else(|e| e.into_inner()).join("\n");
                 if !t.is_empty() {
                     let _ = v.eval(format!("(()=>{{const t=document.querySelector('textarea[name=pagelist]');if(t&&!t.value.trim())t.value={}}})()", serde_json::json!(t)));
                 }
             }
         })
-        .build().map_err(|e| format!("Het venster van IABot kon niet openen: {e}"))?;
-    Ok("IABot staat open in een apart venster.".into())
+        .build().map_err(|e| format!("IABot's window could not open: {e}"))?;
+    Ok("IABot is open in a separate window.".into())
 }
 
-/// Welke pagina's zijn gewijzigd sinds IABot gestart werd?
+/// Which pages changed since IABot was started?
 #[tauri::command]
-pub async fn iabot_nakijken(s: State<'_, Staat>, wiki: String) -> Res<Vec<Bewerkt>> {
-    let i = s.db().instellingen()?.voor(&wiki)?;
-    let start: Vec<Basis> = s.db().waarde(&sleutel(&i))?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+pub async fn iabot_check(s: State<'_, AppState>, wiki: String) -> Res<Vec<Edited>> {
+    let i = s.db().settings()?.before(&wiki)?;
+    let start: Vec<Base> = s.db().value(&key(&i))?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
     if start.is_empty() {
-        return Err("Je startte IABot nog niet vanuit deze app.".into());
+        return Err("You have not started IABot from this app yet.".into());
     }
-    let titels: Vec<String> = start.iter().map(|b| b.titel.clone()).collect();
-    let nu = Wiki::nieuw(&i.api_url, &i.gebruiker)?.revisies(&titels).await?;
+    let titles: Vec<String> = start.iter().map(|b| b.title.clone()).collect();
+    let now = Wiki::new(&i.api_url, &i.user)?.revisions(&titles).await?;
     Ok(start.into_iter().filter_map(|b| {
-        let (rev, wie, wat) = nu.get(&b.titel)?.clone();
-        (rev != b.rev).then_some(Bewerkt { titel: b.titel, oud: b.rev, nieuw: rev, gebruiker: wie, samenvatting: wat })
+        let (rev, who, what) = now.get(&b.title)?.clone();
+        (rev != b.rev).then_some(Edited { title: b.title, old: b.rev, updated: rev, user: who, summary: what })
     }).collect())
 }
 
@@ -138,13 +138,13 @@ mod tests {
     use super::*;
     const B: &str = "https://iabot.wmcloud.org/index.php";
     #[test]
-    fn adressen() {
-        assert_eq!(adres(B, "nlwiki", &["A&B c".into()]).unwrap().as_str(), "https://iabot.wmcloud.org/index.php?page=runbotsingle&wiki=nlwiki&pagesearch=A%26B+c");
-        assert!(adres(B, "nlwiki", &["A".into(), "B".into()]).unwrap().as_str().ends_with("?page=runbotqueue&wiki=nlwiki"));
-        assert!(adres(B, "nlwiki", &[]).is_err());
+    fn addresses() {
+        assert_eq!(address(B, "nlwiki", &["A&B c".into()]).unwrap().as_str(), "https://iabot.wmcloud.org/index.php?page=runbotsingle&wiki=nlwiki&pagesearch=A%26B+c");
+        assert!(address(B, "nlwiki", &["A".into(), "B".into()]).unwrap().as_str().ends_with("?page=runbotqueue&wiki=nlwiki"));
+        assert!(address(B, "nlwiki", &[]).is_err());
     }
     #[test]
-    fn navigatie() {
+    fn navigation() {
         let m = |u: &str| mag(&Url::parse(u).unwrap(), B);
         assert!(m("https://iabot.wmcloud.org/x") && m("https://auth.wikimedia.org/nlwiki") && m("https://nl.wikipedia.org/wiki/X"));
         assert!(!m("https://wikimedia.org.voorbeeld.be/") && !m("https://nepwikipedia.org/") && !m("http://nl.wikipedia.org/") && !m("https://web.archive.org/"));

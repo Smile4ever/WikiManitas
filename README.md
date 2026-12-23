@@ -1,4 +1,4 @@
-<img src="merk/logo.svg" width="96" alt="">
+<img src="brand/logo.svg" width="96" alt="">
 
 # WikiManitas
 

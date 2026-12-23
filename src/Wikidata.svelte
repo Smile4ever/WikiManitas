@@ -1,115 +1,115 @@
 <script>
   import { onMount, untrack } from 'svelte';
-  import { stand, zeg, doe } from './stand.svelte.js';
+  import { shared, say, call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
-  import ItemKiezer from './ItemKiezer.svelte';
+  import ItemPicker from './ItemPicker.svelte';
   import { invoke } from '@tauri-apps/api/core';
   let { tab } = $props();
-  // De lijst hoort bij het tabblad, zodat ingevulde tekst blijft staan als je wisselt.
-  untrack(() => { if (!tab.s.rijen) tab.s = { tekst: '', rijen: [], toon: 'werk' }; });
+  // The list belongs to the tab, so that text you filled in stays when you switch.
+  untrack(() => { if (!tab.s.rows) tab.s = { text: '', rows: [], show: 'work' }; });
   const s = $derived(tab.s);
-  let taken = $state([]);
-  let taak = $state(null);
-  let bezig = $state('');
-  let kandidaten = $state({});
-  let zeker = $state('');
-  let isEen = $state({});
-  onMount(async () => (taken = (await doe('taken', { wiki: '' })) ?? []));
-  async function neemOver() { tab.s.tekst = ((await doe('paginas', { id: taak, status: 'wacht' })) ?? []).map((x) => x.titel).join('\n'); }
-  async function lang(cmd, args) {
-    if (stand.bezig) return;
-    stand.bezig = true; stand.voortgang = null;
-    try { return await invoke(cmd, args); } catch (e) { zeg(e, true); } finally { stand.bezig = false; stand.voortgang = null; }
+  let tasks = $state([]);
+  let task = $state(null);
+  let busy = $state('');
+  let candidates = $state({});
+  let sure = $state('');
+  let instanceOf = $state({});
+  onMount(async () => (tasks = (await call('tasks', { wiki: '' })) ?? []));
+  async function takeOver() { tab.s.text = ((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title).join('\n'); }
+  async function runlong(cmd, args) {
+    if (shared.busy) return;
+    shared.busy = true; shared.progress = null;
+    try { return await invoke(cmd, args); } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
   }
-  async function nalopen() {
-    const r = await lang('wd_nalopen', { titels: s.tekst });
+  async function audit() {
+    const r = await runlong('wd_audit', { titles: s.text });
     if (!r) return;
-    tab.s.rijen = r.map((x) => ({ ...x, nl: x.label || (x.id ? x.titel.split(' (')[0] : ''), nb: x.beschrijving }));
-    zeg(`${r.length} pagina's nagekeken: ${r.filter((x) => !x.id).length} zonder item, ${r.filter((x) => x.id && !x.label).length} zonder Nederlands label, ${r.filter((x) => x.id && !x.beschrijving).length} zonder Nederlandse beschrijving.`);
+    tab.s.rows = r.map((x) => ({ ...x, nl: x.label || (x.id ? x.title.split(' (')[0] : ''), nb: x.description }));
+    say(`${r.length} pages checked: ${r.filter((x) => !x.id).length} without item, ${r.filter((x) => x.id && !x.label).length} without a Dutch label, ${r.filter((x) => x.id && !x.description).length} without a Dutch description.`);
   }
-  const zonder = $derived(s.rijen.filter((r) => r.id && !r.beschrijving && !r.nb.trim()));
-  const werk = $derived(s.toon === 'alles' ? s.rijen : s.rijen.filter((r) => !r.id || !r.label || !r.beschrijving));
+  const without = $derived(s.rows.filter((r) => r.id && !r.description && !r.nb.trim()));
+  const work = $derived(s.show === 'all' ? s.rows : s.rows.filter((r) => !r.id || !r.label || !r.description));
   async function ai() {
-    const r = await lang('wd_ai', { rijen: zonder.map(({ titel, beschrijving_en }) => ({ titel, beschrijving_en })) });
+    const r = await runlong('wd_ai', { rows: without.map(({ title, description_and }) => ({ title, description_and })) });
     if (!r) return;
-    for (const x of tab.s.rijen) if (r[x.titel] && !x.nb.trim()) { x.nb = r[x.titel]; x.ai = true; }
-    zeg(`${Object.keys(r).length} beschrijvingen voorgesteld. Kijk ze na en bewaar per regel.`);
+    for (const x of tab.s.rows) if (r[x.title] && !x.nb.trim()) { x.nb = r[x.title]; x.ai = true; }
+    say(`${Object.keys(r).length} descriptions suggested. Check them and save per line.`);
   }
-  const nieuwLabel = (r) => r.id && r.nl.trim() && r.nl.trim() !== r.label;
-  const nieuweTekst = (r) => r.id && r.nb.trim() && r.nb.trim() !== r.beschrijving;
-  async function bewaar(r) {
-    bezig = r.titel;
+  const newLabel = (r) => r.id && r.nl.trim() && r.nl.trim() !== r.label;
+  const newText = (r) => r.id && r.nb.trim() && r.nb.trim() !== r.description;
+  async function save(r) {
+    busy = r.title;
     let m;
-    if (nieuwLabel(r) && (m = await doe('wd_zet', { id: r.id, wat: 'label', waarde: r.nl, was: r.label })) && !stand.inst?.proefmodus) r.label = r.nl.trim();
-    if (nieuweTekst(r) && (m = await doe('wd_zet', { id: r.id, wat: 'beschrijving', waarde: r.nb, was: r.beschrijving })) && !stand.inst?.proefmodus) { r.beschrijving = r.nb.trim(); r.ai = false; }
-    bezig = '';
-    if (m) zeg(m);
+    if (newLabel(r) && (m = await call('wd_set', { id: r.id, what: 'label', value: r.nl, was: r.label })) && !shared.inst?.testmode) r.label = r.nl.trim();
+    if (newText(r) && (m = await call('wd_set', { id: r.id, what: 'description', value: r.nb, was: r.description })) && !shared.inst?.testmode) { r.description = r.nb.trim(); r.ai = false; }
+    busy = '';
+    if (m) say(m);
   }
-  async function zoek(r) { kandidaten[r.titel] = (await doe('wd_kandidaten', { titel: r.titel })) ?? []; }
-  async function koppel(r, k) {
-    bezig = r.titel;
-    const m = await doe('wd_zet', { id: k.id, wat: 'koppeling', waarde: r.titel, was: '' });
-    bezig = '';
-    if (m) { zeg(m); if (!stand.inst?.proefmodus) { r.id = k.id; r.nl = r.titel.split(' (')[0]; r.beschrijving_en = k.beschrijving; } }
+  async function find(r) { candidates[r.title] = (await call('wd_candidates', { title: r.title })) ?? []; }
+  async function connect(r, k) {
+    busy = r.title;
+    const m = await call('wd_set', { id: k.id, what: 'connection', value: r.title, was: '' });
+    busy = '';
+    if (m) { say(m); if (!shared.inst?.testmode) { r.id = k.id; r.nl = r.title.split(' (')[0]; r.description_and = k.description; } }
   }
   async function infobox(r) {
-    bezig = r.titel;
-    const id = await doe('los_openen', { wiki: '', titel: r.titel, vers: false, aanmaken: false });
-    bezig = '';
-    if (id) open('pagina', { id, hulp: 'vergelijk' }, r.titel, '');
+    busy = r.title;
+    const id = await call('single_open', { wiki: '', title: r.title, fresh: false, create: false });
+    busy = '';
+    if (id) open('page', { id, help: 'compare' }, r.title, '');
   }
-  async function maak(r) {
-    if (zeker !== r.titel) { zeker = r.titel; return; }
-    zeker = ''; bezig = r.titel;
-    const m = await doe('wd_nieuw', { titel: r.titel, beschrijving: r.nb, isEen: isEen[r.titel]?.id ?? '' });
-    bezig = '';
-    if (m) { zeg(m); const q = /^(Q\d+)/.exec(m)?.[1]; if (q) { r.id = q; r.label = r.nl = r.titel.split(' (')[0]; r.beschrijving = r.nb; } }
+  async function make(r) {
+    if (sure !== r.title) { sure = r.title; return; }
+    sure = ''; busy = r.title;
+    const m = await call('wd_new', { title: r.title, description: r.nb, instanceOf: instanceOf[r.title]?.id ?? '' });
+    busy = '';
+    if (m) { say(m); const q = /^(Q\d+)/.exec(m)?.[1]; if (q) { r.id = q; r.label = r.nl = r.title.split(' (')[0]; r.description = r.nb; } }
   }
 </script>
 
 <section>
-  <div class="kop">
-    <label>Artikelen, één titel per regel<textarea rows="4" bind:value={tab.s.tekst}></textarea></label>
+  <div class="heading">
+    <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
     <div>
-      {#if taken.length}<p class="rij"><label>Of de wachtende pagina's van een taak<select bind:value={taak}>{#each taken as t}<option value={t.id}>{t.naam}</option>{/each}</select></label><button disabled={!taak} onclick={neemOver}>Overnemen</button></p>{/if}
-      <p class="rij"><button class="hoofd" disabled={stand.bezig || !s.tekst.trim()} onclick={nalopen}>Nakijken op Wikidata</button>
-        <button disabled={stand.bezig || !zonder.length} onclick={ai}>AI-beschrijving voor {zonder.length}</button></p>
+      {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={takeOver}>Accept</button></p>{/if}
+      <p class="row"><button class="main" disabled={shared.busy || !s.text.trim()} onclick={audit}>Check on Wikidata</button>
+        <button disabled={shared.busy || !without.length} onclick={ai}>AI description for {without.length}</button></p>
     </div>
   </div>
-  {#if s.rijen.length}
-    <p><label class="toon">Toon<select bind:value={tab.s.toon}><option value="werk">Waar iets ontbreekt</option><option value="alles">Alle pagina's</option></select></label></p>
-    <table><thead><tr><th scope="col">Artikel</th><th scope="col">Nederlands label</th><th scope="col">Nederlandse beschrijving</th><th scope="col"><span class="verborgen">Acties</span></th></tr></thead><tbody>
-      {#each werk as r (r.titel)}<tr>
-        <td><button class="link" onclick={() => doe('open_wiki', { titel: r.titel })}>{r.titel}</button>{#if r.id}<br /><button class="link klein" onclick={() => doe('open_bron', { taal: '', rev: 0, wikidata: r.id })}>{r.id}</button>{/if}</td>
+  {#if s.rows.length}
+    <p><label class="show">Show<select bind:value={tab.s.show}><option value="work">Where something is missing</option><option value="all">All pages</option></select></label></p>
+    <table><thead><tr><th scope="col">Article</th><th scope="col">Dutch label</th><th scope="col">Dutch description</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead><tbody>
+      {#each work as r (r.title)}<tr>
+        <td><button class="link" onclick={() => call('open_wiki', { title: r.title })}>{r.title}</button>{#if r.id}<br /><button class="link minor" onclick={() => call('open_source', { language: '', rev: 0, wikidata: r.id })}>{r.id}</button>{/if}</td>
         {#if r.id}
-          <td><input aria-label="Label van {r.titel}" bind:value={r.nl} class:nieuw={nieuwLabel(r)} /></td>
-          <td><input aria-label="Beschrijving van {r.titel}" bind:value={r.nb} class:nieuw={nieuweTekst(r)} maxlength="250" onkeydown={(e) => { if (e.key === 'Enter' && (nieuwLabel(r) || nieuweTekst(r))) bewaar(r); }} />{#if r.beschrijving_en}<span class="zacht">en: {r.beschrijving_en}</span>{/if}{#if r.ai}<span class="zacht ai">AI-voorstel</span>{/if}</td>
-          <td><button disabled={bezig === r.titel || !(nieuwLabel(r) || nieuweTekst(r))} onclick={() => bewaar(r)}>{stand.inst?.proefmodus ? 'Bewaren (proef)' : 'Bewaren'}</button> <button disabled={bezig === r.titel} onclick={() => infobox(r)}>Infobox vergelijken</button></td>
+          <td><input aria-label="Label of {r.title}" bind:value={r.nl} class:updated={newLabel(r)} /></td>
+          <td><input aria-label="Description of {r.title}" bind:value={r.nb} class:updated={newText(r)} maxlength="250" onkeydown={(e) => { if (e.key === 'Enter' && (newLabel(r) || newText(r))) save(r); }} />{#if r.description_and}<span class="muted">en: {r.description_and}</span>{/if}{#if r.ai}<span class="muted ai">AI suggestion</span>{/if}</td>
+          <td><button disabled={busy === r.title || !(newLabel(r) || newText(r))} onclick={() => save(r)}>{shared.inst?.testmode ? 'Save (test)' : 'Save'}</button> <button disabled={busy === r.title} onclick={() => infobox(r)}>Compare infobox</button></td>
         {:else}
-          <td colspan="2">Niet gekoppeld aan Wikidata.
-            {#if kandidaten[r.titel]}<ul>{#each kandidaten[r.titel] as k}<li><button class="link" onclick={() => doe('open_bron', { taal: '', rev: 0, wikidata: k.id })}>{k.label || k.id}</button> {k.beschrijving} <button class="klein" disabled={bezig === r.titel} onclick={() => koppel(r, k)}>Koppelen</button></li>{:else}<li>Geen bestaand item gevonden.</li>{/each}</ul>
-              <div class="iseen"><ItemKiezer label="Het nieuwe item is een" placeholder="Bijvoorbeeld mens, gemeente of film" bind:gekozen={isEen[r.titel]} /></div>
-              <p class="rij"><label>Beschrijving voor een nieuw item<input bind:value={r.nb} maxlength="250" /></label><button disabled={bezig === r.titel || !isEen[r.titel]} onclick={() => maak(r)}>{zeker === r.titel ? 'Zeker, bestaat nog niet' : 'Nieuw item maken'}</button></p>{/if}</td>
-          <td><button onclick={() => zoek(r)}>Item zoeken</button></td>
+          <td colspan="2">Not linked to Wikidata.
+            {#if candidates[r.title]}<ul>{#each candidates[r.title] as k}<li><button class="link" onclick={() => call('open_source', { language: '', rev: 0, wikidata: k.id })}>{k.label || k.id}</button> {k.description} <button class="minor" disabled={busy === r.title} onclick={() => connect(r, k)}>Link</button></li>{:else}<li>No existing item found.</li>{/each}</ul>
+              <div class="isa_"><ItemPicker label="The new item is a" placeholder="For example human, municipality or film" bind:chosen={instanceOf[r.title]} /></div>
+              <p class="row"><label>Description for a new item<input bind:value={r.nb} maxlength="250" /></label><button disabled={busy === r.title || !instanceOf[r.title]} onclick={() => make(r)}>{sure === r.title ? 'Yes, does not exist yet' : 'Create new item'}</button></p>{/if}</td>
+          <td><button onclick={() => find(r)}>Find item</button></td>
         {/if}
-      </tr>{:else}<tr><td colspan="4">Overal staat al een Nederlands label en een beschrijving.</td></tr>{/each}
+      </tr>{:else}<tr><td colspan="4">Every item already has a Dutch label and description.</td></tr>{/each}
     </tbody></table>
   {/if}
 </section>
 
 <style>
-  section { overflow-y: auto; flex: 1; padding: 14px 20px 24px; border-top: 1px solid var(--rand); font-size: 14px; }
-  .kop { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 26px; align-items: end; }
-  .rij { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  section { overflow-y: auto; flex: 1; padding: 14px 20px 24px; border-top: 1px solid var(--edge); font-size: 14px; }
+  .heading { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 26px; align-items: end; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   p { margin-top: 9px; }
-  .toon { display: inline-flex; gap: 8px; align-items: center; } .toon select { width: auto; }
+  .show { display: inline-flex; gap: 8px; align-items: center; } .show select { width: auto; }
   table { border-collapse: collapse; width: 100%; margin-top: 8px; }
-  th, td { text-align: start; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rand); }
+  th, td { text-align: start; vertical-align: top; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--edge); }
   td:first-child { width: 22%; } td:nth-child(2):not([colspan]) { width: 24%; }
-  .iseen { max-width: 420px; margin-top: 8px; }
-  .nieuw { border-color: var(--accent); background: var(--kies); }
+  .isa_ { max-width: 420px; margin-top: 8px; }
+  .updated { border-color: var(--accent); background: var(--choose); }
   .ai { margin-inline-start: 8px; }
-  .klein { font-size: 13px; padding: 0 8px; } button.link.klein { padding: 0; }
+  .minor { font-size: 13px; padding: 0 8px; } button.link.minor { padding: 0; }
   ul { margin: 5px 0; padding-inline-start: 20px; }
-  @media (max-width: 860px) { .kop { grid-template-columns: 1fr; gap: 8px; } }
+  @media (max-width: 860px) { .heading { grid-template-columns: 1fr; gap: 8px; } }
 </style>

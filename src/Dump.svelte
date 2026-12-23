@@ -1,40 +1,40 @@
 <script>
-  import { nuWiki } from './tabs.svelte.js';
+  import { tabWiki } from './tabs.svelte.js';
   import { invoke } from '@tauri-apps/api/core';
-  import { stand, voerUit, doe, laadInst, zeg } from './stand.svelte.js';
-  // Met een taak-id zoekt dit pagina's voor de lijst; zonder zoekt het verouderde zinnen.
-  let { taak = null, ruimten = [0], klaar } = $props();
-  let pad = $state(stand.inst?.dump_pad ?? '');
-  let v = $state({ bevat: '', niet: '', titel: '', regex: false, hoofdletters: false, doorverwijzingen: false, max: 1000 });
-  async function kies() {
-    try { const p = await invoke('kies_dump'); if (p) { pad = p; await laadInst(); } } catch (e) { zeg(e, true); }
+  import { shared, runCommand, call, loadInst, say } from './shared.svelte.js';
+  // With a task id this looks for pages for the list; without one it looks for outdated sentences.
+  let { task = null, spaces = [0], ready } = $props();
+  let path = $state(shared.inst?.dump_path ?? '');
+  let v = $state({ contains: '', not: '', title: '', regex: false, casesensitive: false, redirects: false, max: 1000 });
+  async function choose() {
+    try { const p = await invoke('choose_dump'); if (p) { path = p; await loadInst(); } } catch (e) { say(e, true); }
   }
-  async function zoek(e) {
+  async function find(e) {
     e.preventDefault();
-    await voerUit('dump_zoeken', { taak, vraag: { ...$state.snapshot(v), pad, ruimten: taak === null ? [0] : $state.snapshot(ruimten) } });
-    await laadInst(); klaar();
+    await runCommand('dump_search', { task, question: { ...$state.snapshot(v), path, spaces: task === null ? [0] : $state.snapshot(spaces) } });
+    await loadInst(); ready();
   }
 </script>
 
-<form onsubmit={zoek}>
-  <label>Dumpbestand<input bind:value={pad} placeholder="nlwiki-…-pages-articles.xml.bz2" required /></label>
-  <p class="rij"><button type="button" onclick={kies}>Bestand kiezen</button> <button type="button" class="link" onclick={() => doe('open_adres', { wat: 'dumps', wiki: nuWiki() })}>Dumps van nlwiki bekijken</button></p>
-  {#if taak !== null}
-    <label>Tekst bevat<input class="mono" bind:value={v.bevat} /></label>
-    <label>Tekst bevat niet<input class="mono" bind:value={v.niet} /></label>
+<form onsubmit={find}>
+  <label>Dump file<input bind:value={path} placeholder="nlwiki-…-pages-articles.xml.bz2" required /></label>
+  <p class="row"><button type="button" onclick={choose}>Choose file</button> <button type="button" class="link" onclick={() => call('open_address', { what: 'dumps', wiki: tabWiki() })}>View Dutch Wikipedia dumps</button></p>
+  {#if task !== null}
+    <label>Text contains<input class="mono" bind:value={v.contains} /></label>
+    <label>Text does not contain<input class="mono" bind:value={v.not} /></label>
   {/if}
-  <label>{taak === null ? 'Alleen titels met' : 'Titel bevat'}<input class="mono" bind:value={v.titel} /></label>
-  <label class="vink"><input type="checkbox" bind:checked={v.regex} /> Reguliere expressies</label>
-  <label class="vink"><input type="checkbox" bind:checked={v.hoofdletters} /> Hoofdlettergevoelig</label>
-  {#if taak !== null}<label class="vink"><input type="checkbox" bind:checked={v.doorverwijzingen} /> Ook doorverwijzingen</label>{/if}
-  <label>Hoogstens zoveel pagina's vinden<input type="number" min="1" max="100000" bind:value={v.max} required /></label>
-  <p><button class="hoofd" disabled={stand.bezig}>Dump doorzoeken</button></p>
-  <p class="zacht">Kies een bestand met "pages-articles" in de naam. Uitpakken is niet nodig.</p>
+  <label>{task === null ? 'Only titles with' : 'Title contains'}<input class="mono" bind:value={v.title} /></label>
+  <label class="checkrow"><input type="checkbox" bind:checked={v.regex} /> Regular expressions</label>
+  <label class="checkrow"><input type="checkbox" bind:checked={v.casesensitive} /> Case sensitive</label>
+  {#if task !== null}<label class="checkrow"><input type="checkbox" bind:checked={v.redirects} /> Include redirects</label>{/if}
+  <label>Find at most this many pages<input type="number" min="1" max="100000" bind:value={v.max} required /></label>
+  <p><button class="main" disabled={shared.busy}>Search dump</button></p>
+  <p class="muted">Choose a file with "pages-articles" in its name. No need to unpack it.</p>
 </form>
 
 <style>
   label { display: block; margin-top: 9px; }
-  .vink { display: flex; margin-top: 5px; }
+  .checkrow { display: flex; margin-top: 5px; }
   p { margin-top: 9px; font-size: 14px; }
-  .rij { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
 </style>

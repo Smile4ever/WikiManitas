@@ -1,0 +1,146 @@
+<script>
+  import { nl } from './i18n.js';
+  import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
+  import { onMount } from 'svelte';
+  import { shared, say, call, runCommand } from './shared.svelte.js';
+  import { alreadyOpen, open } from './tabs.svelte.js';
+  import TranslatePart from './TranslatePart.svelte';
+  let { tab } = $props();
+  const LANGUAGES = [['en', 'English'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish'], ['it', 'Italian']];
+  let list = $state([]);
+  let v = $state(null);
+  let updated = $state({ input: '', language: 'en' });
+  let sureDropped = $state(null);
+  let sandbox = $state(true);
+  let summary = $state('');
+  let ownSam = false;
+  let example = $state('');
+  let busy = $state(false);
+
+  async function load() {
+    if (!tab.s.id) { v = null; list = (await call('translations')) ?? []; return; }
+    try {
+      const r = await invoke('translation', { id: tab.s.id });
+      v = r; tab.name = r.article ? r.source : r.title;
+    } catch { tab.s = {}; await load(); }
+  }
+  onMount(() => {
+    load();
+    // Update one section, so that text you type elsewhere stays.
+    const u = listen('translated', async (e) => {
+      if (!v?.parts.some((d) => d.id === e.payload)) return;
+      const r = await invoke('translation', { id: v.id }).catch(() => null);
+      const d = r?.parts.find((x) => x.id === e.payload);
+      const n = v?.parts.findIndex((x) => x.id === e.payload) ?? -1;
+      if (d && n >= 0 && !v.parts[n].text.trim()) v.parts[n] = d;
+    });
+    return () => u.then((f) => f());
+  });
+  function choose(id) { if (!alreadyOpen(id, tab.id)) { tab.s = { id }; load(); } }
+  async function begin(e) {
+    e.preventDefault();
+    if (shared.busy) return;
+    shared.busy = true; shared.progress = null;
+    let id;
+    try { id = await invoke('translate_new', { input: updated.input, language: updated.language, article: null }); say(''); } catch (x) { say(x, true); }
+    shared.busy = false; shared.progress = null;
+    if (id) choose(id);
+  }
+  async function dropped(id) {
+    if (sureDropped !== id) { sureDropped = id; return; }
+    sureDropped = null; await call('translate_dropped', { id }); await load();
+  }
+  const empty = $derived(v?.parts.filter((d) => !d.text.trim()) ?? []);
+  const ready = $derived(v?.parts.filter((d) => d.checked && d.text.trim()).length ?? 0);
+  const all = $derived(!!v && ready === v.parts.length);
+  const target = $derived(!v ? '' : sandbox ? nl(`Gebruiker:${v.account}/${v.title}`) : v.title);
+  const ai = $derived(v?.parts.some((d) => d.ai && d.text.trim()));
+  $effect(() => {
+    if (!v || ownSam) return;
+    summary = nl(`Vertaald vanaf [[:${v.language}:${v.source}]], versie ${v.rev}${ai ? `; AI-ontwerp, ${all ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}` : ''}`);
+  });
+  const lost = $derived(!v ? [] : [['Links without a Dutch article, now plain text', v.losses.links], ['Templates that Dutch Wikipedia does not have', v.losses.templates], ['Categories without a Dutch equivalent', v.losses.categories], ['Images that are not on Commons', v.losses.files]].filter((x) => x[1].length));
+  let titleTimer;
+  function title() { clearTimeout(titleTimer); titleTimer = setTimeout(() => { call('translate_title', { id: v.id, title: v.title }); tab.name = v.title || 'Translation'; }, 300); }
+  async function translateAi(parts) { await runCommand('translate_ai', { id: v.id, parts }); }
+  async function showExample() {
+    if (example) { example = ''; return; }
+    busy = true;
+    const r = await call('translate_example', { id: v.id, title: v.title });
+    busy = false;
+    if (r) example = `<style>body{font:15px/1.6 sans-serif;color:#202122;background:#fff;margin:16px;overflow-wrap:anywhere}a{color:#36c;text-decoration:none;pointer-events:none}a.new{color:#d73333}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #a2a9b1;padding:4px 8px}</style>${r.replace(/(src(?:set)?=")\/\//g, '$1https://')}`;
+  }
+  async function toArticle() {
+    busy = true;
+    // The sections save themselves after a short delay.
+    await new Promise((r) => setTimeout(r, 450));
+    const r = await call('article_translation', { id: v.article, translation: v.id });
+    busy = false;
+    if (r) { open('article', { id: v.article }); say(r); }
+  }
+  async function place() {
+    busy = true;
+    await invoke('translate_title', { id: v.id, title: v.title }).catch(() => {});
+    const r = await call('translate_place', { id: v.id, sandbox, summary });
+    busy = false;
+    if (r) { say(r); const n = await call('translation', { id: v.id }); if (n) v.placed = n.placed; }
+  }
+</script>
+
+{#if v}
+  <div class="role">
+    <div class="heading">
+      {#if !v.article}<label class="title">Title on Dutch Wikipedia<input bind:value={v.title} oninput={title} /></label>{/if}
+      <p>Source: <button class="link" onclick={() => call('open_source', { language: v.language, rev: v.rev, wikidata: '' })}>{v.source}</button> ({v.language}). {ready} of {v.parts.length} sections checked.</p>
+      {#if v.existing}<p class="block caution">There is already a Dutch article: <button class="link" onclick={() => call('open_wiki', { title: v.existing })}>{v.existing}</button>. Better to expand that one.</p>{/if}
+      <p class="block">Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. Use an AI draft as a rough version, check the sources and rewrite where needed.</p>
+      {#if lost.length}<details><summary>Not accepted</summary>{#each lost as [n, xs]}<p><strong>{n}:</strong> {xs.join(', ')}</p>{/each}</details>{/if}
+      <p class="row">{#if empty.length}<button class="main" disabled={shared.busy} onclick={() => translateAi(empty.map((d) => d.id))}>AI draft for {empty.length} empty {empty.length === 1 ? 'section' : 'sections'}</button>{/if}<button disabled={busy || empty.length === v.parts.length} aria-pressed={!!example} onclick={showExample}>{example ? 'Close preview' : 'Preview'}</button></p>
+    </div>
+    {#if example}<iframe title="Preview of {v.title}" sandbox="" srcdoc={example}></iframe>
+    {:else}{#each v.parts as d, n (d.id + (d.ai ? 'a' : ''))}<TranslatePart bind:d={v.parts[n]} ai={() => translateAi([d.id])} />{/each}{/if}
+  </div>
+  {#if v.article}
+  <footer><button class="main" disabled={busy || !ready} onclick={toArticle}>Put checked sections into the article</button><span class="muted">The article gets the required attribution right away.</span></footer>
+  {:else}
+  <footer>
+    <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox under my user page</option><option value={false} disabled={!all}>Article{all ? '' : ' (check everything first)'}</option></select></label>
+    <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSam = true)} maxlength="480" /></label>
+    <button class="main" disabled={busy || !summary.trim() || !v.title.trim() || empty.length === v.parts.length || (!sandbox && !all)} onclick={place}>{v.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
+    {#if v.placed[v.title] && v.wikidata}<button onclick={() => call('open_source', { language: '', rev: 0, wikidata: v.wikidata })}>Link on Wikidata</button>{/if}
+    <span class="muted">Becomes {target}</span>
+  </footer>{/if}
+{:else if !tab.s.id}
+  <section>
+    <h2>Translate article</h2>
+    <form onsubmit={begin}>
+      <label>Address or title of the source article<input bind:value={updated.input} required placeholder="https://en.wikipedia.org/wiki/..." /></label>
+      <label>Language, if you give a title<select bind:value={updated.language}>{#each LANGUAGES as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
+      <p><button class="main" disabled={shared.busy || !updated.input.trim()}>Get source</button></p>
+    </form>
+    <p class="muted">The app converts links, categories, images and citation templates. After that you translate yourself, or ask for an AI draft per section.</p>
+    {#if list.length}
+      <h3>Your translations</h3>
+      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => choose(x.id)}>{x.title}</button> <span class="muted">from {x.language}: {x.source}, {x.ready} of {x.total} checked</span> <button class="minor" onclick={() => dropped(x.id)}>{sureDropped === x.id ? 'Yes, delete' : 'Remove'}</button></li>{/each}</ul>
+    {/if}
+  </section>
+{/if}
+
+<style>
+  .role { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--edge); padding: 14px 20px 24px; }
+  .heading { max-width: 900px; font-size: 14px; }
+  .heading p, details { margin-top: 9px; }
+  .title input { font-size: 18px; font-weight: 600; margin-top: 3px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  iframe { width: 100%; height: 62vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 14px; }
+  footer { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: end; padding: 9px 20px 11px; border-top: 1px solid var(--edge); font-size: 14px; }
+  .sam { flex: 1 1 320px; }
+  section { overflow-y: auto; flex: 1; padding: 26px; border-top: 1px solid var(--edge); }
+  section form, section > p { max-width: 520px; }
+  section label { display: block; margin-top: 10px; }
+  section p { margin-top: 12px; }
+  h2 { font-size: 21px; } h3 { font-size: 16px; margin-top: 24px; }
+  ul { margin: 6px 0; padding-inline-start: 20px; } li { margin-top: 6px; }
+  .minor { padding: 1px 9px; font-size: 13px; }
+</style>

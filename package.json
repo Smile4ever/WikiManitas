@@ -10,7 +10,7 @@
     "build": "vite build",
     "tauri": "tauri",
     "start": "tauri dev",
-    "i18n": "node sleutels.mjs",
+    "i18n": "node i18n-keys.mjs",
     "quick": "tauri build --debug --no-bundle",
     "release": "tauri build"
   },

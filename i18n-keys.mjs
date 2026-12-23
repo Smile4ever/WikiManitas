@@ -1,0 +1,23 @@
+// Collects all translatable texts: from the screens, from src/*.js and the messages of the core (i18n-core.txt).
+// node i18n-keys.mjs         checks whether every language is complete
+// node i18n-keys.mjs list    shows the numbered list
+// Rare messages of the core only have a Dutch translation; other languages show them in English.
+import { readFileSync as read, readdirSync } from 'node:fs';
+import { translate, keys } from './i18n-plugin.js';
+// Names and codes that are the same in every language.
+const FIXED = new Set(['WikiManitas', 'handy tools for Wikipedia editors', 'Wikidata', 'Wikipedia', 'AI', 'Esc', 'Regex', 'InternetArchiveBot', 'User@wikimanitas', 'en: {0}', 'AI: {0}', 'nlwiki-…-pages-articles.xml.bz2']);
+for (const f of readdirSync('src').filter((x) => x.endsWith('.svelte')).sort()) translate(read(`src/${f}`, 'utf8'), f);
+for (const m of read('src/tabs.svelte.js', 'utf8').matchAll(/\b_t\('((?:[^'\\]|\\.)*)'/g)) keys.set(m[1], 'tabs');
+export const list = [...new Set([...keys.keys(), ...read('i18n-core.txt', 'utf8').split('\n').filter(Boolean)])].filter((k) => !FIXED.has(k));
+if (process.argv[2] === 'list') list.forEach((k, i) => console.log(i + 1, k));
+else if (process.argv[1]?.endsWith('i18n-keys.mjs')) {
+  let wrong = 0;
+  const slots = (s) => (s.match(/\{\d+\}/g) ?? []).sort().join();
+  for (const f of readdirSync('src/languages')) {
+    const w = JSON.parse(read(`src/languages/${f}`, 'utf8'));
+    const missing = list.filter((k) => !w[k]), bad = Object.keys(w).filter((k) => slots(k) !== slots(w[k]));
+    wrong += missing.length + bad.length;
+    console.log(f, `${list.length - missing.length} of ${list.length}`, missing.length ? `missing: ${missing.slice(0, 5).join(' / ')}` : '', bad.length ? `wrong placeholders: ${bad.slice(0, 5).join(' / ')}` : '');
+  }
+  process.exit(wrong ? 1 : 0);
+}
