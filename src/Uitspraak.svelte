@@ -45,7 +45,7 @@
     {#if keuze === '+'}<label>Adres van een bron<input type="url" bind:value={eigen.url} required /></label><label>Titel<input bind:value={eigen.titel} /></label>
     {:else if keuze}<p class="zacht adres">{keuze}</p>{/if}
     <p class="zacht">Kijk zelf na of de bron deze waarde vermeldt. Wikidata toont ze daarna in alle talen.</p>
-    {#if botst}<p class="blok letop">{vb(botst)}</p>{#if e.datatype === 'quantity' && wanneer.trim()}<label class="vink"><input type="checkbox" bind:checked={voorrang} /> Dit is de geldende waarde: geef ze voorrang</label>{/if}{/if}
+    {#if botst}<p class="blok letop" role="alert" {@attach (n) => n.closest('form').scrollIntoView({ block: 'end' })}>{vb(botst)}</p>{#if e.datatype === 'quantity' && wanneer.trim()}<label class="vink"><input type="checkbox" bind:checked={voorrang} /> Dit is de geldende waarde: geef ze voorrang</label>{/if}{/if}
     <p class="rij">
       {#if botst}<button type="button" class="hoofd" disabled={bezig} onclick={() => voegToe(true)}>Toch toevoegen</button>
       {:else}<button class="hoofd" disabled={bezig || (e.bron_nodig && !keuze) || (e.datatype === 'wikibase-item' ? !item : !waarde.trim())}>{stand.inst?.proefmodus ? 'Toevoegen (proef)' : 'Toevoegen op Wikidata'}</button>{/if}
@@ -54,8 +54,9 @@
 </form>
 
 <style>
-  .uitspraak { display: grid; gap: 9px; max-width: 520px; margin-top: 10px; padding: 11px 13px; border: 1px solid var(--rand); border-radius: 7px; background: var(--vlak); }
+  .uitspraak { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 9px 16px; align-items: start; max-width: 760px; margin-top: 10px; padding: 11px 13px; border: 1px solid var(--rand); border-radius: 7px; background: var(--vlak); }
   h3 { font-size: 15px; }
+  h3, p, .vink { grid-column: 1 / -1; }
   p { margin: 0; }
   .rij { display: flex; flex-wrap: wrap; gap: 8px; }
   .adres { overflow-wrap: anywhere; font-size: 13px; }
