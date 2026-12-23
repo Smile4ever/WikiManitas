@@ -4,6 +4,7 @@
   import { listen } from '@tauri-apps/api/event';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { shared, say, call, runCommand } from './shared.svelte.js';
+  import { previewPage } from './preview.js';
   import { alreadyOpen, open } from './tabs.svelte.js';
   import Confirm from './Confirm.svelte';
   import TranslatePart from './TranslatePart.svelte';
@@ -73,7 +74,7 @@
     busy = true;
     const r = await call('translate_example', { id: v.id, title: v.title });
     busy = false;
-    if (r) example = `<style>body{font:15px/1.6 sans-serif;color:#202122;background:#fff;margin:16px;overflow-wrap:anywhere}a{color:#36c;text-decoration:none;pointer-events:none}a.new{color:#d73333}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #a2a9b1;padding:4px 8px}</style>${r.replace(/(src(?:set)?=")\/\//g, '$1https://')}`;
+    if (r) example = previewPage(r);
   }
   async function toArticle() {
     busy = true;

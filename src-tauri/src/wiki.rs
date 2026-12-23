@@ -34,6 +34,29 @@ fn continuation(v: &Value) -> Vec<(String, String)> {
     v["continue"].as_object().map(|o| o.iter().map(|(k, w)| (k.clone(), w.as_str().map_or_else(|| w.to_string(), String::from))).collect()).unwrap_or_default()
 }
 
+/// Where the wiki serves its layout: that of the classic Vector skin, of the wiki itself, and of what is on this page.
+fn style_address(api: &str, html: &str, modules: &Value) -> Option<String> {
+    let mut u = url::Url::parse(api).ok()?;
+    let path = format!("{}load.php", u.path().strip_suffix("api.php")?);
+    u.set_path(&path);
+    // The language also decides the direction of the layout.
+    let head = &html[..html.find('>').unwrap_or(0)];
+    let language = head.split_once("lang=\"").and_then(|(_, r)| r.split_once('"')).map_or("en", |(l, _)| l);
+    let mut m = vec!["skins.vector.styles.legacy", "site.styles"];
+    m.extend(modules.as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter(|x| x.chars().all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c))));
+    u.query_pairs_mut().clear().append_pair("lang", language).append_pair("modules", &m.join("|")).append_pair("only", "styles").append_pair("skin", "vector");
+    Some(u.into())
+}
+/// Addresses in a style sheet are relative to the wiki, but the preview is not there.
+fn full_addresses(css: &str, address: &str) -> String {
+    let origin = url::Url::parse(address).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
+    let mut t = css.replace("</", "<\\/");
+    for q in ["", "\"", "'"] {
+        t = t.replace(&format!("url({q}//"), &format!("url({q}https://")).replace(&format!("url({q}/"), &format!("url({q}{origin}/"));
+    }
+    t
+}
+
 pub struct Wiki {
     http: Client,
     api: String,
@@ -368,14 +391,39 @@ impl Wiki {
 
     /// HTML of a text that is not saved yet.
     pub async fn example(&self, title: &str, text: &str) -> Res<String> {
-        let v = self.question(&[("action", "parse"), ("title", title), ("text", text), ("contentmodel", "wikitext"), ("prop", "text"), ("pst", "1"), ("disableeditsection", "1"), ("disablelimitreport", "1"), ("preview", "1")], true).await?;
-        v["parse"]["text"].as_str().map(String::from).ok_or_else(|| format!("No preview: {}", v["error"]["info"].as_str().unwrap_or("unknown error")))
+        let v = self.question(&[("action", "parse"), ("title", title), ("text", text), ("contentmodel", "wikitext"), ("prop", "text|modules"), ("pst", "1"), ("disableeditsection", "1"), ("disablelimitreport", "1"), ("preview", "1")], true).await?;
+        let html = v["parse"]["text"].as_str().ok_or_else(|| format!("No preview: {}", v["error"]["info"].as_str().unwrap_or("unknown error")))?;
+        Ok(self.styled(html, &v["parse"]["modulestyles"]).await)
     }
 
     /// HTML of a revision that is on the wiki.
     pub async fn revision_html(&self, rev: i64) -> Res<String> {
-        let v = self.read(&[("action", "parse"), ("oldid", &rev.to_string()), ("prop", "text"), ("disableeditsection", "1"), ("disablelimitreport", "1")]).await?;
-        v["parse"]["text"].as_str().map(String::from).ok_or("This revision can no longer be read on Wikipedia.".into())
+        let v = self.read(&[("action", "parse"), ("oldid", &rev.to_string()), ("prop", "text|modules"), ("disableeditsection", "1"), ("disablelimitreport", "1")]).await?;
+        let html = v["parse"]["text"].as_str().ok_or("This revision can no longer be read on Wikipedia.")?;
+        Ok(self.styled(html, &v["parse"]["modulestyles"]).await)
+    }
+
+    /// Puts the wiki's own layout in front of page HTML, so that a preview looks like the article. Without it the interface uses a simple layout.
+    async fn styled(&self, html: &str, modules: &Value) -> String {
+        static KNOWN: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+        let Some(address) = style_address(&self.api, html, modules) else { return html.into() };
+        let known = KNOWN.lock().ok().and_then(|k| k.iter().find(|(a, _)| *a == address).map(|(_, c)| c.clone()));
+        let css = match known {
+            Some(c) => c,
+            None => {
+                let Ok(r) = self.http.get(&address).timeout(Duration::from_secs(10)).send().await else { return html.into() };
+                let is_css = r.headers().get("content-type").and_then(|h| h.to_str().ok()).is_some_and(|h| h.starts_with("text/css"));
+                if !r.status().is_success() || !is_css { return html.into() }
+                let Ok(t) = r.text().await else { return html.into() };
+                let c = full_addresses(&t, &address);
+                if let Ok(mut k) = KNOWN.lock() {
+                    if k.len() >= 20 { k.remove(0); }
+                    k.push((address, c.clone()));
+                }
+                c
+            }
+        };
+        format!("<style data-wiki>{css}</style>{html}")
     }
 
     /// Saves a full page, only if it did not change since `revision`.
@@ -727,5 +775,18 @@ impl Wiki {
             return Err(SESSION_EXPIRED.into());
         }
         Err(format!("Not saved: {}", v["error"]["info"].as_str().or(v["edit"]["info"].as_str()).unwrap_or("Wikipedia refused the edit")))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn layout_of_the_wiki() {
+        let a = style_address("https://ar.wikipedia.org/w/api.php", "<div class=\"x\" lang=\"ar\" dir=\"rtl\">t</div>", &json!(["ext.cite.styles", "a b&c"])).unwrap();
+        assert_eq!(a, "https://ar.wikipedia.org/w/load.php?lang=ar&modules=skins.vector.styles.legacy%7Csite.styles%7Cext.cite.styles&only=styles&skin=vector");
+        assert!(style_address("https://x.org/other", "", &json!(null)).is_none());
+        assert_eq!(full_addresses("a{b:url(/w/i.svg)}c{d:url(\"//u.org/i\")}</style>", &a), "a{b:url(https://ar.wikipedia.org/w/i.svg)}c{d:url(\"https://u.org/i\")}<\\/style>");
     }
 }

@@ -3,6 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { shared, say, call, runCommand } from './shared.svelte.js';
+  import { previewPage } from './preview.js';
   import { open, alreadyOpen } from './tabs.svelte.js';
   import { pagediff } from './pagediff.js';
   import Toolbar from './Toolbar.svelte';
@@ -135,7 +136,7 @@
     viewed = null; busy = true;
     const r = await call('article_example', { title: a.title, text: a.text });
     busy = false;
-    if (r) example = `<style>body{font:15px/1.6 sans-serif;color:#202122;background:#fff;margin:16px;overflow-wrap:anywhere}a{color:#36c;text-decoration:none;pointer-events:none}a.new{color:#d73333}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #a2a9b1;padding:4px 8px}.reference{font-size:.75em}</style>${r.replace(/(src(?:set)?=")\/\//g, '$1https://')}`;
+    if (r) example = previewPage(r);
   }
   const target = $derived(!a ? '' : sandbox ? nl(`Gebruiker:${a.account}/${a.title}`) : a.title);
   const outTranslation = $derived(a?.text.match(/\{\{Bronvermelding anderstalige Wikipedia\|taal=([^|}]+)\|titel=([^|}]+)/));

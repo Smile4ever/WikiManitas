@@ -50,6 +50,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Fixed
 
+- Previews look like the article on Wikipedia, with its images, infoboxes and colours. Most images were missing.
 - Settings you changed but didn't save are still there when you come back from another tab, until you close the app.
 - A double click no longer confirms reverting, deleting a task, starting over, logging out, deleting a draft or translation, clearing a section, accepting an AI proposal over your later changes, or making a new Wikidata item.
 - A result that arrives after you switched to another tab now ends up in the tab that asked for it, instead of the tab you were looking at.
