@@ -4,6 +4,7 @@ import test from 'node:test';
 import { fileText } from '../src/filetext.js';
 import { linkAt } from '../src/linkat.js';
 import { placeNow } from '../src/place.js';
+import { noteAfterRevert } from '../src/summary.js';
 import { singular, singularEnglish } from '../src/singular.js';
 
 test('one thing is singular', () => {
@@ -29,6 +30,12 @@ test('a piece of the text after typing elsewhere', () => {
   assert.equal(now('Een {{Y}} twee'), null);
   assert.deepEqual(placeNow('ab', 'xab', 1, 1), [2, 2]);
 });
+test('a message after a revert is in the language of the wiki', () => {
+  assert.equal(noteAfterRevert('', 'Gent').heading, 'Je wijziging in Gent');
+  assert.equal(noteAfterRevert('de.wikipedia.org', 'Gent').heading, 'Deine Bearbeitung in Gent');
+  assert.deepEqual(noteAfterRevert('ja.wikipedia.org', 'Gent'), { heading: 'Your edit to Gent', text: '' });
+});
+
 test('files in other character sets', async () => {
   const read = (...b) => fileText(new Blob([new Uint8Array(b)]));
   assert.equal(await read(0x43, 0xe9), 'Cé');

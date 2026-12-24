@@ -704,7 +704,7 @@ def other_wikis():
     empty(); a.fill(W, "+"); a.fill("Language code or address", "fr"); a.click("Add"); a.wait("document.querySelector('.wiki select')?.value==='fr.wikipedia.org'", "fr"); a.pick("Fighting vandalism"); a.text("Tram 1")
     a.wait("document.querySelector('.sam input')?.value==='Annulation de la modification 3103 de ~2026-77'", "Franse samenvatting"); a.shot("m6-vandalisme-fr"); a.click("Revert"); a.text("Tram 1: reverted.")
     assert ed()["wiki"] == "fr.wikipedia.org" and ed()["undo"] == "3103", ed()
-    a.click("Write message"); assert a.js("return document.querySelector('.message input').value") == "Your edit to Tram 1"; a.click("Do not send")
+    a.click("Write message"); assert a.js("return document.querySelector('.message input').value") == "Votre modification de Tram 1"; a.click("Do not send")
     a.newtab("Fighting vandalism"); a.text("Tram 1"); a.wait("document.querySelector('.sam input')?.value.startsWith('Wijziging door')", "op nlwiki staat revisie 3103 er nog")
     # log and restart
     a.newtab("Log"); a.text("fr.wikipedia.org"); a.shot("m7-logboek"); assert [r[0] for r in a.db("SELECT DISTINCT wiki FROM task ORDER BY 1")] == ["127.0.0.1", "en.wikipedia.org"]

@@ -44,3 +44,16 @@ export function sectionOf(was, is) {
   if (changed.length !== 1 || heading(a[changed[0]]) !== heading(b[changed[0]])) return '';
   return heading(b[changed[0]]).replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1').replace(/'{2,}|<[^>]*>/g, '').trim();
 }
+
+// Subject and first sentence of a message to somebody whose edit you reverted, in the language of the wiki.
+const NOTES = {
+  nl: ['Je wijziging in', (t) => `Hallo, bedankt voor je bijdrage aan [[${t}]]. Ik heb ze teruggedraaid omdat `],
+  en: ['Your edit to', (t) => `Hello, thank you for your contribution to [[${t}]]. I reverted it because `],
+  de: ['Deine Bearbeitung in', (t) => `Hallo, danke für deinen Beitrag zu [[${t}]]. Ich habe ihn zurückgesetzt, weil `],
+  fr: ['Votre modification de', (t) => `Bonjour, merci pour votre contribution à [[${t}]]. Je l’ai annulée parce que `],
+};
+/** wiki: "de.wikipedia.org"; empty is the home wiki. Other languages get an English subject and no first sentence. */
+export function noteAfterRevert(wiki, title) {
+  const [subject, start] = NOTES[wiki ? wiki.split('.')[0] : 'nl'] ?? [NOTES.en[0], () => ''];
+  return { heading: `${subject} ${title}`, text: start(title) };
+}

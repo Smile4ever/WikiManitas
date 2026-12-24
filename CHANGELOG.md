@@ -74,6 +74,7 @@ Found by running every correction and check on 500 real articles, and by reading
 - Links that point to a disambiguation page on purpose, such as `[[Mercury (disambiguation)]]` or `[[Merkur (Begriffsklärung)]]`, are no longer reported on other wikis, and `Datei:` or `Fichier:` is no longer offered as a meaning.
 - "Already marked with a dead link" also finds pages on the German and French Wikipedia.
 - `[[WP:…]]` opens in the app, instead of being taken for a link to another wiki.
+- After a revert on the English, German or French Wikipedia, the message to the author starts in that language.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

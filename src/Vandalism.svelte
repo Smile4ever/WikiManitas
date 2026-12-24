@@ -7,7 +7,7 @@
   import { open, refreshed } from './tabs.svelte.js';
   import { pagediff } from './pagediff.js';
   import { followLinks, previewPage } from './preview.js';
-  import { plain } from './summary.js';
+  import { noteAfterRevert, plain } from './summary.js';
   import Diff from './Diff.svelte';
   import Confirm from './Confirm.svelte';
   let { tab: given } = $props();
@@ -215,9 +215,9 @@
     next(r.rev);
     say('');
     tab.s.last = { title: r.title, rev: r.rev };
-    const text = tab.wiki ? '' : nl(`Hallo, bedankt voor je bijdrage aan [[${r.title}]]. Ik heb ze teruggedraaid omdat `);
+    const { heading, text } = noteAfterRevert(tab.wiki, r.title);
     // `start` is a sentence you still have to finish.
-    if (o?.verdict !== 'vandalism') tab.s.messages.push({ rev: r.rev, user: r.user, title: r.title, start: o?.message ? '' : text, heading: tab.wiki ? nl(`Your edit to ${r.title}`) : nl(`Je wijziging in ${r.title}`), open: false, text: o?.message || text });
+    if (o?.verdict !== 'vandalism') tab.s.messages.push({ rev: r.rev, user: r.user, title: r.title, start: o?.message ? '' : text, heading, open: false, text: o?.message || text });
   }
   async function undo() {
     const { rev } = last;
