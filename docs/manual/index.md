@@ -1,0 +1,49 @@
+# WikiManitas manual
+
+WikiManitas helps you edit Wikipedia: many pages in a row, a single page by hand, vandalism, dead links, new articles and Wikidata. You see every change before it is saved, unless you choose "Save automatically" yourself.
+
+> WikiManitas is still young and has mostly been tested with a simulated Wikipedia. Start in test mode, then publish one small edit and check it on Wikipedia.
+
+## First steps
+
+1. [Getting started](getting-started.md): installing, logging in, test mode and your first edit
+2. [Start screen, tabs, wikis and accounts](start-screen-and-tabs.md)
+
+## The parts of the app
+
+The numbers are those on the start screen.
+
+| | Part | What is it for? |
+|---|---|---|
+| 1 | [Bot edits](bot-edits.md) | the same edit on many pages |
+| | [Making lists](making-lists.md) | step 1: which pages? |
+| | [Choosing edits](choosing-edits.md) | step 2: what should happen? |
+| | [Find and replace](find-and-replace.md) | rules and regular expressions, with 22 tested examples |
+| 2 | [Fighting vandalism](fighting-vandalism.md) | checking and reverting recent changes |
+| 3 | [Link maintenance](link-maintenance.md) | repairing dead links, yourself or with IABot |
+| 4 | [Editing a single page](editing-a-page.md) | the editor and all its tools |
+| 5 | [Assessing and improving articles](assessing-articles.md) | finding and solving points to improve |
+| 6 | [New article](new-article.md) | finding a subject, writing and publishing |
+| | [Translating an article](translating.md) | from another language |
+| 7 | [Wikidata](wikidata.md) | linking, labels, descriptions and statements |
+| 8 | [Outdated sentences](outdated-sentences.md) | updating Dutch sentences with "momenteel" (currently) or "zal in 2009" (will in 2009) |
+| 9 | [Log](log.md) | viewing and reverting what you published |
+
+## Reference
+
+- [Recipes: how do I...?](recipes.md)
+- [Coming from AutoWikiBrowser](coming-from-autowikibrowser.md)
+- [Using AI](using-ai.md)
+- [Settings](settings.md)
+- [WikiManitas on Android](android.md)
+- [Keyboard shortcuts](shortcuts.md)
+- [Troubleshooting](troubleshooting.md)
+- [Safety, privacy and backups](safety-and-privacy.md)
+- [Glossary](glossary.md)
+
+## How to read this manual
+
+- Text you see on the screen is between double quotes: click "Save".
+- Ctrl+S means: hold down Ctrl and press S. On a Mac you usually use Cmd instead of Ctrl.
+- Wikitext and regular expressions are in `this typeface`.
+- A number in a button, as in "To review", changes as you work.

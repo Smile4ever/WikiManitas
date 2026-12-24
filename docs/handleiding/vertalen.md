@@ -1,6 +1,6 @@
 # Een artikel vertalen
 
-**Waarvoor?** Een artikel uit een andere Wikipedia omzetten naar het Nederlands, sectie per sectie, met de verplichte bronvermelding.
+**Waarvoor?** Een artikel uit een andere Wikipedia omzetten naar het Nederlands, sectie per sectie, met de verplichte bronvermelding. Dit werkt alleen op je standaardwiki.
 
 ## Stap voor stap
 

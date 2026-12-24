@@ -1,7 +1,8 @@
 # Developing WikiManitas
 
 For people working on WikiManitas itself: building, tests, releases, translations and the layout of the code.
-Installing and using it is covered in the [README](../README.md); what it can do is in [features.md](features.md).
+Installing it is covered in the [README](../README.md), using it in the [manual](manual/index.md); what it can do is in [features.md](features.md).
+The English manual in `docs/manual/` comes first; `docs/handleiding/` is its Dutch translation.
 A change users will notice also goes in the [changelog](../CHANGELOG.md), under the version that isn't released yet.
 
 WikiManitas is a [Tauri 2](https://tauri.app) app: a Rust backend (`src-tauri/`) and a Svelte 5 interface (`src/`) in the system WebView.

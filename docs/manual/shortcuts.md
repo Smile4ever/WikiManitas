@@ -1,0 +1,84 @@
+# Keyboard shortcuts
+
+Press F1 or `?` for the overview in the app. On a Mac, Cmd usually works instead of Ctrl.
+
+## Everywhere
+
+| Key | What it does |
+|---|---|
+| Ctrl+T | new tab |
+| Ctrl+W | close tab |
+| Ctrl+Shift+T | reopen closed tab |
+| Ctrl+1 to Ctrl+9 | go to that tab |
+| Ctrl+Tab, Ctrl+Shift+Tab | next, previous tab (with Ctrl on a Mac too) |
+| Ctrl+Shift+Page Up, Page Down | move tab |
+| Ctrl+P, Ctrl+Shift+A | "Go to": a tab, task, setting or page |
+| Ctrl+S | save, without publishing |
+| F5, Ctrl+R | refresh tab (in Bot edits, F5 calculates proposals) |
+| F1, `?` | overview of the shortcuts |
+| Esc | leave an input field, or close a small window |
+
+## On the start screen
+
+| Key | What it does |
+|---|---|
+| 1 to 9 | open that part |
+
+## Bot edits
+
+| Key | What it does |
+|---|---|
+| Alt+1 to Alt+4 | List, Edits, Review, Insight |
+| F5 | calculate proposals |
+
+## Reviewing
+
+| Key | What it does |
+|---|---|
+| Ctrl+Enter | approve or publish, also while typing |
+| Enter in the summary field | approve or publish |
+| Enter in the reason field | reject, if you entered a reason |
+| arrow up, down | previous, next |
+| Ctrl+Z | put back what you just rejected (not in a text field) |
+
+## In the text
+
+| Key | What it does |
+|---|---|
+| Ctrl+B, Ctrl+I | bold, italic |
+| Ctrl+K | link to a page |
+| Ctrl+Shift+K | footnote |
+| Ctrl+F | find and replace |
+| Enter, Shift+Enter in the search bar | next, previous result |
+| Ctrl+Z | undo |
+| `[[`, `{{` and two letters | suggest titles. Arrow keys and Enter or Tab to choose, Esc to close |
+
+## In a conversation with the AI
+
+| Key | What it does |
+|---|---|
+| Enter | send |
+| Shift+Enter | new line |
+
+## Single letters
+
+These work when you are not in a text field. You can turn them off in "Settings", under "General".
+
+| Letter | What it does | Where |
+|---|---|---|
+| G | approve | bot edits, outdated sentences, single page |
+| A | reject | bot edits, outdated sentences |
+| B | edit | wherever you review; in Assessing articles it opens the editor |
+| V | preview | bot edits, single page |
+| D | difference | single page |
+| H | history | bot edits, single page |
+| J, K | next, previous | all lists |
+| T | revert | fighting vandalism |
+| O | all right | fighting vandalism, assessing articles |
+
+## With the mouse
+
+- Middle button on a tab: close.
+- Right button on a tab or link: menu.
+- Mouse wheel on the row of tabs: scroll sideways.
+- Double-click on the edge of the column with tabs: normal width.

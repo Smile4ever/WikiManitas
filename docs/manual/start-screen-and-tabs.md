@@ -1,0 +1,125 @@
+# Start screen and tabs
+
+This chapter also covers other wikis, languages and accounts.
+
+- [The start screen](#the-start-screen)
+- [The bar at the top](#the-bar-at-the-top)
+- [Tabs](#tabs)
+- [Go to](#go-to)
+- [Opening links](#opening-links)
+- [Other wikis](#other-wikis)
+- [Languages](#languages)
+- [Accounts](#accounts)
+
+![The start screen, with nine numbered parts to choose from](../screenshots/start.png)
+
+## The start screen
+
+When it starts, the app asks "What do you want to do?" You see nine parts, each with a number. Click one, or press its number.
+
+The start screen also has:
+
+- **"Wiki for this tab"**: the wiki this tab works on. See [Other wikis](#other-wikis).
+- **"Open a page to edit it"**: type a title or paste an address, and click "Open". The app suggests titles while you type, here and in other places where you fill in a title.
+- **"Continue"**: what is not finished yet. Tasks with proposals to review, unfinished pages, articles and translations, and outdated sentences with a proposal. You see the first five; "Show all" shows the rest. If something is already open, you go to that tab.
+
+If you have no account yet, you also see "Set up account".
+
+## The bar at the top
+
+| What | What it does |
+|---|---|
+| "Go to" | jump to a tab, task, setting or page |
+| envelope | there is a new message on your own talk page |
+| name of your account | see whether you are logged in, switch, log out |
+| "Shortcuts" | the overview of all keys (F1) |
+| "Settings" | see [Settings](settings.md) |
+| "Test mode" or "Publishing on" | switch between trying and publishing |
+
+The app checks for messages after you log in, and every ten minutes after that. Click the envelope to see who wrote, and choose "Open talk page" or "Mark as read".
+
+Messages, errors and progress appear at the bottom of the window. During a long job you also find "Stop" there. If a job finishes while you are working in another program, the button on the taskbar asks for your attention. The app can also play a sound: see [Settings](settings.md#general).
+
+Only one long job can run at a time. If you start a second one, the app says "A task is already running."
+
+## Tabs
+
+Every part opens in a tab. Open a new one with `+` or Ctrl+T. Your tabs from last time are back when you start the app.
+
+A dot on a tab means that you changed something there that is not published yet.
+
+- **Moving:** drag the tab, or use Ctrl+Shift+Page Up and Page Down.
+- **Closing:** click the cross, click the tab with the middle mouse button, or press Ctrl+W.
+- **Many tabs:** with more than four tabs, a button with their number appears. Use it to search all your tabs. The mouse wheel scrolls the row sideways.
+
+Right-click a tab for the menu:
+
+- **"Refresh"** (F5 or Ctrl+R) loads the screen again. In Bot edits, F5 calculates proposals, so use Ctrl+R there. A single page without unfinished edits is fetched from the wiki again. In Fighting vandalism, the changes are fetched again. Unfinished edits stay.
+- **"Duplicate"** opens a second tab in the same place. A page or article remains one whole: what you change in one tab also shows in the other. A task has only one tab; if you duplicate it, the list of tasks opens.
+- **"Close"** and **"Close other tabs"**.
+- **"Reopen closed tab"** (Ctrl+Shift+T) opens the tab you closed last.
+- **"Tabs at the side"** puts them below each other in a column, with more room for long names. **"Tabs at the top"** puts them back. You can also do this in "Settings", under "General". Drag the edge to make the column wider or narrower; double-click the edge for the normal width.
+
+Only the visible tab is loaded. The others just remember their place; texts and drafts are in the database. Many tabs therefore take little memory: in a test with 25 large pages, each tab added about 1.5 MB.
+
+## Go to
+
+Press Ctrl+P or click "Go to" and type a few letters. You find tabs, parts of the app, tasks, unfinished pages and translations, settings and pages on the wiki. Choose with the arrow keys and Enter. Esc closes it.
+
+## Opening links
+
+Right-click a link in the text, in a difference, in a message or in a list:
+
+- **"Open page"** opens a wiki page in a new tab.
+- **"Open in my browser"** opens the link in your browser. External links always open there.
+- **"Copy link"** puts the address on the clipboard.
+- For a file name, such as `Gent.jpg` in an infobox, choose **"Open image in my browser"** or **"Copy file name"**. This also works when you have selected the name.
+
+If you have selected text or hold down Shift, you get the usual menu with copy and paste.
+
+## Other wikis
+
+Every new tab starts on your default wiki. That is the wiki of the API address in the settings, normally nl.wikipedia.org, the Dutch Wikipedia.
+
+1. On the start screen, at "Wiki for this tab", choose another wiki or "Add another wiki".
+2. At "Language code or address", enter a code such as `fr`, or an address such as `commons.wikimedia.org`.
+3. Click "Add". The app first checks whether the wiki exists.
+
+Only Wikimedia wikis are accepted. The tab gets a mark, and the top right corner shows which wiki you publish on. The wiki belongs to the task or page itself and does not change afterwards. If you paste an address from a different wiki, the app refuses it.
+
+| Works on every wiki | Only on the default wiki |
+|---|---|
+| bot edits, fighting vandalism, single pages, template help, Wikidata values in the editor, IABot | new article, translating, assessing articles, adding labels on Wikidata, outdated sentences, repairing dead links yourself, corrections for Dutch text |
+
+Also:
+
+- **Approval for a bot counts per wiki.** Bot edits on another wiki are only saved once you tick "My bot is approved here" in "Settings", under "Publish".
+- **Summaries** that the app makes are in English on another wiki. You can always change them. When you revert vandalism, the app uses the standard text of that wiki.
+- **The risk score** for vandalism only exists for Wikipedias.
+
+## Languages
+
+The app is available in English, Dutch, German, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian and Urdu. Choose the language on the start screen or in "Settings". By default the app follows your system. Arabic and Urdu run from right to left; wikitext stays left to right.
+
+On the default wiki, article text, summaries and messages to users are always in Dutch, whichever language you choose. The AI gives its explanations in the language of the app. The translations, except the Dutch one, were made with AI and have not been checked by native speakers. Rare error messages are only translated into Dutch; in the other languages they appear in English.
+
+## Accounts
+
+Click your name (or "Log in") at the top right. The same list is in "Settings", under "Accounts". How to log in is explained in [Getting started](getting-started.md#logging-in-with-a-bot-password).
+
+### More than one account
+
+If you also have a bot account, add it with "Add another account". Then choose what each account is for:
+
+- **"For edits by hand"**: single pages, fighting vandalism and messages. Always without a bot flag.
+- **"For bot edits"**: tasks on many pages, and outdated sentences.
+
+A new account with a name ending in "bot" gets the bot edits; any other new account gets the edits by hand. The [emergency stop](safety-and-privacy.md#the-emergency-stop) only watches the account for bot edits.
+
+### When logging in no longer works
+
+If your account shows an error, you have two buttons: "Check again" tries once more, and "New password" (or "Log in again" if you used the browser) lets you start over.
+
+### Logging out
+
+Click "Log out" and confirm. The app then also forgets the password. The bot password itself still exists on Wikipedia: delete it at Special:BotPasswords if you no longer need it.

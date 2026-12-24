@@ -1,3 +1,4 @@
 # Handleiding
 
-De handleiding is nu verdeeld in hoofdstukken: [naar de inhoud](handleiding/index.md).
+The manual in English: [manual](manual/index.md).
+De handleiding in het Nederlands: [handleiding](handleiding/index.md).

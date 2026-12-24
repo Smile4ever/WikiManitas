@@ -1,0 +1,93 @@
+# Settings
+
+Open them with the button at the top right, or find one with Ctrl+P. Choose a group on the left. "Save" saves all groups at once. As long as you see "Not saved yet.", you can go back with "Discard". Test mode, your accounts and the position of the tabs take effect immediately.
+
+- [General](#general)
+- [Accounts](#accounts)
+- [Publish](#publish)
+- [Outdated sentences](#outdated-sentences)
+- [AI](#ai)
+- [Storage](#storage)
+- [Advanced](#advanced)
+- [About WikiManitas](#about-wikimanitas)
+
+## General
+
+| Setting | Explanation | Default |
+|---|---|---|
+| "App language" | twelve languages, or "System language" | system |
+| "Single letters as shortcuts (G approves, A rejects)" | turn this off if you hit keys by accident | on |
+| "Colours in wikitext" | colour for templates, links and footnotes | on |
+| "Show the tabs in a column at the side" | | off |
+| "Play a sound when a task has finished" | only for jobs of more than five seconds that you did not stop yourself | off |
+
+## Accounts
+
+See [Accounts](start-screen-and-tabs.md#accounts).
+
+## Publish
+
+| Setting | Explanation | Default |
+|---|---|---|
+| "Test mode: do not publish approved proposals" | the same as the button at the top right | on |
+| "Mark edits as bot edits" | only if your bot approval covers this kind of edit | off |
+| "Minimum number of seconds between two edits" | 0 to 300 | 5 |
+| "Watchlist" | whether pages you edit are added to your watchlist | "As in my preferences on Wikipedia" |
+| "Stop saving when there is a new message on my talk page" | the [emergency stop](safety-and-privacy.md#the-emergency-stop) | on |
+
+If you added other wikis, they are listed here too. For each wiki, tick "My bot is approved here" if that is the case. "Remove" takes the wiki off your list.
+
+## Outdated sentences
+
+| Setting | Explanation | Default |
+|---|---|---|
+| "Categories, one per line" | where the app searches | Informatica (computing), Mobiliteit (mobility) |
+| "Subcategory levels" | 0 to 5 | 2 |
+| "Maximum number of articles" | 1 to 50,000, divided over the categories | 1000 |
+| "Signal words, one per line" | words that suggest an outdated sentence | eleven Dutch words and phrases |
+
+## AI
+
+See [Using AI](using-ai.md) for the route, the model, the limits and the archive.org keys. You also find here:
+
+| Setting | Explanation | Default |
+|---|---|---|
+| "Sentences per round" | for outdated sentences, 1 to 100 | 10 |
+| "Searches per sentence" | how often the AI may search the web, 0 to 10 | 3 |
+| "For outdated sentences, learn from what I rejected or edited" | | on |
+
+## Storage
+
+Here you see how large the database is.
+
+- **"Delete old texts"** removes the full text of pages you finished more than 30 days ago. The log and reverting keep working; you just no longer see the difference in the app.
+- **Backups:** see [Backups](safety-and-privacy.md#backups).
+
+## Advanced
+
+Leave this alone unless you know why you are changing it.
+
+| Setting | Explanation |
+|---|---|
+| "API address" | determines your default wiki. Must start with `https` |
+| "Client ID for logging in through the browser (OAuth)" | for your own OAuth app |
+| "Address of the risk service (Lift Wing)" | where the score for vandalism comes from |
+| "Address of the Wikidata query service" | for queries on Wikidata |
+
+### Registering your own OAuth app
+
+With your own client ID you can [log in with the browser](getting-started.md#logging-in-with-the-browser).
+
+1. Log in on Meta-Wiki in your browser, with a confirmed email address.
+2. Open "Register your own OAuth app" and click "Open the registration form". The name, the description and the callback address are already filled in.
+3. Leave the project at all projects, and "confidential" off.
+4. Tick the permissions that the app lists.
+5. Send the form and copy the "client application key" to the field. You do not need the secret.
+6. Click "Save" and log in under Accounts. Until Wikimedia approves the app, only you can use it.
+
+## About WikiManitas
+
+- the version number
+- "Show the welcome screens again"
+- "Look on GitHub once a day for a newer version" (on by default)
+- "Check now"

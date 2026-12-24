@@ -10,6 +10,7 @@ In dit hoofdstuk installeer je WikiManitas, meld je je aan en doe je je eerste b
 - [Je eerste bewerking](#je-eerste-bewerking)
 - [Je eerste botwijziging](#je-eerste-botwijziging)
 - [Nieuwe versies](#nieuwe-versies)
+- [Wat kan er misgaan?](#wat-kan-er-misgaan)
 
 ## Installeren
 

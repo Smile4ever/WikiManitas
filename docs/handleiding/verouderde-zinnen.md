@@ -32,7 +32,7 @@ Bij een bijgewerkte zin zoekt de app het citaat zelf op de bronpagina. Staat het
 | "Kandidaten" | gevonden, nog niet door de AI bekeken |
 | "Conflict" | de zin staat niet meer zo in het artikel |
 | "Goedgekeurd (proef)" | in proefmodus |
-| "Gepubliceerd", "Teruggedraaid", "Afgekeurd" | |
+| "Gepubliceerd", "Teruggedraaid", "Afgekeurd" | wat er met je eerdere voorstellen gebeurde |
 | "Niet verouderd" | volgens de AI klopt de zin nog |
 
 Met "Terug in de wachtrij" bied je een zin opnieuw aan. "Inzicht" toont per signaalwoord hoe vaak een voorstel goed was. Levert een woord vooral afkeuringen op, haal het dan weg bij de instellingen.

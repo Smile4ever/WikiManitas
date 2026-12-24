@@ -1,6 +1,6 @@
 # Features
 
-What WikiManitas can do, by area. How to use it is in the [README](../README.md); changes per version are in the [changelog](../CHANGELOG.md). A detailed manual in Dutch is in [handleiding](handleiding/index.md).
+What WikiManitas can do, by area. How to use it is in the [manual](manual/index.md); changes per version are in the [changelog](../CHANGELOG.md).
 Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 ## Bot edits

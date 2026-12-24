@@ -26,7 +26,7 @@
 4. Controleer de "Bewerkingssamenvatting".
 5. Klik op "Publiceren", of druk op Ctrl+Enter.
 
-Bestaat de pagina nog niet, dan maak je ze hier aan. Daarna kun je met "Nieuwste versie bewerken" meteen verder.
+Bestaat de pagina nog niet, dan kun je ze hier aanmaken met "Nieuwe pagina maken". Voor een artikel op je standaardwiki staat daar "Nieuw artikel beginnen", en dan ga je naar [Nieuw artikel](nieuw-artikel.md). Daarna kun je met "Nieuwste versie bewerken" meteen verder.
 
 ## Concept, verschil en voorbeeld
 

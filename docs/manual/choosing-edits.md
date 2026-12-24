@@ -1,0 +1,279 @@
+# Choosing edits
+
+**What is it for?** In step 2 of a task you choose what should happen on each page. You can combine everything.
+
+- [How the screen works](#how-the-screen-works)
+- [Spelling list](#spelling-list)
+- [Disambiguation pages](#disambiguation-pages)
+- [Standard corrections](#standard-corrections)
+- [Dead links](#dead-links)
+- [AI instruction](#ai-instruction)
+- [Templates and files](#templates-and-files)
+- [Categories and fixed text](#categories-and-fixed-text)
+- [Keywords](#keywords)
+- [Your own program or module](#your-own-program-or-module)
+- [Skipping or creating pages](#skipping-or-creating-pages)
+- [Summary](#summary)
+- [Trying out rules](#trying-out-rules)
+- [The order](#the-order)
+- [What can go wrong?](#what-can-go-wrong)
+
+## How the screen works
+
+You can open and close each part. The parts you use are marked. When you change something, step 2 says "(not saved)". Click "Save" or press Ctrl+S.
+
+Find and replace has a [chapter of its own](find-and-replace.md).
+
+## Spelling list
+
+Some wikis keep a page of common mistakes, in lines that start with `<Typo`.
+
+1. Fill in the title of that page.
+2. Click "Load". You see how many rules there are. Rules that don't work here are skipped and counted. If you have the rules in a text file, bring them in with "Import rules or task".
+3. Later, "Update" gets the latest version.
+
+The spelling list never touches templates, footnotes, link targets or quotations. If a "mistake" is in the title of the page itself, it is probably a name, and the app leaves that rule out there.
+
+## Disambiguation pages
+
+A link to a disambiguation page does not take readers where they want to be. Tick "Resolve links to disambiguation pages". When you review, you then see each link with its sentence and the possible pages. You choose one, remove the link, fill in another page, or leave it as it is.
+
+- "Let the AI propose a choice for each link": only titles that are on the disambiguation page count.
+- "Only these disambiguation pages, one per line": to finish one of them completely. In step 1, get the pages with "Links to a page".
+
+## Standard corrections
+
+These are ready-made improvements. "(cosmetic)" means that only the wikitext changes, not what the reader sees. By default a task skips pages with only cosmetic changes, because many wikis don't want such edits.
+
+**Links and web addresses**
+
+- "Repair double brackets around external links"
+- "Repair web addresses such as http//a.org and http://http://a.org"
+- "Turn full Wikipedia addresses in the text into ordinary links" ¹
+- "Readable links: [[Gent_(stad)]] becomes [[Gent (stad)]]" (cosmetic)
+- "Simplify links: [[Gent|Gent]] becomes [[Gent]]" (cosmetic)
+- "Remove links of a page to itself"
+- "Repair links and tags: [[Gent||stad]], [[ Gent ]], empty links and templates, \<strike>"
+- "External links as a list"
+
+**Footnotes and sources**
+
+- "Remove space between punctuation and footnote"
+- "Footnotes after the full stop or comma"
+- "Merge identical footnotes"
+- "Add {{Appendix}} if there are footnotes without a list" ¹ ²
+- "Citation templates: remove empty double parameters, complete www. addresses"
+- "English dates in Citeer templates: 3 May 2009 becomes 2009-05-03" ¹
+- "Write ISBN so that it becomes a link: ISBN-13: 978… becomes ISBN 978…" ¹
+
+**Text**
+
+- "Dates: 03 Mei 2009 becomes 3 mei 2009" ¹
+- "English dates: 3rd of March 2009 becomes 3 March 2009" ²
+- "Remove double words such as 'de de'" ¹
+- "Title in bold in the first sentence" ²
+- "Degree signs: 20 ºC becomes 20 °C"
+- "Periods with a dash: 1990-1995 becomes 1990–1995" ²
+- "No line break between a number and its unit: 5&amp;nbsp;km" (cosmetic) ²
+
+**Categories**
+
+- "Remove duplicate categories"
+- "Replace identical sort keys in all categories with DEFAULTSORT" (cosmetic) ¹
+- "Tidy categories: spaces, capitals, and sort keys that DEFAULTSORT already gives" (cosmetic) ²
+- "Sort key and categories at the end of the page" (cosmetic) ²
+
+**Markup**
+
+- "Repair faulty line breaks such as \</br>"
+- "Bold and italics in wikitext instead of \<b> and \<i>" (cosmetic)
+- "Ordinary characters instead of codes: &amp;eacute; becomes é" (cosmetic)
+- "Translate English namespaces (File, Image, Category)" (cosmetic) ¹
+- "Even out spaces around headings" (cosmetic)
+- "Even out spaces in templates with one parameter per line" (cosmetic)
+- "Remove superfluous blank lines and trailing spaces" (cosmetic)
+
+¹ Only on the default wiki, because these corrections are made for Dutch text and the templates of the Dutch Wikipedia.
+² Not included in the "Clean up markup" button of [Editing a single page](editing-a-page.md), because not every wiki wants this. You choose it for each task.
+
+## Dead links
+
+"Standard corrections" also has two boxes for dead links. They make calculating slower and only work on the default wiki.
+
+- **In `{{Citeer web}}`** (the template for citing web pages on the Dutch Wikipedia): the template gets an archive link, an archive date and `dodeurl=ja`, which marks the address as dead.
+- **Plain external links:** links in square brackets and footnotes with only an address are replaced by an archive link.
+
+What counts as dead?
+
+| What the app sees | What it does |
+|---|---|
+| the site says that the page does not exist (HTTP 404 or 410) | looks for an archive link and fills it in |
+| a deep address redirects to a home page or error page | fills in an archive link, with a warning to check it |
+| the domain is for sale | only uses an archived version from around the access date; otherwise a message |
+| the site does not answer | a message, no change |
+| there is no archived version | a message, no change |
+
+The app is strict about a domain that is for sale, because it may have belonged to somebody else in the meantime. It checks the first sixty links on each page. The archived versions come from the Wayback Machine.
+
+## AI instruction
+
+Write in plain language what the AI should do on each page. For example: "Replace words such as 'recently' with a year if the footnote mentions that year. Change nothing else."
+
+- The AI returns separate replacements. You see every change before it is saved.
+- A change only counts if the old text occurs exactly once on the page.
+- "Let the AI learn from what I rejected or edited in this task": the six most recent ones go along as examples.
+- Very long pages are too long for the AI. You then get a message.
+- Saving automatically is not possible with an AI instruction.
+
+How to set up AI and what it costs is in [Using AI](using-ai.md).
+
+## Templates and files
+
+Click "Add template action" and choose an action:
+
+| Action | Result |
+|---|---|
+| "Fill in parameter if empty" | existing values stay |
+| "Always set parameter" | overwrites what was there |
+| "Rename parameter" | the value stays. If the new name already exists, nothing happens |
+| "Remove parameter" | |
+| "Rename template" | only the name in the text |
+| "Remove template" | with everything in it |
+| "Substitute template" | puts `subst:` in front of it |
+
+The app reads templates by their brackets, so templates inside templates are handled correctly too. That is safer than a regular expression.
+
+**Files:** write `Old.jpg > New.jpg`, one per line. This works in images, galleries and template parameters. Leave the part after `>` empty to remove the file. Write `<!--` there to put it in a comment.
+
+## Categories and fixed text
+
+- **"Add, one per line"**: the sort key comes after `|`, for example `Writers|%%key%%`.
+- **"Remove, one per line"**.
+- **Replace:** `Old > New` on each line.
+- **"Text at the start"** and **"Text at the end"**: added to every page. With "Put the text at the end before the categories" it goes in the right place in an article.
+
+## Keywords
+
+The app replaces keywords by a value for each page. They work in rules, categories, template values and fixed text.
+
+| Keyword | Becomes | On `Talk:Ghent/Archive` |
+|---|---|---|
+| `%%title%%`, `%%titel%%`, `%%fullpagename%%` | the full title | Talk:Ghent/Archive |
+| `%%pagename%%` | without the namespace | Ghent/Archive |
+| `%%basepagename%%` | without the last part | Ghent |
+| `%%subpagename%%` | only the last part | Archive |
+| `%%namespace%%` | the namespace | Talk |
+| `%%key%%` | sort key, such as "Einstein, Albert" | |
+| `%%server%%`, `%%servername%%`, `%%scriptpath%%` | address of the wiki | |
+| `%%datum%%` | today's date in Dutch, such as 3 mei 2026 | |
+| `%%wikidata:P569%%` | value from Wikidata, with a link | |
+| `%%wikidata:P569:text%%` | value from Wikidata, without a link | |
+| `%%quarry:column%%` | value from a [Quarry](making-lists.md#quarry) result | |
+
+If Wikidata has several values, the most recent one counts, or the one that has not ended. If Wikidata has nothing or the app cannot choose, the action is left out for that page.
+
+## Your own program or module
+
+If rules can't do something, a program on your computer can.
+
+> A program or module runs with your rights, so it can do everything that you can. Only use something you understand and trust.
+
+### Program
+
+Under "Program", fill in the program and the "Arguments". For each page it gets the wikitext as input and returns the new wikitext, in UTF-8. An example in Python:
+
+```python
+import sys
+sys.stdin.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8")
+text = sys.stdin.read()
+new = text.replace("definitif", "definitief")
+if new == text:
+    print("skip: niets te doen", file=sys.stderr)
+else:
+    print("summary: spelling", file=sys.stderr)
+sys.stdout.write(new)
+```
+
+This corrects a Dutch spelling mistake; "niets te doen" means "nothing to do".
+
+Program: `python`. Arguments: `"C:\scripts\edit.py" "%%title%%"`.
+
+- A line `skip: reason` in the error output skips the page. `summary: text` describes the edit.
+- If the arguments contain `%%file%%`, the app puts the text in a file, fills in its path there, and reads the file again afterwards.
+- A program gets 60 seconds per page.
+- If a title contains a character that a command line (such as cmd or PowerShell) could run as a command, the app does not start the program.
+- The app never takes over a program from a file you import.
+
+### Module for AutoWikiBrowser
+
+If you have a module in C# or Visual Basic, paste the code in "Module for AutoWikiBrowser (C# or Visual Basic)" and tick "Run this module on every page".
+
+- "Try out" shows mistakes in the code, with the line number.
+- If the module uses functions of AWB itself (WikiFunctions), start with a line that says where that file is, such as `// reference: C:\AWB\WikiFunctions.dll`.
+- Expect about one extra second per page.
+- On Windows this works right away. On macOS and Linux, PowerShell has to be installed.
+
+## Skipping or creating pages
+
+Under "Skip pages" you decide which pages are left out.
+
+**By text:** "Only if the page contains this" and "Not if the page contains this". Three boxes go with these: whether they are regular expressions, whether they are case sensitive, and whether the app looks in the result instead of the old text.
+
+**By template:** in a new task, "With one of these templates, one per line" already lists some templates of the Dutch Wikipedia: Meebezig and In gebruik (somebody is working on the page), Wiu and Wiu2 (work in progress) and Nuweg (nominated for speedy deletion).
+
+**By size and time:** "Edited by someone else in the last hours", "Shorter than (characters)" and "Longer than (characters)". Zero means no limit.
+
+**By kind of page:** redirects, disambiguation pages and "Skip pages without links". The first two are on by default.
+
+**By result:**
+
+| Box | When it is useful |
+|---|---|
+| "Skip if there are only minor or cosmetic changes" | on by default |
+| "Skip if there are only standard corrections" | if those are only a side issue |
+| "Skip if find and replace changed nothing" | if your rules are the purpose |
+| "Skip if the spelling list changed nothing" | |
+| "Skip if only spaces and line breaks change" | |
+| "Skip if only capitals change" | |
+| "Skip pages in which Check text finds no mistakes" | to see only pages with mistakes in the markup |
+
+**Pages with `{{nobots}}`** are skipped. Only turn that off if you are allowed to. Pages with `{{meebezig}}` (Dutch for "in use") are always skipped.
+
+**Creating pages:** under "Pages that do not exist", choose "Create them too" or "Only create pages, skip existing ones". The text comes from "Text at the start" and "Text at the end".
+
+## Summary
+
+Under "Edit summary" you write what will be shown with the edit on Wikipedia. `%%actions%%` becomes the list of changes made. If you leave the field as it is, it will say something like "definitif → definitief". You can combine the two: `Spelling: %%actions%%`. With "Mark as minor edit" every edit is minor.
+
+## Trying out rules
+
+At the bottom you can try the task without saving anything.
+
+1. Fill in a "Page title" and click "Get the text of this page". Or click one of the titles after "From your list:". You can also type some text yourself under "Example text".
+2. Click "Try out".
+3. You see the difference, the edit summary and any warnings, or the reason why the page would be skipped.
+
+Dead links, disambiguation pages and the AI instruction are not included here.
+
+## The order
+
+The app carries out everything in this order. Each step works on the result of the one before:
+
+1. program, then module
+2. rules under "Find and replace"
+3. spelling list
+4. standard corrections
+5. template actions, then files
+6. categories: replace, remove, add
+7. text at the start, then text at the end
+8. rules with "Only after all other steps of the task"
+9. dead links
+10. AI instruction
+11. links to disambiguation pages
+
+## What can go wrong?
+
+- **Every page is skipped.** Often a box is ticked that doesn't fit, such as "Skip if find and replace changed nothing" when there are no rules. The app warns you about that in red.
+- **"The program did not finish within 60 seconds."** The program may be waiting for input. Have it read the text from standard input.
+- **"The program did not give back UTF-8 text."** Set the output of your script to UTF-8.

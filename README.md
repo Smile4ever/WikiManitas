@@ -10,7 +10,7 @@ Runs on Windows, macOS, Linux and Android.
 ![Reviewing a proposed edit in WikiManitas](docs/screenshots/review.png)
 
 Everything WikiManitas can do is listed in [docs/features.md](docs/features.md); what changed per version is in the [changelog](CHANGELOG.md).
-There is a detailed manual in Dutch: [docs/handleiding](docs/handleiding/index.md).
+How to do it, step by step, is in the [manual](docs/manual/index.md) (also [in Dutch](docs/handleiding/index.md)).
 Want to work on WikiManitas itself? See [docs/development.md](docs/development.md).
 
 > **Early version:** so far WikiManitas has only been tested against a simulated Wikipedia and Wikidata. Start in test mode, then publish one small edit and check it.

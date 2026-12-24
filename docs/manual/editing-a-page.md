@@ -1,0 +1,164 @@
+# Editing a single page
+
+**What is it for?** An ordinary edit by hand, but with more help than on Wikipedia itself: find and replace, a check of the markup, template help, footnotes from a web address, Wikidata and AI.
+
+- [Step by step](#step-by-step)
+- [Draft, difference and preview](#draft-difference-and-preview)
+- [Typing and formatting](#typing-and-formatting)
+- [Find and replace](#find-and-replace)
+- [Checking the text](#checking-the-text)
+- [Cleaning up markup](#cleaning-up-markup)
+- [Repairing dead links](#repairing-dead-links)
+- [Footnotes](#footnotes)
+- [Template help](#template-help)
+- [Images](#images)
+- [Wikidata in the editor](#wikidata-in-the-editor)
+- [Asking the AI](#asking-the-ai)
+- [History](#history)
+- [Links from other articles](#links-from-other-articles)
+- [Somebody else is editing the same page](#somebody-else-is-editing-the-same-page)
+
+## Step by step
+
+1. Open a page from the start screen, or choose "Edit a single page". You can give a title or a full address.
+2. Edit the text.
+3. Check your work with "Difference" and "Preview".
+4. Check the "Edit summary".
+5. Click "Publish", or press Ctrl+Enter.
+
+If the page does not exist yet, choose "Create new page". For an article on your default wiki the button is "Start new article", which opens [New article](new-article.md). After publishing, "Edit latest version" lets you carry on right away.
+
+## Draft, difference and preview
+
+**Draft.** Your text is kept when you switch tabs or close the app. Ctrl+S saves it right away, without publishing. That also works for settings, tasks, sentences, articles and translations. "Start over" throws your changes away.
+
+**"Difference"** shows what you changed. Click a single change to undo only that one, or a line number to go to that line.
+
+**"Preview"** shows the page as it will look. On a wide screen, "Preview beside the text" puts the article next to your text. It updates by itself when you stop typing for a moment.
+
+**The summary** describes the end result, not every step along the way. If you type something yourself, it stays. Empty the field to get a new suggestion at your next step. If you change something in one section only, you can tick "Name the section". The summary then starts with the name of that section, as on Wikipedia itself.
+
+## Typing and formatting
+
+- **Bold, italic, link:** Ctrl+B, Ctrl+I and Ctrl+K, or the buttons above the text. Select some text first.
+- **Suggestions:** type `[[` or `{{` and at least two letters. The app suggests existing pages or templates. On the Dutch Wikipedia it suggests categories after `[[Categorie:`. Choose with the arrow keys and Enter or Tab; the brackets are closed for you. Esc closes the list.
+- **"Special characters"** (Ω): characters that are not on your keyboard, your signature, lists, and markup such as strikethrough. You can store text you use often there with "Keep the selected text here".
+- **"Go to section"** appears when the text has at least three headings.
+- **Colours:** templates, links, footnotes, headings and comments each have their own colour. You can turn this off in "Settings", under "General". Above 300,000 characters there are no colours, so that typing stays smooth.
+- **Undo:** Ctrl+Z, also after using one of the tools.
+
+## Find and replace
+
+Press Ctrl+F. If you selected text, it is already filled in.
+
+- "Next" or Enter goes to the next match, Shift+Enter to the previous one.
+- "Replace" changes one match, "Replace all" changes them all.
+- Capitals make no difference, unless you tick "Case sensitive".
+- With "Regex" you search with a pattern, and use `$1` for a group. The differences from a task are explained in [Find and replace](find-and-replace.md).
+- Esc closes the bar.
+
+### The same mistake on other pages
+
+Click "On other pages too". The app makes a task with that rule and fills in a search. Get the pages and approve each edit yourself.
+
+## Checking the text
+
+While you type, the app checks the markup. If it finds mistakes, the "Check text" button shows how many. Click it to see them; "Show" takes you to the right place.
+
+- **"Mistakes in the markup"**: brackets and footnotes that are not closed, bold or italic text without an end, headings that are not right, an ISBN with a wrong check digit, a template with the same parameter twice, a footnote name that does not exist.
+- **"Worth a look"** (for articles): a footnote that is only an address, a link in a heading, a date that can be read in two ways, no category, no introduction.
+- **"Does not exist"**: categories, files and templates that are not there.
+- **"Links to disambiguation pages"**: choose the page that is meant from the list, or remove the link.
+- **Red links, and pages that are linked more than once.** These are not always wrong, so the lists are folded.
+
+At the top you also see the number of words, links, footnotes, images and categories. The app changes nothing here by itself. The check also works on other wikis and while you review bot edits.
+
+## Cleaning up markup
+
+"Clean up markup" applies most of the standard corrections in one go. A few are left out, because not every wiki wants them; [Choosing edits](choosing-edits.md) shows which ones. Check the difference afterwards.
+
+## Repairing dead links
+
+"Repair dead links" checks the sources in the text and adds an archive link where one is needed. You get a message about links that you have to look at yourself. This only works on your default wiki. The rules are in [Choosing edits](choosing-edits.md).
+
+## Footnotes
+
+1. Put the cursor where the footnote should go.
+2. Click "Footnote", or press Ctrl+Shift+K.
+3. Paste the web address of the source, or a DOI, ISBN or PMID.
+4. Click "Insert footnote".
+
+The app looks up the title, author and date and fills in the template your wiki uses, such as `{{Citeer web}}` or `{{Citeer boek}}` on the Dutch Wikipedia. **Always check the details:** not every site supplies them correctly.
+
+- If the source is already in the text, you get a short reference to that footnote. If the footnote has no name yet, the app gives it one.
+- If the page cannot be read, the app asks you for the title.
+- If the text has footnotes that are only an address, you see how many. "Complete these" completes them all in one go. What cannot be read stays as it is.
+
+The details come from Citoid, the Wikimedia service that the visual editor uses too.
+
+## Template help
+
+Click "Template". If the cursor is in a template, you update that one. Otherwise, type a name and click "Show parameters".
+
+- You see explanations, required fields and lists of choices, if the template has them (in TemplateData). If it has no documentation, the app reads the names from the code.
+- At first you only see the important parameters; a button shows them all.
+- "Suggestions from Wikidata" gives values for fields it recognises. Click a suggestion to use it.
+- Click "Insert template" or "Update template".
+
+## Images
+
+1. Click "Image". The search on Wikimedia Commons starts with the title of the article.
+2. Choose an image. You see the year, author and licence.
+3. Type a "Caption" and click "Insert at the cursor".
+
+For an infobox, choose "Only the file name". "View on Commons" opens the full description.
+
+## Wikidata in the editor
+
+The "Wikidata" button shows what is known about the subject, with date and source. Click a value to insert it, or "With footnote" to include the source. On your default wiki you can also compare with the infobox and add statements. See [Wikidata](wikidata.md#comparing-with-the-infobox).
+
+## Asking the AI
+
+Click "Ask AI" and ask a question or give an instruction. Enter sends it, Shift+Enter starts a new line. You can refer to earlier questions, answers and edits.
+
+The AI never changes your text by itself. You see each edit separately, with the reason:
+
+- "Apply" or "Do not apply", or all of them at once
+- "Show" takes you to the place in the text
+- Ctrl+Z turns an applied edit back into a proposal
+
+The summary only mentions what you applied.
+
+**Archive links.** If you ask for an archive link, the AI looks for a copy in the Wayback Machine. If there is none, it can have the page saved there. That can take a few minutes, and you need keys from archive.org for it: see [Using AI](using-ai.md). A new copy like this is public, also in test mode.
+
+The conversation is kept when you switch tabs. It disappears when you close the app or click "New conversation".
+
+## History
+
+"History" (H) shows the versions of the page, newest first. Click an edit to see what it changed, or choose "Compared with your text".
+
+- **"Undo this edit"** takes only that one edit out of your text, even if others came after it. If the same lines were changed again later, the app tells you that it cannot be done.
+- **"Restore this version"** puts the complete old text in the editor.
+
+In both cases the app fills in the summary and shows you the difference first. You publish it yourself.
+
+## Links from other articles
+
+Often nothing links to a new article yet. Click "Link from other articles" at the top. The app makes a task that finds articles that mention the title without a link, and that links the first mention. Headings, templates and existing links are left alone. Click "Get", have the proposals calculated and approve them one by one.
+
+At the top you also find "Talk", "Logs", "What links here", "Watch" and "Move, delete or protect". That last one is explained in [Bot edits](bot-edits.md).
+
+## Somebody else is editing the same page
+
+If you publish just after somebody else edited the page, nothing is lost.
+
+- **In different places:** the app puts both edits together in your text. Check it and publish again. The same happens when you reopen an unfinished page later.
+- **In the same words:** your text stays, and the difference compares it with the newest version. Take over what you want to keep.
+
+If the page contains `{{meebezig}}` (the "in use" template on the Dutch Wikipedia), you get a warning. Somebody else is working on it.
+
+## What can go wrong?
+
+- **"Publish" is greyed out.** Nothing has changed, or the summary is empty. The reason is shown next to the buttons.
+- **"Not saved", with an explanation.** Wikipedia refused the edit, for example because of page protection or a filter. The explanation comes from Wikipedia. Your text is kept.
+- **A warning about brackets or footnotes.** See [Troubleshooting](troubleshooting.md).

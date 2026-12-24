@@ -12,6 +12,7 @@
 - [Wikidata als bron](#wikidata-als-bron)
 - [Quarry](#quarry)
 - [Databasedump](#databasedump)
+- [Wat kan er misgaan?](#wat-kan-er-misgaan)
 
 ## Pagina's ophalen
 

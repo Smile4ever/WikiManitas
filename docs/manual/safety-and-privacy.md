@@ -1,0 +1,134 @@
+# Safety and privacy
+
+This chapter also covers backups.
+
+- [How the app protects you](#how-the-app-protects-you)
+- [The emergency stop](#the-emergency-stop)
+- [What is stored where?](#what-is-stored-where)
+- [What goes to whom?](#what-goes-to-whom)
+- [What is public?](#what-is-public)
+- [Backups](#backups)
+- [Removing everything](#removing-everything)
+
+## How the app protects you
+
+**Against mistakes**
+
+- Nothing is saved without a click, one page at a time. The only exception is "Save automatically", which you start yourself.
+- There is a pause between two edits, five seconds by default. You set it under "Publish".
+- If a page has changed in the meantime, nothing is saved and the proposal is calculated again. For a single page, the app combines both edits if they are in different places; you check the result and publish again.
+- Bot edits skip pages with `{{nobots}}` or `{{meebezig}}` (Dutch for "in use"), and on the Dutch Wikipedia also disambiguation pages. You can turn off the latter. For a single page, `{{meebezig}}` only gives you a warning.
+- Without an archived version, a dead link is not changed.
+
+**Against the AI**
+
+- The AI cannot publish, read files or start programs. Claude Code only gets web search and, where you can ask for an archive link, a tool of the app for that.
+- An edit by the AI only counts if the old text occurs exactly once.
+
+**Against others**
+
+- Passwords and keys are in the keychain of your system.
+- Programs and modules from somebody else's file are left out or turned off, until you turn them on yourself.
+- Previews of pages contain no scripts. Websites open in your browser, not in the app. The exceptions are Quarry and IABot, which have their own window.
+- The app only fetches addresses from an article or from the AI if they are on the public internet, not in your own network.
+
+> A program or module that you turn on runs with your permissions. Only use something you trust.
+
+## The emergency stop
+
+If somebody writes on the talk page of your account for bot edits, saving stops. At the top you see who wrote, with "Open talk page" and "Read, continue". This way anyone can stop your bot if something goes wrong. You can still revert in the meantime.
+
+The emergency stop does not apply to your edits by hand. You can turn it off under "Publish", but many wikis require bots to have such a stop.
+
+## What is stored where?
+
+| What | Where |
+|---|---|
+| tasks, lists, drafts, log, settings, AI usage | the file `wikimanitas.db` in the app's folder |
+| backups | the folder `backups` next to it |
+| bot passwords, permission through the browser, API key, archive.org keys | the keychain: Windows Credential Manager, Keychain on macOS, or the secret service of your Linux system |
+| your own pieces of text, recent reasons, sound, width of the column | the storage of the window. They are not in a backup |
+| what you export | your downloads folder |
+| the conversation with the AI in the editor | only in memory. Gone when you close the app |
+| the conversation for a new article | in the database, until you delete the article |
+
+The app's folder is called `org.itsafeature.WikiManitas`:
+
+- **Windows:** in `%APPDATA%`
+- **macOS:** in `~/Library/Application Support`
+- **Linux:** in `~/.local/share`
+
+The database is not encrypted. Anyone who can get into your account on your computer can read it. It contains no passwords.
+
+## What goes to whom?
+
+The app has no server of its own and collects no statistics. It talks to these services:
+
+| Service | When | What |
+|---|---|---|
+| Wikipedia and other Wikimedia wikis | always | what you request and publish. Every request contains the name and version of the app and, if you have an account, your username. Wikimedia asks for this |
+| Wikidata, Wikimedia Commons, Citoid, Lift Wing | for Wikidata, images, footnotes and the risk score | your search, the address of the source, or the number of an edit |
+| Quarry, IABot | when you open them | what you do there yourself |
+| Check Wikipedia, a web page as a source for a list | when you choose that source | the address you request |
+| websites used as sources | for dead links, reading sources, checking quotations | the app visits the page, as a browser would |
+| Internet Archive | for dead links and archive links | the address of the source. Keys only when saving a new copy |
+| GitHub | once a day, if turned on | nothing about you. The app reads the number of the newest version |
+| Anthropic | only if you use AI | see below |
+
+As with all internet traffic, every service sees your IP address.
+
+### What does the AI receive?
+
+| Part | What is sent |
+|---|---|
+| AI instruction in a task | your instruction, the title and wikitext of the page, the problem from a problem list, and your latest rejections and changes with the reasons, if that is turned on |
+| Ask AI in the editor | your question, the text and the conversation so far |
+| Vandalism | title, summary and the changed lines. Not the username, unless it is in the summary or the text |
+| New article | your text, the content of your sources and the conversation |
+| Translating | the section, without footnotes and templates |
+| Assessing articles | title and wikitext |
+| Outdated sentences | title, paragraph and sentence |
+
+With Claude Code this goes through the program on your computer, with the API directly. In both cases it ends up at Anthropic, and their terms apply. Do not put private information in an instruction.
+
+## What is public?
+
+- Everything you publish, with your username and the time. It stays in the history even after you revert it.
+- A thank-you.
+- A message on a talk page.
+- Queries you run on Quarry.
+- A new copy at the Internet Archive, even in test mode.
+
+## Backups
+
+Every day the app makes a copy of your tasks, drafts, log and settings. It keeps the last seven, or the last two if the database is larger than about 300 MB. You find them in "Settings", under "Storage".
+
+### Putting back a backup
+
+1. Choose a date at "Backup".
+2. Click "Put this backup back" and confirm with "Yes, replace what I have now".
+
+This replaces everything. The app first makes a copy of what you have now, so you can go back.
+
+### A copy in another place
+
+The daily copies are on the same disk. If it breaks, you lose everything. So click "Save a backup elsewhere" now and then and choose an external drive, for example. Passwords and keys are not included.
+
+### A copy from a file
+
+"Use a backup from a file" takes over tasks, drafts and the log, but **not** the settings. Programs and modules in tasks are turned off. This is for your safety: the file may come from somebody else.
+
+### If the database is damaged
+
+The app then puts back the last good copy itself when it starts. The damaged file is kept, with `damaged` in its name.
+
+### If the database gets large
+
+"Delete old texts" removes the full text of pages you finished more than 30 days ago. You can still revert them.
+
+## Removing everything
+
+1. Log out of every account in the app. This removes the passwords from the keychain.
+2. In "Settings", under "AI", delete your keys with "Delete saved value" and "Delete saved keys".
+3. Close the app, uninstall it, and delete the folder `org.itsafeature.WikiManitas`.
+4. On Wikipedia, withdraw your bot password at Special:BotPasswords, or your permission at Special:OAuthManageMyGrants.

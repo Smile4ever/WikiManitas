@@ -9,7 +9,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 - An app for Android phones and tablets (`.apk`), with the same parts as on a computer. AI works there with your own Anthropic API key. [What is different on Android](docs/features.md#on-android).
 - The interface in German.
-- A detailed manual in Dutch: [docs/handleiding](docs/handleiding/index.md).
+- A detailed [manual](docs/manual/index.md), with recipes for find and replace. Also [in Dutch](docs/handleiding/index.md).
 - Colours in the editor: templates, links, footnotes, headings and comments each have their own. Everything you search for is marked, and so are mistakes in the markup. Turn it off in *Settings*, under General.
 - Read the titles for a list from a text file.
 - Colours and suggestions also in the texts you translate.

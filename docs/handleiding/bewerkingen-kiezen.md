@@ -16,6 +16,7 @@
 - [Samenvatting](#samenvatting)
 - [Regels uitproberen](#regels-uitproberen)
 - [De volgorde](#de-volgorde)
+- [Wat kan er misgaan?](#wat-kan-er-misgaan)
 
 ## Hoe het scherm werkt
 
@@ -52,7 +53,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 - "Leesbare links: [[Gent_(stad)]] wordt [[Gent (stad)]]" (cosmetisch)
 - "Links vereenvoudigen: [[Gent|Gent]] wordt [[Gent]]" (cosmetisch)
 - "Links van een pagina naar zichzelf verwijderen"
-- "Links en tags herstellen: [[Gent||stad]], [[ Gent ]], lege links en sjablonen, <strike>"
+- "Links en tags herstellen: [[Gent||stad]], [[ Gent ]], lege links en sjablonen, \<strike>"
 - "Externe links als lijst"
 
 **Voetnoten en bronnen**
@@ -73,7 +74,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 - "Titel vet in de eerste zin" ²
 - "Gradentekens: 20 ºC wordt 20 °C"
 - "Perioden met een liggend streepje: 1990-1995 wordt 1990–1995" ²
-- "Geen regeleinde tussen getal en eenheid: 5&nbsp;km" (cosmetisch) ²
+- "Geen regeleinde tussen getal en eenheid: 5&amp;nbsp;km" (cosmetisch) ²
 
 **Categorieën**
 
@@ -84,9 +85,9 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 
 **Opmaak**
 
-- "Foute regeleinden zoals </br> herstellen"
-- "Vet en cursief in wikitekst in plaats van <b> en <i>" (cosmetisch)
-- "Gewone tekens in plaats van codes: &eacute; wordt é" (cosmetisch)
+- "Foute regeleinden zoals \</br> herstellen"
+- "Vet en cursief in wikitekst in plaats van \<b> en \<i>" (cosmetisch)
+- "Gewone tekens in plaats van codes: &amp;eacute; wordt é" (cosmetisch)
 - "Engelse naamruimten vertalen (File, Image, Category)" (cosmetisch) ¹
 - "Spaties rond kopjes gelijkmaken" (cosmetisch)
 - "Spaties gelijktrekken in sjablonen met één parameter per regel" (cosmetisch)
