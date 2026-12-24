@@ -9,6 +9,10 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 - Extensions: small programs by others that add buttons and checks to the editor. They propose, and you decide; they cannot publish, log in or reach the internet. Not on Android. [How it works](docs/manual/settings.md#extensions), and [how to write one](docs/writing-extensions.md).
 
+### Fixed
+
+- One changed word in a very long paragraph no longer marks the whole paragraph as changed. Differences on large pages also show sooner.
+
 ## 0.15.0 (2026-12-24)
 
 ### Added
