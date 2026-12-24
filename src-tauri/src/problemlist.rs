@@ -89,27 +89,10 @@ pub fn title_on(host: &str, s: &str) -> String {
 
 /// Files, categories and signatures are not pages to work on.
 fn usable(t: &str) -> bool {
-    let space = t
-        .split_once(':')
-        .map_or(String::new(), |x| x.0.trim().to_lowercase());
     !t.is_empty()
-        && ![
-            "bestand",
-            "file",
-            "afbeelding",
-            "image",
-            "categorie",
-            "category",
-            "gebruiker",
-            "user",
-            "overleg gebruiker",
-            "user talk",
-            "gebruikster",
-            "overleg gebruikster",
-            "speciaal",
-            "special",
-        ]
-        .contains(&space.as_str())
+        && !crate::customs::is_media(t)
+        && !crate::customs::is_user(t)
+        && !scan::is_special(t)
 }
 
 /// The part under a heading, up to the next heading of the same or a higher level.

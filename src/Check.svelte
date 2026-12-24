@@ -43,7 +43,7 @@
   $effect(() => { if (checked && !asking && !failed && checked.references.some((r) => !(r.title in states))) ask(); });
 
   const refs = $derived(checked?.references ?? []);
-  const dp = $derived(refs.filter((r) => r.label && states[r.title]?.disambiguation && !/\(doorverwijspagina\)|\(disambiguation\)/i.test(r.title)));
+  const dp = $derived(refs.filter((r) => r.label && states[r.title]?.disambiguation && !/\((?:doorverwijspagina|disambiguation|begriffsklärung|homonymie|desambiguación|disambigua|desambiguação|ujednoznacznienie|olika betydelser|значения|disambiguasi|消歧[义義]|曖昧さ回避)\)/i.test(r.title)));
   const missing = $derived(refs.filter((r) => states[r.title]?.missing));
   const special = $derived(missing.filter((r) => [6, 10, 14].includes(states[r.title].space)));
   const red = $derived(missing.filter((r) => !special.includes(r)));

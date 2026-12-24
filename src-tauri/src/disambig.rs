@@ -3,7 +3,7 @@ use crate::rules::fixes::first_upper;
 use crate::scan;
 use crate::templates::name_from;
 use crate::wiki::Wiki;
-use crate::{assistant::Assistant, Res};
+use crate::{assistant::Assistant, customs, Res};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -58,7 +58,7 @@ fn links(t: &str) -> Vec<Link> {
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| target.trim_start_matches(':').to_string());
             // A deliberate link to the disambiguation page has this in its title.
-            let deliberate = target.to_lowercase().contains("(doorverwijspagina)");
+            let deliberate = customs::is_deliberate(target);
             (!m[g.start()] && !deliberate && !target.is_empty() && !target.starts_with([':', '/']))
                 .then(|| Link {
                     begin: g.start(),
@@ -107,20 +107,10 @@ pub fn choices(t: &str, itself: &str) -> Vec<Choice> {
     {
         // Not an icon before it, nor a page on another wiki.
         let other = |title: &str| {
-            let space = title.split_once(':').map_or("", |x| x.0).to_lowercase();
             title.starts_with(':')
                 || crate::problemlist::elsewhere(title)
-                || [
-                    "bestand",
-                    "file",
-                    "afbeelding",
-                    "image",
-                    "categorie",
-                    "category",
-                    "sjabloon",
-                    "template",
-                ]
-                .contains(&space.as_str())
+                || customs::is_media(title)
+                || customs::is_template(title)
         };
         let mut all = LINK.captures_iter(r).filter(|c| !other(c[1].trim()));
         let Some(title) = all.next().map(|c| first_upper(c[1].trim())) else {

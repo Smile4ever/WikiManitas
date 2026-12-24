@@ -71,6 +71,9 @@ Found by running every correction and check on 500 real articles, and by reading
 - "Check text" knows the names of files, categories, user pages, dead link templates and footnote lists on the German and French Wikipedia.
 - Pages with `{{In Bearbeitung}}`, `{{En travaux}}` or `{{En cours}}` are left alone, just like `{{In use}}`.
 - A new category is placed after the comment behind the last category, not between the two.
+- Links that point to a disambiguation page on purpose, such as `[[Mercury (disambiguation)]]` or `[[Merkur (Begriffsklärung)]]`, are no longer reported on other wikis, and `Datei:` or `Fichier:` is no longer offered as a meaning.
+- "Already marked with a dead link" also finds pages on the German and French Wikipedia.
+- `[[WP:…]]` opens in the app, instead of being taken for a link to another wiki.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

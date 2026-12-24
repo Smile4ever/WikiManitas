@@ -45,9 +45,149 @@ pub fn in_trail(host: &str, c: char) -> bool {
     c.is_ascii_lowercase() || more.contains(c)
 }
 
+/// Namespace names on the wikis with the most articles, in lower case.
+const FILES: &[&str] = &[
+    "bestand",
+    "file",
+    "afbeelding",
+    "image",
+    "datei",
+    "bild",
+    "fichier",
+    "archivo",
+    "imagen",
+    "immagine",
+    "ficheiro",
+    "arquivo",
+    "imagem",
+    "plik",
+    "grafika",
+    "fil",
+    "файл",
+    "изображение",
+    "berkas",
+    "文件",
+    "檔案",
+    "ファイル",
+    "画像",
+    "ملف",
+    "চিত্র",
+    "चित्र",
+];
+const CATEGORIES: &[&str] = &[
+    "categorie",
+    "category",
+    "kategorie",
+    "catégorie",
+    "categoría",
+    "categoria",
+    "kategoria",
+    "kategori",
+    "категория",
+    "категорія",
+    "分类",
+    "分類",
+    "カテゴリ",
+    "تصنيف",
+    "বিষয়শ্রেণী",
+    "श्रेणी",
+];
+const USERS: &[&str] = &[
+    "gebruiker",
+    "gebruikster",
+    "user",
+    "overleg gebruiker",
+    "overleg gebruikster",
+    "user talk",
+    "benutzer",
+    "benutzerin",
+    "benutzer diskussion",
+    "benutzerin diskussion",
+    "utilisateur",
+    "utilisatrice",
+    "discussion utilisateur",
+    "discussion utilisatrice",
+    "usuario",
+    "usuaria",
+    "usuario discusión",
+    "usuaria discusión",
+    "utente",
+    "discussioni utente",
+    "usuário",
+    "usuário(a)",
+    "wikipedysta",
+    "wikipedystka",
+    "användare",
+    "участник",
+    "участница",
+    "pengguna",
+    "用户",
+    "利用者",
+];
+const TEMPLATES: &[&str] = &[
+    "sjabloon",
+    "template",
+    "vorlage",
+    "modèle",
+    "plantilla",
+    "predefinição",
+    "szablon",
+    "mall",
+    "шаблон",
+    "templat",
+    "模板",
+    "テンプレート",
+];
+
+fn space(title: &str) -> String {
+    let before = title.split_once(':').map_or("", |x| x.0);
+    before.trim().replace('_', " ").to_lowercase()
+}
+/// A file or a category, on any wiki.
+pub fn is_media(title: &str) -> bool {
+    let s = space(title);
+    [FILES, CATEGORIES].concat().contains(&s.as_str())
+}
+pub fn is_user(title: &str) -> bool {
+    USERS.contains(&space(title).as_str())
+}
+pub fn is_template(title: &str) -> bool {
+    TEMPLATES.contains(&space(title).as_str())
+}
+/// Whoever links to a title with this behind it wants the disambiguation page itself.
+pub fn is_deliberate(title: &str) -> bool {
+    let t = title.to_lowercase();
+    [
+        "(doorverwijspagina)",
+        "(disambiguation)",
+        "(begriffsklärung)",
+        "(homonymie)",
+        "(desambiguación)",
+        "(disambigua)",
+        "(desambiguação)",
+        "(ujednoznacznienie)",
+        "(olika betydelser)",
+        "(значения)",
+        "(disambiguasi)",
+        "(消歧义)",
+        "(消歧義)",
+        "(曖昧さ回避)",
+    ]
+    .iter()
+    .any(|x| t.contains(x))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_in_other_languages() {
+        assert!(is_media("Datei:X.jpg") && is_media("catégorie : X") && !is_media("Alien: X"));
+        assert!(is_user("Benutzer_Diskussion:X") && !is_user("Benutzer"));
+        assert!(is_template("Modèle:X") && !is_template("Fichier:X"));
+        assert!(is_deliberate("Mercure (homonymie)") && !is_deliberate("Mercure (planète)"));
+    }
 
     #[test]
     fn habits_per_wiki() {

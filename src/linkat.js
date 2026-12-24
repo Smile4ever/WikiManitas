@@ -4,7 +4,8 @@ const EXTERNAL = /\[(https?:\/\/[^\s[\]<>"]+)[^[\]\n]*\]|https?:\/\/[^\s[\]<>"{}
 const PAGE = /\[\[([^[\]|{}<>\n]+)(?:\|[^[\]\n]*)?(?:\]\])?/g;
 
 // Prefixes of other wikis: languages, and the short and long names of the sister projects.
-const OTHER = /^(?:[a-z]{1,3}|simple|(?:zh|be|nds|roa|map|bat|fiu|cbk)-[a-z-]+|commons|species|meta|wikt|wiktionary|wikisource|wikiquote|wikibooks|wikinews|wikiversity|wikivoyage|wikidata|wikipedia|wikimedia|phab|foundation|outreach|incubator|mediawikiwiki):/i;
+// WP:, WT: and the German BD:, WD:, HD: and P: are short names of namespaces.
+const OTHER = /^(?!(?:wp|wt|bd|wd|hd|p|h|t):)(?:[a-z]{1,3}|simple|(?:zh|be|nds|roa|map|bat|fiu|cbk)-[a-z-]+|commons|species|meta|wikt|wiktionary|wikisource|wikiquote|wikibooks|wikinews|wikiversity|wikivoyage|wikidata|wikipedia|wikimedia|phab|foundation|outreach|incubator|mediawikiwiki):/i;
 
 const IMAGE = /\.(?:jpe?g|png|svg|gif|webp|tiff?|xcf)$/i;
 const FILE = /\.(?:jpe?g|png|svg|gif|webp|tiff?|xcf|djvu|pdf|og[gav]|webm|mp3|wav|flac|midi?|stl)$/i;

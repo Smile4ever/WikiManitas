@@ -17,7 +17,7 @@ test('one thing is singular', () => {
 });
 test('links to other wikis', () => {
   const other = (s) => linkAt(s, 4).other;
-  assert.deepEqual(['[[:en:Ghent]]', '[[commons:Gent]]', '[[wikt:gent]]', '[[Gent]]', '[[Alien: Isolation]]', '[[Categorie:Gent]]'].map(other), [true, true, true, false, false, false]);
+  assert.deepEqual(['[[:en:Ghent]]', '[[commons:Gent]]', '[[wikt:gent]]', '[[Gent]]', '[[Alien: Isolation]]', '[[Categorie:Gent]]', '[[WP:Gent]]'].map(other), [true, true, true, false, false, false, false]);
 });
 
 test('a piece of the text after typing elsewhere', () => {
