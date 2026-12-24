@@ -710,7 +710,7 @@ def welcome():
     a.fill("Username", "Jan"); a.fill("App password", "secret"); a.click("Log in"); a.text("Use a bot password")
     a.fill("Username", "Jan@app"); a.fill("App password", "fout"); a.click("Log in"); a.text("Login failed")
     a.fill("App password", "secret"); a.click("Log in"); a.text("Logged in"); a.click("Next")
-    a.js("[...document.querySelectorAll('label')].find(l=>l.innerText.includes('OpenAI API, with')).querySelector('input').click()"); a.text("GPT-6.2 Sol"); a.text("A ChatGPT subscription is not enough"); a.shot("w3-openai"); a.js("[...document.querySelectorAll('label')].find(l=>l.innerText.includes('Claude Code on')).querySelector('input').click()"); a.text("Claude Sonnet")
+    a.js("[...document.querySelectorAll('label')].find(l=>l.innerText.includes('OpenAI API, with')).querySelector('input').click()"); a.wait("[...document.querySelectorAll('option')].some(o=>o.text.includes('GPT-6.2 Sol'))", "GPT-6.2 Sol"); a.text("A ChatGPT subscription is not enough"); a.shot("w3-openai"); a.js("[...document.querySelectorAll('label')].find(l=>l.innerText.includes('Claude Code on')).querySelector('input').click()"); a.wait("[...document.querySelectorAll('option')].some(o=>o.text.includes('Claude Sonnet'))", "Claude Sonnet")
     a.fill("Model", "claude-opus-5-6"); a.shot("w3-ai"); a.click("Next"); a.text("Try first or publish"); a.shot("w4-mode"); a.click("Get started"); a.text("What do you want to do?")
     s = lambda: json.loads(a.db("select value from setting where key='all'")[0][0]); i = s(); print(i)
     assert (i["language"], i["model"], i["price_in"], i["testmode"], i["user"], i["mainuser"]) == ("en", "claude-opus-5-6", 4, True, "Jan@app", "Jan@app")
