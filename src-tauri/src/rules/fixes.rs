@@ -625,7 +625,7 @@ pub(super) fn sorting(t: &str) -> String {
             .map(|x| x.as_str()[1..].trim().to_string())
             .unwrap_or_default()
     };
-    let Some(s) = cats.first().map(&key) else {
+    let Some(s) = cats.first().map(key) else {
         return t.into();
     };
     if cats.len() < 2
