@@ -1,0 +1,361 @@
+//! Reading pages: wikitext, HTML and facts about them.
+use super::{
+    continuation, full_addresses, page, style_address, Facts, Page, Res, Sourcearticle, Wiki,
+};
+use crate::scan::normal;
+use serde_json::Value;
+use std::time::Duration;
+
+impl Wiki {
+    /// Wikitext of a template, following redirects.
+    pub async fn templatecode(&self, title: &str) -> Res<Option<String>> {
+        let v = self
+            .query(&[
+                ("action", "query"),
+                ("prop", "revisions"),
+                ("titles", title),
+                ("redirects", "1"),
+                ("rvprop", "content"),
+                ("rvslots", "main"),
+            ])
+            .await?;
+        Ok(
+            v["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"]
+                .as_str()
+                .map(String::from),
+        )
+    }
+
+    /// Language and namespaces of a wiki. Fails if no MediaWiki answers.
+    pub async fn wikifacts(&self) -> Res<crate::db::WikiChoice> {
+        let v = self
+            .query(&[
+                ("action", "query"),
+                ("meta", "siteinfo"),
+                ("siprop", "general|namespaces|namespacealiases"),
+            ])
+            .await?;
+        let q = &v["query"];
+        let language = q["general"]["lang"]
+            .as_str()
+            .ok_or("Unreadable answer from Wikipedia")?
+            .to_string();
+        let names = |n: i64| {
+            let r = &q["namespaces"][n.to_string().as_str()];
+            let mut u: Vec<String> = [&r["name"], &r["canonical"]]
+                .into_iter()
+                .filter_map(|x| x.as_str())
+                .map(String::from)
+                .collect();
+            u.extend(
+                q["namespacealiases"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|a| a["id"] == n)
+                    .filter_map(|a| a["alias"].as_str())
+                    .map(String::from),
+            );
+            u.dedup();
+            u
+        };
+        Ok(crate::db::WikiChoice {
+            language,
+            cat: names(14),
+            file: names(6),
+            ..Default::default()
+        })
+    }
+
+    /// Per title as given: its namespace, whether it is missing and whether it is a redirect. Titles of other wikis are not in the answer.
+    pub async fn facts(&self, titles: &[String]) -> Res<std::collections::HashMap<String, Facts>> {
+        let mut out = std::collections::HashMap::new();
+        for part in titles.chunks(50) {
+            let v = self
+                .query(&[
+                    ("action", "query"),
+                    ("prop", "info"),
+                    ("titles", &part.join("|")),
+                ])
+                .await?;
+            let from: std::collections::HashMap<&str, &str> = v["query"]["normalized"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|n| Some((n["from"].as_str()?, n["to"].as_str()?)))
+                .collect();
+            let per: std::collections::HashMap<&str, &Value> = v["query"]["pages"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|p| Some((p["title"].as_str()?, p)))
+                .collect();
+            for t in part {
+                if let Some(p) = per.get(from.get(t.as_str()).copied().unwrap_or(t)) {
+                    out.insert(
+                        t.clone(),
+                        Facts {
+                            space: p["ns"].as_i64().unwrap_or(0),
+                            missing: p["missing"] == true && p["known"] != true,
+                            redirect: p["redirect"] == true,
+                        },
+                    );
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Text of at most 50 titles. Missing pages are not in the answer.
+    /// The first value is the title as requested, even if Wikipedia writes it differently.
+    pub async fn pages(&self, titles: &[String]) -> Res<Vec<(String, Page)>> {
+        let together = titles.join("|");
+        let mut out = vec![];
+        let mut further: Vec<(String, String)> = vec![];
+        loop {
+            let mut q = vec![
+                ("action", "query"),
+                ("prop", "revisions"),
+                ("rvprop", "ids|content|timestamp|user"),
+                ("rvslots", "main"),
+                ("titles", together.as_str()),
+            ];
+            q.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+            // POST, because 50 titles do not always fit in a URL.
+            let v = self.question(&q, true).await?;
+            if let Some(e) = v.get("error") {
+                return Err(format!(
+                    "Wikipedia: {}",
+                    e["info"].as_str().unwrap_or("unknown error")
+                ));
+            }
+            let from: std::collections::HashMap<&str, &str> = v["query"]["normalized"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|n| Some((n["to"].as_str()?, n["from"].as_str()?)))
+                .collect();
+            for p in v["query"]["pages"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(page)
+            {
+                out.push((
+                    from.get(p.title.as_str())
+                        .map_or_else(|| p.title.clone(), |s| s.to_string()),
+                    p,
+                ));
+            }
+            further = continuation(&v);
+            if further.is_empty() {
+                return Ok(out);
+            }
+        }
+    }
+
+    /// Last revision of a page: number, author and summary. Zero if it does not exist.
+    pub async fn last_revision(&self, title: &str) -> Res<(i64, String, String)> {
+        let v = self
+            .read(&[
+                ("action", "query"),
+                ("prop", "revisions"),
+                ("titles", title),
+                ("rvprop", "ids|user|comment"),
+                ("rvlimit", "1"),
+            ])
+            .await?;
+        let r = &v["query"]["pages"][0]["revisions"][0];
+        let s = |k: &str| r[k].as_str().unwrap_or("").to_string();
+        Ok((r["revid"].as_i64().unwrap_or(0), s("user"), s("comment")))
+    }
+
+    /// HTML of a text that is not saved yet.
+    pub async fn example(&self, title: &str, text: &str) -> Res<String> {
+        let v = self
+            .question(
+                &[
+                    ("action", "parse"),
+                    ("title", title),
+                    ("text", text),
+                    ("contentmodel", "wikitext"),
+                    ("prop", "text|modules"),
+                    ("pst", "1"),
+                    ("disableeditsection", "1"),
+                    ("disablelimitreport", "1"),
+                    ("preview", "1"),
+                ],
+                true,
+            )
+            .await?;
+        let html = v["parse"]["text"].as_str().ok_or_else(|| {
+            format!(
+                "No preview: {}",
+                v["error"]["info"].as_str().unwrap_or("unknown error")
+            )
+        })?;
+        Ok(self.styled(html, &v["parse"]["modulestyles"]).await)
+    }
+
+    /// HTML of a revision that is on the wiki.
+    pub async fn revision_html(&self, rev: i64) -> Res<String> {
+        self.html_of("oldid", &rev.to_string()).await
+    }
+    /// HTML of the newest version of a page.
+    pub async fn page_html(&self, title: &str) -> Res<String> {
+        self.html_of("page", title).await
+    }
+    pub(super) async fn html_of(&self, what: &str, which: &str) -> Res<String> {
+        let v = self
+            .read(&[
+                ("action", "parse"),
+                (what, which),
+                ("prop", "text|modules"),
+                ("disableeditsection", "1"),
+                ("disablelimitreport", "1"),
+            ])
+            .await?;
+        let html = v["parse"]["text"]
+            .as_str()
+            .ok_or("This revision can no longer be read on Wikipedia.")?;
+        Ok(self.styled(html, &v["parse"]["modulestyles"]).await)
+    }
+
+    /// Puts the wiki's own layout in front of page HTML, so that a preview looks like the article. Without it the interface uses a simple layout.
+    pub(super) async fn styled(&self, html: &str, modules: &Value) -> String {
+        static KNOWN: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+        let Some(address) = style_address(&self.api, html, modules) else {
+            return html.into();
+        };
+        let known = KNOWN.lock().ok().and_then(|k| {
+            k.iter()
+                .find(|(a, _)| *a == address)
+                .map(|(_, c)| c.clone())
+        });
+        let css = match known {
+            Some(c) => c,
+            None => {
+                let Ok(r) = self
+                    .http
+                    .get(&address)
+                    .timeout(Duration::from_secs(10))
+                    .send()
+                    .await
+                else {
+                    return html.into();
+                };
+                let is_css = r
+                    .headers()
+                    .get("content-type")
+                    .and_then(|h| h.to_str().ok())
+                    .is_some_and(|h| h.starts_with("text/css"));
+                if !r.status().is_success() || !is_css {
+                    return html.into();
+                }
+                let Ok(t) = r.text().await else {
+                    return html.into();
+                };
+                let c = full_addresses(&t, &address);
+                if let Ok(mut k) = KNOWN.lock() {
+                    if k.len() >= 20 {
+                        k.remove(0);
+                    }
+                    k.push((address, c.clone()));
+                }
+                c
+            }
+        };
+        format!("<style data-wiki>{css}</style>{html}")
+    }
+
+    pub(super) async fn contains(&self, rev: i64, anchor: &str) -> Res<bool> {
+        let id = rev.to_string();
+        let v = self
+            .read(&[
+                ("action", "query"),
+                ("prop", "revisions"),
+                ("revids", &id),
+                ("rvprop", "content"),
+                ("rvslots", "main"),
+            ])
+            .await?;
+        Ok(
+            v["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"]
+                .as_str()
+                .is_some_and(|t| normal(t).contains(anchor)),
+        )
+    }
+
+    /// Source article with its Dutch counterpart and Wikidata item, if they exist.
+    pub async fn sourcearticle(&self, title: &str) -> Res<Sourcearticle> {
+        let v = self
+            .read(&[
+                ("action", "query"),
+                ("prop", "revisions|langlinks|pageprops"),
+                ("titles", title),
+                ("redirects", "1"),
+                ("rvprop", "ids|content|timestamp|user"),
+                ("rvslots", "main"),
+                ("lllang", "nl"),
+                ("ppprop", "wikibase_item"),
+            ])
+            .await?;
+        let p = &v["query"]["pages"][0];
+        let t = |x: &Value| x.as_str().unwrap_or("").to_string();
+        Ok(Sourcearticle {
+            dutch: t(&p["langlinks"][0]["title"]),
+            wikidata: t(&p["pageprops"]["wikibase_item"]),
+            page: page(p)
+                .ok_or_else(|| format!("The article {title} does not exist in that language."))?,
+        })
+    }
+
+    /// Files that exist neither here nor on Commons.
+    pub async fn unknown_files(&self, names: &[String]) -> Res<std::collections::BTreeSet<String>> {
+        let mut out = std::collections::BTreeSet::new();
+        for part in names.chunks(50) {
+            let t: Vec<String> = part.iter().map(|n| format!("File:{n}")).collect();
+            let v = self
+                .question(
+                    &[
+                        ("action", "query"),
+                        ("prop", "imageinfo"),
+                        ("titles", &t.join("|")),
+                    ],
+                    true,
+                )
+                .await?;
+            // The app compares by name without namespace.
+            out.extend(
+                v["query"]["pages"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|p| p.get("imageinfo").is_none())
+                    .filter_map(|p| {
+                        p["title"]
+                            .as_str()?
+                            .split_once(':')
+                            .map(|x| x.1.to_string())
+                    }),
+            );
+        }
+        Ok(out)
+    }
+
+    pub async fn revisiontext(&self, rev: i64) -> Res<String> {
+        let v = self
+            .read(&[
+                ("action", "query"),
+                ("prop", "revisions"),
+                ("revids", &rev.to_string()),
+                ("rvprop", "content"),
+                ("rvslots", "main"),
+            ])
+            .await?;
+        v["query"]["pages"][0]["revisions"][0]["slots"]["main"]["content"]
+            .as_str()
+            .map(String::from)
+            .ok_or("This revision can no longer be read on Wikipedia.".into())
+    }
+}

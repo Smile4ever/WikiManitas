@@ -4,7 +4,7 @@ use crate::db::Settings;
 use crate::problemlist::title_from;
 use crate::rules::Task;
 use crate::wiki::Wiki;
-use crate::{AppState, Res};
+use crate::{state::AppState, Res};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
@@ -85,7 +85,7 @@ impl Source {
     pub fn address(&self) -> String {
         format!(
             "{}/{}{}",
-            crate::QUARRY,
+            crate::browser::QUARRY,
             self.path(),
             if self.run {
                 format!("/output/{}/html", self.table)
@@ -126,7 +126,7 @@ pub fn home() -> String {
     std::env::var("WIKIMANITAS_QUARRY")
         .ok()
         .filter(|_| cfg!(debug_assertions))
-        .unwrap_or(crate::QUARRY.into())
+        .unwrap_or(crate::browser::QUARRY.into())
 }
 
 /// Runs in Quarry's page. It never clicks the button to run: that is up to the user.
@@ -182,7 +182,7 @@ struct Told {
 #[tauri::command]
 pub async fn quarry_run(
     app: AppHandle,
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     source: String,
     sql: String,
     database: String,
@@ -198,7 +198,7 @@ pub async fn quarry_run(
             .path()
     };
     let u = Url::parse(&format!("{base}/{path}")).map_err(|_| "Unknown address")?;
-    *s.quarry.lock().unwrap_or_else(|e| e.into_inner()) = fresh.then_some((sql, database));
+    *state.quarry.lock().unwrap_or_else(|e| e.into_inner()) = fresh.then_some((sql, database));
     const OPEN: &str = "Quarry is open in a separate window. Log in there if it asks you to.";
     if let Some(v) = app.get_webview_window("quarry") {
         v.navigate(u).map_err(|e| e.to_string())?;
@@ -485,16 +485,16 @@ pub fn rows(v: &Value, page: &str, english: bool) -> Res<(Vec<Row>, usize)> {
 }
 
 impl Source {
-    pub async fn info(&self, w: &Wiki, i: &Settings) -> Res<Info> {
+    pub async fn info(&self, wiki: &Wiki, settings: &Settings) -> Res<Info> {
         info(
             self,
-            &w.quarry(&format!("{}/meta", self.path())).await?,
-            &i.site(),
+            &wiki.quarry(&format!("{}/meta", self.path())).await?,
+            &settings.site(),
         )
     }
     /// Checks first that the run is complete: Quarry also hands out half a table.
-    pub async fn fetch(&self, w: &Wiki, i: &Settings, page: &str) -> Res<(Vec<Row>, usize)> {
-        let about = self.info(w, i).await?;
+    pub async fn fetch(&self, w: &Wiki, settings: &Settings, page: &str) -> Res<(Vec<Row>, usize)> {
+        let about = self.info(w, settings).await?;
         if about
             .tables
             .get(self.table)
@@ -513,7 +513,7 @@ impl Source {
                 }
             ))
             .await?;
-        rows(&v, page, i.other.is_some())
+        rows(&v, page, settings.other.is_some())
     }
 }
 
@@ -530,27 +530,28 @@ pub fn task_along(t: &Task, row: &str) -> Task {
 }
 
 #[tauri::command]
-pub async fn quarry_look(s: State<'_, AppState>, wiki: String, source: String) -> Res<Info> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
+pub async fn quarry_look(state: State<'_, AppState>, wiki: String, source: String) -> Res<Info> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
     let b = Source::parse(&source).ok_or("This is not an address of a query on Quarry.")?;
-    b.info(&Wiki::new(&i.api_url, &i.user)?, &i).await
+    b.info(&Wiki::new(&settings.api_url, &settings.user)?, &settings)
+        .await
 }
 
 /// A ready-made query to run on Quarry. All of them stay within one category, so that they finish in time.
 #[tauri::command]
 pub fn quarry_sql(
-    s: State<AppState>,
+    state: State<AppState>,
     wiki: String,
     kind: String,
     category: String,
     value: String,
 ) -> Res<(String, String)> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
     let mut names: Vec<String> = vec!["categorie".into(), "category".into()];
-    names.extend(i.other.iter().flat_map(|a| a.cat.clone()));
+    names.extend(settings.other.iter().flat_map(|a| a.cat.clone()));
     let year = chrono::Datelike::year(&chrono::Utc::now());
     Ok((
-        format!("{}_p", i.site()),
+        format!("{}_p", settings.site()),
         sql(&kind, bare(&category, &names), &value, year)?,
     ))
 }

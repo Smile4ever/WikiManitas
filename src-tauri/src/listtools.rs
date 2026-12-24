@@ -1,5 +1,5 @@
 //! More to do with the list of a task: choose by namespace, follow redirects, refresh pages, and titles from a web page or Check Wikipedia.
-use crate::{report, wiki::Wiki, workbench, AppState, Res};
+use crate::{progress::report, state::AppState, wiki::Wiki, workbench, Res};
 use rusqlite::params;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering::SeqCst;
@@ -9,8 +9,8 @@ use tauri::{AppHandle, State};
 fn f(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-fn waiting(s: &AppState, id: i64) -> Res<Vec<(i64, String)>> {
-    let db = s.db();
+fn waiting(state: &AppState, id: i64) -> Res<Vec<(i64, String)>> {
+    let db = state.db();
     let mut q = db.0.prepare("SELECT id,title FROM page WHERE task_id=?1 AND status='waiting' AND is_list=0 ORDER BY sequence,id").map_err(f)?;
     let r = q
         .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -24,24 +24,24 @@ fn waiting(s: &AppState, id: i64) -> Res<Vec<(i64, String)>> {
 #[tauri::command]
 pub async fn list_choose(
     app: AppHandle,
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     id: i64,
     what: String,
     spaces: Vec<i64>,
     preserve: bool,
 ) -> Res<String> {
-    let _busy = s.start()?;
-    let i = workbench::inst(&s, id)?;
-    let rows = waiting(&s, id)?;
-    let w = Wiki::new(&i.api_url, &i.user)?;
+    let _busy = state.start()?;
+    let settings = workbench::settings_for_task(&state, id)?;
+    let rows = waiting(&state, id)?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let mut facts = HashMap::new();
     for (n, part) in rows.chunks(500).enumerate() {
-        if s.stop.load(SeqCst) {
+        if state.stop.load(SeqCst) {
             return Err("Stopped. The list did not change.".into());
         }
         report(&app, "Looking up pages".into(), n * 500, rows.len());
         facts.extend(
-            w.facts(&part.iter().map(|r| r.1.clone()).collect::<Vec<_>>())
+            wiki.facts(&part.iter().map(|r| r.1.clone()).collect::<Vec<_>>())
                 .await?,
         );
     }
@@ -53,47 +53,49 @@ pub async fn list_choose(
         })
     };
     // A title that the wiki says nothing about stays in the list.
-    let n = workbench::remove_waiting(&s, id, |t| facts.contains_key(t) && hit(t) != preserve)?;
+    let n = workbench::removed::remove_waiting(&state, id, |t| {
+        facts.contains_key(t) && hit(t) != preserve
+    })?;
     Ok(format!("{n} pages removed from the list."))
 }
 
 /// Replaces redirects in the list by the pages they lead to.
 #[tauri::command]
-pub async fn list_targets(s: State<'_, AppState>, id: i64) -> Res<String> {
-    let _busy = s.start()?;
-    let i = workbench::inst(&s, id)?;
-    let rows = waiting(&s, id)?;
-    let to = Wiki::new(&i.api_url, &i.user)?
+pub async fn list_targets(state: State<'_, AppState>, id: i64) -> Res<String> {
+    let _busy = state.start()?;
+    let settings = workbench::settings_for_task(&state, id)?;
+    let rows = waiting(&state, id)?;
+    let to = Wiki::new(&settings.api_url, &settings.user)?
         .redirect_targets(&rows.iter().map(|r| r.1.clone()).collect::<Vec<_>>())
         .await?;
-    workbench::replace_titles(&s, rows, &to)
+    workbench::list::replace_titles(&state, rows, &to)
 }
 
 #[tauri::command]
-pub fn list_last(s: State<AppState>, id: i64) -> Res<()> {
-    workbench::clear(&s)?;
-    s.db().0.execute("UPDATE page SET sequence=(SELECT max(sequence)+1 FROM page WHERE task_id=(SELECT task_id FROM page WHERE id=?1)) WHERE id=?1", params![id]).map(|_| ()).map_err(f)
+pub fn list_last(state: State<AppState>, id: i64) -> Res<()> {
+    workbench::storage::clear(&state)?;
+    state.db().0.execute("UPDATE page SET sequence=(SELECT max(sequence)+1 FROM page WHERE task_id=(SELECT task_id FROM page WHERE id=?1)) WHERE id=?1", params![id]).map(|_| ()).map_err(f)
 }
 
 /// Has the wiki build the pages in the list again, for instance after a change in a template. Changes no text.
 #[tauri::command]
-pub async fn list_purge(app: AppHandle, s: State<'_, AppState>, id: i64) -> Res<String> {
-    let _busy = s.start()?;
-    let i = workbench::inst(&s, id)?;
-    let titles: Vec<String> = waiting(&s, id)?.into_iter().map(|r| r.1).collect();
-    let w = Wiki::new(&i.api_url, &i.user)?;
+pub async fn list_purge(app: AppHandle, state: State<'_, AppState>, id: i64) -> Res<String> {
+    let _busy = state.start()?;
+    let settings = workbench::settings_for_task(&state, id)?;
+    let titles: Vec<String> = waiting(&state, id)?.into_iter().map(|r| r.1).collect();
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let mut n = 0;
     for (k, part) in titles.chunks(25).enumerate() {
         // Wikipedia allows about thirty of these a minute.
         let end = std::time::Instant::now() + Duration::from_secs(if k == 0 { 0 } else { 55 });
-        while std::time::Instant::now() < end && !s.stop.load(SeqCst) {
+        while std::time::Instant::now() < end && !state.stop.load(SeqCst) {
             tokio::time::sleep(Duration::from_millis(150)).await;
         }
-        if s.stop.load(SeqCst) {
+        if state.stop.load(SeqCst) {
             return Ok(format!("Stopped. {n} pages refreshed."));
         }
         report(&app, "Refreshing pages".into(), n, titles.len());
-        w.query(&[
+        wiki.query(&[
             ("action", "purge"),
             ("forcelinkupdate", "1"),
             ("titles", &part.join("|")),
@@ -194,7 +196,7 @@ fn in_page(page: &str, pattern: &str, host: &str, own: bool, max: usize) -> Res<
         let found =
             html_escape::decode_html_entities(c.get(1).or(c.get(0)).map_or("", |m| m.as_str()))
                 .into_owned();
-        for t in workbench::titles_from(&found) {
+        for t in workbench::list::titles_from(&found) {
             // Special pages cannot be edited.
             if !["Special:", "Speciaal:"].iter().any(|x| t.starts_with(x)) && seen.insert(t.clone())
             {

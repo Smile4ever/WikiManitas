@@ -1,10 +1,12 @@
 //! Writing to Wikidata, each time after a click, and comparing an infobox with the item.
 use crate::{
     db::Settings,
-    scan, templatehelp, templates, translate,
+    scan,
+    state::AppState,
+    templatehelp, templates, translate,
     wiki::{self, Wiki},
     wikidata::{self, Candidate, Fact},
-    AppState, Res,
+    Res,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -13,21 +15,22 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 use tauri::State;
 
-async fn saving(s: &AppState, i: &Settings, params: &[(&str, &str)]) -> Res<Value> {
+async fn saving(state: &AppState, settings: &Settings, params: &[(&str, &str)]) -> Res<Value> {
     // Bot passwords apply to all Wikimedia wikis, so the same account works here too.
     let j = Settings {
         api_url: wikidata::api(),
-        ..i.clone()
+        ..settings.clone()
     };
-    let mut r = s.logged_in(&j).await?.with_token(params).await;
+    let mut r = state.logged_in(&j).await?.with_token(params).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
-        s.session.lock().await.clear();
-        r = s.logged_in(&j).await?.with_token(params).await;
+        state.session.lock().await.clear();
+        r = state.logged_in(&j).await?.with_token(params).await;
     }
     r
 }
-fn log(s: &AppState, id: &str, summary: &str, rev: Option<i64>) -> Res<()> {
-    s.db()
+fn log(state: &AppState, id: &str, summary: &str, rev: Option<i64>) -> Res<()> {
+    state
+        .db()
         .0
         .execute(
             "INSERT INTO publication(translation,title,summary,rev) VALUES(-1,?1,?2,?3)",
@@ -38,8 +41,8 @@ fn log(s: &AppState, id: &str, summary: &str, rev: Option<i64>) -> Res<()> {
 }
 /// One edit of an existing item. `rev` is the revision it is based on, so that Wikidata notices a conflict.
 async fn edit(
-    s: &AppState,
-    i: &Settings,
+    state: &AppState,
+    settings: &Settings,
     id: &str,
     rev: i64,
     data: &Value,
@@ -47,8 +50,8 @@ async fn edit(
     summary: &str,
 ) -> Res<()> {
     let v = saving(
-        s,
-        i,
+        state,
+        settings,
         &[
             ("action", "wbeditentity"),
             ("id", id),
@@ -59,14 +62,14 @@ async fn edit(
     )
     .await?;
     log(
-        s,
+        state,
         id,
         what,
         v["entity"]["lastrevid"].as_i64().filter(|r| *r != rev),
     )
 }
-async fn read(i: &Settings, id: &str, props: &str) -> Res<Value> {
-    let v = wikidata::client(i)?
+async fn read(settings: &Settings, id: &str, props: &str) -> Res<Value> {
+    let v = wikidata::client(settings)?
         .query(&[
             ("action", "wbgetentities"),
             ("ids", id),
@@ -86,13 +89,13 @@ async fn read(i: &Settings, id: &str, props: &str) -> Res<Value> {
 /// `was` is what the user saw; if something else is there by now, nothing is overwritten.
 #[tauri::command]
 pub async fn wd_set(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     id: String,
     what: String,
     value: String,
     was: String,
 ) -> Res<String> {
-    let i = s.db().settings()?.as_main_account();
+    let settings = state.db().settings()?.as_main_account();
     let w = value.trim();
     if !wikidata::is_item(&id) || w.is_empty() {
         return Err("Enter a value first.".into());
@@ -100,12 +103,12 @@ pub async fn wd_set(
     if w.chars().count() > 250 {
         return Err("Wikidata accepts at most 250 characters.".into());
     }
-    if i.testmode {
+    if settings.testmode {
         return Ok(format!("Test mode: {id} was not changed."));
     }
-    let site = i.site();
-    let _slot = s.saving.lock().await;
-    let e = read(&i, &id, "info|labels|descriptions|sitelinks").await?;
+    let site = settings.site();
+    let _slot = state.saving.lock().await;
+    let e = read(&settings, &id, "info|labels|descriptions|sitelinks").await?;
     let (now, data, name) = match what.as_str() {
         "label" => (
             wikidata::text(&e, "labels", "nl"),
@@ -134,8 +137,8 @@ pub async fn wd_set(
         return Err(format!("Wikidata now shows something else: {now}. Nothing was overwritten; check the article again."));
     }
     edit(
-        &s,
-        &i,
+        &state,
+        &settings,
         &id,
         e["lastrevid"].as_i64().unwrap_or(0),
         &data,
@@ -148,9 +151,9 @@ pub async fn wd_set(
 
 /// Possible existing items for an article without a link: by name in two languages, and through the same title on other Wikipedias.
 #[tauri::command]
-pub async fn wd_candidates(s: State<'_, AppState>, title: String) -> Res<Vec<Candidate>> {
-    let i = s.db().settings()?;
-    let c = wikidata::client(&i)?;
+pub async fn wd_candidates(state: State<'_, AppState>, title: String) -> Res<Vec<Candidate>> {
+    let settings = state.db().settings()?;
+    let c = wikidata::client(&settings)?;
     let name = title
         .split(" (")
         .next()
@@ -165,7 +168,7 @@ pub async fn wd_candidates(s: State<'_, AppState>, title: String) -> Res<Vec<Can
             ("titles", &title),
             ("props", "labels|descriptions|sitelinks"),
             ("languages", "nl|en"),
-            ("sitefilter", &format!("{}|enwiki", i.site())),
+            ("sitefilter", &format!("{}|enwiki", settings.site())),
         ])
         .await;
     // This is an extra check; if it fails, the search by name remains.
@@ -177,7 +180,7 @@ pub async fn wd_candidates(s: State<'_, AppState>, title: String) -> Res<Vec<Can
     {
         let k = |a: String, b: String| if a.is_empty() { b } else { a };
         // If it is already linked to another Dutch article, this cannot be the one.
-        if e["sitelinks"].get(i.site().as_str()).is_some() {
+        if e["sitelinks"].get(settings.site().as_str()).is_some() {
             continue;
         }
         out.push(Candidate {
@@ -224,21 +227,21 @@ pub async fn wd_candidates(s: State<'_, AppState>, title: String) -> Res<Vec<Can
 /// New item for an article that is not linked to anything yet. `instance_of` is required: without P31 an item can hardly be found.
 #[tauri::command]
 pub async fn wd_new(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     title: String,
     description: String,
     instance_of: String,
 ) -> Res<String> {
-    let i = s.db().settings()?.as_main_account();
+    let settings = state.db().settings()?.as_main_account();
     if !wikidata::is_item(&instance_of) {
         return Err(
             "First choose what kind of subject this is, for example human or municipality.".into(),
         );
     }
-    if i.testmode {
+    if settings.testmode {
         return Ok("Test mode: no item was created.".into());
     }
-    let wiki = Wiki::new(&i.api_url, &i.user)?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     if wiki
         .revisions(std::slice::from_ref(&title))
         .await?
@@ -253,18 +256,18 @@ pub async fn wd_new(
     {
         return Err("This article has been linked in the meantime.".into());
     }
-    read(&i, &instance_of, "info").await?;
+    read(&settings, &instance_of, "info").await?;
     // The addition in brackets belongs in the title, not in the label.
     let label = title.split(" (").next().unwrap_or(&title);
-    let site = i.site();
+    let site = settings.site();
     let mut d = json!({"labels": {"nl": {"language": "nl", "value": label}}, "sitelinks": {site.as_str(): {"site": site, "title": title}}, "claims": [statement("P31", &entity(&instance_of), None, None)]});
     if !description.trim().is_empty() {
         d["descriptions"] = json!({"nl": {"language": "nl", "value": description.trim()}});
     }
-    let _slot = s.saving.lock().await;
+    let _slot = state.saving.lock().await;
     let v = saving(
-        &s,
-        &i,
+        &state,
+        &settings,
         &[
             ("action", "wbeditentity"),
             ("new", "item"),
@@ -275,18 +278,18 @@ pub async fn wd_new(
     .await?;
     let id = v["entity"]["id"].as_str().unwrap_or("").to_string();
     // Without a number in the log: a new item cannot be reverted, only deleted on request.
-    log(&s, &id, &format!("new item for {title}"), None)?;
+    log(&state, &id, &format!("new item for {title}"), None)?;
     Ok(format!("{id}: new item created for {title}."))
 }
 
 /// Undoes one of your own edits on Wikidata.
 #[tauri::command]
-pub async fn wd_revert(s: State<'_, AppState>, id: i64) -> Res<String> {
-    let i = s.db().settings()?.as_main_account();
-    if i.testmode {
+pub async fn wd_revert(state: State<'_, AppState>, id: i64) -> Res<String> {
+    let settings = state.db().settings()?.as_main_account();
+    if settings.testmode {
         return Err("Turn off test mode first to revert an edit.".into());
     }
-    let (q, rev): (String, Option<i64>) = s
+    let (q, rev): (String, Option<i64>) = state
         .db()
         .0
         .query_row(
@@ -296,10 +299,10 @@ pub async fn wd_revert(s: State<'_, AppState>, id: i64) -> Res<String> {
         )
         .map_err(|_| "This edit had already been reverted.")?;
     let rev = rev.ok_or("You cannot revert this edit here. Do it on Wikidata itself.")?;
-    let _slot = s.saving.lock().await;
+    let _slot = state.saving.lock().await;
     let r = saving(
-        &s,
-        &i,
+        &state,
+        &settings,
         &[
             ("action", "edit"),
             ("title", &q),
@@ -322,7 +325,8 @@ pub async fn wd_revert(s: State<'_, AppState>, id: i64) -> Res<String> {
             ))
         }
     }
-    s.db()
+    state
+        .db()
         .0
         .execute("UPDATE publication SET reverted=1 WHERE id=?1", [id])
         .map_err(|e| e.to_string())?;
@@ -511,9 +515,9 @@ async fn property(i: &Settings, p: &str) -> Res<Property> {
     })
 }
 #[tauri::command]
-pub async fn wd_property(s: State<'_, AppState>, p: String) -> Res<Property> {
-    let i = s.db().settings()?;
-    property(&i, &p).await
+pub async fn wd_property(state: State<'_, AppState>, p: String) -> Res<Property> {
+    let settings = state.db().settings()?;
+    property(&settings, &p).await
 }
 
 const AL_EEN: &str = "There is already another value: ";
@@ -521,7 +525,7 @@ const AL_EEN: &str = "There is already another value: ";
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn wd_add(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     id: String,
     p: String,
     value: String,
@@ -531,11 +535,11 @@ pub async fn wd_add(
     also: bool,
     priority: bool,
 ) -> Res<String> {
-    let i = s.db().settings()?.as_main_account();
+    let settings = state.db().settings()?.as_main_account();
     if !wikidata::is_item(&id) {
         return Err("First choose an item.".into());
     }
-    let e = property(&i, &p).await?;
+    let e = property(&settings, &p).await?;
     let w = build_value(&p, &e.datatype, &value)?;
     let point = if when.trim().is_empty() {
         None
@@ -565,8 +569,8 @@ pub async fn wd_add(
     if priority && point.is_none() {
         return Err("Enter from when the value applies before giving it priority.".into());
     }
-    let _slot = s.saving.lock().await;
-    let item = read(&i, &id, "info|claims").await?;
+    let _slot = state.saving.lock().await;
+    let item = read(&settings, &id, "info|claims").await?;
     let er: Vec<&Value> = item["claims"][&p]
         .as_array()
         .into_iter()
@@ -602,7 +606,7 @@ pub async fn wd_add(
         let names = if ids.is_empty() {
             HashMap::new()
         } else {
-            wikidata::entities(&wikidata::client(&i)?, &ids, "labels", "", "nl").await?
+            wikidata::entities(&wikidata::client(&settings)?, &ids, "labels", "", "nl").await?
         };
         let show: Vec<String> = er
             .iter()
@@ -627,7 +631,7 @@ pub async fn wd_add(
             show.join(", ")
         ));
     }
-    if i.testmode {
+    if settings.testmode {
         return Ok(format!("Test mode: {id} was not changed."));
     }
     let c = statement(
@@ -642,8 +646,8 @@ pub async fn wd_add(
         vec![c]
     };
     edit(
-        &s,
-        &i,
+        &state,
+        &settings,
         &id,
         item["lastrevid"].as_i64().unwrap_or(0),
         &json!({"claims": claims}),
@@ -853,12 +857,12 @@ pub async fn wd_compare(
     id: String,
     text: String,
 ) -> Res<Comparison> {
-    let i = s.db().settings()?;
-    let w = Wiki::new(&i.api_url, &i.user)?;
+    let settings = s.db().settings()?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let id = if wikidata::is_item(&id) {
         id
     } else {
-        w.wikidata_ids(std::slice::from_ref(&title))
+        wiki.wikidata_ids(std::slice::from_ref(&title))
             .await?
             .remove(&title)
             .ok_or("This article is not linked to Wikidata yet.")?
@@ -889,8 +893,8 @@ pub async fn wd_compare(
             sources: sources(&text),
         });
     };
-    let c = wikidata::client(&i)?;
-    let item = wikidata::fetch_item(&c, &id, &i.site(), "nl").await?;
+    let c = wikidata::client(&settings)?;
+    let item = wikidata::fetch_item(&c, &id, &settings.site(), "nl").await?;
     // Fields from the article, plus fields the template has but that are missing here.
     let mut fields: Vec<(String, String, String)> = sj
         .params
@@ -903,7 +907,7 @@ pub async fn wd_compare(
             ))
         })
         .collect();
-    if let Ok(info) = templatehelp::fetch(&i, &sj.name).await {
+    if let Ok(info) = templatehelp::fetch(&settings, &sj.name).await {
         for v in &info.fields {
             if let Some(x) = fields
                 .iter_mut()
@@ -969,7 +973,7 @@ pub async fn wd_compare(
     let qs = if targets.is_empty() {
         HashMap::new()
     } else {
-        w.wikidata_ids(&targets).await?
+        wiki.wikidata_ids(&targets).await?
     };
     let rows = row
         .into_iter()

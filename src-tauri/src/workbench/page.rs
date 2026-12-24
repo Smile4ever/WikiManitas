@@ -1,0 +1,172 @@
+//! One page on the review screen: reading it, notes, drafts and status.
+use super::compute::{along_program, dry};
+use super::COLS;
+use super::{row, settings_for_task, ListRow};
+use crate::db::db_error;
+use crate::rules::{self};
+use crate::{state::AppState, Res};
+use rusqlite::{params, OptionalExtension};
+use serde::Serialize;
+use serde_json::{json, Value};
+use tauri::{AppHandle, State};
+
+#[derive(Serialize)]
+pub struct Full {
+    #[serde(flatten)]
+    pub(super) row: ListRow,
+    pub(super) old: String,
+    pub(super) updated: String,
+    /// Empty on the home wiki.
+    wiki: String,
+    dp: Value,
+    notes: Vec<String>,
+    pub(super) summary: String,
+    pub(super) minor: bool,
+    pub(super) new_revision: Option<i64>,
+    /// Your own text that is not approved yet (JSON), or empty.
+    drafttext: String,
+    reject_reason: String,
+}
+
+/// Stores an unfinished edit; an empty text clears it.
+#[tauri::command]
+pub fn page_draft(state: State<AppState>, id: i64, draft: String) -> Res<()> {
+    state
+        .db()
+        .0
+        .execute(
+            "UPDATE page SET draft=?2 WHERE id=?1 AND status IN ('ready','trial')",
+            params![id, draft],
+        )
+        .map(|_| ())
+        .map_err(db_error)
+}
+
+#[tauri::command]
+pub fn pages(state: State<AppState>, id: i64, status: String) -> Res<Vec<ListRow>> {
+    let db = state.db();
+    let order = if matches!(
+        status.as_str(),
+        "published" | "trial" | "rejected" | "reverted"
+    ) {
+        "changed DESC,id DESC"
+    } else {
+        "sequence,id"
+    };
+    let mut q =
+        db.0.prepare(&format!(
+            "SELECT {COLS} FROM page WHERE task_id=?1 AND status=?2 ORDER BY {order} LIMIT 500"
+        ))
+        .map_err(db_error)?;
+    let r = q
+        .query_map(params![id, status], row)
+        .map_err(db_error)?
+        .collect::<Result<_, _>>()
+        .map_err(db_error);
+    r
+}
+
+pub(super) fn fetch(state: &AppState, id: i64) -> Res<Full> {
+    state.db().0.query_row(&format!("SELECT {COLS},old,updated,summary,minor,new_revision,reject_reason FROM page WHERE id=?1"), [id], |r| {
+        let m: String = r.get(6)?;
+        Ok(Full { wiki: String::new(), row: row(r)?, notes: serde_json::from_str(&m).unwrap_or_default(), dp: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or(json!([])), drafttext: r.get(8)?, old: r.get(11)?, updated: r.get(12)?, summary: r.get(13)?, minor: r.get(14)?, new_revision: r.get(15)?, reject_reason: r.get(16)? })
+    }).optional().map_err(db_error)?.ok_or("This page is no longer in the list.".into())
+}
+
+#[tauri::command]
+pub fn page(state: State<AppState>, id: i64) -> Res<Full> {
+    let mut p = fetch(&state, id)?;
+    // A removed wiki must not prevent reading; saving it does.
+    let (wiki, here) = {
+        let db = state.db();
+        (
+            db.0.query_row("SELECT wiki FROM task WHERE id=?1", [p.row.task_id], |r| {
+                r.get::<_, String>(0)
+            })
+            .map_err(db_error)?,
+            db.settings()?.host(),
+        )
+    };
+    p.wiki = if wiki == here { String::new() } else { wiki };
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn page_notes(state: State<AppState>, id: i64, text: String) -> Res<Vec<String>> {
+    Ok(rules::summary::notes_by_hand(
+        &fetch(&state, id)?.old,
+        &text,
+    ))
+}
+
+/// The rules of the task once more, on the text as you changed it.
+#[tauri::command]
+pub async fn page_rules(state: State<'_, AppState>, id: i64, text: String) -> Res<String> {
+    let p = fetch(&state, id)?;
+    let (t, typos) = dry(&state, p.row.task_id)?;
+    match along_program(&t, &p.row.title, &text, &typos).await? {
+        Ok(u) => Ok(u.text),
+        Err(why) => Err(why),
+    }
+}
+
+/// Reject, put a rejected proposal back, or put back in the queue.
+#[tauri::command]
+pub fn page_status(state: State<AppState>, id: i64, status: String, reason: String) -> Res<()> {
+    if status == "ready" {
+        // Undoes a rejection: the proposal is still there.
+        let n = state.db().0.execute("UPDATE page SET status='ready',reject_reason='',changed=CURRENT_TIMESTAMP WHERE id=?1 AND status='rejected' AND updated<>'' AND updated<>old", [id]).map_err(db_error)?;
+        return if n == 0 {
+            Err("This page has already been handled.".into())
+        } else {
+            Ok(())
+        };
+    }
+    if !matches!(status.as_str(), "rejected" | "waiting") {
+        return Err("Unknown status".into());
+    }
+    if status == "waiting" && state.db().0.execute("DELETE FROM page WHERE id=?1 AND is_list=1 AND status NOT IN ('published','saving','reverted')", [id]).map_err(db_error)? > 0 {
+        return Ok(());
+    }
+    let n = state.db().0.execute("UPDATE page SET status=?2,reason='',reject_reason=?3,changed=CURRENT_TIMESTAMP WHERE id=?1 AND status NOT IN ('published','saving','reverted')", params![id, status, reason.trim().chars().take(300).collect::<String>()]).map_err(db_error)?;
+    if n == 0 {
+        Err("This page has already been handled.".into())
+    } else {
+        Ok(())
+    }
+}
+
+#[tauri::command]
+pub fn open_page(app: AppHandle, state: State<AppState>, id: i64, what: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let p = fetch(&state, id)?;
+    let settings = settings_for_task(&state, p.row.task_id)?;
+    let mut u = url::Url::parse(&settings.api_url.replace("api.php", "index.php"))
+        .map_err(|_| "Invalid API address")?;
+    match (what.as_str(), p.new_revision) {
+        ("edit", Some(r)) => {
+            u.query_pairs_mut().append_pair("diff", &r.to_string());
+        }
+        // The logs of the wiki: moves, deletions and protections.
+        ("logs", _) => {
+            u.query_pairs_mut()
+                .append_pair("title", "Special:Log")
+                .append_pair("page", &p.row.title);
+        }
+        ("links", _) => {
+            u.query_pairs_mut()
+                .append_pair("title", &format!("Special:WhatLinksHere/{}", p.row.title));
+        }
+        ("history", _) => {
+            u.query_pairs_mut()
+                .append_pair("title", &p.row.title)
+                .append_pair("action", "history");
+        }
+        _ => {
+            u.query_pairs_mut().append_pair("title", &p.row.title);
+        }
+    }
+    app.opener()
+        .open_url(u.as_str(), None::<&str>)
+        .map_err(|e| e.to_string())
+}

@@ -1,5 +1,5 @@
 //! Looks on GitHub for a newer version. Only reads; installing is up to the user.
-use crate::{AppState, Res};
+use crate::{state::AppState, Res};
 use serde_json::Value;
 use std::time::Duration;
 use tauri::State;
@@ -57,10 +57,10 @@ async fn latest() -> Res<String> {
 
 /// The version of a newer release, or empty. Without `now` it asks GitHub at most once a day, and only if the setting is on.
 #[tauri::command]
-pub async fn update_check(s: State<'_, AppState>, now: bool) -> Res<String> {
+pub async fn update_check(state: State<'_, AppState>, now: bool) -> Res<String> {
     let today = chrono::Local::now().date_naive().to_string();
     let last = {
-        let db = s.db();
+        let db = state.db();
         if !now && !db.settings()?.updates {
             return Ok(String::new());
         }
@@ -70,7 +70,9 @@ pub async fn update_check(s: State<'_, AppState>, now: bool) -> Res<String> {
         Some((day, v)) if !now && day == today => v.to_string(),
         _ => {
             let v = latest().await?;
-            s.db().set_value("update_check", &format!("{today} {v}"))?;
+            state
+                .db()
+                .set_value("update_check", &format!("{today} {v}"))?;
             v
         }
     };

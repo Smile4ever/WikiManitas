@@ -1,0 +1,651 @@
+use super::categories::*;
+use super::fixes::*;
+use super::importing::*;
+use super::pattern::*;
+use super::skip::*;
+use super::summary::*;
+use crate::templates;
+
+use super::*;
+/// Without the wider pattern this takes minutes. Rules on a big page are the slowest part of a task.
+#[test]
+fn many_rules_stay_fast() {
+    let r = |i: usize| Rule {
+        find: format!(r"\b([Ww]oord{i})en(?!s)\b"),
+        door: "$1".into(),
+        regex: true,
+        casesensitive: true,
+        on: true,
+        ..Default::default()
+    };
+    let text =
+        "Een café in de [[stad]] met woord7en, woord8ens en {{sjabloon|a=b}}.\n".repeat(4000);
+    let since = std::time::Instant::now();
+    let u = apply(
+        &Task::default(),
+        "T",
+        &text,
+        &(0..500).map(r).collect::<Vec<_>>(),
+    );
+    assert!(u
+        .text
+        .starts_with("Een café in de [[stad]] met woord7, woord8ens en"));
+    assert!(since.elapsed().as_secs() < 30, "{:?}", since.elapsed());
+}
+#[test]
+fn the_wider_pattern_misses_nothing() {
+    for (p, text) in [
+        (r"(?<!x)a\b", "xa a"),
+        (r"(?i)\bk(?=s)", "KS"),
+        (r"(\w)\1", "abb"),
+        (r"(?>a+)b", "aab"),
+        (r"(?m)^\bb$", "a\nb"),
+        (r"a\Kb", "ab"),
+        (r"\b(?:|c)\b", "c"),
+        (r"a\Z", "a"),
+    ] {
+        let p = Pattern::new(p, 1000).unwrap();
+        assert!(
+            p.wider.is_some() && p.is_match(text).unwrap(),
+            "{:?}",
+            p.wider
+        );
+    }
+    assert!(!Pattern::new(r"\ba\b", 1000)
+        .unwrap()
+        .is_match("ab")
+        .unwrap());
+    // Nothing to leave out, or something that cannot be made wider.
+    assert!(["abc", r"(a)?(?(1)b|c)"]
+        .iter()
+        .all(|p| Pattern::new(p, 1000).unwrap().wider.is_none()));
+}
+#[test]
+fn keywords_and_order() {
+    let t = Task {
+        host: "nl.wikipedia.org".into(),
+        append_in_text: true,
+        append: "{{Bron}}".into(),
+        category_added: vec!["Schrijver|%%key%%".into()],
+        rules: vec![Rule {
+            find: "{{Bron}}".into(),
+            door: "%%server%% %%servername%% %%subpagename%%".into(),
+            on: true,
+            casesensitive: true,
+            after: true,
+            ..Default::default()
+        }],
+        templates: vec![templates::Action {
+            action: "subst".into(),
+            template: "welkom".into(),
+            ..Default::default()
+        }],
+        protecting: false,
+        ..Default::default()
+    };
+    let u = apply(
+        &t,
+        "Jan Jansen",
+        "Tekst {{Welkom|x}}\n\n[[Categorie:Man]]",
+        &[],
+    );
+    assert_eq!(u.text, "Tekst {{subst:Welkom|x}}\n\nhttps://nl.wikipedia.org nl.wikipedia.org Jan Jansen\n\n[[Categorie:Man]]\n[[Categorie:Schrijver|Jansen, Jan]]");
+    assert_eq!(
+        apply(&t, "Jan Jansen", &u.text, &[])
+            .text
+            .matches("subst:")
+            .count(),
+        1
+    );
+}
+#[test]
+fn skips_by_result() {
+    let r = |a: &str, b: &str| Rule {
+        find: a.into(),
+        door: b.into(),
+        on: true,
+        casesensitive: true,
+        ..Default::default()
+    };
+    let why = |t: &Task, old: &str| {
+        let u = apply(t, "T", old, &[]);
+        skip_result(t, "T", old, &u).unwrap()
+    };
+    assert_eq!(
+        why(
+            &Task {
+                skip_case: true,
+                rules: vec![r("a", "A")],
+                ..Default::default()
+            },
+            "a"
+        )
+        .as_deref(),
+        Some("Only capitals would change")
+    );
+    assert_eq!(
+        why(
+            &Task {
+                skip_space: true,
+                rules: vec![r("a", "a ")],
+                ..Default::default()
+            },
+            "ab"
+        )
+        .as_deref(),
+        Some("Only spaces and line breaks would change")
+    );
+    assert_eq!(
+        why(
+            &Task {
+                need_rule: true,
+                append: "x".into(),
+                rules: vec![r("q", "p")],
+                ..Default::default()
+            },
+            "a"
+        )
+        .as_deref(),
+        Some("Find and replace changed nothing")
+    );
+    assert_eq!(
+        why(
+            &Task {
+                skip_fixes: true,
+                fixes: vec!["syntax".into()],
+                ..Default::default()
+            },
+            "[[]]a"
+        )
+        .as_deref(),
+        Some("Only standard corrections")
+    );
+    let after = Task {
+        condition_after: true,
+        condition_case: true,
+        mag_not_containing: "B".into(),
+        rules: vec![r("a", "B")],
+        ..Default::default()
+    };
+    assert_eq!(
+        (
+            skip(&after, "T", "a").unwrap(),
+            why(&after, "a").as_deref(),
+            why(&after, "b")
+        ),
+        (None, Some("Contains excluded text"), None)
+    );
+    assert!(skip(
+        &Task {
+            ignore_nobots: true,
+            ..Default::default()
+        },
+        "T",
+        "{{nobots}}"
+    )
+    .unwrap()
+    .is_none());
+    assert!(skip(
+        &Task {
+            ignore_nobots: true,
+            ..Default::default()
+        },
+        "T",
+        "{{meebezig}}"
+    )
+    .unwrap()
+    .is_some());
+    assert!(skip(
+        &Task {
+            skip_no_links: true,
+            ..Default::default()
+        },
+        "T",
+        "x"
+    )
+    .unwrap()
+    .is_some());
+}
+#[test]
+fn categories_and_files_aside() {
+    assert_eq!(apply_fix("cat_space", "{{DEFAULTSORT:Jansen}}\n[[ categorie : man |Jansen]] [[Categorie:X| ]] [[Categorie:Y|z]]", "T"), "{{DEFAULTSORT:Jansen}}\n[[categorie:Man]] [[Categorie:X| ]] [[Categorie:Y|z]]");
+    assert_eq!(
+        templates::file("a [[Bestand:X.jpg|thumb|b]] c", "X.jpg", "<!--"),
+        "a <!-- [[Bestand:X.jpg|thumb|b]] --> c"
+    );
+}
+#[test]
+fn other_wiki() {
+    let r = Some(Spaces::new(
+        &["Catégorie".into(), "Category".into()],
+        &["Fichier".into()],
+    ));
+    let task = Task {
+        spaces: r,
+        category_added: vec!["Catégorie:Nouveau".into()],
+        category_removed: vec!["Vieux".into()],
+        cat_replace: vec!["a > b".into()],
+        fixes: vec!["duplicate_cat".into()],
+        rules: vec![Rule {
+            find: "chat".into(),
+            door: "chien".into(),
+            on: true,
+            casesensitive: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let u = apply(&task, "T", "Un chat. [[Fichier:chat.jpg|vignette|x]]\n\n[[Catégorie:A|tri]]\n[[catégorie:Vieux]]\n[[Category:A]]", &[]);
+    assert_eq!(
+        u.text,
+        "Un chien. [[Fichier:chat.jpg|vignette|x]]\n\n[[Catégorie:B|tri]]\n[[Catégorie:Nouveau]]\n"
+    );
+    assert_eq!(summary(&task, "T", &u.actions, true), "chat → chien; removed duplicate category; category A → B; category Vieux removed; category Nouveau added");
+    // After that, the home wiki applies again.
+    assert_eq!(category_added("x", "Y"), "x\n\n[[Categorie:Y]]");
+}
+fn r(find: &str, door: &str, regex: bool) -> Rule {
+    Rule {
+        find: find.into(),
+        door: door.into(),
+        regex,
+        casesensitive: true,
+        on: true,
+        ..Default::default()
+    }
+}
+fn t(rules: Vec<Rule>) -> Task {
+    Task {
+        rules,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn protects_and_replaces() {
+    let text = "Een pagina's {{x|fout}} en fout.<ref>fout</ref> [[fout|tekst]] https://a.be/fout <nowiki>fout</nowiki> „fout” [[a|fout]]";
+    let u = apply(&t(vec![r("fout", "goed", false)]), "A", text, &[]);
+    assert_eq!(u.text, "Een pagina's {{x|fout}} en goed.<ref>fout</ref> [[fout|tekst]] https://a.be/fout <nowiki>fout</nowiki> „fout” [[a|goed]]");
+    assert_eq!(u.actions, ["fout → goed (2×)"]);
+    let u = apply(
+        &Task {
+            protecting: false,
+            ..t(vec![r("fout", "goed", false)])
+        },
+        "A",
+        "{{x|fout}} <nowiki>fout</nowiki>",
+        &[],
+    );
+    assert_eq!(u.text, "{{x|goed}} <nowiki>fout</nowiki>");
+}
+#[test]
+fn dotnet_groups_and_lookbehind() {
+    assert_eq!(
+        apply(
+            &t(vec![r(r"(\w+)-(\w+)", "$2s ${1} $$ $&", true)]),
+            "A",
+            "aa-bb",
+            &[]
+        )
+        .text,
+        "bbs aa $ aa-bb"
+    );
+    assert_eq!(
+        apply(
+            &t(vec![r(r"(?<=nr )\d+", "%%title%%\\n", true)]),
+            "Gent",
+            "nr 12.",
+            &[]
+        )
+        .text,
+        "nr Gent\n."
+    );
+    let u = apply(&t(vec![r("(", "", true)]), "A", "x", &[]);
+    assert!(u.notes[0].contains("not a valid"));
+    assert_eq!(u.text, "x");
+    assert_eq!(
+        apply(&t(vec![r("(", "[", false)]), "A", "é(", &[]).text,
+        "é["
+    );
+    assert_eq!(
+        apply(&t(vec![r("$", "kost $5", false)]), "A", "a $", &[]).text,
+        "a kost $5"
+    );
+}
+#[test]
+fn safe_corrections() {
+    for (id, a, b) in [
+            ("external_link", "[[http://a.be tekst]] [[http://a.be]]", "[http://a.be tekst] [http://a.be]"),
+            ("web_address", "[http//a.org x] |url=http:/a.org/b http://https://b.org htp://c.org https://web.archive.org/web/2009/http:/d.org", "[http://a.org x] |url=http://a.org/b https://b.org http://c.org https://web.archive.org/web/2009/http:/d.org"),
+            ("web_address", "https://web.archive.org/web/2009/http://a.org/ en http//www", "https://web.archive.org/web/2009/http://a.org/ en http//www"),
+            ("wiki_address", "[https://nl.wikipedia.org/wiki/Gent Gent] [http://nl.m.wikipedia.org/wiki/Gent_(stad)#Kop de stad] [https://en.wikipedia.org/wiki/Caf%C3%A9 het café]", "[[Gent]] [[Gent (stad)#Kop|de stad]] [[:en:Café|het café]]"),
+            ("wiki_address", "[https://nl.wikipedia.org/wiki/Categorie:Gent cat] <ref>[https://nl.wikipedia.org/wiki/Gent Gent]</ref> [https://nl.wikipedia.org/wiki/Gent?x=1 y]", "[[:Categorie:Gent|cat]] <ref>[https://nl.wikipedia.org/wiki/Gent Gent]</ref> [https://nl.wikipedia.org/wiki/Gent?x=1 y]"),
+            ("isbn", "ISBN: 90-284-2697-8, ISBN-13: 978 90 284 2697 8 en ISBN 9028426978 |isbn=90-284-2697-8 http://a.org/ISBN:9028426978", "ISBN 90-284-2697-8, ISBN 978 90 284 2697 8 en ISBN 9028426978 |isbn=90-284-2697-8 http://a.org/ISBN:9028426978"),
+            ("html_marks", "<b>vet</b> en <I>schuin</I>, '<b>x</b>' <b>a</i> <nowiki><b>y</b></nowiki>", "'''vet''' en ''schuin'', '<b>x</b>' <b>a</i> <nowiki><b>y</b></nowiki>"),
+            ("entities", "Caf&eacute; 1940&ndash;1945 &nbsp;&lt;b&gt; &amp; http://a.org/?a&copy;b &onzin;", "Café 1940–1945 &nbsp;&lt;b&gt; &amp; http://a.org/?a&copy;b &onzin;"),
+            ("link_code", "[[Gent_(stad)]] [[Caf%C3%A9|x]] [[A_b#c_d]] [[Bestand:a_b.jpg]] [[100%]] [[a%5Bb]] [[mod_python]]", "[[Gent (stad)]] [[Café|x]] [[A b#c_d]] [[Bestand:a_b.jpg]] [[100%]] [[a%5Bb]] [[mod_python]]"),
+            ("ref_gap", "Zin. <ref>a</ref> En <ref>b</ref>", "Zin.<ref>a</ref> En <ref>b</ref>"),
+            ("br", "a</br>b<br\\>c<br>d", "a<br />b<br />c<br>d"),
+            ("links", "[[Gent|Gent]] [[Gent|gent]] [[Auto|auto's]] [[Boom|bomen]] [[Fiets|fietsen]] [[A|B]] <nowiki>[[A|A]]</nowiki>", "[[Gent]] [[gent]] [[Auto|auto's]] [[Boom|bomen]] [[fiets]]en [[A|B]] <nowiki>[[A|A]]</nowiki>"),
+            ("namespace", "[[File:a.jpg]] [[category: B]] [[Image:c.png]]", "[[Bestand:a.jpg]] [[Categorie:B]] [[Bestand:c.png]]"),
+            ("headings", "==Kop==\n===  Sub ===\n== a = b ==\n==x===", "== Kop ==\n=== Sub ===\n== a = b ==\n==x==="),
+            ("blanklines", "a  \n\n\n\n\nb", "a\n\nb"),
+            ("duplicate_word", "in de de stad, de van der Berg, dat dat", "in de stad, de van der Berg, dat dat"),
+            ("duplicate_word", "[[dorp]]en en [[boerderij]]en, ''dorp''en en, en en ook een een huis", "[[dorp]]en en [[boerderij]]en, ''dorp''en en, en ook een huis"),
+            ("duplicate_word", "de de-escalatie, en en/of, omdat het het grootste is, komt voor voor 1900", "de de-escalatie, en en/of, omdat het het grootste is, komt voor voor 1900"),
+            ("duplicate_cat", "x\n[[Categorie:A]]\n[[categorie:a|z]]\n[[Categorie:B]]", "x\n[[Categorie:A]]\n[[Categorie:B]]"),
+        ] {
+            assert_eq!(apply_fix(id, a, "T"), b, "{id}");
+            assert_eq!(apply_fix(id, b, "T"), b, "{id} is stabiel");
+        }
+}
+#[test]
+fn categories_editing() {
+    let task = Task {
+        category_added: vec!["Nieuw".into(), "B".into()],
+        category_removed: vec!["Categorie:Weg".into()],
+        cat_replace: vec!["a > Categorie:c".into()],
+        ..Default::default()
+    };
+    let u = apply(
+        &task,
+        "T",
+        "tekst\n\n[[Categorie:A|sort]]\n[[Categorie:Weg]]\n[[Categorie:B]]",
+        &[],
+    );
+    assert_eq!(
+        u.text,
+        "tekst\n\n[[Categorie:C|sort]]\n[[Categorie:B]]\n[[Categorie:Nieuw]]"
+    );
+    assert_eq!(apply(&task, "T", &u.text, &[]).actions.len(), 0);
+    assert_eq!(
+        apply(
+            &Task {
+                category_added: vec!["X".into()],
+                ..Default::default()
+            },
+            "T",
+            "a",
+            &[]
+        )
+        .text,
+        "a\n\n[[Categorie:X]]"
+    );
+}
+#[test]
+fn conditions_and_cosmetic() {
+    let task = Task {
+        must_containing: "Infobox".into(),
+        ..Default::default()
+    };
+    assert!(skip(&task, "T", "niets").unwrap().is_some());
+    assert!(skip(&task, "T", "{{infobox}}").unwrap().is_none());
+    assert_eq!(
+        skip(&Task::default(), "T", "#DOORVERWIJZING [[A]]")
+            .unwrap()
+            .unwrap(),
+        "Redirect"
+    );
+    assert!(
+        !apply(
+            &Task {
+                fixes: vec!["headings".into()],
+                ..Default::default()
+            },
+            "A",
+            "==K==",
+            &[]
+        )
+        .substantive
+    );
+    assert!(!notes("{{a}}", "{{a}").is_empty());
+    assert!(notes("{{a", "{{a b").is_empty());
+}
+#[test]
+fn imports_awb() {
+    let v = importfile(
+        r#"<Replacement><Find>a&lt;b</Find> <Replace>c</Replace><Comment /><IsRegex>true</IsRegex><Enabled>true</Enabled><Minor>true</Minor><RegularExpressionOptions>IgnoreCase Singleline</RegularExpressionOptions></Replacement>
+            <Typo word="Definitief" find="\b([Dd])efinitif\b" replace="$1efinitief" />"#,
+    );
+    assert_eq!(
+        (v[0].find.as_str(), v[0].casesensitive, v[0].minor),
+        ("(?s)a<b", false, true)
+    );
+    assert_eq!(
+        apply(&t(v), "A", "Het is definitif.", &[]).text,
+        "Het is definitief."
+    );
+}
+#[test]
+fn advanced_rules() {
+    let base = |z: &str, d: &str| Rule {
+        find: z.into(),
+        door: d.into(),
+        casesensitive: true,
+        on: true,
+        ..Default::default()
+    };
+    let mut x = base("a", "b");
+    x.in_template = "infobox".into();
+    assert_eq!(
+        apply(
+            &t(vec![x.clone()]),
+            "T",
+            "a {{Infobox|k=a {{infobox|a}}}} {{x|a}}",
+            &[]
+        )
+        .text,
+        "a {{Infobox|k=b {{infobox|b}}}} {{x|a}}"
+    );
+    x.asif_contains = "k=".into();
+    assert_eq!(
+        apply(&t(vec![x]), "T", "{{infobox|k=a}} {{infobox|a}}", &[]).text,
+        "{{infobox|k=b}} {{infobox|a}}"
+    );
+    let outside = Rule {
+        regex: true,
+        sub: vec![base("x", "y")],
+        ..base(r"\([^)]*\)", "")
+    };
+    assert_eq!(
+        apply(&t(vec![outside]), "T", "x (x en x) x", &[]).text,
+        "x (y en y) x"
+    );
+    assert_eq!(
+        apply(
+            &t(vec![Rule {
+                repeat: 10,
+                ..base("aa", "a")
+            }]),
+            "T",
+            "aaaaa",
+            &[]
+        )
+        .text,
+        "a"
+    );
+    assert_eq!(
+        apply(
+            &t(vec![Rule {
+                asif_not_contains: "stop".into(),
+                ..base("a", "b")
+            }]),
+            "T",
+            "a stop",
+            &[]
+        )
+        .text,
+        "a stop"
+    );
+    assert_eq!(
+        errors(
+            &Rule {
+                sub: vec![Rule {
+                    regex: true,
+                    ..base("(", "")
+                }],
+                ..base("a", "")
+            },
+            0
+        )
+        .len(),
+        1
+    );
+}
+#[test]
+fn links_the_first_mention() {
+    // As newtask.js writes it.
+    let link = Rule {
+        once: true,
+        asif_not_contains: r"\[\[\s*[Gg]ent \(stad\)\s*[|\]#]|'''[Gg]ent'''".into(),
+        ..r(
+            r"(?m)(?<![\p{L}\p{N}-])[Gg]ent(?![\p{L}\p{N}-])(?![^\[\]\n]*\])(?!.*==\s*$)",
+            "[[Gent (stad)|$&]]",
+            true,
+        )
+    };
+    let go = |text: &str| apply(&t(vec![link.clone()]), "T", text, &[]).text;
+    assert_eq!(go("== Gent ==\n{{x|Gent}} [[A|in Gent]] Gentse en Oud-Gent. In Gent, ja Gent."), "== Gent ==\n{{x|Gent}} [[A|in Gent]] Gentse en Oud-Gent. In [[Gent (stad)|Gent]], ja Gent.");
+    for same in [
+        "Gent en [[Gent (stad)|G]]",
+        "'''Gent''' is een stad. Gent",
+        "[http://a.be Uit Gent]",
+    ] {
+        assert_eq!(go(same), same);
+    }
+}
+#[test]
+fn new_corrections() {
+    for (id, a, b) in [
+            ("duplicate_refs", "a<ref>Een lange bron, blz. 3</ref> b<ref name=x>Een lange bron, blz. 3</ref> c<ref>Een lange bron, blz. 3</ref> d<ref>Idem, blz. 3 van dat</ref><ref>Idem, blz. 3 van dat</ref>",
+             "a<ref name=\"x\">Een lange bron, blz. 3</ref> b<ref name=\"x\" /> c<ref name=\"x\" /> d<ref>Idem, blz. 3 van dat</ref><ref>Idem, blz. 3 van dat</ref>"),
+            ("duplicate_refs", "a<ref name=\"Bron1\">iets anders dat lang is</ref><ref>Een lange bron, blz. 3</ref><ref>Een lange bron, blz. 3</ref>",
+             "a<ref name=\"Bron1\">iets anders dat lang is</ref><ref name=\"Bron2\">Een lange bron, blz. 3</ref><ref name=\"Bron2\" />"),
+            ("dates", "Op 03 Mei 2009 en 1 Mei, „3 Mei 2009”.", "Op 3 mei 2009 en 1 Mei, „3 Mei 2009”."),
+            ("citationdates", "{{Citeer web|url=u|datum=2009-05-03|bezochtdatum = May 4, 2010 |archiefdatum=2009-13-01}} {{X|datum=2009-05-03}}", "{{Citeer web|url=u|datum=2009-05-03|bezochtdatum = 2010-05-04 |archiefdatum=2009-13-01}} {{X|datum=2009-05-03}}"),
+            ("sorting", "x\n[[Categorie:A|Jansen, Jan]]\n[[Categorie:B|Jansen, Jan]]", "x\n{{DEFAULTSORT:Jansen, Jan}}\n[[Categorie:A]]\n[[Categorie:B]]"),
+            ("sorting", "[[Categorie:A|Jansen]]\n[[Categorie:B]]", "[[Categorie:A|Jansen]]\n[[Categorie:B]]"),
+        ] {
+            assert_eq!(apply_fix(id, a, "T"), b, "{id}");
+            assert_eq!(apply_fix(id, b, "T"), b, "{id} is stabiel");
+        }
+}
+#[test]
+fn spelling_and_skipping() {
+    let v = importfile(
+        r#"<Typo word="x" find="\bdefinitif\b" replace="definitief" /><Typo word="y" find="\bgent\b" replace="Gent" />"#,
+    );
+    let u = apply(&Task::default(), "gent", "gent is definitif", &v);
+    assert_eq!(
+        (u.text.as_str(), u.actions[0].as_str()),
+        ("gent is definitief", "spelling: definitif → definitief")
+    );
+    assert_eq!(
+        skip(&Task::default(), "T", "{{wiu|x}} a").unwrap().unwrap(),
+        "Contains the template Wiu"
+    );
+    let t: Task = serde_json::from_str(
+        r#"{"min_chars":null,"max_chars":2.6,"recent_hours":-1,"rules":[{"repeat":null}]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        (t.min_chars, t.max_chars, t.recent_hours, t.rules[0].repeat),
+        (0, 3, 0, 0)
+    );
+    // The title is text in a pattern, also with signs that mean something there.
+    let r = Rule {
+        find: r"%%title%%(\d)".into(),
+        door: "%%title%%-$1".into(),
+        regex: true,
+        on: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        apply(
+            &Task {
+                rules: vec![r],
+                ..Default::default()
+            },
+            "C++ ($1)",
+            "x C++ ($1)5 x",
+            &[]
+        )
+        .text,
+        "x C++ ($1)-5 x"
+    );
+    assert!(skip(
+        &Task {
+            must_containing: "%%title%%".into(),
+            ..Default::default()
+        },
+        "Gent",
+        "Gent"
+    )
+    .unwrap()
+    .is_none());
+    assert!(skip(
+        &Task {
+            min_chars: 5,
+            ..Default::default()
+        },
+        "T",
+        "abc"
+    )
+    .unwrap()
+    .is_some());
+}
+#[test]
+fn skips_disambiguation_pages() {
+    // Tasks from before this option skip them too.
+    let t: Task = serde_json::from_str("{}").unwrap();
+    for x in [
+        "X kan zijn:\n* [[A]]\n{{dp}}",
+        "{{Dp|naam}}",
+        "{{Sjabloon:dp}}",
+        "{{disambig}}",
+        "{{DP}}",
+    ] {
+        assert_eq!(
+            skip(&t, "T", x).unwrap().as_deref(),
+            Some("Disambiguation page"),
+            "{x}"
+        );
+    }
+    for x in [
+        "{{Zie dp}} tekst",
+        "<nowiki>{{dp}}</nowiki>",
+        "[[X (doorverwijspagina)]]",
+    ] {
+        assert_eq!(skip(&t, "T", x).unwrap(), None, "{x}");
+    }
+    assert_eq!(
+        skip(
+            &Task {
+                dp_skip: false,
+                ..t
+            },
+            "T",
+            "{{dp}}"
+        )
+        .unwrap(),
+        None
+    );
+}
+#[test]
+fn a_footnote_you_remove_yourself_is_no_problem() {
+    let old = "a<ref>x</ref> b<ref>y</ref> c";
+    assert_eq!(
+        notes(old, "a<ref>x</ref> b, and more c"),
+        ["A footnote has disappeared."]
+    );
+    assert_eq!(
+        notes(old, "a, b and c, a bit longer now"),
+        ["2 footnotes have disappeared."]
+    );
+    assert!(notes_by_hand(old, "a<ref>x</ref> b, and more c").is_empty());
+    assert!(notes_by_hand(old, "a, b and c, a bit longer now").is_empty());
+    assert_eq!(
+        notes_by_hand(old, "a [[b and c, a bit longer now"),
+        ["Opening and closing brackets of links are no longer balanced."]
+    );
+}

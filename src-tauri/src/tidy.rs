@@ -1,14 +1,9 @@
 //! More of the general fixes that AutoWikiBrowser has. Each does one thing, is off by default, and leaves code, comments and nowiki alone.
-use crate::{rules::first_upper, scan, templates};
+use crate::{rules::fixes::first_upper, scan, templates};
 use regex::{Captures, Regex};
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
-macro_rules! lazy {
-    ($n:ident, $r:expr) => {
-        static $n: LazyLock<Regex> = LazyLock::new(|| Regex::new($r).unwrap());
-    };
-}
 /// Replaces what `f` changes, outside what the mask protects. With `strict` also not in templates, footnotes, link targets and quotes.
 fn change(
     t: &str,

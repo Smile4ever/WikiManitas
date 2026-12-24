@@ -1,27 +1,23 @@
 //! Translating articles from another language edition: fetch the text, convert links, categories and sources,
 //! have each section translated or translate it yourself, check it, and save it as a new page.
+use crate::db::db_error;
 use crate::{
+    assistant::Assistant,
     db::Settings,
-    report, templates,
+    progress::report,
+    state::AppState,
+    templates,
     wiki::{self, Storage, Wiki},
-    AppState, Assistant, Res,
+    Res,
 };
 use regex::Regex;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{atomic::Ordering::SeqCst, LazyLock};
+use std::sync::atomic::Ordering::SeqCst;
 use tauri::{AppHandle, Emitter, State};
 
-fn f<E: std::fmt::Display>(e: E) -> String {
-    format!("Database: {e}")
-}
-macro_rules! lazy {
-    ($n:ident, $r:expr) => {
-        static $n: LazyLock<Regex> = LazyLock::new(|| Regex::new($r).unwrap());
-    };
-}
 lazy!(LINK, r"\[\[([^\[\]|\n{}<>]+)(\|[^\[\]\n]*)?\]\]");
 lazy!(REMARK, r"(?s)<!--.*?-->");
 lazy!(REF, r"(?is)<ref\b[^>]*/>|<ref\b[^>]*>.*?</ref\s*>");
@@ -670,7 +666,7 @@ pub fn checks(source: &str, text: &str) -> Vec<String> {
         m.push("There is still a note about a missing template in the text.".into());
     }
     m.extend(
-        crate::rules::notes(source, text)
+        crate::rules::summary::notes(source, text)
             .into_iter()
             .filter(|x| x.contains("balanced")),
     );
@@ -722,11 +718,11 @@ pub struct Translation {
     parts: Vec<Part>,
 }
 
-pub fn source_url(i: &Settings, language: &str) -> String {
-    if i.api_url.contains(".wikipedia.org") {
+pub fn source_url(settings: &Settings, language: &str) -> String {
+    if settings.api_url.contains(".wikipedia.org") {
         format!("https://{language}.wikipedia.org/w/api.php")
     } else {
-        i.api_url.clone()
+        settings.api_url.clone()
     }
 }
 /// Language and title from an address or from separate fields.
@@ -750,7 +746,7 @@ pub fn source_out(input: &str, language: &str) -> Res<(String, String)> {
     {
         return Err("Choose another language than Dutch, for example en, de or fr.".into());
     }
-    let t = crate::workbench::titles_from(input)
+    let t = crate::workbench::list::titles_from(input)
         .into_iter()
         .next()
         .ok_or("Enter the title or address of the source article.")?;
@@ -760,17 +756,17 @@ pub fn source_out(input: &str, language: &str) -> Res<(String, String)> {
 #[tauri::command]
 pub async fn translate_new(
     app: AppHandle,
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     input: String,
     language: String,
     article: Option<i64>,
 ) -> Res<i64> {
-    let _busy = s.start()?;
+    let _busy = state.start()?;
     let (language, title) = source_out(&input, &language)?;
-    let i = s.db().settings()?;
-    let w = Wiki::new(&source_url(&i, &language), &i.user)?;
+    let settings = state.db().settings()?;
+    let wiki = Wiki::new(&source_url(&settings, &language), &settings.user)?;
     report(&app, format!("Fetching {title}"), 0, 0);
-    let b = w.sourcearticle(&title).await?;
+    let b = wiki.sourcearticle(&title).await?;
     if crate::scan::is_redirect(&b.page.text) {
         return Err("This is a redirect. Give the article itself.".into());
     }
@@ -783,7 +779,7 @@ pub async fn translate_new(
     ] {
         report(&app, format!("Looking up Dutch {what}"), 0, 0);
         let v: Vec<String> = from.iter().map(|x| format!("{before}{x}")).collect();
-        for (a, b) in w.in_dutch(&v).await? {
+        for (a, b) in wiki.in_dutch(&v).await? {
             let plain = if before.is_empty() {
                 b
             } else {
@@ -792,7 +788,7 @@ pub async fn translate_new(
             to.insert(a[before.len()..].to_string(), plain);
         }
     }
-    let nl = Wiki::new(&i.api_url, &i.user)?;
+    let nl = Wiki::new(&settings.api_url, &settings.user)?;
     k.without = nl
         .unknown_files(&n.files.iter().cloned().collect::<Vec<_>>())
         .await?;
@@ -804,26 +800,26 @@ pub async fn translate_new(
     if parts.is_empty() {
         return Err("This article has no text to translate.".into());
     }
-    let mut db = s.db();
-    let tx = db.0.transaction().map_err(f)?;
+    let mut db = state.db();
+    let tx = db.0.transaction().map_err(db_error)?;
     tx.execute("INSERT INTO translation(language,source,rev,title,existing,wikidata,losses,categories,article) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-        params![language, b.page.title, b.page.revision, if b.dutch.is_empty() { &b.page.title } else { &b.dutch }, b.dutch, b.wikidata, serde_json::to_string(&losses).map_err(f)?, json!(cats).to_string(), article]).map_err(f)?;
+        params![language, b.page.title, b.page.revision, if b.dutch.is_empty() { &b.page.title } else { &b.dutch }, b.dutch, b.wikidata, serde_json::to_string(&losses).map_err(db_error)?, json!(cats).to_string(), article]).map_err(db_error)?;
     let id = tx.last_insert_rowid();
     for (nr, (heading, d)) in parts.iter().enumerate() {
         tx.execute(
             "INSERT INTO section(translation,nr,heading,source) VALUES(?1,?2,?3,?4)",
             params![id, nr as i64, heading, d],
         )
-        .map_err(f)?;
+        .map_err(db_error)?;
     }
-    tx.commit().map_err(f)?;
+    tx.commit().map_err(db_error)?;
     Ok(id)
 }
 
 #[tauri::command]
-pub fn translations(s: State<AppState>) -> Res<Vec<Overview>> {
-    let db = s.db();
-    let mut q = db.0.prepare("SELECT v.id,language,v.source,title,sum(checked),count(*),v.placed<>'{}' FROM translation v JOIN section d ON d.translation=v.id WHERE article IS NULL GROUP BY v.id ORDER BY v.id DESC").map_err(f)?;
+pub fn translations(state: State<AppState>) -> Res<Vec<Overview>> {
+    let db = state.db();
+    let mut q = db.0.prepare("SELECT v.id,language,v.source,title,sum(checked),count(*),v.placed<>'{}' FROM translation v JOIN section d ON d.translation=v.id WHERE article IS NULL GROUP BY v.id ORDER BY v.id DESC").map_err(db_error)?;
     let r = q
         .query_map([], |r| {
             Ok(Overview {
@@ -836,22 +832,22 @@ pub fn translations(s: State<AppState>) -> Res<Vec<Overview>> {
                 placed: r.get(6)?,
             })
         })
-        .map_err(f)?
+        .map_err(db_error)?
         .collect::<Result<_, _>>()
-        .map_err(f);
+        .map_err(db_error);
     r
 }
 
 #[tauri::command]
-pub fn translation(s: State<AppState>, id: i64) -> Res<Translation> {
-    let i = s.db().settings()?;
-    let db = s.db();
+pub fn translation(state: State<AppState>, id: i64) -> Res<Translation> {
+    let settings = state.db().settings()?;
+    let db = state.db();
     let j = |t: String| serde_json::from_str(&t).unwrap_or_default();
     let mut v = db.0.query_row("SELECT language,source,rev,title,existing,wikidata,losses,placed,article FROM translation WHERE id=?1", [id], |r| Ok(Translation {
         id, language: r.get(0)?, source: r.get(1)?, rev: r.get(2)?, title: r.get(3)?, existing: r.get(4)?, wikidata: r.get(5)?, losses: j(r.get(6)?),
-        placed: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(), account: crate::account(&i.as_main_account()), article: r.get(8)?, parts: vec![],
-    })).optional().map_err(f)?.ok_or("This translation no longer exists.")?;
-    let mut q = db.0.prepare("SELECT id,heading,source,text,checked,ai,notes FROM section WHERE translation=?1 ORDER BY nr").map_err(f)?;
+        placed: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(), account: crate::preferences::account(&settings.as_main_account()), article: r.get(8)?, parts: vec![],
+    })).optional().map_err(db_error)?.ok_or("This translation no longer exists.")?;
+    let mut q = db.0.prepare("SELECT id,heading,source,text,checked,ai,notes FROM section WHERE translation=?1 ORDER BY nr").map_err(db_error)?;
     v.parts = q
         .query_map([id], |r| {
             Ok(Part {
@@ -864,35 +860,36 @@ pub fn translation(s: State<AppState>, id: i64) -> Res<Translation> {
                 notes: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
             })
         })
-        .map_err(f)?
+        .map_err(db_error)?
         .collect::<Result<_, _>>()
-        .map_err(f)?;
+        .map_err(db_error)?;
     Ok(v)
 }
 
 #[tauri::command]
-pub fn translate_save(s: State<AppState>, part: i64, text: String, checked: bool) -> Res<()> {
-    s.db().0.execute("UPDATE section SET inserted=CASE WHEN text=?2 THEN inserted ELSE 0 END,text=?2,checked=?3 WHERE id=?1", params![part, text, checked]).map(|_| ()).map_err(f)
+pub fn translate_save(state: State<AppState>, part: i64, text: String, checked: bool) -> Res<()> {
+    state.db().0.execute("UPDATE section SET inserted=CASE WHEN text=?2 THEN inserted ELSE 0 END,text=?2,checked=?3 WHERE id=?1", params![part, text, checked]).map(|_| ()).map_err(db_error)
 }
 #[tauri::command]
-pub fn translate_title(s: State<AppState>, id: i64, title: String) -> Res<()> {
-    s.db()
+pub fn translate_title(state: State<AppState>, id: i64, title: String) -> Res<()> {
+    state
+        .db()
         .0
         .execute(
             "UPDATE translation SET title=?2 WHERE id=?1",
             params![id, title.trim()],
         )
         .map(|_| ())
-        .map_err(f)
+        .map_err(db_error)
 }
 #[tauri::command]
-pub fn translate_delete(s: State<AppState>, id: i64) -> Res<()> {
-    let db = s.db();
+pub fn translate_delete(state: State<AppState>, id: i64) -> Res<()> {
+    let db = state.db();
     db.0.execute("DELETE FROM section WHERE translation=?1", [id])
-        .map_err(f)?;
+        .map_err(db_error)?;
     db.0.execute("DELETE FROM translation WHERE id=?1", [id])
         .map(|_| ())
-        .map_err(f)
+        .map_err(db_error)
 }
 #[tauri::command]
 pub fn translate_check(source: String, text: String) -> Vec<String> {
@@ -903,14 +900,14 @@ pub fn translate_check(source: String, text: String) -> Vec<String> {
 #[tauri::command]
 pub async fn translate_ai(
     app: AppHandle,
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     id: i64,
     parts: Vec<i64>,
 ) -> Res<String> {
-    let _busy = s.start()?;
-    let i = s.db().settings()?;
-    let ai = Assistant::new(&i, &s.workdir)?;
-    let (language, title, to): (String, String, String) = s
+    let _busy = state.start()?;
+    let settings = state.db().settings()?;
+    let ai = Assistant::new(&settings, &state.workdir)?;
+    let (language, title, to): (String, String, String) = state
         .db()
         .0
         .query_row(
@@ -918,13 +915,13 @@ pub async fn translate_ai(
             [id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
-        .map_err(f)?;
+        .map_err(db_error)?;
     let (total, mut n) = (parts.len(), 0);
     for (k, d) in parts.into_iter().enumerate() {
-        if s.stop.load(SeqCst) {
+        if state.stop.load(SeqCst) {
             break;
         }
-        let Some((heading, source)): Option<(String, String)> = s.db().0.query_row("SELECT heading,source FROM section WHERE id=?1 AND translation=?2 AND trim(text)=''", [d, id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(f)? else { continue };
+        let Some((heading, source)): Option<(String, String)> = state.db().0.query_row("SELECT heading,source FROM section WHERE id=?1 AND translation=?2 AND trim(text)=''", [d, id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(db_error)? else { continue };
         report(
             &app,
             format!("Translating {heading}, {}", ai.usage_line()),
@@ -933,14 +930,14 @@ pub async fn translate_ai(
         );
         let (plain, pieces) = hide(&source);
         // This keeps names and technical terms the same across sections.
-        let earlier: String = s.db().0.query_row("SELECT coalesce(group_concat(text,char(10)),'') FROM (SELECT text FROM section WHERE translation=?1 AND trim(text)<>'' ORDER BY nr LIMIT 2)", [id], |r| r.get(0)).map_err(f)?;
+        let earlier: String = state.db().0.query_row("SELECT coalesce(group_concat(text,char(10)),'') FROM (SELECT text FROM section WHERE translation=?1 AND trim(text)<>'' ORDER BY nr LIMIT 2)", [id], |r| r.get(0)).map_err(db_error)?;
         let g = json!({"article": title, "dutch_title": to, "sourcelanguage": language, "section": plain, "already_translated_for_terms": earlier.chars().take(3000).collect::<String>()});
         let (question, schema) = (format!("Translate this section into Dutch.\n{g}"), schema());
         let u = tokio::select! {
             u = ai.question(SYSTEM, &question, &schema) => u,
-            _ = async { while !s.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
+            _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
         };
-        let full = ai.book(&s);
+        let full = ai.book(&state);
         let (o, _) = u.map_err(|e| format!("Stopped after {n} sections. {e}"))?;
         let raw = o["translation"].as_str().unwrap_or("").trim();
         if raw.is_empty() {
@@ -956,13 +953,14 @@ pub async fn translate_ai(
                 .filter(|t| !t.trim().is_empty())
                 .map(|t| format!("AI: {}", t.trim())),
         );
-        s.db()
+        state
+            .db()
             .0
             .execute(
                 "UPDATE section SET text=?2,notes=?3,ai=1,checked=0 WHERE id=?1 AND trim(text)=''",
                 params![d, text, json!(m).to_string()],
             )
-            .map_err(f)?;
+            .map_err(db_error)?;
         let _ = app.emit("translated", d);
         n += 1;
         if let Some(m) = full.filter(|_| k + 1 < total) {
@@ -975,24 +973,24 @@ pub async fn translate_ai(
 }
 
 /// Full wikitext with attribution. In the sandbox categories are off, so that the draft does not end up in the category.
-fn together(s: &AppState, id: i64, sandbox: bool) -> Res<String> {
-    let db = s.db();
+fn together(state: &AppState, id: i64, sandbox: bool) -> Res<String> {
+    let db = state.db();
     let (language, source, rev, cats): (String, String, i64, String) =
         db.0.query_row(
             "SELECT language,source,rev,categories FROM translation WHERE id=?1",
             [id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
-        .map_err(f)?;
+        .map_err(db_error)?;
     let mut q = db
         .0
         .prepare("SELECT text FROM section WHERE translation=?1 AND trim(text)<>'' ORDER BY nr")
-        .map_err(f)?;
+        .map_err(db_error)?;
     let parts: Vec<String> = q
         .query_map([id], |r| r.get(0))
-        .map_err(f)?
+        .map_err(db_error)?
         .collect::<Result<_, _>>()
-        .map_err(f)?;
+        .map_err(db_error)?;
     let cats: Vec<String> = serde_json::from_str(&cats).unwrap_or_default();
     Ok(put_together(
         &parts,
@@ -1038,22 +1036,24 @@ pub fn put_together(
 }
 
 #[tauri::command]
-pub async fn translate_example(s: State<'_, AppState>, id: i64, title: String) -> Res<String> {
-    let i = s.db().settings()?;
-    let t = together(&s, id, true)?;
-    Wiki::new(&i.api_url, &i.user)?.example(&title, &t).await
+pub async fn translate_example(state: State<'_, AppState>, id: i64, title: String) -> Res<String> {
+    let settings = state.db().settings()?;
+    let t = together(&state, id, true)?;
+    Wiki::new(&settings.api_url, &settings.user)?
+        .example(&title, &t)
+        .await
 }
 
 /// Publishes the translation in your sandbox or as an article. An existing page is never overwritten.
 #[tauri::command]
 pub async fn translate_publish(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     id: i64,
     sandbox: bool,
     summary: String,
 ) -> Res<String> {
-    let i = s.db().settings()?.as_main_account();
-    let (title, placed): (String, String) = s
+    let settings = state.db().settings()?.as_main_account();
+    let (title, placed): (String, String) = state
         .db()
         .0
         .query_row(
@@ -1061,8 +1061,8 @@ pub async fn translate_publish(
             [id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
-        .map_err(f)?;
-    let (open, empty): (i64, i64) = s.db().0.query_row("SELECT sum(checked=0 AND trim(text)<>''),sum(trim(text)='') FROM section WHERE translation=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(f)?;
+        .map_err(db_error)?;
+    let (open, empty): (i64, i64) = state.db().0.query_row("SELECT sum(checked=0 AND trim(text)<>''),sum(trim(text)='') FROM section WHERE translation=?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).map_err(db_error)?;
     // As an article, only what a human checked completely.
     if !sandbox && (open > 0 || empty > 0) {
         return Err(format!(
@@ -1070,32 +1070,35 @@ pub async fn translate_publish(
             open + empty
         ));
     }
-    let text = together(&s, id, sandbox)?;
-    let (map, target, rev) = place(&s, &i, &title, sandbox, &text, &summary, &placed).await?;
+    let text = together(&state, id, sandbox)?;
+    let (map, target, rev) =
+        place(&state, &settings, &title, sandbox, &text, &summary, &placed).await?;
     let Some(rev) = rev else {
         return Ok(format!("Test mode: {target} was not published."));
     };
-    s.db()
+    state
+        .db()
         .0
         .execute(
             "UPDATE translation SET placed=?2 WHERE id=?1",
             params![id, map],
         )
-        .map_err(f)?;
-    s.db()
+        .map_err(db_error)?;
+    state
+        .db()
         .0
         .execute(
             "INSERT INTO publication(translation,title,summary,rev) VALUES(?1,?2,?3,?4)",
             params![id, target, summary.trim(), rev],
         )
-        .map_err(f)?;
+        .map_err(db_error)?;
     Ok(format!("{target}: published."))
 }
 
 /// Creates the page, or updates it if this app created it before. Returns the new map, the target and the revision; no revision in test mode.
 pub async fn place(
-    s: &AppState,
-    i: &Settings,
+    state: &AppState,
+    settings: &Settings,
     title: &str,
     sandbox: bool,
     text: &str,
@@ -1110,15 +1113,18 @@ pub async fn place(
         return Err("Fill in an edit summary.".into());
     }
     let target = if sandbox {
-        format!("Gebruiker:{}/{title}", crate::account(i))
+        format!(
+            "Gebruiker:{}/{title}",
+            crate::preferences::account(settings)
+        )
     } else {
         title.to_string()
     };
-    if i.testmode {
+    if settings.testmode {
         return Ok((placed.into(), target, None));
     }
     let mut map: HashMap<String, (i64, i64)> = serde_json::from_str(placed).unwrap_or_default();
-    let _slot = s.saving.lock().await;
+    let _slot = state.saving.lock().await;
     let er = map.get(&target).copied();
     let one = |w: std::sync::Arc<Wiki>| {
         let target = &target;
@@ -1132,15 +1138,19 @@ pub async fn place(
             }
         }
     };
-    let mut r = one(s.logged_in(i).await?).await;
+    let mut r = one(state.logged_in(settings).await?).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
-        s.session.lock().await.clear();
-        r = one(s.logged_in(i).await?).await;
+        state.session.lock().await.clear();
+        r = one(state.logged_in(settings).await?).await;
     }
     match r? {
         (pid, Storage::Succeeded(rev)) => {
             map.insert(target.clone(), (pid, rev));
-            Ok((serde_json::to_string(&map).map_err(f)?, target, Some(rev)))
+            Ok((
+                serde_json::to_string(&map).map_err(db_error)?,
+                target,
+                Some(rev),
+            ))
         }
         (_, Storage::Conflict(m)) => Err(format!("{target}: {m}")),
     }

@@ -98,7 +98,7 @@ impl<R: Read> Read for Counter<R> {
     }
 }
 
-fn pattern(p: &str, v: &Question) -> Result<Option<rules::Pattern>, String> {
+fn pattern(p: &str, v: &Question) -> Result<Option<rules::pattern::Pattern>, String> {
     if p.is_empty() {
         return Ok(None);
     }
@@ -107,7 +107,7 @@ fn pattern(p: &str, v: &Question) -> Result<Option<rules::Pattern>, String> {
     } else {
         fancy_regex::escape(p).into_owned()
     };
-    rules::Pattern::new(
+    rules::pattern::Pattern::new(
         &format!("{}{source}", if v.casesensitive { "" } else { "(?i)" }),
         200_000,
     )
@@ -118,13 +118,13 @@ fn pattern(p: &str, v: &Question) -> Result<Option<rules::Pattern>, String> {
 static COMMENT: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)<!--.*?-->").unwrap());
 fn would_change(t: &Task, typos: &[Rule], p: &Page) -> bool {
-    if !matches!(rules::skip(t, &p.title, &p.text), Ok(None)) {
+    if !matches!(rules::skip::skip(t, &p.title, &p.text), Ok(None)) {
         return false;
     }
     let u = rules::apply(t, &p.title, &p.text, typos);
     u.text != p.text
         && (u.substantive || !t.only_minor_skip)
-        && matches!(rules::skip_result(t, &p.title, &p.text, &u), Ok(None))
+        && matches!(rules::skip::skip_result(t, &p.title, &p.text, &u), Ok(None))
 }
 
 /// With `words` this looks for outdated sentences instead of pages.
@@ -186,7 +186,7 @@ pub fn search_dump(
                     if found.load(SeqCst) >= max || (!v.redirects && scan::is_redirect(&p.text)) {
                         continue;
                     }
-                    let past = |r: &Option<rules::Pattern>, t: &str, empty: bool| {
+                    let past = |r: &Option<rules::pattern::Pattern>, t: &str, empty: bool| {
                         r.as_ref().map_or(empty, |r| r.is_match(t).unwrap_or(false))
                     };
                     if !past(&title, &p.title, true) || past(&title_not, &p.title, false) {

@@ -1,0 +1,155 @@
+//! Settings, the keychain, the open tabs and the language of the interface.
+use crate::db::Settings;
+use crate::state::AppState;
+use crate::wiki::Wiki;
+use crate::Res;
+use crate::{db, templates};
+use std::collections::HashMap;
+use std::sync::Mutex;
+use tauri::State;
+// The store of Android itself, encrypted with a key that never leaves the device. The functions have the same names.
+#[cfg(target_os = "android")]
+use keyring_core as keyring;
+
+/// Account name without the part after the @ of a bot password.
+pub fn account(settings: &Settings) -> String {
+    templates::name_from(settings.user.split('@').next().unwrap_or(""))
+}
+
+/// Open tabs, as JSON from the window. Only places, no page texts.
+#[tauri::command]
+pub(crate) fn tabs(state: State<AppState>) -> Res<Option<String>> {
+    state.db().value("tabs")
+}
+
+#[tauri::command]
+pub(crate) fn tabs_save(state: State<AppState>, tabs: String) -> Res<()> {
+    state.db().set_value("tabs", &tabs)
+}
+
+// Secrets are in the keychain of the operating system, never in the database.
+// Those of the Wikipedia accounts are in accounts.rs.
+pub(crate) const SECRETS: [(&str, &str); 3] = [
+    ("anthropic", "WIKIMANITAS_API_KEY"),
+    ("archive_access", "WIKIMANITAS_ARCHIVE_ACCESS"),
+    ("archive_secret", "WIKIMANITAS_ARCHIVE_SECRET"),
+];
+
+pub(crate) fn secret(name: &str) -> String {
+    let env = SECRETS
+        .iter()
+        .find(|g| g.0 == name)
+        .and_then(|g| std::env::var(g.1).ok());
+    env.or_else(|| {
+        keyring::Entry::new("wikimanitas", name)
+            .ok()?
+            .get_password()
+            .ok()
+    })
+    .unwrap_or_default()
+}
+
+#[tauri::command(async)]
+pub(crate) fn secret_status() -> HashMap<&'static str, bool> {
+    SECRETS
+        .iter()
+        .map(|g| (g.0, !secret(g.0).is_empty()))
+        .collect()
+}
+
+#[tauri::command(async)]
+pub(crate) fn secret_set(name: String, value: String) -> Res<()> {
+    if !SECRETS.iter().any(|g| g.0 == name) {
+        return Err("Unknown secret".into());
+    }
+    keychain_set(&name, &value)
+}
+
+/// Stores a value in the keychain; an empty value deletes it.
+pub(crate) fn keychain_set(name: &str, value: &str) -> Res<()> {
+    let e = keyring::Entry::new("wikimanitas", name).map_err(|e| format!("Keychain: {e}"))?;
+    let value = value.trim();
+    if value.is_empty() {
+        return match e.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(format!("Keychain: {e}")),
+        };
+    }
+    e.set_password(value).map_err(|e| format!("Keychain: {e}"))
+}
+
+#[tauri::command]
+pub(crate) fn settings(state: State<AppState>) -> Res<Settings> {
+    state.db().settings()
+}
+
+#[tauri::command]
+pub(crate) fn save_settings(
+    state: State<AppState>,
+    updated: serde_json::Map<String, serde_json::Value>,
+) -> Res<()> {
+    // Only what the screen sends changes: another screen may have changed the rest in the meantime.
+    let db = state.db();
+    let mut updated = db.settings()?.changed(updated)?;
+    let u = url::Url::parse(&updated.api_url).map_err(|_| "Invalid API address")?;
+    if u.scheme() != "https" && !cfg!(debug_assertions) {
+        return Err("The API address must start with https.".into());
+    }
+    updated.categories.retain(|c| !c.trim().is_empty());
+    updated.words.retain(|c| !c.trim().is_empty());
+    // Claude Code does not exist for Android.
+    if cfg!(mobile) {
+        updated.ai_route = "api".into();
+    } else if updated.ai_route != "api" {
+        updated.ai_route = "claude_code".into();
+    }
+    let fallback = updated.host();
+    updated
+        .wikis
+        .retain(|w| w.host != fallback && db::wikihost(&w.host).as_ref() == Some(&w.host));
+    updated.depth = updated.depth.min(5);
+    updated.per_round = updated.per_round.clamp(1, 100);
+    updated.searches = updated.searches.min(10);
+    updated.pause = updated.pause.min(300);
+    for g in [
+        &mut updated.price_in,
+        &mut updated.price_out,
+        &mut updated.max_cost,
+    ] {
+        *g = if g.is_finite() {
+            g.clamp(0.0, 10_000.0)
+        } else {
+            0.0
+        };
+    }
+    updated.max_articles = updated.max_articles.clamp(1, 50_000);
+    db.save_settings(&updated)
+}
+
+/// The language of the screens. The AI writes its explanation for the editor in it; everything for Wikipedia stays Dutch.
+pub(crate) static UILANGUAGE: Mutex<String> = Mutex::new(String::new());
+
+/// Adds a Wikimedia wiki after checking that it exists. Returns its name.
+#[tauri::command]
+pub(crate) async fn wiki_add(state: State<'_, AppState>, wiki: String) -> Res<String> {
+    let mut i = state.db().settings()?;
+    let host = db::wikihost(&wiki).ok_or("This is not a Wikimedia wiki. Give a language code such as en, or an address such as commons.wikimedia.org.")?;
+    if host == i.host() || i.wikis.iter().any(|w| w.host == host) {
+        return Ok(host);
+    }
+    let info = Wiki::new(&i.api_from(&host), &i.user)?
+        .wikifacts()
+        .await
+        .map_err(|e| format!("{host} cannot be reached. {e}"))?;
+    i.wikis.push(db::WikiChoice {
+        host: host.clone(),
+        ..info
+    });
+    state.db().save_settings(&i)?;
+    Ok(host)
+}
+
+#[tauri::command]
+pub(crate) fn uilanguage(language: String) {
+    *UILANGUAGE.lock().unwrap_or_else(|e| e.into_inner()) = language;
+}

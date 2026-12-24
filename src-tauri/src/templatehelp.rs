@@ -1,9 +1,10 @@
 //! Help with filling in templates: parameters from the documentation (TemplateData) or from the template's code.
 use crate::{
     scan,
+    state::AppState,
     templates::{self, Action},
     wiki::Wiki,
-    AppState, Res,
+    Res,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -289,12 +290,16 @@ pub fn build(old: &str, name: &str, values: &[(String, String)], block: bool) ->
 }
 
 #[tauri::command]
-pub async fn template_find(s: State<'_, AppState>, wiki: String, text: String) -> Res<Vec<String>> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
+pub async fn template_find(
+    state: State<'_, AppState>,
+    wiki: String,
+    text: String,
+) -> Res<Vec<String>> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
     if text.trim().is_empty() {
         return Ok(vec![]);
     }
-    let v = Wiki::new(&i.api_url, &i.user)?
+    let v = Wiki::new(&settings.api_url, &settings.user)?
         .query(&[
             ("action", "query"),
             ("list", "prefixsearch"),
@@ -319,13 +324,13 @@ pub async fn template_find(s: State<'_, AppState>, wiki: String, text: String) -
 /// Titles that start with what somebody types. In a namespace other than articles, without its name.
 #[tauri::command]
 pub async fn title_find(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     wiki: String,
     text: String,
     space: u32,
 ) -> Res<Vec<String>> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
-    let v = Wiki::new(&i.api_url, &i.user)?
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let v = Wiki::new(&settings.api_url, &settings.user)?
         .query(&[
             ("action", "query"),
             ("list", "prefixsearch"),
@@ -351,22 +356,22 @@ pub async fn title_find(
         .collect())
 }
 #[tauri::command]
-pub async fn template_info(s: State<'_, AppState>, wiki: String, name: String) -> Res<Info> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
-    fetch(&i, &name).await
+pub async fn template_info(state: State<'_, AppState>, wiki: String, name: String) -> Res<Info> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    fetch(&settings, &name).await
 }
 /// Documentation of a template, or else what its code reveals.
-pub async fn fetch(i: &crate::db::Settings, name: &str) -> Res<Info> {
-    let w = Wiki::new(&i.api_url, &i.user)?;
+pub async fn fetch(settings: &crate::db::Settings, name: &str) -> Res<Info> {
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let name = templates::name_from(name);
     let title = format!("Template:{name}");
-    let v = w
+    let v = wiki
         .query(&[
             ("action", "templatedata"),
             ("titles", &title),
             ("redirects", "1"),
             ("includeMissingTitles", "1"),
-            ("lang", i.wikilanguage()),
+            ("lang", settings.wikilanguage()),
         ])
         .await?;
     let p = v["pages"]
@@ -378,7 +383,7 @@ pub async fn fetch(i: &crate::db::Settings, name: &str) -> Res<Info> {
     if p["params"].as_object().is_some_and(|o| !o.is_empty()) {
         return Ok(from_templatedata(&name, &p));
     }
-    let code = w
+    let code = wiki
         .templatecode(&title)
         .await?
         .ok_or_else(|| format!("Template {name} does not exist."))?;

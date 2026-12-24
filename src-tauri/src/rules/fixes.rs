@@ -1,0 +1,687 @@
+//! Standard corrections. `FIXES` lists them for the interface, `apply_fix` does the work.
+use super::categories::{cat_link, cat_re};
+use super::{
+    ADDRESS, BOLD, CODED, COLON, DATE, ENTITY, ISBN, MISSPELT, OWN, REF, REFBLOK, REFNAME, TWICE,
+};
+use crate::{scan, templates};
+use regex::{Captures, Regex};
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::sync::LazyLock;
+
+pub struct Fix {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Text for the edit summary.
+    pub short: &'static str,
+    /// Only changes the wikitext, not what readers see.
+    pub cosmetic: bool,
+}
+
+pub const FIXES: &[Fix] = &[
+    Fix {
+        id: "external_link",
+        name: "Repair double brackets around external links",
+        short: "externe links hersteld",
+        cosmetic: false,
+    },
+    Fix {
+        id: "web_address",
+        name: "Repair web addresses such as http//a.org and http://http://a.org",
+        short: "webadressen hersteld",
+        cosmetic: false,
+    },
+    Fix {
+        id: "wiki_address",
+        name: "Turn full Wikipedia addresses in the text into ordinary links",
+        short: "Wikipedia-adres als gewone link",
+        cosmetic: false,
+    },
+    Fix {
+        id: "isbn",
+        name: "Write ISBN so that it becomes a link: ISBN-13: 978… becomes ISBN 978…",
+        short: "ISBN-notatie",
+        cosmetic: false,
+    },
+    Fix {
+        id: "ref_gap",
+        name: "Remove space between punctuation and footnote",
+        short: "spatie voor voetnoot weg",
+        cosmetic: false,
+    },
+    Fix {
+        id: "duplicate_cat",
+        name: "Remove duplicate categories",
+        short: "dubbele categorie weg",
+        cosmetic: false,
+    },
+    Fix {
+        id: "duplicate_refs",
+        name: "Merge identical footnotes",
+        short: "dubbele voetnoten samengevoegd",
+        cosmetic: false,
+    },
+    Fix {
+        id: "dates",
+        name: "Dates: 03 Mei 2009 becomes 3 mei 2009",
+        short: "datumnotatie",
+        cosmetic: false,
+    },
+    Fix {
+        id: "citationdates",
+        name: "English dates in Citeer templates: 3 May 2009 becomes 2009-05-03",
+        short: "datums in bronvermelding",
+        cosmetic: false,
+    },
+    Fix {
+        id: "sorting",
+        name: "Replace identical sort keys in all categories with DEFAULTSORT",
+        short: "DEFAULTSORT",
+        cosmetic: true,
+    },
+    Fix {
+        id: "br",
+        name: "Repair faulty line breaks such as </br>",
+        short: "regeleinden hersteld",
+        cosmetic: false,
+    },
+    Fix {
+        id: "duplicate_word",
+        name: "Remove double words such as 'de de'",
+        short: "dubbel woord weg",
+        cosmetic: false,
+    },
+    Fix {
+        id: "html_marks",
+        name: "Bold and italics in wikitext instead of <b> and <i>",
+        short: "HTML-opmaak als wikitekst",
+        cosmetic: true,
+    },
+    Fix {
+        id: "entities",
+        name: "Ordinary characters instead of codes: &eacute; becomes é",
+        short: "tekencodes vervangen",
+        cosmetic: true,
+    },
+    Fix {
+        id: "link_code",
+        name: "Readable links: [[Gent_(stad)]] becomes [[Gent (stad)]]",
+        short: "links leesbaar gemaakt",
+        cosmetic: true,
+    },
+    Fix {
+        id: "links",
+        name: "Simplify links: [[Gent|Gent]] becomes [[Gent]]",
+        short: "links vereenvoudigd",
+        cosmetic: true,
+    },
+    Fix {
+        id: "namespace",
+        name: "Translate English namespaces (File, Image, Category)",
+        short: "naamruimten vertaald",
+        cosmetic: true,
+    },
+    Fix {
+        id: "headings",
+        name: "Even out spaces around headings",
+        short: "opmaak kopjes",
+        cosmetic: true,
+    },
+    Fix {
+        id: "template_spaces",
+        name: "Even out spaces in templates with one parameter per line",
+        short: "spaties in sjablonen",
+        cosmetic: true,
+    },
+    Fix {
+        id: "syntax",
+        name:
+            "Repair links and tags: [[Gent||stad]], [[ Gent ]], empty links and templates, <strike>",
+        short: "wikisyntaxis hersteld",
+        cosmetic: false,
+    },
+    Fix {
+        id: "self_links",
+        name: "Remove links of a page to itself",
+        short: "link naar zichzelf weg",
+        cosmetic: false,
+    },
+    Fix {
+        id: "bold_title",
+        name: "Title in bold in the first sentence",
+        short: "titel vet",
+        cosmetic: false,
+    },
+    Fix {
+        id: "refs_after",
+        name: "Footnotes after the full stop or comma",
+        short: "voetnoten na leesteken",
+        cosmetic: false,
+    },
+    Fix {
+        id: "ref_list",
+        name: "Add {{Appendix}} if there are footnotes without a list",
+        short: "voetnotenlijst toegevoegd",
+        cosmetic: false,
+    },
+    Fix {
+        id: "citations",
+        name: "Citation templates: remove empty double parameters, complete www. addresses",
+        short: "bronsjablonen hersteld",
+        cosmetic: false,
+    },
+    Fix {
+        id: "degrees",
+        name: "Degree signs: 20 ºC becomes 20 °C",
+        short: "gradentekens",
+        cosmetic: false,
+    },
+    Fix {
+        id: "bullets",
+        name: "External links as a list",
+        short: "externe links als lijst",
+        cosmetic: false,
+    },
+    Fix {
+        id: "dashes",
+        name: "Periods with a dash: 1990-1995 becomes 1990–1995",
+        short: "liggende streepjes",
+        cosmetic: false,
+    },
+    Fix {
+        id: "hard_spaces",
+        name: "No line break between a number and its unit: 5&nbsp;km",
+        short: "harde spaties",
+        cosmetic: true,
+    },
+    Fix {
+        id: "english_dates",
+        name: "English dates: 3rd of March 2009 becomes 3 March 2009",
+        short: "Engelse datums",
+        cosmetic: false,
+    },
+    Fix {
+        id: "cat_space",
+        name: "Tidy categories: spaces, capitals, and sort keys that DEFAULTSORT already gives",
+        short: "opmaak categorieën",
+        cosmetic: true,
+    },
+    Fix {
+        id: "order",
+        name: "Sort key and categories at the end of the page",
+        short: "categorieën onderaan",
+        cosmetic: true,
+    },
+    Fix {
+        id: "blanklines",
+        name: "Remove superfluous blank lines and trailing spaces",
+        short: "whitespace",
+        cosmetic: true,
+    },
+];
+
+lazy!(
+    EXT,
+    r"\[\[\s*(https?://[^\s\[\]|]+)(?:[\s|]+([^\[\]]*))?\]\]"
+);
+
+lazy!(REFSP, r"([.,;:!?])[ \t]+(<ref[\s>])");
+
+lazy!(BR, r"(?i)</br\s*/?>|<br\s*\\>|<br\.>|<\s+br\s*/?>");
+
+lazy!(PIPE, r"\[\[([^\[\]|#:\n]+)\|([^\[\]|\n]+)\]\]");
+
+lazy!(NS, r"(?i)\[\[\s*(file|image|afbeelding|category)\s*:\s*");
+
+lazy!(
+    HEADING,
+    r"(?m)^(={2,6})[ \t]*([^=\n](?:[^\n]*?[^=\n])?)[ \t]*(={2,6})[ \t]*$"
+);
+
+lazy!(END, r"(?m)[ \t]+$");
+
+lazy!(WHITE, r"\n{4,}");
+
+// Deliberately a short list: words such as 'dat dat' and 'die die' can be right.
+/// Only words that are never right twice in a row: "omdat het het grootste is" and "komt voor voor 1900" are fine.
+/// The first may not be the end of a longer word ("[[dorp]]en en"), the second not the start of one ("de de-escalatie").
+pub(super) static DUPLICATE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
+    fancy_regex::Regex::new(r"(?<![\w\]}>'’/-])(de|een|en)[ \t]+\1(?![\w'’/-])").unwrap()
+});
+
+pub(super) fn replace(
+    t: &str,
+    re: &Regex,
+    strict: bool,
+    f: impl Fn(&Captures) -> Option<String>,
+) -> String {
+    let m = scan::edit_mask(t, strict);
+    re.replace_all(t, |c: &Captures| {
+        let g = c.get(0).unwrap();
+        if m[g.start()] {
+            g.as_str().to_string()
+        } else {
+            f(c).unwrap_or_else(|| g.as_str().to_string())
+        }
+    })
+    .into_owned()
+}
+
+pub fn first_upper(s: &str) -> String {
+    let s = s.replace('_', " ");
+    let s = s.trim();
+    let mut c = s.chars();
+    c.next()
+        .map_or(String::new(), |e| e.to_uppercase().chain(c).collect())
+}
+
+pub(super) fn simplify_link(c: &Captures) -> Option<String> {
+    let (target, label) = (c[1].trim(), &c[2]);
+    if first_upper(target) == first_upper(label) && label.trim() == label {
+        return Some(format!("[[{label}]]"));
+    }
+    // The Dutch link trail glues lowercase letters after ]] to the link.
+    let n = target.chars().count();
+    let (heading, tail): (String, String) = (
+        label.chars().take(n).collect(),
+        label.chars().skip(n).collect(),
+    );
+    let trail = !tail.is_empty()
+        && tail
+            .chars()
+            .all(|x| x.is_ascii_lowercase() || "äöüïëéèà".contains(x));
+    (trail && first_upper(target) == first_upper(&heading)).then(|| format!("[[{heading}]]{tail}"))
+}
+
+/// "Caf%C3%A9_X" as people write it; None if it is no valid text or cannot be the target of a link.
+pub(super) fn readable(s: &str) -> Option<String> {
+    let (b, mut out, mut i) = (s.as_bytes(), vec![], 0);
+    while i < b.len() {
+        match (
+            b[i],
+            s.get(i + 1..i + 3)
+                .and_then(|h| u8::from_str_radix(h, 16).ok()),
+        ) {
+            (b'%', Some(n)) => {
+                out.push(n);
+                i += 3;
+            }
+            (c, _) => {
+                out.push(if c == b'_' { b' ' } else { c });
+                i += 1;
+            }
+        }
+    }
+    let out = String::from_utf8(out).ok()?;
+    (!out.trim().is_empty() && !out.contains(|c: char| "[]{}|<>".contains(c) || c.is_control()))
+        .then(|| out.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+pub(super) fn cat_space(t: &str) -> String {
+    lazy!(
+        KEY,
+        r"(?i)\{\{\s*(?:DEFAULTSORT|STANDAARDSORTERING)\s*:\s*([^{}\n]*?)\s*\}\}"
+    );
+    let given = KEY.captures(t).map(|c| c[1].to_string());
+    replace(t, &cat_re(), false, |c| {
+        let raw = c.get(0).unwrap().as_str();
+        let space = raw[2..].split(':').next().unwrap_or("").trim();
+        let key = c
+            .get(2)
+            .map(|k| k.as_str()[1..].to_string())
+            .filter(|k| given.as_ref() != Some(&k.trim().to_string()));
+        // One space as sort key means the front of the list.
+        let key = key.map(|k| {
+            if k.trim().is_empty() {
+                k
+            } else {
+                k.trim().to_string()
+            }
+        });
+        Some(format!(
+            "[[{space}:{}{}]]",
+            first_upper(&c[1]),
+            key.map_or(String::new(), |k| format!("|{k}"))
+        ))
+    })
+}
+
+pub fn apply_fix(id: &str, t: &str, title: &str) -> String {
+    use crate::tidy;
+    match id {
+        "syntax" => tidy::syntax(t),
+        "self_links" => tidy::self_links(t, title),
+        "bold_title" => tidy::bold_title(t, title),
+        "degrees" => tidy::degrees(t),
+        "hard_spaces" => tidy::hard_spaces(t),
+        "dashes" => tidy::dashes(t),
+        "refs_after" => tidy::refs_after(t),
+        "ref_list" => tidy::reference_list(t, &cat_re()),
+        "bullets" => tidy::bullets(t),
+        "english_dates" => tidy::english_dates(t),
+        "citations" => tidy::citations(t),
+        "order" => tidy::order(t, &cat_re()),
+        "cat_space" => cat_space(t),
+        "web_address" => {
+            let t = replace(t, &TWICE, false, |c| Some(c[1].to_string()));
+            let t = replace(&t, &COLON, false, |c| {
+                Some(format!("{}{}://{}", &c[1], &c[2], &c[3]))
+            });
+            replace(&t, &MISSPELT, false, |c| {
+                Some(format!("{}http{}://", &c[1], c[2].to_lowercase()))
+            })
+        }
+        // Not in templates and footnotes: there an address can be a source.
+        "wiki_address" => {
+            let m = scan::mask(t);
+            OWN.replace_all(t, |c: &Captures| {
+                let as_it_was = || c[0].to_string();
+                if m[c.get(0).unwrap().start()] {
+                    return as_it_was();
+                }
+                let (language, Some(target), label) =
+                    (c[1].to_lowercase(), readable(&c[2]), c[3].trim())
+                else {
+                    return as_it_was();
+                };
+                let prefix = if language == "nl" {
+                    if target.contains(':') {
+                        ":".to_string()
+                    } else {
+                        String::new()
+                    }
+                } else {
+                    format!(":{language}:")
+                };
+                if language == "www" {
+                    as_it_was()
+                } else if prefix.is_empty() && target == label {
+                    format!("[[{label}]]")
+                } else {
+                    format!("[[{prefix}{target}|{label}]]")
+                }
+            })
+            .into_owned()
+        }
+        "isbn" => replace(t, &ISBN, false, |c| {
+            Some(format!("{}ISBN {}", &c[1], &c[2]))
+        }),
+        "html_marks" => {
+            let quote = |i: usize| t.as_bytes().get(i) == Some(&b'\'');
+            let m = scan::edit_mask(t, false);
+            BOLD.replace_all(t, |c: &Captures| {
+                let g = c.get(0).unwrap();
+                // Next to other quotes the marks would run together.
+                if m[g.start()]
+                    || !c[1].eq_ignore_ascii_case(&c[3])
+                    || c[2].trim().is_empty()
+                    || (g.start() > 0 && quote(g.start() - 1))
+                    || quote(g.end())
+                {
+                    return g.as_str().to_string();
+                }
+                let q = if c[1].eq_ignore_ascii_case("b") {
+                    "'''"
+                } else {
+                    "''"
+                };
+                format!("{q}{}{q}", &c[2])
+            })
+            .into_owned()
+        }
+        "entities" => {
+            let addresses: Vec<_> = ADDRESS.find_iter(t).map(|x| x.range()).collect();
+            let m = scan::edit_mask(t, false);
+            ENTITY.replace_all(t, |c: &Captures| {
+                let g = c.get(0).unwrap();
+                let plain = html_escape::decode_html_entities(g.as_str());
+                let mut l = plain.chars();
+                // Spaces and characters with a meaning in wikitext stay as they are.
+                let ok = matches!((l.next(), l.next()), (Some(x), None) if x.is_alphabetic() || "–—…“”‘’„«»€£°×½¼¾²³·•§†".contains(x));
+                if ok && !m[g.start()] && !addresses.get(addresses.partition_point(|a| a.end <= g.start())).is_some_and(|a| a.contains(&g.start())) { plain.into_owned() } else { g.as_str().to_string() }
+            }).into_owned()
+        }
+        // Without a label the target is on the page as well, and a name such as mod_python is meant that way.
+        "link_code" => replace(t, &CODED, false, |c| {
+            if &c[2] != "]]" || c[1].contains("_(") || c[1].contains('%') {
+                Some(format!("[[{}{}", readable(&c[1])?, &c[2]))
+            } else {
+                None
+            }
+        }),
+        "external_link" => replace(t, &EXT, false, |c| {
+            Some(
+                match c
+                    .get(2)
+                    .map(|m| m.as_str().trim())
+                    .filter(|s| !s.is_empty())
+                {
+                    Some(l) => format!("[{} {l}]", &c[1]),
+                    None => format!("[{}]", &c[1]),
+                },
+            )
+        }),
+        "ref_gap" => {
+            // The mask hides footnotes themselves; not the punctuation before them.
+            replace(t, &REFSP, false, |c| Some(format!("{}{}", &c[1], &c[2])))
+        }
+        "br" => replace(t, &BR, false, |_| Some("<br />".into())),
+        "links" => replace(t, &PIPE, false, simplify_link),
+        "namespace" => replace(t, &NS, false, |c| {
+            Some(
+                if c[1].eq_ignore_ascii_case("category") {
+                    "[[Categorie:"
+                } else {
+                    "[[Bestand:"
+                }
+                .into(),
+            )
+        }),
+        "template_spaces" => crate::templates::even_spaces(t),
+        "headings" => replace(t, &HEADING, false, |c| {
+            (c[1] == c[3]).then(|| format!("{} {} {}", &c[1], c[2].trim(), &c[1]))
+        }),
+        "blanklines" => {
+            let t = replace(t, &END, false, |_| Some(String::new()));
+            replace(&t, &WHITE, false, |_| Some("\n\n".into()))
+        }
+        "duplicate_word" => {
+            let m = scan::edit_mask(t, true);
+            DUPLICATE
+                .replace_all(t, |c: &fancy_regex::Captures<str>| {
+                    let g = c.get(0).unwrap();
+                    if m[g.start()] {
+                        g.as_str().to_string()
+                    } else {
+                        c[1].to_string()
+                    }
+                })
+                .into_owned()
+        }
+        "duplicate_refs" => duplicate_refs(t),
+        "sorting" => sorting(t),
+        "dates" => replace(t, &DATE, true, |c| {
+            let month = c[2].to_lowercase();
+            let day = c[1].parse::<u32>().ok().filter(|d| (1..=31).contains(d))?;
+            Some(format!("{day} {month} {}", &c[3]))
+        }),
+        "citationdates" => citationdates(t),
+        "duplicate_cat" => {
+            let m = scan::edit_mask(t, false);
+            let mut seen = HashSet::new();
+            let mut out = String::new();
+            let mut l = 0;
+            for c in cat_re().captures_iter(t) {
+                let g = c.get(0).unwrap();
+                if m[g.start()] || seen.insert(first_upper(&c[1])) {
+                    continue;
+                }
+                out.push_str(&t[l..g.start()]);
+                l = g.end();
+                if out.ends_with('\n') && t[l..].starts_with('\n') {
+                    l += 1;
+                }
+            }
+            out.push_str(&t[l..]);
+            out
+        }
+        _ => t.into(),
+    }
+}
+
+/// Merges footnotes with exactly the same content. Footnotes with a group are left alone.
+pub(super) fn duplicate_refs(t: &str) -> String {
+    let m = scan::edit_mask(t, false);
+    let blocks: Vec<_> = REFBLOK.find_iter(t).map(|x| x.range()).collect();
+    let plain = |s: &str| s.trim_matches(['"', '\'']).to_string();
+    let names: HashSet<String> = REFNAME.captures_iter(t).map(|c| plain(&c[1])).collect();
+    let mut fresh = (1..)
+        .map(|i| format!("Bron{i}"))
+        .filter(|n| !names.contains(n));
+    let mut groups: Vec<(String, Vec<(std::ops::Range<usize>, Option<String>)>)> = vec![];
+    let mut known: HashMap<String, usize> = HashMap::new();
+    for c in REF.captures_iter(t) {
+        let g = c.get(0).unwrap();
+        let content = c[2].trim().to_string();
+        let low = content.to_lowercase();
+        if m[g.start()]
+            || blocks.iter().any(|b| b.contains(&g.start()))
+            || content.chars().count() < 15
+            || low.starts_with("idem")
+            || low.starts_with("ibid")
+        {
+            continue;
+        }
+        let e = (g.range(), c.get(1).map(|n| plain(n.as_str())));
+        match known.get(&content) {
+            Some(n) => groups[*n].1.push(e),
+            None => {
+                known.insert(content.clone(), groups.len());
+                groups.push((content, vec![e]));
+            }
+        }
+    }
+    let mut modify = vec![];
+    for (content, spots) in groups.into_iter().filter(|g| g.1.len() > 1) {
+        let name = spots[0]
+            .1
+            .clone()
+            .or_else(|| spots.iter().find_map(|p| p.1.clone()))
+            .unwrap_or_else(|| fresh.next().unwrap());
+        if name.contains('"') {
+            continue;
+        }
+        modify.push((
+            spots[0].0.clone(),
+            format!("<ref name=\"{name}\">{content}</ref>"),
+        ));
+        for (r, n) in &spots[1..] {
+            // Another name may be in use elsewhere.
+            if n.as_ref().is_none_or(|n| *n == name) {
+                modify.push((r.clone(), format!("<ref name=\"{name}\" />")));
+            }
+        }
+    }
+    if modify.len() < 2 {
+        return t.into();
+    }
+    modify.sort_by_key(|w| std::cmp::Reverse(w.0.start));
+    let mut out = t.to_string();
+    for (r, n) in modify {
+        out.replace_range(r, &n);
+    }
+    out
+}
+
+pub(super) fn sorting(t: &str) -> String {
+    let low = t.to_lowercase();
+    if low.contains("{{defaultsort") || low.contains("{{standaardsortering") {
+        return t.into();
+    }
+    let m = scan::edit_mask(t, false);
+    let re = cat_re();
+    let cats: Vec<_> = re
+        .captures_iter(t)
+        .filter(|c| !m[c.get(0).unwrap().start()])
+        .collect();
+    let key = |c: &Captures| {
+        c.get(2)
+            .map(|x| x.as_str()[1..].trim().to_string())
+            .unwrap_or_default()
+    };
+    let Some(s) = cats.first().map(&key) else {
+        return t.into();
+    };
+    if cats.len() < 2
+        || s.chars().filter(|c| c.is_alphabetic()).count() < 2
+        || cats.iter().any(|c| key(c) != s)
+    {
+        return t.into();
+    }
+    let out = replace(t, &re, false, |c| Some(cat_link(&c[1])));
+    let b = cats[0].get(0).unwrap().start();
+    format!("{}{{{{DEFAULTSORT:{s}}}}}\n{}", &out[..b], &out[b..])
+}
+
+pub(super) fn citationdates(t: &str) -> String {
+    lazy!(
+        AND1,
+        r"(?i)^(\d{1,2}) (january|february|march|april|may|june|july|august|september|october|november|december),? (\d{4})$"
+    );
+    lazy!(
+        AND2,
+        r"(?i)^(january|february|march|april|may|june|july|august|september|october|november|december) (\d{1,2}),? (\d{4})$"
+    );
+    const MONTHS: [&str; 12] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    let month = |s: &str| {
+        MONTHS
+            .iter()
+            .position(|m| *m == s.to_lowercase())
+            .map(|i| i as u32 + 1)
+    };
+    let mut spots = vec![];
+    for s in templates::every(t)
+        .iter()
+        .filter(|s| s.name.starts_with("Citeer"))
+    {
+        for p in s
+            .params
+            .iter()
+            .filter(|p| ["datum", "bezochtdatum", "archiefdatum"].contains(&p.name.as_str()))
+        {
+            let Some(b) = p.after_is else { continue };
+            let raw = &t[b..p.end];
+            let w = raw.trim();
+            let d = AND1
+                .captures(w)
+                .and_then(|c| Some((c[3].parse().ok()?, month(&c[2])?, c[1].parse().ok()?)))
+                .or_else(|| {
+                    AND2.captures(w)
+                        .and_then(|c| Some((c[3].parse().ok()?, month(&c[1])?, c[2].parse().ok()?)))
+                });
+            if let Some(d) = d.and_then(|(j, m, d)| chrono::NaiveDate::from_ymd_opt(j, m, d)) {
+                let v = b + raw.len() - raw.trim_start().len();
+                spots.push((v..v + w.len(), d.to_string()));
+            }
+        }
+    }
+    let mut out = t.to_string();
+    spots.sort_by_key(|p| std::cmp::Reverse(p.0.start));
+    for (r, n) in spots {
+        out.replace_range(r, &n);
+    }
+    out
+}

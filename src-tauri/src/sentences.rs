@@ -1,0 +1,497 @@
+//! The screen "Outdated sentences": finding them, asking for a proposal, approving and reverting.
+use crate::assistant::Assistant;
+use crate::db::{Item, Settings};
+use crate::progress::report;
+use crate::state::AppState;
+use crate::wiki::{Storage, Wiki};
+use crate::Res;
+use crate::{ai, proposal, rules, scan, source, wiki, workbench};
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::Ordering::SeqCst;
+use tauri::{AppHandle, Emitter, State};
+
+#[tauri::command]
+pub(crate) fn list(state: State<AppState>, status: String) -> Res<Vec<Item>> {
+    state.db().list(&status, 500)
+}
+
+#[tauri::command]
+pub(crate) fn counts(state: State<AppState>) -> Res<HashMap<String, i64>> {
+    state.db().counts()
+}
+
+#[tauri::command]
+pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>) -> Res<String> {
+    let _busy = state.start()?;
+    let settings = state.db().settings()?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+    let year = chrono::Datelike::year(&chrono::Local::now());
+    let (mut seen, mut updated, mut errors) = (HashSet::new(), 0, vec![]);
+    let n = settings.categories.len().max(1);
+    // Each start category gets its own share, so that the first does not use up everything.
+    for (k, start) in settings.categories.iter().enumerate() {
+        let limit = settings.max_articles * (k + 1) / n;
+        report(
+            &app,
+            format!("Fetching subcategories of {start}"),
+            seen.len(),
+            settings.max_articles,
+        );
+        let cats = match wiki.categories(start, settings.depth, 1000).await {
+            Ok(c) => c,
+            Err(e) => {
+                errors.push(e);
+                continue;
+            }
+        };
+        'cats: for cat in cats {
+            let mut further = vec![];
+            loop {
+                if state.stop.load(SeqCst) {
+                    return Ok(format!(
+                        "Stopped. {updated} new candidates in {} articles.",
+                        seen.len()
+                    ));
+                }
+                if seen.len() >= limit {
+                    break 'cats;
+                }
+                let ps = wiki.articles(&cat, &mut further).await?;
+                for p in ps {
+                    if seen.len() < limit && seen.insert(p.id) {
+                        for v in scan::find(&p.text, &settings.words, year) {
+                            updated += state.db().add_to(p.id, &p.title, start, &v)? as usize;
+                        }
+                    }
+                }
+                report(
+                    &app,
+                    format!("{cat}: {updated} new candidates"),
+                    seen.len(),
+                    settings.max_articles,
+                );
+                if further.is_empty() {
+                    break;
+                }
+            }
+        }
+    }
+    let base = format!("{updated} new candidates in {} articles.", seen.len());
+    match (errors.is_empty(), seen.is_empty()) {
+        (true, _) => Ok(base),
+        (_, true) => Err(errors.join(" ")),
+        _ => Ok(format!("{base} {}", errors.join(" "))),
+    }
+}
+
+pub(crate) async fn make_proposal(
+    wiki: &Wiki,
+    ai: &Assistant,
+    mut it: Item,
+    earlier: &[serde_json::Value],
+) -> Res<Item> {
+    let today = chrono::Local::now().date_naive();
+    // The sentence may have disappeared by now, especially if it came from an older dump. That saves an AI question.
+    let still = wiki
+        .pages(std::slice::from_ref(&it.title))
+        .await?
+        .first()
+        .is_some_and(|(_, p)| p.text.matches(&it.sentence).count() == 1);
+    if !still {
+        it.status = "conflict".into();
+        it.note = "This sentence is no longer like this in the article.".into();
+        return Ok(it);
+    }
+    if it.added.is_none() {
+        it.added = wiki.redate(&it.title, &it.anchor).await.unwrap_or(None);
+    }
+    let question = ai::questiontext(
+        &ai::Sentence {
+            title: &it.title,
+            paragraph: &it.paragraph,
+            sentence: &it.sentence,
+            signal: &it.signal,
+            added: it.added.as_deref().and_then(|t| t.get(..10)),
+            today: &today.to_string(),
+        },
+        earlier,
+    );
+    let (o, origin) = ai.question(ai::SYSTEM, &question, &ai::schema()).await?;
+    let o: ai::Verdict =
+        serde_json::from_value(o).map_err(|_| "The AI gave an unreadable answer")?;
+    it.origin = origin.into();
+    it.draft.clear();
+    it.ai_new.clear();
+    it.reject_reason.clear();
+    it.reason = o.reason.clone();
+    it.kind = o.kind.clone();
+    it.note.clear();
+    it.updated = o.new_sentence.trim().to_string();
+    it.source_url = o.source_url.trim().into();
+    it.source_title = o.source_title.clone();
+    it.source_quote = o.source_quote.clone();
+    it.source_error = None;
+    it.summary = if o.kind == "date" {
+        "Verouderde formulering tijdvast gemaakt"
+    } else {
+        "Verouderde informatie bijgewerkt"
+    }
+    .into();
+    let usable = !it.updated.is_empty() && it.updated != it.sentence;
+    it.status = match o.verdict.as_str() {
+        "timeless" => "timeless",
+        "outdated" if usable => "proposal",
+        _ => "doubt",
+    }
+    .into();
+    if it.status != "timeless" && usable && o.kind == "refresh" {
+        let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+        match source::verify(&it.source_url, &it.source_quote, local).await {
+            Ok(()) => it.updated.push_str(&proposal::footnote(&o, today)),
+            Err(e) => {
+                it.source_error = Some(e);
+                it.status = "doubt".into();
+            }
+        }
+    }
+    Ok(it)
+}
+
+#[tauri::command]
+pub(crate) async fn make_proposals(app: AppHandle, state: State<'_, AppState>) -> Res<String> {
+    let _busy = state.start()?;
+    let settings = state.db().settings()?;
+    let ai = Assistant::new(&settings, &state.workdir)?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+    let row = state.db().list("candidate", settings.per_round)?;
+    let (total, mut good) = (row.len(), 0);
+    let earlier = if settings.ai_learn {
+        state.db().sentence_examples()?
+    } else {
+        vec![]
+    };
+    if total == 0 {
+        return Err("There are no candidates. Search the categories first.".into());
+    }
+    for (k, it) in row.into_iter().enumerate() {
+        if state.stop.load(SeqCst) {
+            return Ok(format!(
+                "Stopped after {k} sentences; {good} ready to review."
+            ));
+        }
+        report(
+            &app,
+            format!("AI is judging {}, {}", it.title, ai.usage_line()),
+            k,
+            total,
+        );
+        let r = tokio::select! {
+            r = make_proposal(&wiki, &ai, it, &earlier) => r,
+            // Stopping also breaks off a running request or subprocess.
+            _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => continue,
+        };
+        let full = ai.book(&state);
+        let it = r.map_err(|e| format!("Stopped after {k} sentences. {e}"))?;
+        good += (it.status == "proposal") as usize;
+        state.db().save(&it)?;
+        let _ = app.emit("refreshed", ());
+        if let Some(m) = full.filter(|_| k + 1 < total) {
+            return Ok(format!(
+                "{} sentences assessed, {good} proposals ready. {m}",
+                k + 1
+            ));
+        }
+    }
+    if state.stop.load(SeqCst) {
+        return Ok(format!("Stopped; {good} proposals ready."));
+    }
+    let quota = if ai.quota.load(SeqCst) {
+        " Claude Code's limit was reached; the rest went through the API."
+    } else {
+        ""
+    };
+    Ok(format!(
+        "{total} sentences assessed, {good} proposals ready ({}).{quota}",
+        ai.usage_line()
+    ))
+}
+
+#[tauri::command]
+pub(crate) fn verify(state: State<AppState>, id: i64, text: String) -> Res<Vec<String>> {
+    let it = state.db().fetch(id)?;
+    Ok(proposal::checks(
+        &it.sentence,
+        &text,
+        &it.source_quote,
+        it.added.as_deref(),
+        it.kind == "refresh",
+    ))
+}
+
+/// The only place where something is saved on Wikipedia: one item, after a click.
+#[tauri::command]
+pub(crate) async fn approve(
+    state: State<'_, AppState>,
+    id: i64,
+    text: String,
+    summary: String,
+) -> Res<Item> {
+    let _slot = state.saving.lock().await;
+    let settings = state.db().settings()?;
+    let mut it = state.db().fetch(id)?;
+    if !matches!(
+        it.status.as_str(),
+        "proposal" | "doubt" | "trial" | "conflict"
+    ) {
+        return Err("This proposal has already been handled.".into());
+    }
+    let text = text.trim();
+    if text.is_empty() || text == it.sentence {
+        return Err("The new sentence is empty or the same as the old one.".into());
+    }
+    if summary.trim().is_empty() {
+        return Err("Fill in an edit summary.".into());
+    }
+    if it.ai_new.is_empty() && !it.updated.is_empty() && text != it.updated {
+        it.ai_new = it.updated.clone();
+    }
+    it.draft.clear();
+    it.updated = text.into();
+    it.summary = summary.trim().into();
+    it.note.clear();
+    if settings.testmode {
+        it.status = "trial".into();
+    } else {
+        state
+            .verify_stopswitch(&settings, state.logged_in(&settings).await?.as_ref())
+            .await?;
+        state.wait_turn(&settings).await;
+        let mut r = state
+            .logged_in(&settings)
+            .await?
+            .edit(
+                it.page_id,
+                &it.sentence,
+                &it.updated,
+                &it.summary,
+                settings.botflag,
+            )
+            .await;
+        if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+            state.session.lock().await.clear();
+            r = state
+                .logged_in(&settings)
+                .await?
+                .edit(
+                    it.page_id,
+                    &it.sentence,
+                    &it.updated,
+                    &it.summary,
+                    settings.botflag,
+                )
+                .await;
+        }
+        match r? {
+            Storage::Succeeded(r) => {
+                it.status = "published".into();
+                it.revision = Some(r);
+            }
+            Storage::Conflict(m) => {
+                it.status = "conflict".into();
+                it.note = m;
+            }
+        }
+    }
+    state.db().save(&it)?;
+    Ok(it)
+}
+
+#[tauri::command]
+pub(crate) fn reject_sentence(state: State<AppState>, id: i64, reason: String) -> Res<()> {
+    let db = state.db();
+    let mut it = db.fetch(id)?;
+    if matches!(it.status.as_str(), "published" | "reverted") {
+        return Err("This is already published; revert it on Wikipedia.".into());
+    }
+    it.status = "rejected".into();
+    it.reject_reason = reason.trim().chars().take(300).collect();
+    db.save(&it)
+}
+
+/// Puts a handled item back in the queue.
+#[tauri::command]
+pub(crate) fn requeue(state: State<AppState>, id: i64) -> Res<()> {
+    let db = state.db();
+    let mut it = db.fetch(id)?;
+    if matches!(it.status.as_str(), "published" | "reverted") {
+        return Err("This is already published.".into());
+    }
+    it.status = if it.updated.is_empty() {
+        "candidate"
+    } else if it.source_error.is_some() {
+        "doubt"
+    } else {
+        "proposal"
+    }
+    .into();
+    it.note.clear();
+    db.save(&it)
+}
+
+/// Reverts one of your own edits, with one new attempt if the session expired.
+pub(crate) async fn reverting(
+    state: &AppState,
+    mut settings: Settings,
+    page_id: i64,
+    revision: i64,
+    summary: &str,
+    main: bool,
+) -> Res<Storage> {
+    if main {
+        settings = settings.as_main_account();
+    }
+    if settings.testmode {
+        return Err("Turn off test mode first to revert an edit.".into());
+    }
+    let _slot = state.saving.lock().await;
+    state.wait_turn(&settings).await;
+    // No stop switch here: after a complaint you want to be able to revert.
+    let short: String = format!(
+        "{}: {summary}",
+        if settings.other.is_some() {
+            "Reverted own edit"
+        } else {
+            "Eigen bewerking teruggedraaid"
+        }
+    )
+    .chars()
+    .take(480)
+    .collect();
+    let r = state
+        .logged_in(&settings)
+        .await?
+        .revert_edit(page_id, revision, &short, settings.botflag)
+        .await;
+    if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+        state.session.lock().await.clear();
+        return state
+            .logged_in(&settings)
+            .await?
+            .revert_edit(page_id, revision, &short, settings.botflag)
+            .await;
+    }
+    r
+}
+
+#[tauri::command]
+pub(crate) async fn sentence_revert(state: State<'_, AppState>, id: i64) -> Res<String> {
+    let mut it = state.db().fetch(id)?;
+    let (Some(rev), true) = (it.revision.filter(|r| *r > 0), it.status == "published") else {
+        return Err("Only a published edit can be reverted.".into());
+    };
+    let settings = state.db().settings()?;
+    match reverting(&state, settings, it.page_id, rev, &it.summary, false).await? {
+        Storage::Succeeded(r) => {
+            it.status = "reverted".into();
+            it.revision = Some(r);
+            state.db().save(&it)?;
+            Ok(format!("{}: reverted.", it.title))
+        }
+        Storage::Conflict(m) => Err(format!("{}: {m}", it.title)),
+    }
+}
+
+#[tauri::command]
+pub(crate) fn sentence_draft(state: State<AppState>, id: i64, draft: String) -> Res<()> {
+    state.db().0.execute("UPDATE item SET draft=?2 WHERE id=?1 AND status IN ('proposal','doubt','trial','conflict')", rusqlite::params![id, draft]).map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[derive(Serialize)]
+pub(crate) struct UsageRow {
+    pub(crate) route: String,
+    pub(crate) tokens: i64,
+    pub(crate) find: i64,
+    pub(crate) cost: f64,
+}
+
+/// Usage of this month per AI route.
+#[tauri::command]
+pub(crate) fn usage(state: State<AppState>) -> Res<Vec<UsageRow>> {
+    let db = state.db();
+    let mut q = db.0.prepare("SELECT route,sum(input+output),sum(find),sum(cost) FROM usage WHERE day>=date('now','localtime','start of month') GROUP BY route ORDER BY route").map_err(|e| e.to_string())?;
+    let r = q
+        .query_map([], |r| {
+            Ok(UsageRow {
+                route: r.get(0)?,
+                tokens: r.get(1)?,
+                find: r.get(2)?,
+                cost: r.get(3)?,
+            })
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<_, _>>()
+        .map_err(|e| e.to_string());
+    r
+}
+
+#[tauri::command]
+pub(crate) fn sentences_insight(state: State<AppState>) -> Res<workbench::tasks::Insight> {
+    let db = state.db();
+    let mut q = db.0.prepare("SELECT signal,status,ai_new<>'',title,reject_reason FROM item WHERE status IN ('trial','published','rejected','reverted') ORDER BY changed DESC").map_err(|e| e.to_string())?;
+    let rows = q
+        .query_map([], |r| {
+            Ok((
+                vec![r.get::<_, String>(0)?],
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    // "zal in 2009" and "zal in 2011" belong to the same signal.
+    let digits = regex::Regex::new(r"\b(?:19|20)\d\d\b").unwrap();
+    Ok(workbench::tasks::Insight::out(rows.into_iter().map(
+        |(v, a, b, c, d)| {
+            (
+                v.iter()
+                    .map(|x| {
+                        rules::summary::short(&digits.replace_all(&x.to_lowercase(), "[jaar]"), 50)
+                    })
+                    .collect(),
+                a,
+                b,
+                c,
+                d,
+            )
+        },
+    )))
+}
+
+#[tauri::command]
+pub(crate) fn open_link(app: AppHandle, state: State<AppState>, id: i64, what: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let (it, i) = {
+        let db = state.db();
+        (db.fetch(id)?, db.settings()?)
+    };
+    let base = i.api_url.replace("api.php", "index.php");
+    let u = match (what.as_str(), it.revision) {
+        ("source", _) => it.source_url,
+        ("edit", Some(r)) => format!("{base}?diff={r}"),
+        ("history", _) => format!("{base}?curid={}&action=history", it.page_id),
+        _ => format!("{base}?curid={}", it.page_id),
+    };
+    if !matches!(
+        url::Url::parse(&u).map_err(|_| "Invalid link")?.scheme(),
+        "http" | "https"
+    ) {
+        return Err("Invalid link".into());
+    }
+    app.opener()
+        .open_url(u, None::<&str>)
+        .map_err(|e| e.to_string())
+}

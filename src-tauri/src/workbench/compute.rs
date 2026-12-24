@@ -1,0 +1,393 @@
+//! Working out what a task changes on one page: rules, corrections, a program and the AI.
+use super::ai::{
+    ai_schema, ai_summary, check_quotes, given_archives, process_ai, without_missing, AI_SYSTEM,
+};
+use super::list::titles_from;
+use super::page::fetch;
+use super::typos::typokey;
+use super::{fitting, settings_for_task, task};
+use crate::db::db_error;
+use crate::disambig::{self, Choice, Dplink};
+use crate::rules::{self, Rule, Task};
+use crate::wiki::{Page, Wiki};
+use crate::{assistant::Assistant, links, quarry, state::AppState, Res};
+use rusqlite::{params, OptionalExtension};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use tauri::State;
+
+pub(super) struct Computed {
+    pub(super) status: &'static str,
+    pub(super) reason: String,
+    pub(super) u: rules::Outcome,
+    pub(super) summary: String,
+    pub(super) dp: Vec<Dplink>,
+    /// What the AI replaced, for the rest of the conversation.
+    pub(super) ai_edits: Vec<Value>,
+}
+
+/// What is the same for every page of a run.
+pub(super) struct Round<'a> {
+    pub(super) w: &'a Wiki,
+    /// Not the home wiki: summaries in English.
+    pub(super) other: bool,
+    pub(super) ai: Option<Assistant>,
+    pub(super) typos: Vec<Rule>,
+    pub(super) account: String,
+    pub(super) earlier: Vec<Value>,
+    /// What was said before about this page, in the editor.
+    pub(super) conversation: Vec<Value>,
+    /// Lines that were removed and added in the editor before this.
+    pub(super) so_far: Option<(String, String)>,
+    pub(super) choices: tokio::sync::Mutex<HashMap<String, Vec<Choice>>>,
+    /// Items of the pages in this batch, if the task uses data from Wikidata.
+    pub(super) wikidata: HashMap<String, crate::wikidata::Item>,
+}
+
+pub(super) fn too_recent(t: &Task, p: &Page, account: &str) -> bool {
+    t.recent_hours > 0
+        && p.author != account
+        && chrono::DateTime::parse_from_rfc3339(&p.time).is_ok_and(|d| {
+            chrono::Utc::now().signed_duration_since(d).num_minutes()
+                < i64::from(t.recent_hours) * 60
+        })
+}
+
+/// The program of the user first, if there is one, and then the rules. The inner error is a reason to skip the page.
+pub(super) async fn along_program(
+    t: &Task,
+    title: &str,
+    text: &str,
+    typos: &[Rule],
+) -> Res<Result<rules::Outcome, String>> {
+    let (mut now, mut did) = (text.to_string(), vec![]);
+    for module in [false, true] {
+        let ran = match module {
+            false if !t.program.trim().is_empty() => {
+                crate::program::run(&t.host, &t.program, &t.program_args, title, &now).await?
+            }
+            true if t.module_on && !t.module.trim().is_empty() => {
+                crate::program::run_module(&t.module, title, &now).await?
+            }
+            _ => continue,
+        };
+        if let Some(why) = ran.skip {
+            return Ok(Err(format!(
+                "The program skips this page: {}",
+                if why.is_empty() { "-" } else { &why }
+            )));
+        }
+        if ran.text != now {
+            did.push(if ran.summary.is_empty() {
+                "bewerkt met een script".into()
+            } else {
+                ran.summary
+            });
+            now = ran.text;
+        }
+    }
+    let mut u = rules::apply(t, title, &now, typos);
+    if !did.is_empty() {
+        u.substantive = true;
+        did.dedup();
+        u.actions.splice(0..0, did);
+        u.causes.insert(0, "Program".into());
+    }
+    Ok(Ok(u))
+}
+
+pub(super) async fn compute(
+    t: &Task,
+    p: &Page,
+    problem: &str,
+    source_row: &str,
+    r: &Round<'_>,
+) -> Res<Computed> {
+    let filled;
+    let t = if quarry::used(t) {
+        filled = quarry::task_along(t, source_row);
+        &filled
+    } else {
+        t
+    };
+    let along;
+    let t = if crate::wikidata::used(t) {
+        along = crate::wikidata::task_along(t, r.wikidata.get(&p.title));
+        &along
+    } else {
+        t
+    };
+    let over = |reason: String, u| {
+        Ok(Computed {
+            status: "skipped",
+            reason,
+            u,
+            summary: String::new(),
+            dp: vec![],
+            ai_edits: vec![],
+        })
+    };
+    if let Some(r) = rules::skip::skip(t, &p.title, &p.text)? {
+        return over(r, Default::default());
+    }
+    if too_recent(t, p, &r.account) {
+        return over(
+            format!("Edited only recently by {}", p.author),
+            Default::default(),
+        );
+    }
+    let mut u = match along_program(t, &p.title, &p.text, &r.typos).await? {
+        Ok(u) => u,
+        Err(reason) => return over(reason, Default::default()),
+    };
+    if t.dead_links || t.dead_links_plain {
+        let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+        let (text, n, m) = links::repair(&u.text, t.dead_links, t.dead_links_plain, local).await;
+        u.text = text;
+        u.notes.extend(m);
+        if n > 0 {
+            u.actions.push(if n == 1 {
+                "archieflink voor 1 dode link".into()
+            } else {
+                format!("archieflinks voor {n} dode links")
+            });
+            u.causes.push("Dead links".into());
+            u.substantive = true;
+        }
+    }
+    let (mut comment, mut ai_edits) = (String::new(), vec![]);
+    let before_ai = u.actions.len();
+    let mut ai_words = vec![];
+    if let Some(ai) =
+        r.ai.as_ref()
+            .filter(|_| !t.ai_instruction.trim().is_empty())
+    {
+        if u.text.len() > 120_000 {
+            u.notes
+                .push("The page is too long for the AI instruction.".into());
+        } else {
+            let mut question = json!({"instruction": t.ai_instruction, "page": p.title, "today": chrono::Local::now().date_naive().to_string(), "wikitext": u.text, "summary_language": if r.other { "English" } else { "Dutch" }, "earlier_reviews": r.earlier, "problem_from_list": problem});
+            if !r.conversation.is_empty() {
+                question["conversation_so_far"] = json!(r.conversation);
+            }
+            if let Some((removed, added)) = &r.so_far {
+                question["changes_so_far"] =
+                    json!({"removed_lines": removed, "added_lines": added});
+            }
+            let archived = std::sync::Mutex::new(vec![]);
+            let v = ai
+                .question_archive(
+                    AI_SYSTEM,
+                    &format!("Carry out the instruction on this page:\n{question:#}"),
+                    &ai_schema(),
+                    &archived,
+                )
+                .await?;
+            let mut archives = archived.into_inner().unwrap_or_else(|e| e.into_inner());
+            // Earlier edits were checked when they were made; what the AI said itself does not count.
+            let earlier = r
+                .conversation
+                .iter()
+                .flat_map(|c| {
+                    c["your_edits"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|e| &e["updated"])
+                        .chain([&c["editor"]])
+                })
+                .filter_map(|x| x.as_str());
+            archives.extend(given_archives(
+                &earlier
+                    .chain([t.ai_instruction.as_str(), problem])
+                    .collect::<Vec<_>>(),
+            ));
+            let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+            let (kept, missing) = without_missing(
+                &v,
+                &u.text,
+                &format!("{} {problem}", t.ai_instruction),
+                local,
+            )
+            .await;
+            u.notes.extend(missing);
+            ai_edits = process_ai(&mut u, &kept, &archives);
+            check_quotes(&mut u, &mut ai_edits, &kept, local).await;
+            ai_words = ai_summary(&v, ai_edits.len(), &u.actions[before_ai..]);
+            comment = v["comment"].as_str().unwrap_or("").trim().to_string();
+        }
+    }
+    let dp = if t.dp {
+        disambig::find(
+            r.w,
+            &u.text,
+            &p.title,
+            &t.dp_only,
+            &r.choices,
+            r.ai.as_ref().filter(|_| t.dp_ai),
+        )
+        .await?
+    } else {
+        vec![]
+    };
+    if !dp.is_empty() {
+        u.causes.push("Disambiguation pages".into());
+    }
+    if u.text == p.text && dp.is_empty() {
+        let reason = if !comment.is_empty() {
+            format!("No change. AI: {comment}")
+        } else if let Some(m) = u.notes.first() {
+            format!("No change. {m}")
+        } else {
+            "No change needed".into()
+        };
+        return over(reason, u);
+    }
+    if let Some(reason) =
+        rules::skip::skip_result(t, &p.title, &p.text, &u)?.filter(|_| dp.is_empty())
+    {
+        return over(reason, u);
+    }
+    if t.only_minor_skip && !u.substantive && dp.is_empty() {
+        return over("Only minor or cosmetic changes".into(), u);
+    }
+    u.notes.extend(rules::summary::notes(&p.text, &u.text));
+    u.notes.dedup();
+    let summary = rules::summary::summary(
+        t,
+        &p.title,
+        &[&u.actions[..before_ai], &ai_words].concat(),
+        r.other,
+    );
+    Ok(Computed {
+        status: "ready",
+        reason: comment,
+        u,
+        summary,
+        dp,
+        ai_edits,
+    })
+}
+
+pub(super) fn save_computed(
+    state: &AppState,
+    id: i64,
+    t: &Task,
+    p: &Page,
+    b: &Computed,
+) -> Res<()> {
+    let ready = b.status == "ready";
+    state.db().0.execute(
+        "UPDATE page SET status=?2,reason=?3,page_id=?4,revision=?5,old=?6,updated=?7,actions=?8,notes=?9,summary=?10,minor=?11,dp=?12,causes=?13,adjusted=0,computed='',reject_reason='',draft='',changed=CURRENT_TIMESTAMP WHERE id=?1 AND status IN ('waiting','saving')",
+        params![id, b.status, b.reason, p.id, p.revision, if ready { &p.text } else { "" }, if ready { &b.u.text } else { "" },
+            json!(b.u.actions).to_string(), json!(b.u.notes).to_string(), b.summary, t.minor_edit, serde_json::to_string(&b.dp).map_err(db_error)?, json!(b.u.causes).to_string()],
+    ).map_err(db_error)?;
+    Ok(())
+}
+
+/// The rules of a task and its spelling list, for work without the wiki.
+pub fn dry(s: &AppState, id: i64) -> Res<(Task, Vec<Rule>)> {
+    let settings = settings_for_task(s, id)?;
+    let t = fitting(task(s, id)?, &settings);
+    let typos = if t.typo_page.trim().is_empty() {
+        None
+    } else {
+        s.db()
+            .0
+            .query_row(
+                "SELECT rules FROM typolist WHERE title=?1",
+                [typokey(&settings, &t.typo_page)],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(db_error)?
+    };
+    Ok((
+        t,
+        typos
+            .and_then(|j| serde_json::from_str(&j).ok())
+            .unwrap_or_default(),
+    ))
+}
+
+/// The current text of a page, to try rules on.
+#[tauri::command]
+pub async fn page_text(
+    state: State<'_, AppState>,
+    wiki: String,
+    title: String,
+) -> Res<(String, String)> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let title = titles_from(&title)
+        .into_iter()
+        .next()
+        .ok_or("Enter the title or address of a page.")?;
+    let p = Wiki::new(&settings.api_url, &settings.user)?
+        .pages(std::slice::from_ref(&title))
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("The page {title} does not exist."))?
+        .1;
+    Ok((p.title, p.text))
+}
+
+/// What is wrong with a rule, while you are still writing it.
+#[tauri::command]
+pub fn rule_check(rule: Rule) -> Vec<String> {
+    rules::pattern::errors(&rule, 0)
+}
+
+/// Applies a task that is not stored yet to an example text, without network or AI. A program of the user does run.
+#[tauri::command]
+pub async fn trial(
+    state: State<'_, AppState>,
+    wiki: String,
+    config: Task,
+    title: String,
+    text: String,
+) -> Res<Value> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let config = fitting(config, &settings);
+    let title = if title.trim().is_empty() {
+        "Preview"
+    } else {
+        title.trim()
+    };
+    let over = rules::skip::skip(&config, title, &text)?;
+    let typos: Vec<Rule> = state
+        .db()
+        .0
+        .query_row(
+            "SELECT rules FROM typolist WHERE title=?1",
+            [typokey(&settings, &config.typo_page)],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_error)?
+        .and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default();
+    let u = match along_program(&config, title, &text, &typos).await? {
+        Ok(u) => u,
+        Err(why) => {
+            return Ok(
+                json!({"text": text, "actions": [], "notes": [], "skip": why, "summary": ""}),
+            )
+        }
+    };
+    let over = if over.is_none() && u.text != text {
+        rules::skip::skip_result(&config, title, &text, &u)?
+    } else {
+        over
+    };
+    Ok(
+        json!({"text": u.text, "actions": u.actions, "notes": u.notes, "skip": over, "summary": rules::summary::summary(&config, title, &u.actions, settings.other.is_some())}),
+    )
+}
+
+#[tauri::command]
+pub async fn example(state: State<'_, AppState>, id: i64, text: String) -> Res<String> {
+    let row = fetch(&state, id)?.row;
+    let (i, title) = (settings_for_task(&state, row.task_id)?, row.title);
+    Wiki::new(&i.api_url, &i.user)?.example(&title, &text).await
+}

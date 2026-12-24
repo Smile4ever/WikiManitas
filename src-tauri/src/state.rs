@@ -1,0 +1,205 @@
+//! What the whole app shares while it runs: the database, the logged-in sessions and the stop switch.
+use crate::db::{Db, Settings};
+use crate::preferences::account;
+use crate::wiki::Wiki;
+use crate::Res;
+use crate::{accounts, oauth};
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, MutexGuard};
+use tauri::State;
+
+pub struct AppState {
+    pub(crate) db: Mutex<Db>,
+    pub(crate) busy: AtomicBool,
+    pub(crate) stop: AtomicBool,
+    pub(crate) saving: tokio::sync::Mutex<()>,
+    pub(crate) workdir: std::path::PathBuf,
+    /// Logged-in session, with the details it applies to. In memory only.
+    pub(crate) session: tokio::sync::Mutex<Sessions>,
+    /// Stops the attempt to log in that is waiting for the browser.
+    pub(crate) login: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    /// Titles that still have to be filled in in IABot's window.
+    pub(crate) iabot: Mutex<Vec<String>>,
+    /// Query that still has to be filled in in Quarry's window: the SQL and the database.
+    pub(crate) quarry: Mutex<Option<(String, String)>>,
+    pub(crate) last: Mutex<Option<std::time::Instant>>,
+    pub(crate) stopswitch: Mutex<Option<Stopswitch>>,
+}
+
+#[derive(Default)]
+pub(crate) struct Sessions {
+    pub(crate) wikis: HashMap<String, Arc<Wiki>>,
+    /// Access token per account that logged in through the browser; it works on every wiki.
+    pub(crate) tokens: HashMap<String, oauth::Token>,
+}
+
+impl Sessions {
+    pub(crate) fn clear(&mut self) {
+        self.wikis.clear();
+        self.tokens.clear();
+    }
+}
+
+impl AppState {
+    pub(crate) fn db(&self) -> MutexGuard<'_, Db> {
+        self.db.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub(crate) async fn logged_in(&self, settings: &Settings) -> Res<Arc<Wiki>> {
+        if oauth::is(&settings.user) {
+            return self.with_permission(settings).await;
+        }
+        let ww = accounts::password(settings);
+        let key = format!(
+            "{}\n{}\n{}\n{ww}",
+            settings.api_url, settings.watch, settings.user
+        );
+        let mut s = self.session.lock().await;
+        if let Some(w) = s.wikis.get(&key) {
+            return Ok(w.clone());
+        }
+        let w = Arc::new(Wiki::new(&settings.api_url, &settings.user)?.watching(&settings.watch));
+        w.login(&settings.user, &ww).await?;
+        s.wikis.insert(key, w.clone());
+        Ok(w)
+    }
+    /// For an account that logged in through the browser. The lock on the sessions makes sure that only one renews.
+    pub(crate) async fn with_permission(&self, settings: &Settings) -> Res<Arc<Wiki>> {
+        let login = settings.user.trim();
+        let key = format!("{}\n{}\n{login}", settings.api_url, settings.watch);
+        let mut s = self.session.lock().await;
+        let token = match s.tokens.get(login).filter(|t| t.valid()) {
+            Some(t) => {
+                if let Some(w) = s.wikis.get(&key) {
+                    return Ok(w.clone());
+                }
+                t.clone()
+            }
+            None => {
+                let suffix = format!("\n{login}");
+                s.wikis.retain(|k, _| !k.ends_with(&suffix));
+                let t = accounts::renew(login).await?;
+                s.tokens.insert(login.into(), t.clone());
+                t
+            }
+        };
+        // The token never goes to a wiki that did not give it.
+        if accounts::permission(login)?.base != oauth::base(&settings.api_url)? {
+            return Err("This account belongs to another wiki. Log in again for this one.".into());
+        }
+        let w = Arc::new(
+            Wiki::allowed(&settings.api_url, login, token.access)?.watching(&settings.watch),
+        );
+        s.wikis.insert(key, w.clone());
+        Ok(w)
+    }
+    /// How long until the pause between two edits is over.
+    pub(crate) fn turn_in(&self, settings: &Settings) -> std::time::Duration {
+        let last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        last.map_or(Default::default(), |t| {
+            std::time::Duration::from_secs(settings.pause).saturating_sub(t.elapsed())
+        })
+    }
+    /// Keeps the configured pause between two edits.
+    pub(crate) async fn wait_turn(&self, settings: &Settings) {
+        tokio::time::sleep(self.turn_in(settings)).await;
+        *self.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+    }
+    /// Refuses to save while there is an unread message on the talk page.
+    pub(crate) async fn verify_stopswitch(&self, settings: &Settings, w: &Wiki) -> Res<()> {
+        if !settings.stopswitch {
+            return Ok(());
+        }
+        let current = || {
+            self.stopswitch
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone()
+        };
+        if let Some(n) = current() {
+            return Err(n.text);
+        }
+        let account = account(settings);
+        let key = format!("talk:{}:{account}", settings.api_url);
+        let (rev, who, what) = w.last_revision(&format!("User talk:{account}")).await?;
+        let seen = self.db().value(&key)?.and_then(|s| s.parse::<i64>().ok());
+        // The first time, the current state is the starting point.
+        if seen.is_none() || who == account {
+            return self.db().set_value(&key, &rev.to_string());
+        }
+        if seen == Some(rev) {
+            return Ok(());
+        }
+        let text = format!(
+            "Stopped: {} wrote on your talk page{}{}.",
+            if who.is_empty() { "?" } else { &who },
+            settings
+                .other
+                .as_ref()
+                .map_or(String::new(), |a| format!(" ({})", a.host)),
+            if what.is_empty() {
+                String::new()
+            } else {
+                format!(" ({what})")
+            }
+        );
+        *self.stopswitch.lock().unwrap_or_else(|e| e.into_inner()) = Some(Stopswitch {
+            key,
+            revision: rev,
+            text: text.clone(),
+            wiki: settings.host(),
+        });
+        Err(text)
+    }
+    pub(crate) fn start(&self) -> Res<Busy<'_>> {
+        if self.busy.swap(true, SeqCst) {
+            return Err("A task is already running.".into());
+        }
+        self.stop.store(false, SeqCst);
+        Ok(Busy(self))
+    }
+}
+
+#[derive(Clone, Serialize)]
+pub struct Stopswitch {
+    pub(crate) key: String,
+    pub(crate) revision: i64,
+    pub(crate) text: String,
+    pub(crate) wiki: String,
+}
+
+pub struct Busy<'a>(&'a AppState);
+
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.0.busy.store(false, SeqCst);
+    }
+}
+
+#[tauri::command]
+pub(crate) fn stopswitch(state: State<AppState>) -> Option<Stopswitch> {
+    state
+        .stopswitch
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+}
+
+#[tauri::command]
+pub(crate) fn stopswitch_reset(state: State<AppState>) -> Res<()> {
+    if let Some(n) = state
+        .stopswitch
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take()
+    {
+        state.db().set_value(&n.key, &n.revision.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn stop(state: State<AppState>) {
+    state.stop.store(true, SeqCst);
+}

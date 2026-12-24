@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 pub type Res<T> = Result<T, String>;
-fn f<E: std::fmt::Display>(e: E) -> String {
+
+/// For `.map_err(db_error)`: turns an error of the database into a message for the user.
+pub fn db_error(e: impl std::fmt::Display) -> String {
     format!("Database: {e}")
 }
 
@@ -335,11 +337,11 @@ const SCHEMA: i64 = 2;
 
 impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
-        let c = Connection::open(path).map_err(f)?;
+        let c = Connection::open(path).map_err(db_error)?;
         // A later version may have changed the tables; going on could damage your drafts and log.
         let v: i64 = c
             .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(f)?;
+            .map_err(db_error)?;
         if v > SCHEMA {
             return Err("This database was made by a newer version of WikiManitas. Install that version again.".into());
         }
@@ -379,11 +381,11 @@ impl Db {
              CREATE TABLE IF NOT EXISTS vandal(wiki TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL, title TEXT NOT NULL, user TEXT NOT NULL, decision TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', updated INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(wiki,rev));
              UPDATE page SET status='ready' WHERE status='saving';
              CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
-        ).map_err(f)?;
+        ).map_err(db_error)?;
         // 2: the values of a Quarry result per page.
         if v == 1 {
             c.execute_batch("ALTER TABLE page ADD COLUMN source_row TEXT NOT NULL DEFAULT ''")
-                .map_err(f)?;
+                .map_err(db_error)?;
         }
         // Older versions ended summaries with a mention of the AI; proposals that are still open lose it.
         for (table, open) in [
@@ -394,10 +396,11 @@ impl Db {
                 " (AI-voorstel, nagekeken door mens)",
                 " (AI-assisted, reviewed by a human)",
             ] {
-                c.execute(&format!("UPDATE {table} SET summary=replace(summary,?1,''),draft=replace(draft,?1,'') WHERE status IN ({open}) AND (instr(summary,?1)>0 OR instr(draft,?1)>0)"), [m]).map_err(f)?;
+                c.execute(&format!("UPDATE {table} SET summary=replace(summary,?1,''),draft=replace(draft,?1,'') WHERE status IN ({open}) AND (instr(summary,?1)>0 OR instr(draft,?1)>0)"), [m]).map_err(db_error)?;
             }
         }
-        c.pragma_update(None, "user_version", SCHEMA).map_err(f)?;
+        c.pragma_update(None, "user_version", SCHEMA)
+            .map_err(db_error)?;
         Ok(Self(c))
     }
     pub fn settings(&self) -> Res<Settings> {
@@ -407,30 +410,30 @@ impl Db {
                 r.get(0)
             })
             .optional()
-            .map_err(f)?;
+            .map_err(db_error)?;
         Ok(s.and_then(|s| serde_json::from_str(&s).ok())
             .unwrap_or_default())
     }
-    pub fn save_settings(&self, i: &Settings) -> Res<()> {
+    pub fn save_settings(&self, settings: &Settings) -> Res<()> {
         self.0
             .execute(
                 "INSERT OR REPLACE INTO setting VALUES('all',?1)",
-                [serde_json::to_string(i).map_err(f)?],
+                [serde_json::to_string(settings).map_err(db_error)?],
             )
-            .map_err(f)?;
+            .map_err(db_error)?;
         Ok(())
     }
     /// Recent reviews the AI can learn from.
     pub fn sentence_examples(&self) -> Res<Vec<serde_json::Value>> {
-        let mut q = self.0.prepare("SELECT sentence,ai_new,updated,status,reject_reason FROM item WHERE (status='rejected' AND updated<>'') OR (status IN ('trial','published') AND ai_new<>'') ORDER BY changed DESC,id DESC LIMIT 6").map_err(f)?;
+        let mut q = self.0.prepare("SELECT sentence,ai_new,updated,status,reject_reason FROM item WHERE (status='rejected' AND updated<>'') OR (status IN ('trial','published') AND ai_new<>'') ORDER BY changed DESC,id DESC LIMIT 6").map_err(db_error)?;
         let r = q.query_map([], |r| {
-            let t = |i: usize| -> rusqlite::Result<String> { Ok(crate::rules::short(&r.get::<_, String>(i)?, 400)) };
+            let t = |i: usize| -> rusqlite::Result<String> { Ok(crate::rules::summary::short(&r.get::<_, String>(i)?, 400)) };
             Ok(if r.get::<_, String>(3)? == "rejected" {
                 serde_json::json!({"old_sentence": t(0)?, "proposal": t(2)?, "assessment": "rejected", "reason": t(4)?})
             } else {
                 serde_json::json!({"old_sentence": t(0)?, "proposal": t(1)?, "assessment": "adjusted", "final": t(2)?})
             })
-        }).map_err(f)?.collect::<Result<_, _>>().map_err(f);
+        }).map_err(db_error)?.collect::<Result<_, _>>().map_err(db_error);
         r
     }
     pub fn value(&self, key: &str) -> Res<Option<String>> {
@@ -439,18 +442,18 @@ impl Db {
                 r.get(0)
             })
             .optional()
-            .map_err(f)
+            .map_err(db_error)
     }
     pub fn set_value(&self, key: &str, w: &str) -> Res<()> {
         self.0
             .execute("INSERT OR REPLACE INTO setting VALUES(?1,?2)", [key, w])
-            .map_err(f)?;
+            .map_err(db_error)?;
         Ok(())
     }
     /// Only adds unknown sentences, so that rejected ones do not come back.
     pub fn add_to(&self, page_id: i64, title: &str, cat: &str, v: &Find) -> Res<bool> {
         self.0.execute("INSERT OR IGNORE INTO item(page_id,title,category,sentence,paragraph,signal,anchor,score) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
-            params![page_id, title, cat, v.sentence, v.paragraph, v.signal, v.anchor, v.score]).map(|n| n > 0).map_err(f)
+            params![page_id, title, cat, v.sentence, v.paragraph, v.signal, v.anchor, v.score]).map(|n| n > 0).map_err(db_error)
     }
     pub fn list(&self, status: &str, max: u32) -> Res<Vec<Item>> {
         let order = if matches!(status, "published" | "rejected" | "trial" | "reverted") {
@@ -463,34 +466,34 @@ impl Db {
             .prepare(&format!(
                 "SELECT {COLS} FROM item WHERE status=?1 ORDER BY {order} LIMIT ?2"
             ))
-            .map_err(f)?;
+            .map_err(db_error)?;
         let r = s
             .query_map(params![status, max], item)
-            .map_err(f)?
+            .map_err(db_error)?
             .collect::<Result<_, _>>()
-            .map_err(f);
+            .map_err(db_error);
         r
     }
     pub fn fetch(&self, id: i64) -> Res<Item> {
         self.0
             .query_row(&format!("SELECT {COLS} FROM item WHERE id=?1"), [id], item)
-            .map_err(f)
+            .map_err(db_error)
     }
     pub fn counts(&self) -> Res<HashMap<String, i64>> {
         let mut s = self
             .0
             .prepare("SELECT status,count(*) FROM item GROUP BY status")
-            .map_err(f)?;
+            .map_err(db_error)?;
         let r = s
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .map_err(f)?
+            .map_err(db_error)?
             .collect::<Result<_, _>>()
-            .map_err(f);
+            .map_err(db_error);
         r
     }
     pub fn save(&self, i: &Item) -> Res<()> {
         self.0.execute("UPDATE item SET added=?2,status=?3,kind=?4,reason=?5,updated=?6,source_url=?7,source_title=?8,source_quote=?9,source_error=?10,summary=?11,note=?12,revision=?13,origin=?14,draft=?15,ai_new=?16,reject_reason=?17,changed=CURRENT_TIMESTAMP WHERE id=?1",
-            params![i.id, i.added, i.status, i.kind, i.reason, i.updated, i.source_url, i.source_title, i.source_quote, i.source_error, i.summary, i.note, i.revision, i.origin, i.draft, i.ai_new, i.reject_reason]).map_err(f)?;
+            params![i.id, i.added, i.status, i.kind, i.reason, i.updated, i.source_url, i.source_title, i.source_quote, i.source_error, i.summary, i.note, i.revision, i.origin, i.draft, i.ai_new, i.reject_reason]).map_err(db_error)?;
         Ok(())
     }
 }

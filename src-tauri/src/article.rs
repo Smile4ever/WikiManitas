@@ -1,22 +1,17 @@
 //! A new article: one text that brings together your own writing, proposals from the AI chat and translated sections.
 //! The AI only refers with ⟦B1⟧ to sources the user added; the app itself turns those into footnotes.
-use crate::{report, source, templates, translate, wiki::Wiki, AppState, Assistant, Res};
-use regex::Regex;
+use crate::db::db_error;
+use crate::{
+    assistant::Assistant, progress::report, source, state::AppState, templates, translate,
+    wiki::Wiki, Res,
+};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{atomic::Ordering::SeqCst, LazyLock};
+use std::sync::atomic::Ordering::SeqCst;
 use tauri::{AppHandle, State};
 
-fn f<E: std::fmt::Display>(e: E) -> String {
-    format!("Database: {e}")
-}
-macro_rules! lazy {
-    ($n:ident, $r:expr) => {
-        static $n: LazyLock<Regex> = LazyLock::new(|| Regex::new($r).unwrap());
-    };
-}
 lazy!(
     SOURCEREF,
     r#"(?is)<ref name="?bron(\d+)"?\s*/>|<ref name="?bron(\d+)"?\s*>.*?</ref\s*>"#
@@ -211,7 +206,7 @@ pub fn checks(t: &str, title: &str) -> Vec<String> {
         m.push("There is no category in it yet.".into());
     }
     m.extend(
-        crate::rules::notes("", t)
+        crate::rules::summary::notes("", t)
             .into_iter()
             .filter(|x| x.contains("balanced")),
     );
@@ -262,35 +257,36 @@ pub struct Article {
     translations: Vec<Translated>,
 }
 
-fn sources_from(s: &AppState, id: i64) -> Res<Vec<Source>> {
-    let j: String = s
+fn sources_from(state: &AppState, id: i64) -> Res<Vec<Source>> {
+    let j: String = state
         .db()
         .0
         .query_row("SELECT sources FROM article WHERE id=?1", [id], |r| {
             r.get(0)
         })
         .optional()
-        .map_err(f)?
+        .map_err(db_error)?
         .ok_or("This article no longer exists.")?;
     Ok(serde_json::from_str(&j).unwrap_or_default())
 }
-fn set_sources(s: &AppState, id: i64, b: &[Source]) -> Res<()> {
-    s.db()
+fn set_sources(state: &AppState, id: i64, b: &[Source]) -> Res<()> {
+    state
+        .db()
         .0
         .execute(
             "UPDATE article SET sources=?2 WHERE id=?1",
-            params![id, serde_json::to_string(b).map_err(f)?],
+            params![id, serde_json::to_string(b).map_err(db_error)?],
         )
         .map(|_| ())
-        .map_err(f)
+        .map_err(db_error)
 }
 
 #[tauri::command]
-pub fn articles(s: State<AppState>) -> Res<Vec<Short>> {
-    let db = s.db();
+pub fn articles(state: State<AppState>) -> Res<Vec<Short>> {
+    let db = state.db();
     let mut q =
         db.0.prepare("SELECT id,title,placed<>'{}' FROM article ORDER BY id DESC")
-            .map_err(f)?;
+            .map_err(db_error)?;
     let r = q
         .query_map([], |r| {
             Ok(Short {
@@ -299,15 +295,15 @@ pub fn articles(s: State<AppState>) -> Res<Vec<Short>> {
                 placed: r.get(2)?,
             })
         })
-        .map_err(f)?
+        .map_err(db_error)?
         .collect::<Result<_, _>>()
-        .map_err(f);
+        .map_err(db_error);
     r
 }
 /// Starts an article, or opens the existing draft with that title.
 #[tauri::command]
-pub async fn article_new(s: State<'_, AppState>, title: String) -> Res<i64> {
-    let t = crate::workbench::titles_from(&title)
+pub async fn article_new(state: State<'_, AppState>, title: String) -> Res<i64> {
+    let t = crate::workbench::list::titles_from(&title)
         .into_iter()
         .next()
         .map(|t| crate::problemlist::title_from(&t))
@@ -317,34 +313,34 @@ pub async fn article_new(s: State<'_, AppState>, title: String) -> Res<i64> {
             "This is not an article title. Create other pages with Edit a single page.".into(),
         );
     }
-    let er: Option<i64> = s
+    let er: Option<i64> = state
         .db()
         .0
         .query_row("SELECT id FROM article WHERE title=?1", [&t], |r| r.get(0))
         .optional()
-        .map_err(f)?;
+        .map_err(db_error)?;
     if let Some(id) = er {
         return Ok(id);
     }
-    let i = s.db().settings()?;
+    let settings = state.db().settings()?;
     // You can start without a connection; publishing never overwrites an existing article.
-    let present = Wiki::new(&i.api_url, &i.user)?
+    let present = Wiki::new(&settings.api_url, &settings.user)?
         .revisions(std::slice::from_ref(&t))
         .await
         .is_ok_and(|r| !r.is_empty());
-    let db = s.db();
+    let db = state.db();
     db.0.execute(
         "INSERT INTO article(title,present) VALUES(?1,?2)",
         params![t, present],
     )
-    .map_err(f)?;
+    .map_err(db_error)?;
     Ok(db.0.last_insert_rowid())
 }
 #[tauri::command]
-pub fn article(s: State<AppState>, id: i64) -> Res<Article> {
-    let sources = sources_from(&s, id)?;
-    let i = s.db().settings()?;
-    let db = s.db();
+pub fn article(state: State<AppState>, id: i64) -> Res<Article> {
+    let sources = sources_from(&state, id)?;
+    let settings = state.db().settings()?;
+    let db = state.db();
     let mut a =
         db.0.query_row(
             "SELECT title,text,checked,ai,present,placed FROM article WHERE id=?1",
@@ -359,14 +355,14 @@ pub fn article(s: State<AppState>, id: i64) -> Res<Article> {
                     present: r.get(4)?,
                     placed: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
                     sources,
-                    account: crate::account(&i.as_main_account()),
+                    account: crate::preferences::account(&settings.as_main_account()),
                     messages: vec![],
                     translations: vec![],
                 })
             },
         )
-        .map_err(f)?;
-    let mut q = db.0.prepare("SELECT id,role,text,proposal,base,status,notes,sources FROM message WHERE article=?1 ORDER BY id").map_err(f)?;
+        .map_err(db_error)?;
+    let mut q = db.0.prepare("SELECT id,role,text,proposal,base,status,notes,sources FROM message WHERE article=?1 ORDER BY id").map_err(db_error)?;
     a.messages = q
         .query_map([id], |r| {
             Ok(Message {
@@ -380,10 +376,10 @@ pub fn article(s: State<AppState>, id: i64) -> Res<Article> {
                 sources: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or(json!([])),
             })
         })
-        .map_err(f)?
+        .map_err(db_error)?
         .collect::<Result<_, _>>()
-        .map_err(f)?;
-    let mut q = db.0.prepare("SELECT v.id,language,v.source,sum(checked=1 AND inserted=0),sum(checked=0),count(*) FROM translation v JOIN section d ON d.translation=v.id WHERE article=?1 GROUP BY v.id ORDER BY v.id").map_err(f)?;
+        .map_err(db_error)?;
+    let mut q = db.0.prepare("SELECT v.id,language,v.source,sum(checked=1 AND inserted=0),sum(checked=0),count(*) FROM translation v JOIN section d ON d.translation=v.id WHERE article=?1 GROUP BY v.id ORDER BY v.id").map_err(db_error)?;
     a.translations = q
         .query_map([id], |r| {
             Ok(Translated {
@@ -395,42 +391,43 @@ pub fn article(s: State<AppState>, id: i64) -> Res<Article> {
                 total: r.get(5)?,
             })
         })
-        .map_err(f)?
+        .map_err(db_error)?
         .collect::<Result<_, _>>()
-        .map_err(f)?;
+        .map_err(db_error)?;
     Ok(a)
 }
 #[tauri::command]
 pub fn article_save(
-    s: State<AppState>,
+    state: State<AppState>,
     id: i64,
     title: String,
     text: String,
     checked: bool,
 ) -> Res<()> {
-    s.db()
+    state
+        .db()
         .0
         .execute(
             "UPDATE article SET title=?2,text=?3,checked=?4 WHERE id=?1",
             params![id, title.trim(), text, checked],
         )
         .map(|_| ())
-        .map_err(f)
+        .map_err(db_error)
 }
 /// Deletes the draft with its chat and linked translations. Nothing changes on Wikipedia.
 #[tauri::command]
-pub fn article_delete(s: State<AppState>, id: i64) -> Res<()> {
-    let mut db = s.db();
-    let tx = db.0.transaction().map_err(f)?;
+pub fn article_delete(state: State<AppState>, id: i64) -> Res<()> {
+    let mut db = state.db();
+    let tx = db.0.transaction().map_err(db_error)?;
     for q in [
         "DELETE FROM section WHERE translation IN (SELECT id FROM translation WHERE article=?1)",
         "DELETE FROM translation WHERE article=?1",
         "DELETE FROM message WHERE article=?1",
         "DELETE FROM article WHERE id=?1",
     ] {
-        tx.execute(q, [id]).map_err(f)?;
+        tx.execute(q, [id]).map_err(db_error)?;
     }
-    tx.commit().map_err(f)
+    tx.commit().map_err(db_error)
 }
 #[tauri::command]
 pub fn article_check(title: String, text: String) -> Vec<String> {
@@ -449,8 +446,8 @@ pub fn article_outline(title: String, text: String) -> String {
 
 /// Reads a web page and keeps it as a source.
 #[tauri::command]
-pub async fn article_source(s: State<'_, AppState>, id: i64, url: String) -> Res<String> {
-    let mut b = sources_from(&s, id)?;
+pub async fn article_source(state: State<'_, AppState>, id: i64, url: String) -> Res<String> {
+    let mut b = sources_from(&state, id)?;
     let url = url.trim().to_string();
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err("Give the full address of the source, with https://.".into());
@@ -481,7 +478,7 @@ pub async fn article_source(s: State<'_, AppState>, id: i64, url: String) -> Res
         text,
         url,
     });
-    set_sources(&s, id, &b)?;
+    set_sources(&state, id, &b)?;
     Ok(match missed {
         Some(e) => format!("Source {nr} added, but the app cannot read it ({e}). The AI does not use it; you can refer to it yourself."),
         None if empty => format!("Source {nr} added, but there is little readable text on that page."),
@@ -490,38 +487,38 @@ pub async fn article_source(s: State<'_, AppState>, id: i64, url: String) -> Res
 }
 #[tauri::command]
 pub fn article_source_set(
-    s: State<AppState>,
+    state: State<AppState>,
     id: i64,
     nr: usize,
     title: String,
     publisher: String,
 ) -> Res<()> {
-    let mut b = sources_from(&s, id)?;
+    let mut b = sources_from(&state, id)?;
     if let Some(x) = b.iter_mut().find(|x| x.nr == nr) {
         (x.title, x.publisher) = (title.trim().into(), publisher.trim().into());
     }
-    set_sources(&s, id, &b)
+    set_sources(&state, id, &b)
 }
 #[tauri::command]
-pub fn article_source_delete(s: State<AppState>, id: i64, nr: usize) -> Res<()> {
-    let t: String = s
+pub fn article_source_delete(state: State<AppState>, id: i64, nr: usize) -> Res<()> {
+    let t: String = state
         .db()
         .0
         .query_row("SELECT text FROM article WHERE id=?1", [id], |r| r.get(0))
-        .map_err(f)?;
+        .map_err(db_error)?;
     if to_marker(&t).0.contains(&format!("⟦B{nr}⟧")) {
         return Err(format!(
             "Source {nr} is still used as a footnote in the text. Remove that first."
         ));
     }
-    let mut b = sources_from(&s, id)?;
+    let mut b = sources_from(&state, id)?;
     b.retain(|x| x.nr != nr);
-    set_sources(&s, id, &b)
+    set_sources(&state, id, &b)
 }
 /// Footnote to insert at the cursor: in full if the source is not in the text yet.
 #[tauri::command]
-pub fn article_footnote(s: State<AppState>, id: i64, nr: usize, text: String) -> Res<String> {
-    let b = sources_from(&s, id)?;
+pub fn article_footnote(state: State<AppState>, id: i64, nr: usize, text: String) -> Res<String> {
+    let b = sources_from(&state, id)?;
     let b = b
         .iter()
         .find(|x| x.nr == nr)
@@ -590,29 +587,29 @@ pub fn process(o: &Value, plain: &str) -> (Option<String>, Vec<String>) {
 #[tauri::command]
 pub async fn article_chat(
     app: AppHandle,
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     id: i64,
     question: String,
 ) -> Res<()> {
-    let _busy = s.start()?;
+    let _busy = state.start()?;
     let question = question.trim().to_string();
     if question.is_empty() {
         return Err("Write a question first.".into());
     }
-    let i = s.db().settings()?;
-    let ai = Assistant::new(&i, &s.workdir)?;
-    let sources = sources_from(&s, id)?;
-    let (title, text): (String, String) = s
+    let settings = state.db().settings()?;
+    let ai = Assistant::new(&settings, &state.workdir)?;
+    let sources = sources_from(&state, id)?;
+    let (title, text): (String, String) = state
         .db()
         .0
         .query_row("SELECT title,text FROM article WHERE id=?1", [id], |r| {
             Ok((r.get(0)?, r.get(1)?))
         })
-        .map_err(f)?;
+        .map_err(db_error)?;
     let conversation: Vec<Value> = {
-        let db = s.db();
-        let mut q = db.0.prepare("SELECT role,text,status FROM (SELECT * FROM message WHERE article=?1 ORDER BY id DESC LIMIT 12) ORDER BY id").map_err(f)?;
-        let r = q.query_map([id], |r| Ok(json!({"from": if r.get::<_, String>(0)? == "me" { "editor" } else { "you" }, "text": r.get::<_, String>(1)?, "proposal": r.get::<_, String>(2)?}))).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
+        let db = state.db();
+        let mut q = db.0.prepare("SELECT role,text,status FROM (SELECT * FROM message WHERE article=?1 ORDER BY id DESC LIMIT 12) ORDER BY id").map_err(db_error)?;
+        let r = q.query_map([id], |r| Ok(json!({"from": if r.get::<_, String>(0)? == "me" { "editor" } else { "you" }, "text": r.get::<_, String>(1)?, "proposal": r.get::<_, String>(2)?}))).map_err(db_error)?.collect::<Result<_, _>>().map_err(db_error)?;
         r
     };
     let (plain, pieces) = to_marker(&text);
@@ -627,22 +624,22 @@ pub async fn article_chat(
     let (text_question, schema) = (format!("Help with this new article.\n{g}"), schema());
     let u = tokio::select! {
         u = ai.question(SYSTEM, &text_question, &schema) => u,
-        _ = async { while !s.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => return Err("Stopped.".into()),
+        _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => return Err("Stopped.".into()),
     };
-    ai.book(&s);
+    ai.book(&state);
     let (o, _) = u?;
     let (updated, mut m) = process(&o, &plain);
     let mut proposal = String::new();
     if let Some(n) = updated {
         // Links the AI came up with only stay if the article exists.
-        let w = Wiki::new(&i.api_url, &i.user)?;
+        let wiki = Wiki::new(&settings.api_url, &settings.user)?;
         let er = translate::link_targets(&plain);
         let extra: Vec<String> = translate::link_targets(&n)
             .difference(&er)
             .filter(|x| !x.starts_with("Bestand:") && !x.contains("ategorie:"))
             .cloned()
             .collect();
-        let n = match w.revisions(&extra).await {
+        let n = match wiki.revisions(&extra).await {
             Ok(r) => {
                 let dropped: BTreeSet<String> =
                     extra.into_iter().filter(|t| !r.contains_key(t)).collect();
@@ -713,24 +710,24 @@ pub async fn article_chat(
         .trim()
         .to_string();
     }
-    let mut db = s.db();
-    let tx = db.0.transaction().map_err(f)?;
+    let mut db = state.db();
+    let tx = db.0.transaction().map_err(db_error)?;
     tx.execute(
         "INSERT INTO message(article,role,text) VALUES(?1,'me',?2)",
         params![id, question],
     )
-    .map_err(f)?;
+    .map_err(db_error)?;
     tx.execute("INSERT INTO message(article,role,text,proposal,base,status,notes,sources) VALUES(?1,'ai',?2,?3,?4,?5,?6,?7)",
-        params![id, if answer.is_empty() { "I have made a proposal." } else { &answer }, proposal, if proposal.is_empty() { "" } else { &text }, if proposal.is_empty() { "" } else { "open" }, json!(m).to_string(), json!(found).to_string()]).map_err(f)?;
-    tx.commit().map_err(f)
+        params![id, if answer.is_empty() { "I have made a proposal." } else { &answer }, proposal, if proposal.is_empty() { "" } else { &text }, if proposal.is_empty() { "" } else { "open" }, json!(m).to_string(), json!(found).to_string()]).map_err(db_error)?;
+    tx.commit().map_err(db_error)
 }
 /// Accepts a proposal or puts it aside. Only a click by the user changes the text.
 #[tauri::command]
-pub fn article_proposal(s: State<AppState>, id: i64, message: i64, over: bool) -> Res<()> {
-    let mut db = s.db();
-    let tx = db.0.transaction().map_err(f)?;
+pub fn article_proposal(state: State<AppState>, id: i64, message: i64, over: bool) -> Res<()> {
+    let mut db = state.db();
+    let tx = db.0.transaction().map_err(db_error)?;
     if over {
-        let n = tx.execute("UPDATE article SET text=(SELECT proposal FROM message WHERE id=?2),checked=0,ai=1 WHERE id=?1 AND EXISTS(SELECT 1 FROM message WHERE id=?2 AND article=?1 AND proposal<>'')", params![id, message]).map_err(f)?;
+        let n = tx.execute("UPDATE article SET text=(SELECT proposal FROM message WHERE id=?2),checked=0,ai=1 WHERE id=?1 AND EXISTS(SELECT 1 FROM message WHERE id=?2 AND article=?1 AND proposal<>'')", params![id, message]).map_err(db_error)?;
         if n == 0 {
             return Err("This proposal no longer exists.".into());
         }
@@ -740,28 +737,28 @@ pub fn article_proposal(s: State<AppState>, id: i64, message: i64, over: bool) -
         "UPDATE message SET status=?3,proposal='',base='' WHERE id=?2 AND article=?1",
         params![id, message, if over { "accepted" } else { "not accepted" }],
     )
-    .map_err(f)?;
-    tx.commit().map_err(f)
+    .map_err(db_error)?;
+    tx.commit().map_err(db_error)
 }
 
 /// Puts checked sections of a translation into the article, with the required attribution.
 #[tauri::command]
-pub fn article_translation(s: State<AppState>, id: i64, translation: i64) -> Res<String> {
-    let mut db = s.db();
+pub fn article_translation(state: State<AppState>, id: i64, translation: i64) -> Res<String> {
+    let mut db = state.db();
     let (language, source, rev, cats): (String, String, i64, String) =
         db.0.query_row(
             "SELECT language,source,rev,categories FROM translation WHERE id=?1 AND article=?2",
             params![translation, id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
-        .map_err(f)?;
+        .map_err(db_error)?;
     let parts: Vec<(i64, String, bool)> = {
-        let mut q = db.0.prepare("SELECT id,text,ai FROM section WHERE translation=?1 AND checked=1 AND inserted=0 AND trim(text)<>'' ORDER BY nr").map_err(f)?;
+        let mut q = db.0.prepare("SELECT id,text,ai FROM section WHERE translation=?1 AND checked=1 AND inserted=0 AND trim(text)<>'' ORDER BY nr").map_err(db_error)?;
         let r = q
             .query_map([translation], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-            .map_err(f)?
+            .map_err(db_error)?
             .collect::<Result<_, _>>()
-            .map_err(f)?;
+            .map_err(db_error)?;
         r
     };
     if parts.is_empty() {
@@ -771,7 +768,7 @@ pub fn article_translation(s: State<AppState>, id: i64, translation: i64) -> Res
     }
     let mut t: String =
         db.0.query_row("SELECT text FROM article WHERE id=?1", [id], |r| r.get(0))
-            .map_err(f)?;
+            .map_err(db_error)?;
     for d in &parts {
         t = add_in(&t, &d.1);
     }
@@ -794,17 +791,17 @@ pub fn article_translation(s: State<AppState>, id: i64, translation: i64) -> Res
             t = format!("{}\n[[Categorie:{c}]]\n", t.trim_end());
         }
     }
-    let tx = db.0.transaction().map_err(f)?;
+    let tx = db.0.transaction().map_err(db_error)?;
     tx.execute(
         "UPDATE article SET text=?2,checked=0,ai=max(ai,?3) WHERE id=?1",
         params![id, t, parts.iter().any(|d| d.2)],
     )
-    .map_err(f)?;
+    .map_err(db_error)?;
     for d in &parts {
         tx.execute("UPDATE section SET inserted=1 WHERE id=?1", [d.0])
-            .map_err(f)?;
+            .map_err(db_error)?;
     }
-    tx.commit().map_err(f)?;
+    tx.commit().map_err(db_error)?;
     Ok(format!(
         "{} {} added to the article.",
         parts.len(),
@@ -820,19 +817,25 @@ fn for_sandbox(t: &str) -> String {
     CATRULE.replace_all(t, "[[:$1").into_owned()
 }
 #[tauri::command]
-pub async fn article_example(s: State<'_, AppState>, title: String, text: String) -> Res<String> {
-    let i = s.db().settings()?;
-    Wiki::new(&i.api_url, &i.user)?.example(&title, &text).await
+pub async fn article_example(
+    state: State<'_, AppState>,
+    title: String,
+    text: String,
+) -> Res<String> {
+    let settings = state.db().settings()?;
+    Wiki::new(&settings.api_url, &settings.user)?
+        .example(&title, &text)
+        .await
 }
 #[tauri::command]
 pub async fn article_publish(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     id: i64,
     sandbox: bool,
     summary: String,
 ) -> Res<String> {
-    let i = s.db().settings()?.as_main_account();
-    let (title, text, checked, placed): (String, String, bool, String) = s
+    let settings = state.db().settings()?.as_main_account();
+    let (title, text, checked, placed): (String, String, bool, String) = state
         .db()
         .0
         .query_row(
@@ -840,7 +843,7 @@ pub async fn article_publish(
             [id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
-        .map_err(f)?;
+        .map_err(db_error)?;
     if text.trim().is_empty() {
         return Err("There is no text in the article yet.".into());
     }
@@ -849,18 +852,18 @@ pub async fn article_publish(
     }
     let text = if sandbox { for_sandbox(&text) } else { text };
     let (map, target, rev) =
-        translate::place(&s, &i, &title, sandbox, &text, &summary, &placed).await?;
+        translate::place(&state, &settings, &title, sandbox, &text, &summary, &placed).await?;
     let Some(rev) = rev else {
         return Ok(format!("Test mode: {target} was not published."));
     };
-    let db = s.db();
+    let db = state.db();
     db.0.execute("UPDATE article SET placed=?2 WHERE id=?1", params![id, map])
-        .map_err(f)?;
+        .map_err(db_error)?;
     db.0.execute(
         "INSERT INTO publication(translation,title,summary,rev) VALUES(0,?1,?2,?3)",
         params![target, summary.trim(), rev],
     )
-    .map_err(f)?;
+    .map_err(db_error)?;
     Ok(format!("{target}: published."))
 }
 

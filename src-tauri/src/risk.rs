@@ -1,10 +1,12 @@
 //! What can go wrong with the rules to find and replace. Only when the user asks for it; changes nothing.
 //! The AI judges, but the app does the counting: rules are tried on pages from the list, and what the AI claims is tried too.
 use crate::{
+    assistant::Assistant,
     rules::{self, Rule, Task},
+    state::AppState,
     wiki::Wiki,
-    workbench::{fitting, inst},
-    AppState, Assistant, Res,
+    workbench::{fitting, settings_for_task},
+    Res,
 };
 use serde_json::{json, Value};
 use tauri::{AppHandle, State};
@@ -70,7 +72,7 @@ fn narrow(a: &str, b: &str) -> (String, String) {
             front.saturating_sub(AROUND),
             (v.len() - back + AROUND).min(v.len()),
         );
-        rules::short(&v[from..to].iter().collect::<String>(), 400)
+        rules::summary::short(&v[from..to].iter().collect::<String>(), 400)
     };
     (cut(&a), cut(&b))
 }
@@ -94,7 +96,7 @@ fn safer(t: &Task, r: &Rule, v: &Value, wrong: &[&str], good: &[&str]) -> Option
     if r.find.is_empty()
         || new.find.is_empty()
         || same
-        || !rules::errors(&new, 0).is_empty()
+        || !rules::pattern::errors(&new, 0).is_empty()
         || wrong.is_empty()
     {
         return None;
@@ -131,17 +133,17 @@ fn judged(t: &Task, tried: &[Tried], answer: &Value) -> Vec<Value> {
 #[tauri::command]
 pub async fn rule_risk(
     app: AppHandle,
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     id: i64,
     config: Task,
 ) -> Res<Value> {
-    let r = risk(&s, id, config).await;
-    crate::finished(&app);
+    let r = risk(&state, id, config).await;
+    crate::progress::finished(&app);
     r
 }
 async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
-    let i = inst(s, id)?;
-    let t = fitting(config, &i);
+    let settings = settings_for_task(s, id)?;
+    let t = fitting(config, &settings);
     let mut tried: Vec<Tried> = t
         .rules
         .iter()
@@ -157,7 +159,7 @@ async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
     }
     if let Some(e) = tried
         .iter()
-        .flat_map(|x| rules::errors(&t.rules[x.index], 0))
+        .flat_map(|x| rules::pattern::errors(&t.rules[x.index], 0))
         .next()
     {
         return Err(e);
@@ -168,7 +170,7 @@ async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
     let ai = Assistant::new(
         &crate::db::Settings {
             searches: 0,
-            ..i.clone()
+            ..settings.clone()
         },
         &s.workdir,
     )?;
@@ -185,8 +187,11 @@ async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
     };
     let mut looked = 0;
     if !titles.is_empty() {
-        for (title, p) in Wiki::new(&i.api_url, &i.user)?.pages(&titles).await? {
-            if rules::skip(&t, &title, &p.text)?.is_some() {
+        for (title, p) in Wiki::new(&settings.api_url, &settings.user)?
+            .pages(&titles)
+            .await?
+        {
+            if rules::skip::skip(&t, &title, &p.text)?.is_some() {
                 continue;
             }
             looked += 1;
@@ -219,7 +224,7 @@ async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
             v
         })
         .collect();
-    let question = json!({"wiki": i.host(), "protected": t.protecting, "pages_looked_at": looked, "rules": list});
+    let question = json!({"wiki": settings.host(), "protected": t.protecting, "pages_looked_at": looked, "rules": list});
     let r = ai
         .question(
             SYSTEM,

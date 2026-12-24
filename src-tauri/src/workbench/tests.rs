@@ -1,0 +1,418 @@
+use super::ai::*;
+use super::list::*;
+use super::log::*;
+use super::queue::*;
+use super::removed::*;
+use super::single::*;
+use super::tasks::*;
+use crate::rules::{self};
+use serde_json::{json, Value};
+
+#[test]
+fn reads_pasted_titles() {
+    assert_eq!(titles_from("* [[Gent|de stad]]\n# Brugge\n\nhttps://nl.wikipedia.org/wiki/Caf%C3%A9_X#Kop\nfout|titel\n[[:Categorie:A]]\n100%"), ["Gent", "Brugge", "Café X", "Categorie:A", "100%"]);
+}
+#[test]
+fn a_removed_task_keeps_its_log() {
+    let c = rusqlite::Connection::open_in_memory().unwrap();
+    c.execute_batch("CREATE TABLE task(id INTEGER PRIMARY KEY, single INTEGER NOT NULL DEFAULT 0); INSERT INTO task VALUES(1,0),(2,0),(3,1);
+            CREATE TABLE page(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, status TEXT NOT NULL);
+            INSERT INTO page VALUES(1,1,'published'),(2,1,'waiting'),(3,1,'reverted'),(4,2,'ready'),(5,3,'published');").unwrap();
+    remove_task(&c, 1).unwrap();
+    remove_task(&c, 2).unwrap();
+    let ids = |q: &str| {
+        c.prepare(q)
+            .unwrap()
+            .query_map([], |r| r.get::<_, i64>(0))
+            .unwrap()
+            .map(|x| x.unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids("SELECT id FROM page ORDER BY id"), [1, 3, 5]);
+    // The task without published pages is gone; the other one is no longer listed.
+    assert_eq!(ids("SELECT id FROM task ORDER BY id"), [1, 3]);
+    assert_eq!(ids("SELECT id FROM task WHERE single=0"), [0i64; 0]);
+}
+#[test]
+fn removed_pages_come_back_complete() {
+    let c = rusqlite::Connection::open_in_memory().unwrap();
+    c.execute_batch("CREATE TABLE page(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, title TEXT NOT NULL, draft TEXT NOT NULL DEFAULT '', sequence INTEGER NOT NULL DEFAULT 0, UNIQUE(task_id,title));
+            INSERT INTO page(id,task_id,title,draft) VALUES(1,1,'A','mine'),(2,1,'B',''),(3,1,'C',''),(4,2,'A','');").unwrap();
+    let list = || {
+        c.prepare("SELECT title||draft FROM page WHERE task_id=1 ORDER BY sequence,id")
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .map(|x| x.unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(take_out(&c, &[1, 3]).unwrap(), 2);
+    assert_eq!(list(), ["B"]);
+    // Removing nothing keeps the earlier removal; another task gets nothing back.
+    assert_eq!(
+        (take_out(&c, &[]).unwrap(), put_back(&c, 2).unwrap()),
+        (0, 0)
+    );
+    // One number is taken by another page, and one title is in the list again.
+    c.execute(
+        "INSERT INTO page(id,task_id,title) VALUES(1,2,'X'),(9,1,'C')",
+        [],
+    )
+    .unwrap();
+    assert_eq!(put_back(&c, 1).unwrap(), 1);
+    assert_eq!(list(), ["B", "C", "Amine"]);
+    assert_eq!(put_back(&c, 1).unwrap(), 0);
+    assert_eq!(take_out(&c, &[2]).unwrap(), 1);
+    assert_eq!(put_back(&c, 1).unwrap(), 1);
+    assert_eq!(list()[0], "B");
+}
+#[test]
+fn pages_removed_one_by_one_come_back_together() {
+    let d = tables();
+    d.0.execute_batch("INSERT INTO task(id,name,config,wiki) VALUES(1,'T','{}','x'),(2,'U','{}','x');
+            INSERT INTO page(id,task_id,title,status,sequence) VALUES(1,1,'A','waiting',1),(2,1,'B','ready',2),(3,1,'C','waiting',3),(4,1,'D','published',4),(5,2,'E','waiting',1);").unwrap();
+    let list = || {
+        d.0.prepare("SELECT title FROM page WHERE task_id=1 ORDER BY sequence,id")
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .map(|x| x.unwrap())
+            .collect::<String>()
+    };
+    for id in [1, 2, 4, 99] {
+        remove_one(&d.0, id).unwrap();
+    }
+    assert_eq!(list(), "CD");
+    assert_eq!((put_back(&d.0, 1).unwrap(), list().as_str()), (2, "ABCD"));
+    reverse(&d.0, 1).unwrap();
+    assert_eq!(list(), "DCBA");
+    // Another task starts again.
+    remove_one(&d.0, 1).unwrap();
+    remove_one(&d.0, 5).unwrap();
+    assert_eq!(
+        (put_back(&d.0, 1).unwrap(), put_back(&d.0, 2).unwrap()),
+        (0, 1)
+    );
+}
+#[test]
+fn several_sources_at_once() {
+    assert_eq!(several("category", "Gent | Brugge|"), ["Gent", "Brugge"]);
+    assert_eq!(several("search", "insource:/a|b/"), ["insource:/a|b/"]);
+    assert_eq!(several("watchlist", ""), [""]);
+}
+/// The real tables, without a file.
+fn tables() -> crate::db::Db {
+    crate::db::Db::open(std::path::Path::new(":memory:")).unwrap()
+}
+#[test]
+fn saves_only_what_needs_nobody() {
+    let c = tables();
+    let add = |title: &str, more: &str| {
+        c.0.execute(
+            &format!("INSERT INTO page(task_id,title,status) VALUES(1,'{title}','ready')"),
+            [],
+        )
+        .and_then(|_| {
+            if more.is_empty() {
+                Ok(0)
+            } else {
+                c.0.execute(&format!("UPDATE page SET {more} WHERE title='{title}'"), [])
+            }
+        })
+        .unwrap()
+    };
+    for (t, m) in [
+        ("Good", ""),
+        ("Warning", "notes='[\"x\"]'"),
+        ("Choice", "dp='[{}]'"),
+        ("Draft", "draft='{}'"),
+        ("Changed", "adjusted=1"),
+        ("List", "is_list=1"),
+        ("Waiting", "status='waiting'"),
+        ("Other", "task_id=2"),
+        ("First", "sequence=-1"),
+    ] {
+        add(t, m);
+    }
+    let ids = certain(&c.0, 1).unwrap();
+    let titles: Vec<String> = ids
+        .iter()
+        .map(|x| {
+            c.0.query_row("SELECT title FROM page WHERE id=?1", [x], |r| r.get(0))
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(titles, ["First", "Good"]);
+    assert_eq!(
+        (
+            count(&c.0, 1, "waiting").unwrap(),
+            count(&c.0, 1, "ready").unwrap()
+        ),
+        (1, 7)
+    );
+}
+#[test]
+fn the_log_shows_one_kind() {
+    let d = tables();
+    d.0.execute_batch("INSERT INTO task(id,name,config,wiki) VALUES(1,'T','{}','en.wikipedia.org'),(2,'U','{}','nl.wikipedia.org');
+            INSERT INTO page(task_id,title,status,summary,changed) VALUES(1,'Gent','published','x','2026-01-01 10:00:00'),(2,'Brugge','reverted','x','2026-01-02 10:00:00'),(2,'Damme','ready','x','2026-01-03 10:00:00');
+            INSERT INTO vandal(rev,title,user,decision,time) VALUES(5,'Tram','A','reverted','2026-01-04 10:00:00'),(6,'Bus','A','fine','2026-01-05 10:00:00');
+            INSERT INTO publication(translation,title,summary,time) VALUES(-1,'Q1','label','2026-01-06 10:00:00'),(3,'Gent (stad)','new','2026-01-07 10:00:00');").unwrap();
+    let titles = |find: &str, kind: &str| {
+        log_lines(&d.0, "nl.wikipedia.org", find, kind)
+            .unwrap()
+            .into_iter()
+            .map(|r| r.title)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        titles("", ""),
+        ["Gent (stad)", "Q1", "Tram", "Brugge", "Gent"]
+    );
+    assert_eq!(titles("", "page"), ["Brugge", "Gent"]);
+    assert_eq!(
+        [
+            titles("", "vandalism"),
+            titles("", "wikidata"),
+            titles("", "translation")
+        ],
+        [["Tram"], ["Q1"], ["Gent (stad)"]]
+    );
+    assert_eq!(titles(" gent ", "page"), ["Gent"]);
+    assert!(titles("", "sentence").is_empty());
+    // Only another wiki than your own is named.
+    let r = log_lines(&d.0, "nl.wikipedia.org", "", "page").unwrap();
+    assert_eq!(
+        r.iter()
+            .map(|r| (r.wiki.as_str(), r.reverted))
+            .collect::<Vec<_>>(),
+        [("", true), ("en.wikipedia.org", false)]
+    );
+}
+#[test]
+fn renaming_an_old_task_keeps_what_is_ready() {
+    let d = tables();
+    // Stored by a version that knew fewer fields.
+    d.0.execute_batch("INSERT INTO task(id,name,config) VALUES(1,'Old','{\"append\":\"x\"}');
+            INSERT INTO page(task_id,title,status,draft) VALUES(1,'A','ready',''),(1,'B','skipped',''),(1,'C','ready','mine'),(1,'D','published','');").unwrap();
+    let status = || {
+        d.0.query_row(
+            "SELECT group_concat(status) FROM (SELECT status FROM page ORDER BY id)",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .unwrap()
+    };
+    let mut config = task_rows(&d.0, "").unwrap().remove(0).config;
+    store_task(&d.0, 1, " New ", &config).unwrap();
+    assert_eq!(
+        (task_rows(&d.0, "").unwrap()[0].name.as_str(), status()),
+        ("New", "ready,skipped,ready,published".to_string())
+    );
+    // A real change calculates again, but not your own text or what is published.
+    config.append = "y".into();
+    store_task(&d.0, 1, "", &config).unwrap();
+    assert_eq!(
+        (task_rows(&d.0, "").unwrap()[0].name.as_str(), status()),
+        ("Unnamed", "waiting,waiting,ready,published".to_string())
+    );
+}
+#[test]
+fn a_task_shows_its_first_pages() {
+    let d = tables();
+    d.0.execute_batch("INSERT INTO task(id,name,config,wiki,single) VALUES(1,'b','{}','w',0),(2,'A','{}','w',0),(3,'c','{}','other',0),(4,'d','{}','w',1);
+            INSERT INTO page(task_id,title,status,sequence) VALUES(1,'Last','ready',9),(1,'P','waiting',0),(1,'Q','waiting',0),(1,'First','waiting',-1);").unwrap();
+    let r = task_rows(&d.0, "w").unwrap();
+    assert_eq!(
+        r.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+        ["A", "b"]
+    );
+    assert!(r[0].first.is_empty() && r[0].counts.is_empty());
+    assert_eq!(
+        (
+            r[1].first.join(","),
+            r[1].counts["waiting"],
+            r[1].counts["ready"]
+        ),
+        ("First,P,Q".to_string(), 3, 1)
+    );
+}
+#[test]
+fn one_summary_for_the_whole_edit() {
+    let reasons = ["a".to_string(), "b".to_string()];
+    let v = json!({"edits": [{}, {}], "summary": " Coördinaten\ngelijkgetrokken. "});
+    assert_eq!(ai_summary(&v, 2, &reasons), ["Coördinaten gelijkgetrokken"]);
+    assert_eq!(ai_summary(&v, 1, &reasons[..1]), ["a"]);
+    assert_eq!(
+        ai_summary(&json!({"edits": [{}, {}]}), 2, &reasons),
+        ["a", "b"]
+    );
+}
+#[test]
+fn a_long_conversation_keeps_its_newest_part() {
+    let turn = |n: usize| json!({"editor": n, "you": "x".repeat(15_000)});
+    assert_eq!(
+        recent((1..=4).map(turn).collect())
+            .iter()
+            .map(|t| t["editor"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [3, 4]
+    );
+    assert!(recent(vec![]).is_empty());
+}
+#[tokio::test]
+async fn says_whether_the_quote_is_on_the_page() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let s = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", s.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut c, _)) = s.accept().await {
+            let _ = c.read(&mut [0; 2048]).await;
+            let h = "<p>Het ministerie werd in 1884 opgericht door de regering.</p>";
+            let _ = c.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: text/html\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{h}", h.len()).as_bytes()).await;
+        }
+    });
+    let edit = |old: &str, n: u8| json!({"old": old, "updated": format!("{old}<ref>{{{{Citeer web |url={base}/{n} |titel=T}}}}</ref>"), "reason": "bron"});
+    let v = json!({"edits": [edit("aa", 1), edit("bb", 2), edit("cc", 3)], "sources": [{"url": format!("{base}/1"), "quote": "werd in 1884 opgericht"}, {"url": format!("{base}/2"), "quote": "werd in 1950 weer afgeschaft"}]});
+    let mut u = rules::Outcome {
+        text: "aa bb cc".into(),
+        ..Default::default()
+    };
+    let mut done = process_ai(&mut u, &v, &[]);
+    check_quotes(&mut u, &mut done, &v, true).await;
+    let note = |n: usize| done[n]["notes"][0].as_str().unwrap().to_string();
+    assert_eq!(note(0), format!("This quote is on the source page: \"werd in 1884 opgericht\" Check whether it supports the text: {base}/1"));
+    assert!(
+        note(1).starts_with("The quote of the AI is not confirmed (")
+            && note(1).ends_with(&format!(": {base}/2"))
+    );
+    assert_eq!(
+        note(2),
+        format!("The AI added a URL. Open and check it: {base}/3")
+    );
+    assert_eq!(u.notes, [note(0), note(1), note(2)]);
+}
+#[tokio::test]
+async fn an_edit_with_an_invented_address_is_left_out() {
+    // The app never opens addresses on this computer, so there is no page. The editor gave the second one.
+    let v = json!({"edits": [{"old": "a", "updated": "a<ref>[https://localhost/x X]</ref>", "reason": "r"}, {"old": "b", "updated": "b<ref>[https://localhost/given X]</ref>", "reason": "r"}, {"old": "c", "updated": "d", "reason": "r"}]});
+    let (kept, notes) = without_missing(&v, "a b c", "use https://localhost/given", false).await;
+    assert_eq!(
+        kept["edits"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["old"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["b", "c"]
+    );
+    assert_eq!(notes, ["The app found no page at this address, so the edit of the AI was not used: https://localhost/x"]);
+}
+#[test]
+fn names_the_urls_the_ai_added() {
+    assert_eq!(
+        new_urls(
+            "[http://a.be x]",
+            "[http://a.be x]<ref>{{Citeer web |url=https://b.be/1|titel=B}} https://b.be/1</ref>"
+        ),
+        ["https://b.be/1"]
+    );
+    assert_eq!(
+        new_urls(
+            "[http://a.be x]",
+            "[https://web.archive.org/web/1/http://a.be x]"
+        ),
+        ["https://web.archive.org/web/1/http://a.be"]
+    );
+    assert!(new_urls("https://a.be", "zie https://a.be").is_empty());
+}
+#[test]
+fn archive_links_are_never_made_up() {
+    let real = "https://web.archive.org/web/20261223000000/http://a.be/x";
+    let edit = |url: &str| json!({"edits": [{"old": "BRON", "updated": format!("{{{{Citeer web|url=http://a.be/x|archiefurl={url}|archiefdatum=2026-12-23}}}}"), "reason": "r"}], "comment": ""});
+    let run = |v: &Value, archives: &[String]| {
+        let mut u = rules::Outcome {
+            text: "BRON https://web.archive.org/web/1/http://c.be".into(),
+            ..Default::default()
+        };
+        (process_ai(&mut u, v, archives).len(), u.notes)
+    };
+    assert_eq!(run(&edit(real), &[real.into()]).0, 1);
+    assert_eq!(
+        run(&edit("https://web.archive.org/web/1/http://c.be"), &[]).0,
+        1
+    );
+    let (n, notes) = run(
+        &edit(real),
+        &["https://web.archive.org/web/20261223000001/http://a.be/x".into()],
+    );
+    assert!(
+        n == 0 && notes[0].ends_with(&format!("was left out: {real}")),
+        "{notes:?}"
+    );
+    assert!(run(
+        &json!({"edits": [], "comment": format!("Zie [archief]({real}).")}),
+        &[]
+    )
+    .1[0]
+        .ends_with(real));
+    assert!(run(
+        &json!({"edits": [], "comment": format!("Zie [archief]({real}).")}),
+        &[real.into()]
+    )
+    .1
+    .is_empty());
+    assert_eq!(
+        given_archives(&[&format!("gebruik {real} en http://b.be")]),
+        [real]
+    );
+}
+#[test]
+fn ai_changes_only_unambiguous() {
+    let mut u = rules::Outcome {
+        text: "a b a c".into(),
+        ..Default::default()
+    };
+    let done = process_ai(
+        &mut u,
+        &json!({"edits": [{"old": "a", "updated": "x", "reason": "r"}, {"old": "b", "updated": "in 2020", "reason": "year"}]}),
+        &[],
+    );
+    assert_eq!(u.text, "a in 2020 a c");
+    assert_eq!(u.actions, ["year"]);
+    assert_eq!(u.notes.len(), 2);
+    // The editor decides per edit, so each one carries its own reason and warnings.
+    assert_eq!(
+        done,
+        [json!({"old": "b", "updated": "in 2020", "reason": "year", "notes": [u.notes[1]]})]
+    );
+}
+#[test]
+fn large_lists_stay_fast() {
+    let mut d = crate::db::Db::open(std::path::Path::new(":memory:")).unwrap();
+    let titles: Vec<String> = (0..60_000)
+        .map(|n| format!("Titel {}", n * 7919 % 60_000))
+        .collect();
+    let since = std::time::Instant::now();
+    assert_eq!(add_titles(&mut d.0, 1, &titles).unwrap(), 60_000);
+    sort(&mut d.0, 1).unwrap();
+    let first = |d: &crate::db::Db| {
+        d.0.query_row(
+            "SELECT group_concat(title) FROM (SELECT title FROM page ORDER BY sequence,id LIMIT 2)",
+            [],
+            |r| r.get::<_, String>(0),
+        )
+        .unwrap()
+    };
+    assert_eq!(first(&d), "Titel 0,Titel 1");
+    reverse(&d.0, 1).unwrap();
+    assert_eq!(first(&d), "Titel 9999,Titel 9998");
+    let ids: Vec<i64> = (1..=60_000).collect();
+    assert_eq!(
+        (take_out(&d.0, &ids).unwrap(), put_back(&d.0, 1).unwrap()),
+        (60_000, 60_000)
+    );
+    // Two seconds or so; when something looks through the whole list for every page it takes minutes.
+    assert!(since.elapsed().as_secs() < 40, "{:?}", since.elapsed());
+    println!("{:?}", since.elapsed());
+}

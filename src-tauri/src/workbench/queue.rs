@@ -1,0 +1,381 @@
+//! Going through the list: preparing proposals, and saving by itself what needs nobody.
+use super::ai::examples;
+use super::approve::approve;
+use super::compute::{compute, save_computed, Round};
+use super::page::fetch;
+use super::tasks::is_single;
+use super::typos::{fetch_typos, typokey};
+use super::{fitting, set_status, settings_for_task, task};
+use crate::db::db_error;
+use crate::wiki::{Page, Wiki};
+use crate::{assistant::Assistant, progress::report, state::AppState, Res};
+use rusqlite::{params, OptionalExtension};
+use std::collections::HashMap;
+use std::sync::atomic::Ordering::SeqCst;
+use tauri::{AppHandle, Emitter, State};
+
+/// Computes proposals for waiting pages, until `target` are ready or the list is finished.
+#[tauri::command]
+pub async fn preparing(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    target: usize,
+) -> Res<String> {
+    let r = calculate(&app, &state, id, target).await;
+    crate::progress::finished(&app);
+    r
+}
+
+pub(super) async fn calculate(
+    app: &AppHandle,
+    state: &AppState,
+    id: i64,
+    target: usize,
+) -> Res<String> {
+    let _busy = state.start()?;
+    propose(app, state, id, target).await
+}
+
+/// The caller holds the running task.
+pub(super) async fn propose(app: &AppHandle, s: &AppState, id: i64, target: usize) -> Res<String> {
+    let settings = settings_for_task(s, id)?;
+    let t = fitting(task(s, id)?, &settings);
+    let ai = if t.ai_instruction.trim().is_empty() && !(t.dp && t.dp_ai) {
+        None
+    } else {
+        Some(Assistant::new(&settings, &s.workdir)?)
+    };
+    let w = Wiki::new(&settings.api_url, &settings.user)?;
+    let typos = match t.typo_page.trim() {
+        "" => vec![],
+        title => {
+            let read = || -> Res<Option<String>> {
+                s.db()
+                    .0
+                    .query_row(
+                        "SELECT rules FROM typolist WHERE title=?1",
+                        [typokey(&settings, title)],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(db_error)
+            };
+            if read()?.is_none() {
+                report(app, format!("Fetching spelling list {title}"), 0, 0);
+                fetch_typos(s, &settings, title).await?;
+            }
+            serde_json::from_str(&read()?.unwrap_or_default()).unwrap_or_default()
+        }
+    };
+    let mut round = Round {
+        other: settings.other.is_some(),
+        w: &w,
+        ai,
+        typos,
+        account: crate::preferences::account(&settings),
+        earlier: if t.ai_learn && !t.ai_instruction.trim().is_empty() {
+            examples(s, id)?
+        } else {
+            vec![]
+        },
+        conversation: vec![],
+        so_far: None,
+        choices: Default::default(),
+        wikidata: Default::default(),
+    };
+    let target = target.clamp(1, 1000);
+    let (mut viewed, mut ready) = (0, 0);
+    let mut last = std::time::Instant::now();
+    let slot = |viewed: usize, ready: usize, before: &str| {
+        format!("{before}{viewed} pages processed, {ready} with changes.")
+    };
+    // With AI, pages cost usage; then every page viewed counts towards the target.
+    let along_ai = round.ai.is_some();
+    while if along_ai {
+        viewed < target
+    } else {
+        ready < target
+    } {
+        let count = if along_ai {
+            (target - viewed).min(10)
+        } else {
+            50
+        };
+        let row: Vec<(i64, String, String, String)> = {
+            let db = s.db();
+            let mut q = db.0.prepare("SELECT id,title,problem_note,source_row FROM page WHERE task_id=?1 AND status='waiting' ORDER BY sequence,id LIMIT ?2").map_err(db_error)?;
+            let r = q
+                .query_map(params![id, count as i64], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+                })
+                .map_err(db_error)?
+                .collect::<Result<_, _>>()
+                .map_err(db_error)?;
+            r
+        };
+        if row.is_empty() {
+            break;
+        }
+        let titles: Vec<String> = row.iter().map(|r| r.1.clone()).collect();
+        let found: HashMap<String, Page> = w.pages(&titles).await?.into_iter().collect();
+        if crate::wikidata::used(&t) {
+            report(app, "Fetching data from Wikidata".into(), 0, 0);
+            round.wikidata =
+                crate::wikidata::items(&settings, &w, &titles, || s.stop.load(SeqCst)).await?;
+        }
+        let ai = &round.ai;
+        for (pid, title, problem, source_row) in row {
+            if s.stop.load(SeqCst) {
+                return Ok(slot(viewed, ready, "Stopped. "));
+            }
+            if ready >= target {
+                break;
+            }
+            viewed += 1;
+            if last.elapsed().as_millis() > 120
+                || ai.is_some()
+                || t.dead_links
+                || t.dead_links_plain
+                || t.dp
+            {
+                report(
+                    app,
+                    format!(
+                        "{title}: {ready} with changes{}",
+                        ai.as_ref()
+                            .map_or(String::new(), |a| format!(", {}", a.usage_line()))
+                    ),
+                    if ai.is_some() { viewed - 1 } else { ready },
+                    target,
+                );
+                last = std::time::Instant::now();
+            }
+            let new;
+            let p = match found.get(&title) {
+                Some(_) if t.missing == "only" => {
+                    set_status(s, pid, "skipped", "This page already exists")?;
+                    continue;
+                }
+                Some(p) => p,
+                None if t.missing.is_empty() => {
+                    set_status(s, pid, "skipped", "Page does not exist")?;
+                    continue;
+                }
+                None => {
+                    // Page number and revision zero: saving creates the page.
+                    new = Page {
+                        id: 0,
+                        revision: 0,
+                        title: title.clone(),
+                        text: String::new(),
+                        time: String::new(),
+                        author: String::new(),
+                    };
+                    &new
+                }
+            };
+            let r = tokio::select! {
+                r = compute(&t, p, &problem, &source_row, &round) => r,
+                _ = async { while !s.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => continue,
+            };
+            let full = ai.as_ref().and_then(|a| a.book(s));
+            match r {
+                Ok(b) => {
+                    ready += (b.status == "ready") as usize;
+                    save_computed(s, pid, &t, p, &b)?;
+                }
+                // With an AI error (limit, login) there is no point in going on; the page keeps waiting.
+                Err(e) if ai.is_some() => {
+                    return Err(format!("{} {e}", slot(viewed - 1, ready, "Stopped. ")))
+                }
+                // Without a connection every next page would fail too.
+                Err(e) if e == crate::wiki::NO_CONNECTION => return Err(e),
+                Err(e) => set_status(s, pid, "error", &e)?,
+            }
+            if let Some(m) = full {
+                return Ok(format!("{} {m}", slot(viewed, ready, "")));
+            }
+        }
+        let _ = app.emit("refreshed", ());
+    }
+    Ok(slot(viewed, ready, "")
+        + &round
+            .ai
+            .as_ref()
+            .map_or(String::new(), |a| format!(" Usage: {}.", a.usage_line())))
+}
+
+/// Saves proposals without anybody looking at them, until `target` are saved or the list is finished.
+/// Only for edits that follow from rules: with the AI or disambiguation pages you choose yourself.
+#[tauri::command]
+pub async fn autosave(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    target: usize,
+) -> Res<String> {
+    let r = save_all(&app, &state, id, target.clamp(1, 1000)).await;
+    crate::progress::finished(&app);
+    r
+}
+
+pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usize) -> Res<String> {
+    let _busy = s.start()?;
+    let (t, i) = (task(s, id)?, settings_for_task(s, id)?);
+    if is_single(s, id)? || !t.ai_instruction.trim().is_empty() || t.dp {
+        return Err(
+            "Saving automatically does not work with an AI instruction or disambiguation pages."
+                .into(),
+        );
+    }
+    if !i.testmode {
+        i.bot_allowed()?;
+    }
+    let line = |saved: usize| {
+        if i.testmode {
+            format!("{saved} pages approved in test mode, not published.")
+        } else {
+            format!("{saved} pages saved automatically.")
+        }
+    };
+    let stopped = || s.stop.load(SeqCst);
+    let (mut saved, mut in_a_row, mut waits) = (0, 0, 0);
+    // Wikipedia or the connection is gone for a while: half an hour long the app tries again every minute.
+    let away = |e: &str| {
+        [
+            crate::wiki::NO_CONNECTION,
+            "Wikipedia does not answer",
+            "Wikipedia cannot be reached",
+            "Wikipedia is overloaded",
+            "Wikipedia returned HTTP 5",
+            "Unreadable answer from Wikipedia",
+        ]
+        .iter()
+        .any(|x| e.contains(x))
+    };
+    let test = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+    let wait = |saved: usize| {
+        report(
+            app,
+            "Wikipedia cannot be reached. Trying again in a minute.".into(),
+            saved,
+            target,
+        );
+        let end =
+            std::time::Instant::now() + std::time::Duration::from_secs(if test { 2 } else { 60 });
+        async move {
+            while std::time::Instant::now() < end && !s.stop.load(SeqCst) {
+                tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+            }
+        }
+    };
+    // A page that failed or changed in the meantime is not tried again in this run.
+    let mut tried = std::collections::HashSet::new();
+    'all: loop {
+        loop {
+            let sure = certain(&s.db().0, id)?;
+            let Some(pid) = sure.into_iter().find(|x| !tried.contains(x)) else {
+                break;
+            };
+            if saved >= target {
+                break 'all;
+            }
+            // Stopping during the pause means that the next page is not saved any more.
+            while !stopped() && !i.testmode && !s.turn_in(&i).is_zero() {
+                tokio::time::sleep(s.turn_in(&i).min(std::time::Duration::from_millis(150))).await;
+            }
+            if stopped() {
+                break 'all;
+            }
+            // Test mode was switched on or off meanwhile: what was agreed at the start no longer holds.
+            if settings_for_task(s, id)?.testmode != i.testmode {
+                return Err(format!(
+                    "Stopped. {} Test mode was changed during the work.",
+                    line(saved)
+                ));
+            }
+            tried.insert(pid);
+            let p = fetch(s, pid)?;
+            report(
+                app,
+                format!("Saving automatically: {}", p.row.title),
+                saved,
+                target,
+            );
+            match approve(
+                app,
+                s,
+                pid,
+                p.updated.clone(),
+                p.summary,
+                p.minor,
+                p.updated,
+            )
+            .await
+            {
+                Ok(_) => (saved, in_a_row, waits) = (saved + 1, 0, 0),
+                // If it was saved just before the connection was lost, saving again gives a conflict and not a second edit.
+                Err(e) if away(&e) && waits < 30 => {
+                    waits += 1;
+                    tried.remove(&pid);
+                    wait(saved).await;
+                }
+                Err(e) => {
+                    in_a_row += 1;
+                    let all = e.contains(crate::wiki::NO_CONNECTION)
+                        || s.stopswitch
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .is_some();
+                    if all || in_a_row >= 3 {
+                        return Err(format!("Stopped. {} {e}", line(saved)));
+                    }
+                }
+            }
+        }
+        if stopped() || saved >= target || count(&s.db().0, id, "waiting")? == 0 {
+            break;
+        }
+        // In small groups, so that little time passes between reading and saving.
+        match propose(app, s, id, (target - saved).min(25)).await {
+            Ok(_) => {}
+            Err(e) if away(&e) && waits < 30 => {
+                waits += 1;
+                wait(saved).await;
+            }
+            Err(e) => return Err(format!("Stopped. {} {e}", line(saved))),
+        }
+    }
+    let left = count(&s.db().0, id, "ready")?;
+    Ok(format!(
+        "{}{}{}",
+        if stopped() { "Stopped. " } else { "" },
+        line(saved),
+        if left > 0 {
+            format!(" {left} pages are waiting for your review.")
+        } else {
+            String::new()
+        }
+    ))
+}
+
+pub(super) fn count(c: &rusqlite::Connection, task: i64, status: &str) -> Res<i64> {
+    c.query_row(
+        "SELECT count(*) FROM page WHERE task_id=?1 AND status=?2",
+        params![task, status],
+        |r| r.get(0),
+    )
+    .map_err(db_error)
+}
+
+/// Proposals that need nobody: no warning, nothing to choose, and you did not start changing them.
+pub(super) fn certain(c: &rusqlite::Connection, task: i64) -> Res<Vec<i64>> {
+    let mut q = c.prepare("SELECT id FROM page WHERE task_id=?1 AND status='ready' AND notes='[]' AND dp='[]' AND draft='' AND adjusted=0 AND is_list=0 ORDER BY sequence,id").map_err(db_error)?;
+    let r = q
+        .query_map([task], |r| r.get(0))
+        .map_err(db_error)?
+        .collect::<Result<_, _>>()
+        .map_err(db_error);
+    r
+}

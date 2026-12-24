@@ -1,5 +1,5 @@
 //! Keeps the computer awake while a task runs, and can put it to sleep or shut it down afterwards.
-use crate::{AppState, Res};
+use crate::{state::AppState, Res};
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};

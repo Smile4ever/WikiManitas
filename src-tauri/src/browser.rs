@@ -1,0 +1,149 @@
+//! Opening pages in the user's browser.
+use crate::preferences::account;
+use crate::state::AppState;
+use crate::Res;
+use crate::{oauth, quarry, update};
+use tauri::{AppHandle, State};
+
+pub const QUARRY: &str = "https://quarry.wmcloud.org";
+
+#[tauri::command]
+pub(crate) fn open_address(
+    app: AppHandle,
+    state: State<AppState>,
+    what: String,
+    wiki: Option<String>,
+    source: Option<String>,
+) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let from = state
+        .stopswitch
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map(|n| n.wiki.clone())
+        .filter(|_| what == "talk")
+        .unwrap_or_default();
+    let settings = state.db().settings()?.for_wiki(if what == "dumps" {
+        wiki.as_deref().unwrap_or("")
+    } else {
+        &from
+    })?;
+    let mut u = url::Url::parse(&settings.api_url.replace("api.php", "index.php"))
+        .map_err(|_| "Invalid API address")?;
+    match what.as_str() {
+        "talk" => {
+            u.query_pairs_mut()
+                .append_pair("title", &format!("User talk:{}", account(&settings)));
+        }
+        "botpasswords" => {
+            u.query_pairs_mut()
+                .append_pair("title", "Special:BotPasswords");
+        }
+        "oauth" => u = oauth::register(&settings.api_url)?,
+        "dumps" => {
+            u = url::Url::parse(&format!("https://dumps.wikimedia.org/{}/", settings.site()))
+                .map_err(|_| "Unknown address")?
+        }
+        "release" => {
+            u = url::Url::parse(&format!("{}/latest", update::RELEASES))
+                .map_err(|_| "Unknown address")?
+        }
+        "quarry" => {
+            u = url::Url::parse(
+                &quarry::Source::parse(source.as_deref().unwrap_or(""))
+                    .map_or(format!("{QUARRY}/query/new"), |b| b.address()),
+            )
+            .map_err(|_| "Unknown address")?
+        }
+        _ => return Err("Unknown address".into()),
+    }
+    app.opener()
+        .open_url(u.as_str(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Opens a page (view), history or diff of Wikipedia in the browser.
+#[tauri::command]
+pub(crate) fn open_wiki(
+    app: AppHandle,
+    state: State<AppState>,
+    wiki: Option<String>,
+    title: String,
+    diff: Option<i64>,
+    old: Option<i64>,
+    view: Option<bool>,
+) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let mut u = url::Url::parse(
+        &state
+            .db()
+            .settings()?
+            .for_wiki(wiki.as_deref().unwrap_or(""))?
+            .api_url
+            .replace("api.php", "index.php"),
+    )
+    .map_err(|_| "Invalid API address")?;
+    {
+        let mut q = u.query_pairs_mut();
+        match (diff, old) {
+            (Some(d), Some(o)) => {
+                q.append_pair("diff", &d.to_string())
+                    .append_pair("oldid", &o.to_string());
+            }
+            (Some(d), None) => {
+                q.append_pair("diff", &d.to_string());
+            }
+            _ if view == Some(true) => {
+                q.append_pair("title", &title);
+            }
+            _ => {
+                q.append_pair("title", &title)
+                    .append_pair("action", "history");
+            }
+        }
+    }
+    app.opener()
+        .open_url(u.as_str(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Opens the translated source revision or the Wikidata item in the browser.
+#[tauri::command]
+pub(crate) fn open_source(app: AppHandle, language: String, rev: i64, wikidata: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let u = if ok(&wikidata) {
+        format!("https://www.wikidata.org/wiki/{wikidata}")
+    } else if ok(&language) {
+        format!("https://{language}.wikipedia.org/w/index.php?oldid={rev}")
+    } else {
+        return Err("Invalid link".into());
+    };
+    app.opener()
+        .open_url(u, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// Opens a link from an AI answer in the browser; only ordinary web addresses.
+#[tauri::command]
+pub(crate) fn open_web(app: AppHandle, url: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let u = url::Url::parse(&url).map_err(|_| "Invalid link")?;
+    if !matches!(u.scheme(), "http" | "https") {
+        return Err("Invalid link".into());
+    }
+    app.opener()
+        .open_url(u.as_str(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+pub(crate) fn stays(u: &url::Url) -> bool {
+    match (u.scheme(), u.host_str()) {
+        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost")) => true,
+        // The previews, that have no scripts.
+        ("about", _) => matches!(u.path(), "blank" | "srcdoc"),
+        ("http", Some("localhost")) => cfg!(debug_assertions),
+        _ => false,
+    }
+}

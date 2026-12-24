@@ -2,7 +2,7 @@
 use crate::disambig::{plain, LINK};
 use crate::problemlist::title_from;
 use crate::translate::{source_out, source_url};
-use crate::{wiki::Wiki, AppState, Res};
+use crate::{state::AppState, wiki::Wiki, Res};
 use regex::Regex;
 use serde::Serialize;
 use std::sync::LazyLock;
@@ -157,11 +157,11 @@ pub fn from_page(text: &str) -> Vec<Idea> {
 
 /// Where to look for ideas: your own list, if there is one, and the lists per subject.
 #[tauri::command]
-pub async fn idea_places(s: State<'_, AppState>) -> Res<Places> {
-    let i = s.db().settings()?;
-    let w = Wiki::new(&i.api_url, &i.user)?;
-    let kept = s.db().value(KEY)?.filter(|p| !p.is_empty());
-    let name = crate::account(&i.as_main_account());
+pub async fn idea_places(state: State<'_, AppState>) -> Res<Places> {
+    let settings = state.db().settings()?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+    let kept = state.db().value(KEY)?.filter(|p| !p.is_empty());
+    let name = crate::preferences::account(&settings.as_main_account());
     let page = match kept {
         Some(p) => p,
         None if name.is_empty() => WANTED.into(),
@@ -170,13 +170,13 @@ pub async fn idea_places(s: State<'_, AppState>) -> Res<Places> {
                 .iter()
                 .map(|x| format!("Gebruiker:{name}/{x}"))
                 .collect();
-            let there = w.revisions(&own).await?;
+            let there = wiki.revisions(&own).await?;
             own.into_iter()
                 .find(|t| there.contains_key(t))
                 .unwrap_or(WANTED.into())
         }
     };
-    let topics = w
+    let topics = wiki
         .list("prefix", "Gewenste artikelen", "4", 1000, 0, || false)
         .await
         .unwrap_or_default();
@@ -185,14 +185,14 @@ pub async fn idea_places(s: State<'_, AppState>) -> Res<Places> {
 
 /// The articles on a page that do not exist yet. Works for a wish list, but also for an ordinary article.
 #[tauri::command]
-pub async fn ideas_page(s: State<'_, AppState>, title: String) -> Res<Vec<Idea>> {
-    let title = crate::workbench::titles_from(&title)
+pub async fn ideas_page(state: State<'_, AppState>, title: String) -> Res<Vec<Idea>> {
+    let title = crate::workbench::list::titles_from(&title)
         .into_iter()
         .next()
         .ok_or("Enter the title or address of a wiki page.")?;
-    let i = s.db().settings()?;
-    let w = Wiki::new(&i.api_url, &i.user)?;
-    let p = w
+    let settings = state.db().settings()?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+    let p = wiki
         .pages(std::slice::from_ref(&title))
         .await?
         .into_iter()
@@ -201,12 +201,12 @@ pub async fn ideas_page(s: State<'_, AppState>, title: String) -> Res<Vec<Idea>>
         .1;
     // A page such as the start of the wanted articles only points to other lists; that is no reason to forget your own.
     let mut out = from_page(&p.text);
-    let there = w
+    let there = wiki
         .revisions(&out.iter().map(|x| x.title.clone()).collect::<Vec<_>>())
         .await?;
     out.retain(|x| !there.contains_key(&x.title));
     if !out.is_empty() {
-        s.db().set_value(KEY, &title)?;
+        state.db().set_value(KEY, &title)?;
     }
     Ok(out)
 }
@@ -215,7 +215,7 @@ pub async fn ideas_page(s: State<'_, AppState>, title: String) -> Res<Vec<Idea>>
 /// and titles that are already in use last.
 #[tauri::command]
 pub async fn ideas_abroad(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     language: String,
     subject: String,
 ) -> Res<Vec<Idea>> {
@@ -227,11 +227,11 @@ pub async fn ideas_abroad(
     {
         return Err("Enter a subject first.".into());
     }
-    let i = s.db().settings()?;
-    let mut out = Wiki::new(&source_url(&i, &language), &i.user)?
+    let settings = state.db().settings()?;
+    let mut out = Wiki::new(&source_url(&settings, &language), &settings.user)?
         .without_dutch(&subject, 400)
         .await?;
-    let there = Wiki::new(&i.api_url, &i.user)?
+    let there = Wiki::new(&settings.api_url, &settings.user)?
         .revisions(&out.iter().map(|x| x.title.clone()).collect::<Vec<_>>())
         .await?;
     out.iter_mut()
@@ -242,10 +242,10 @@ pub async fn ideas_abroad(
 
 /// Missing articles with the most links to them. Wikipedia makes that list a few times a month, so see what was written since.
 #[tauri::command]
-pub async fn ideas_linked(s: State<'_, AppState>) -> Res<Vec<Idea>> {
-    let i = s.db().settings()?;
-    let w = Wiki::new(&i.api_url, &i.user)?;
-    let mut out: Vec<Idea> = w
+pub async fn ideas_linked(state: State<'_, AppState>) -> Res<Vec<Idea>> {
+    let settings = state.db().settings()?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+    let mut out: Vec<Idea> = wiki
         .wanted(1000)
         .await?
         .into_iter()
@@ -255,7 +255,7 @@ pub async fn ideas_linked(s: State<'_, AppState>) -> Res<Vec<Idea>> {
             ..Default::default()
         })
         .collect();
-    let there = w
+    let there = wiki
         .revisions(&out.iter().map(|x| x.title.clone()).collect::<Vec<_>>())
         .await?;
     out.retain(|x| !there.contains_key(&x.title));

@@ -1,5 +1,5 @@
 //! Move, delete, protect or watch one page. Always after a click and a confirmation, never as part of a task.
-use crate::{AppState, Res};
+use crate::{state::AppState, Res};
 use serde::Deserialize;
 use tauri::State;
 
@@ -79,26 +79,26 @@ fn request(title: &str, a: &Action) -> Res<Vec<(&'static str, String)>> {
 
 #[tauri::command]
 pub async fn page_action(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     wiki: String,
     title: String,
     action: Action,
 ) -> Res<String> {
-    let i = s.db().settings()?.for_wiki(&wiki)?.as_main_account();
+    let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
     let watching = action.what.ends_with("watch");
     let p = if watching {
         vec![]
     } else {
         request(&title, &action)?
     };
-    if i.testmode {
+    if settings.testmode {
         return Ok(format!(
             "{title}: test mode is on, so nothing was changed on the wiki."
         ));
     }
-    let _slot = s.saving.lock().await;
+    let _slot = state.saving.lock().await;
     for again in [true, false] {
-        let w = s.logged_in(&i).await?;
+        let w = state.logged_in(&settings).await?;
         let r = if watching {
             w.watch_page(&title, action.what == "watch").await
         } else {
@@ -107,7 +107,9 @@ pub async fn page_action(
                 .map(|_| ())
         };
         match r {
-            Err(e) if again && e == crate::wiki::SESSION_EXPIRED => s.session.lock().await.clear(),
+            Err(e) if again && e == crate::wiki::SESSION_EXPIRED => {
+                state.session.lock().await.clear()
+            }
             r => {
                 r?;
                 break;

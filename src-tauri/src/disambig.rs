@@ -2,7 +2,7 @@
 use crate::scan;
 use crate::templates::name_from;
 use crate::wiki::Wiki;
-use crate::{Assistant, Res};
+use crate::{assistant::Assistant, Res};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -137,7 +137,7 @@ const SYSTEM: &str = "You help an editor of the Dutch Wikipedia correct links to
 
 /// Finds the links and, if `ai` is given, a suggested choice for each link.
 pub async fn find(
-    w: &Wiki,
+    wiki: &Wiki,
     text: &str,
     title: &str,
     only: &[String],
@@ -153,7 +153,7 @@ pub async fn find(
         .map(|s| name_from(s))
         .filter(|s| !s.is_empty())
         .collect();
-    let mut dp = w.disambigpages(&targets).await?;
+    let mut dp = wiki.disambigpages(&targets).await?;
     dp.retain(|_, d| only.is_empty() || only.contains(d));
     if dp.is_empty() {
         return Ok(vec![]);
@@ -167,7 +167,7 @@ pub async fn find(
     needed.sort();
     needed.dedup();
     for part in needed.chunks(50) {
-        for (_, p) in w.pages(part).await? {
+        for (_, p) in wiki.pages(part).await? {
             c.insert(p.title.clone(), choices(&p.text, &p.title));
         }
     }

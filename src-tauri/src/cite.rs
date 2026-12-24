@@ -1,6 +1,6 @@
 //! Makes a footnote from only a web address, DOI, ISBN or PMID. Wikimedia's Citoid service looks up the source;
 //! which template and parameters belong to it is something each wiki has laid down itself.
-use crate::{db::Settings, source, templatehelp, wiki::Wiki, AppState, Res};
+use crate::{db::Settings, source, state::AppState, templatehelp, wiki::Wiki, Res};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -295,7 +295,7 @@ fn without_template(found: &Map<String, Value>) -> String {
         .join(", ")
 }
 
-async fn make(i: &Settings, what: &str, title: &str) -> Res<Cited> {
+async fn make(settings: &Settings, what: &str, title: &str) -> Res<Cited> {
     let (what, web) = wanted(what).ok_or("Give a web address, DOI, ISBN or PMID.")?;
     if web
         && Url::parse(&what).is_ok_and(|u| {
@@ -305,10 +305,10 @@ async fn make(i: &Settings, what: &str, title: &str) -> Res<Cited> {
     {
         return Err(source::NONE_SOURCE.into());
     }
-    let w = Wiki::new(&i.api_url, &i.user)?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let (found, map) = tokio::join!(
-        w.citoid(&what, i.wikilanguage()),
-        w.templatecode("MediaWiki:Citoid-template-type-map.json")
+        wiki.citoid(&what, settings.wikilanguage()),
+        wiki.templatecode("MediaWiki:Citoid-template-type-map.json")
     );
     let has_title = |f: &Map<String, Value>| {
         f.get("title")
@@ -363,7 +363,7 @@ async fn make(i: &Settings, what: &str, title: &str) -> Res<Cited> {
         .into_iter()
         .find_map(Value::as_str)
     {
-        let v = w
+        let v = wiki
             .query(&[
                 ("action", "templatedata"),
                 ("titles", &format!("Template:{name}")),
@@ -375,7 +375,7 @@ async fn make(i: &Settings, what: &str, title: &str) -> Res<Cited> {
             .and_then(|o| o.values().next())
             .cloned()
             .unwrap_or_default();
-        let filled = values(&found, &doc, i.wikilanguage());
+        let filled = values(&found, &doc, settings.wikilanguage());
         if !filled.is_empty() {
             return Ok(Cited {
                 cite: templatehelp::build("", name, &filled, false),
@@ -390,9 +390,14 @@ async fn make(i: &Settings, what: &str, title: &str) -> Res<Cited> {
 }
 
 #[tauri::command]
-pub async fn cite(s: State<'_, AppState>, wiki: String, what: String, title: String) -> Res<Cited> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
-    make(&i, &what, &title).await
+pub async fn cite(
+    state: State<'_, AppState>,
+    wiki: String,
+    what: String,
+    title: String,
+) -> Res<Cited> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    make(&settings, &what, &title).await
 }
 #[tauri::command]
 pub fn cite_known(text: String, what: Vec<String>) -> Option<Known> {

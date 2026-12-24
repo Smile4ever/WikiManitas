@@ -1,0 +1,303 @@
+//! Small MediaWiki client: read, date sentences and save one approved edit.
+pub mod history;
+pub mod lists;
+pub mod login;
+pub mod pages;
+pub mod save;
+pub mod services;
+#[cfg(test)]
+mod tests;
+use reqwest::Client;
+use serde_json::Value;
+use std::time::Duration;
+
+pub type Res<T> = Result<T, String>;
+
+pub struct Page {
+    pub id: i64,
+    pub revision: i64,
+    pub title: String,
+    pub text: String,
+    pub time: String,
+    pub author: String,
+}
+
+pub struct Sourcearticle {
+    pub page: Page,
+    pub dutch: String,
+    pub wikidata: String,
+}
+
+pub const SESSION_EXPIRED: &str = "You are no longer logged in to Wikipedia.";
+
+fn page(p: &Value) -> Option<Page> {
+    let r = &p["revisions"][0];
+    Some(Page {
+        id: p["pageid"].as_i64()?,
+        revision: r["revid"].as_i64()?,
+        title: p["title"].as_str()?.into(),
+        text: r["slots"]["main"]["content"].as_str()?.into(),
+        time: r["timestamp"].as_str().unwrap_or("").into(),
+        author: r["user"].as_str().unwrap_or("").into(),
+    })
+}
+
+fn continuation(v: &Value) -> Vec<(String, String)> {
+    v["continue"]
+        .as_object()
+        .map(|o| {
+            o.iter()
+                .map(|(k, w)| {
+                    (
+                        k.clone(),
+                        w.as_str().map_or_else(|| w.to_string(), String::from),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Where the wiki serves its layout: that of the classic Vector skin, of the wiki itself, and of what is on this page.
+fn style_address(api: &str, html: &str, modules: &Value) -> Option<String> {
+    let mut u = url::Url::parse(api).ok()?;
+    let path = format!("{}load.php", u.path().strip_suffix("api.php")?);
+    u.set_path(&path);
+    // The language also decides the direction of the layout.
+    let head = &html[..html.find('>').unwrap_or(0)];
+    let language = head
+        .split_once("lang=\"")
+        .and_then(|(_, r)| r.split_once('"'))
+        .map_or("en", |(l, _)| l);
+    let mut m = vec!["skins.vector.styles.legacy", "site.styles"];
+    m.extend(
+        modules
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|x| x.as_str())
+            .filter(|x| {
+                x.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || ".-_".contains(c))
+            }),
+    );
+    u.query_pairs_mut()
+        .clear()
+        .append_pair("lang", language)
+        .append_pair("modules", &m.join("|"))
+        .append_pair("only", "styles")
+        .append_pair("skin", "vector");
+    Some(u.into())
+}
+
+/// Addresses in a style sheet are relative to the wiki, but the preview is not there.
+fn full_addresses(css: &str, address: &str) -> String {
+    let origin = url::Url::parse(address)
+        .map(|u| u.origin().ascii_serialization())
+        .unwrap_or_default();
+    let mut t = css.replace("</", "<\\/");
+    for q in ["", "\"", "'"] {
+        t = t
+            .replace(&format!("url({q}//"), &format!("url({q}https://"))
+            .replace(&format!("url({q}/"), &format!("url({q}{origin}/"));
+    }
+    t
+}
+
+pub struct Wiki {
+    http: Client,
+    api: String,
+    /// Access token of an account that logged in through the browser.
+    bearer: Option<String>,
+    /// What saving does to the watchlist.
+    watch: String,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Storage {
+    Succeeded(i64),
+    /// The article changed in the meantime; nothing was saved.
+    Conflict(String),
+}
+
+/// A redirect may repeat the form that was sent, with a password or a text in it. So it is only followed within the same site,
+/// or between two wikis of Wikimedia, and never from https to http.
+fn near() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|a| {
+        if a.previous().len() < 5 && a.previous().last().is_some_and(|from| kin(from, a.url())) {
+            a.follow()
+        } else {
+            a.stop()
+        }
+    })
+}
+
+fn kin(from: &url::Url, to: &url::Url) -> bool {
+    let known = |u: &url::Url| {
+        u.port().is_none()
+            && u.host_str()
+                .is_some_and(|h| crate::db::wikihost(h).as_deref() == Some(h))
+    };
+    (from.scheme() != "https" || to.scheme() == "https")
+        && ((from.host_str(), from.port()) == (to.host_str(), to.port())
+            || (known(from) && known(to)))
+}
+
+/// Why a request failed, without technical details where the user can do something about it.
+pub fn unreachable(e: reqwest::Error) -> String {
+    if e.is_connect() {
+        NO_CONNECTION.into()
+    } else if e.is_timeout() {
+        "Wikipedia does not answer. Try again in a moment.".into()
+    } else {
+        format!("Wikipedia cannot be reached: {}", e.without_url())
+    }
+}
+
+pub const NO_CONNECTION: &str = "No connection to Wikipedia. Check your internet connection.";
+
+pub struct Facts {
+    pub space: i64,
+    pub missing: bool,
+    pub redirect: bool,
+}
+
+impl Wiki {
+    pub fn new(api: &str, user: &str) -> Res<Self> {
+        let contact = user.split('@').next().unwrap_or("").trim();
+        let ua = format!(
+            "WikiManitas/{} (User:{})",
+            env!("CARGO_PKG_VERSION"),
+            if contact.is_empty() {
+                "unknown"
+            } else {
+                contact
+            }
+        );
+        let http = Client::builder()
+            .user_agent(
+                ua.chars()
+                    .map(|c| {
+                        if c.is_ascii() && !c.is_control() {
+                            c
+                        } else {
+                            '?'
+                        }
+                    })
+                    .collect::<String>(),
+            )
+            .cookie_store(true)
+            .redirect(near())
+            .timeout(Duration::from_secs(60))
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(Self {
+            http,
+            api: api.into(),
+            bearer: None,
+            watch: "preferences".into(),
+        })
+    }
+    /// The same, for an account that logged in through the browser. `login` is not needed then.
+    pub fn allowed(api: &str, user: &str, token: String) -> Res<Self> {
+        Ok(Self {
+            bearer: Some(token),
+            ..Self::new(api, user)?
+        })
+    }
+    pub fn watching(mut self, how: &str) -> Self {
+        if ["nochange", "watch", "unwatch"].contains(&how) {
+            self.watch = how.into();
+        }
+        self
+    }
+
+    async fn question(&self, params: &[(&str, &str)], post: bool) -> Res<Value> {
+        let mut p: Vec<(&str, &str)> =
+            vec![("format", "json"), ("formatversion", "2"), ("maxlag", "5")];
+        p.extend_from_slice(params);
+        for attempt in 0..5u64 {
+            let r = if post {
+                self.http.post(&self.api).form(&p)
+            } else {
+                self.http.get(&self.api).query(&p)
+            };
+            let r = match &self.bearer {
+                Some(t) => r.bearer_auth(t),
+                None => r,
+            };
+            let r = r.send().await.map_err(unreachable)?;
+            let waiting = r
+                .headers()
+                .get("retry-after")
+                .and_then(|h| h.to_str().ok()?.parse().ok())
+                .unwrap_or(2 + attempt * 3)
+                .min(60);
+            let status = r.status();
+            // We do not repeat a POST with a server error: it may have been processed after all.
+            if status.as_u16() == 429 || (status.is_server_error() && !post) {
+                tokio::time::sleep(Duration::from_secs(waiting)).await;
+                continue;
+            }
+            if status.as_u16() == 401 && self.bearer.is_some() {
+                return Err(SESSION_EXPIRED.into());
+            }
+            if !status.is_success() {
+                return Err(format!("Wikipedia returned HTTP {status}"));
+            }
+            let v: Value = r
+                .json()
+                .await
+                .map_err(|_| "Unreadable answer from Wikipedia".to_string())?;
+            // The access token is no longer valid; nothing was done, so it can be tried again with a new one.
+            if self.bearer.is_some() && v["error"]["code"] == "mwoauth-invalid-authorization" {
+                return Err(SESSION_EXPIRED.into());
+            }
+            if v["error"]["code"] == "maxlag" {
+                tokio::time::sleep(Duration::from_secs(waiting)).await;
+                continue;
+            }
+            return Ok(v);
+        }
+        Err("Wikipedia is overloaded; try again later".into())
+    }
+
+    async fn read(&self, params: &[(&str, &str)]) -> Res<Value> {
+        let v = self.question(params, false).await?;
+        match v.get("error") {
+            Some(e) => Err(format!(
+                "Wikipedia: {}",
+                e["info"].as_str().unwrap_or("unknown error")
+            )),
+            None => Ok(v),
+        }
+    }
+
+    /// Read request for other parts; POST, because the lists can be long.
+    pub async fn query(&self, params: &[(&str, &str)]) -> Res<Value> {
+        let v = self.question(params, true).await?;
+        match v.get("error") {
+            Some(e) => Err(format!(
+                "Wikimedia: {}",
+                e["info"].as_str().unwrap_or("unknown error")
+            )),
+            None => Ok(v),
+        }
+    }
+
+    /// Write request with a token. Requires that `login` succeeded.
+    pub async fn with_token(&self, params: &[(&str, &str)]) -> Res<Value> {
+        let token = self.token("csrf").await?;
+        let mut q = params.to_vec();
+        q.extend([("assert", "user"), ("token", token.as_str())]);
+        let v = self.question(&q, true).await?;
+        match v.get("error") {
+            None => Ok(v),
+            Some(e) if e["code"] == "assertuserfailed" => Err(SESSION_EXPIRED.into()),
+            Some(e) => Err(format!(
+                "Not saved: {}",
+                e["info"].as_str().unwrap_or("unknown error")
+            )),
+        }
+    }
+}

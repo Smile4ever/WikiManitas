@@ -3,14 +3,13 @@
 use crate::{
     disambig::{self, Choice, LINK},
     scan,
+    state::AppState,
     templates::{self, name_from},
     wiki::Wiki,
-    AppState, Res,
+    Res,
 };
-use regex::Regex;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::LazyLock;
 use tauri::State;
 
 /// Something to look at. Positions count in UTF-16, like a text field in the browser.
@@ -53,11 +52,6 @@ pub struct Target {
 
 const NO_FOOTNOTE: &str = "There is no footnote called ";
 
-macro_rules! lazy {
-    ($n:ident, $r:expr) => {
-        static $n: LazyLock<Regex> = LazyLock::new(|| Regex::new($r).unwrap());
-    };
-}
 lazy!(
     TAG,
     r#"(?is)<ref\b((?:"[^"]*"|'[^']*'|[^<>"'])*)>|</ref\s*>"#
@@ -644,12 +638,12 @@ pub fn check_text(text: String, old: String) -> Checked {
 /// Whether pages exist, and what a disambiguation page offers. Titles of other wikis are left out.
 #[tauri::command]
 pub async fn check_titles(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     wiki: String,
     titles: Vec<String>,
 ) -> Res<BTreeMap<String, Target>> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
-    let w = Wiki::new(&i.api_url, &i.user)?;
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let w = Wiki::new(&settings.api_url, &settings.user)?;
     let mut out = w.targets(&titles).await?;
     let mut dp: Vec<String> = out
         .values()

@@ -1,0 +1,212 @@
+//! Editing a single page by hand, with help from the AI.
+use super::approve::catch_up;
+use super::compute::{compute, Round};
+use super::fitting;
+use super::list::{equal_wiki, titles_from};
+use crate::db::db_error;
+use crate::rules::{self, Task};
+use crate::wiki::{Page, Wiki};
+use crate::{assistant::Assistant, problemlist, state::AppState, Res};
+use rusqlite::{params, OptionalExtension};
+use serde_json::{json, Value};
+use tauri::State;
+
+/// The screen recognises this start and then offers to create the page.
+pub(super) const PRESENT_NOT: &str = "This page does not exist: ";
+
+/// Hidden task per wiki with the pages you edit one by one.
+pub(super) fn single_id(state: &AppState, host: &str) -> Res<Option<i64>> {
+    state
+        .db()
+        .0
+        .query_row(
+            "SELECT id FROM task WHERE single=1 AND wiki=?1",
+            [host],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db_error)
+}
+
+/// Opens one page to edit by hand. An unfinished edit stays, except with `fresh`.
+#[tauri::command]
+pub async fn single_open(
+    state: State<'_, AppState>,
+    wiki: String,
+    title: String,
+    fresh: bool,
+    create: bool,
+) -> Res<i64> {
+    let t = titles_from(&title)
+        .into_iter()
+        .next()
+        .ok_or("Enter the title or address of a page.")?;
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    equal_wiki(&title, &settings)?;
+    let p = Wiki::new(&settings.api_url, &settings.user)?
+        .pages(std::slice::from_ref(&t))
+        .await?
+        .into_iter()
+        .next()
+        .map(|x| x.1);
+    let p = match p {
+        Some(p) => p,
+        // Page number and revision zero: the page does not exist yet.
+        None if create => Page {
+            id: 0,
+            revision: 0,
+            title: problemlist::title_from(&t),
+            text: String::new(),
+            time: String::new(),
+            author: String::new(),
+        },
+        None => return Err(format!("{PRESENT_NOT}{t}")),
+    };
+    let task = match single_id(&state, &settings.host())? {
+        Some(t) => t,
+        None => {
+            let db = state.db();
+            db.0.execute(
+                "INSERT INTO task(name,config,single,wiki) VALUES('Single page''s','{}',1,?1)",
+                [settings.host()],
+            )
+            .map_err(db_error)?;
+            db.0.last_insert_rowid()
+        }
+    };
+    let db = state.db();
+    let existing: Option<(i64, String, Option<i64>, bool)> = db.0.query_row("SELECT id,status,revision,draft<>'' OR updated<>old FROM page WHERE task_id=?1 AND title=?2", params![task, p.title], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).optional().map_err(db_error)?;
+    if let Some((id, status, _, work)) = &existing {
+        if status == "saving" {
+            return Err(format!("{} is being saved.", p.title));
+        }
+        if !fresh && matches!(status.as_str(), "ready" | "trial") && *work {
+            let id = *id;
+            drop(db);
+            catch_up(&state, id, &p)?;
+            return Ok(id);
+        }
+    }
+    let busy = if templates_busy(&p.text) {
+        json!(["This page has {{meebezig}}: somebody else is working on it."])
+    } else {
+        json!([])
+    };
+    db.0.execute(
+        "INSERT INTO page(task_id,title,status,page_id,revision,old,updated,notes) VALUES(?1,?2,'ready',?3,?4,?5,?5,?6)
+         ON CONFLICT(task_id,title) DO UPDATE SET status='ready',reason='',page_id=?3,revision=?4,old=?5,updated=?5,actions='[]',notes=?6,summary='',minor=0,draft='',adjusted=0,computed='',new_revision=NULL,reject_reason='',changed=CURRENT_TIMESTAMP",
+        params![task, p.title, p.id, p.revision, p.text, busy.to_string()]).map_err(db_error)?;
+    db.0.query_row(
+        "SELECT id FROM page WHERE task_id=?1 AND title=?2",
+        params![task, p.title],
+        |r| r.get(0),
+    )
+    .map_err(db_error)
+}
+
+pub(super) fn templates_busy(t: &str) -> bool {
+    let t = t.to_lowercase();
+    ["{{meebezig", "{{mee bezig"].iter().any(|x| t.contains(x))
+}
+
+/// The newest part of a conversation that still fits with the page, oldest first.
+pub(super) fn recent(conversation: Vec<Value>) -> Vec<Value> {
+    let mut room = 40_000usize;
+    let mut out: Vec<Value> = conversation
+        .into_iter()
+        .rev()
+        .map_while(|t| {
+            room = room.checked_sub(t.to_string().len())?;
+            Some(t)
+        })
+        .collect();
+    out.reverse();
+    out
+}
+
+/// Help in the editor: returns an adjusted text, for the AI also each edit apart, and saves nothing.
+#[tauri::command]
+pub async fn single_help(
+    state: State<'_, AppState>,
+    wiki: String,
+    title: String,
+    text: String,
+    original: Option<String>,
+    what: String,
+    instruction: String,
+    conversation: Vec<Value>,
+) -> Res<Value> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    // Whoever clicks the button wants the result, also when it is only cosmetic.
+    let mut t = Task {
+        redirects_skip: false,
+        dp_skip: false,
+        skip_templates_over: vec![],
+        only_minor_skip: false,
+        ..Default::default()
+    };
+    match what.as_str() {
+        "cleanup" => {
+            t.fixes = rules::fixes::FIXES
+                .iter()
+                .map(|x| x.id)
+                .filter(|x| !rules::skip::BY_CHOICE.contains(x))
+                .map(String::from)
+                .collect()
+        }
+        "links" if settings.other.is_some() => {
+            return Err(
+                "The app can only repair dead links on your default wiki. Use IABot here.".into(),
+            )
+        }
+        "links" => (t.dead_links, t.dead_links_plain) = (true, true),
+        "ai" if !instruction.trim().is_empty() => t.ai_instruction = instruction,
+        _ => return Err("Write an instruction for the AI first.".into()),
+    }
+    let t = fitting(t, &settings);
+    let w = Wiki::new(&settings.api_url, &settings.user)?;
+    let ai = if what == "ai" {
+        Some(Assistant::new(&settings, &state.workdir)?)
+    } else {
+        None
+    };
+    let so_far = original
+        .filter(|o| *o != text)
+        .map(|o| crate::vandal::core(&o, &text));
+    let p = Page {
+        id: 0,
+        revision: 0,
+        title,
+        text,
+        time: String::new(),
+        author: String::new(),
+    };
+    let round = Round {
+        other: settings.other.is_some(),
+        ai,
+        typos: vec![],
+        account: String::new(),
+        w: &w,
+        choices: Default::default(),
+        wikidata: Default::default(),
+        earlier: vec![],
+        conversation: recent(conversation),
+        so_far,
+    };
+    let r = compute(&t, &p, "", "", &round).await;
+    if let Some(a) = &round.ai {
+        a.book(&state);
+    }
+    let b = r?;
+    // What the AI says itself gets its own place on the screen.
+    let answer = if what != "ai" {
+        ""
+    } else if b.status == "ready" {
+        &b.reason
+    } else {
+        b.reason.strip_prefix("No change. AI: ").unwrap_or("")
+    };
+    Ok(
+        json!({"answer": answer, "edits": b.ai_edits, "actions": b.u.actions, "text": b.u.text, "changed": b.u.text != p.text && b.status == "ready", "summary": b.summary, "substantive": b.u.substantive, "notes": b.u.notes, "reason": b.reason}),
+    )
+}

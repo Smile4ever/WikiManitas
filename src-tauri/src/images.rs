@@ -1,5 +1,5 @@
 //! Finds images on Wikimedia Commons to put in an article.
-use crate::{wiki::Wiki, AppState, Res};
+use crate::{state::AppState, wiki::Wiki, Res};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
@@ -74,14 +74,14 @@ fn image(p: &Value) -> Option<Image> {
 
 #[tauri::command]
 pub async fn images_find(
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     wiki: String,
     text: String,
     from: i64,
 ) -> Res<Images> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
     let search = format!("{} filetype:bitmap|drawing", text.trim());
-    let commons = Wiki::new(&address(), &i.user)?;
+    let commons = Wiki::new(&address(), &settings.user)?;
     let about = [
         ("action", "query"),
         ("prop", "imageinfo"),
@@ -91,7 +91,7 @@ pub async fn images_find(
             "iiextmetadatafilter",
             "ImageDescription|Artist|LicenseShortName|DateTimeOriginal",
         ),
-        ("iiextmetadatalanguage", i.wikilanguage()),
+        ("iiextmetadatalanguage", settings.wikilanguage()),
     ];
     let from = from.to_string();
     let mut q = about.to_vec();

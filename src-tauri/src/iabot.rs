@@ -1,6 +1,6 @@
 //! Starts InternetArchiveBot in its own window. IABot only processes a single page through its website,
 //! with a Wikimedia login; so the app fills in the titles and the user clicks.
-use crate::{wiki::Wiki, AppState, Res};
+use crate::{state::AppState, wiki::Wiki, Res};
 use serde::{Deserialize, Serialize};
 #[cfg(desktop)]
 use tauri::{webview::PageLoadEvent, WebviewUrl, WebviewWindowBuilder};
@@ -54,8 +54,9 @@ fn asks(u: &Url, key: &str, value: &str) -> bool {
     u.query_pairs().any(|(k, v)| k == key && v == value)
 }
 
-fn key(i: &crate::db::Settings) -> String {
-    i.other
+fn key(settings: &crate::db::Settings) -> String {
+    settings
+        .other
         .as_ref()
         .map_or_else(|| KEY.to_string(), |a| format!("{KEY}:{}", a.host))
 }
@@ -77,16 +78,16 @@ pub struct Edited {
 #[tauri::command]
 pub async fn iabot_open(
     app: AppHandle,
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     wiki: String,
     text: String,
     browser: bool,
 ) -> Res<String> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
-    if i.testmode {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    if settings.testmode {
         return Err("IABot saves to Wikipedia itself, without a proposal. First switch off test mode in Settings.".into());
     }
-    let mut titles = crate::workbench::titles_from(&text);
+    let mut titles = crate::workbench::list::titles_from(&text);
     let mut seen = std::collections::HashSet::new();
     titles.retain(|t| seen.insert(t.clone()));
     if titles.len() > 5000 {
@@ -96,8 +97,10 @@ pub async fn iabot_open(
         );
     }
     let base = home();
-    let u = address(&base, &i.site(), &titles)?;
-    let revs = Wiki::new(&i.api_url, &i.user)?.revisions(&titles).await?;
+    let u = address(&base, &settings.site(), &titles)?;
+    let revs = Wiki::new(&settings.api_url, &settings.user)?
+        .revisions(&titles)
+        .await?;
     let missing: Vec<&str> = titles
         .iter()
         .filter(|t| !revs.contains_key(*t))
@@ -121,8 +124,8 @@ pub async fn iabot_open(
             rev: revs[t].0,
         })
         .collect();
-    s.db().set_value(
-        &key(&i),
+    state.db().set_value(
+        &key(&settings),
         &serde_json::to_string(&start).map_err(|e| e.to_string())?,
     )?;
     // Android has one window.
@@ -137,7 +140,7 @@ pub async fn iabot_open(
             "IABot is open in your browser. Start the analysis there.".into()
         });
     }
-    *s.iabot.lock().unwrap_or_else(|e| e.into_inner()) =
+    *state.iabot.lock().unwrap_or_else(|e| e.into_inner()) =
         if titles.len() > 1 { titles } else { vec![] };
     if let Some(v) = app.get_webview_window("iabot") {
         v.navigate(u).map_err(|e| e.to_string())?;
@@ -183,18 +186,20 @@ pub async fn iabot_open(
 
 /// Which pages changed since IABot was started?
 #[tauri::command]
-pub async fn iabot_check(s: State<'_, AppState>, wiki: String) -> Res<Vec<Edited>> {
-    let i = s.db().settings()?.for_wiki(&wiki)?;
-    let start: Vec<Base> = s
+pub async fn iabot_check(state: State<'_, AppState>, wiki: String) -> Res<Vec<Edited>> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let start: Vec<Base> = state
         .db()
-        .value(&key(&i))?
+        .value(&key(&settings))?
         .and_then(|t| serde_json::from_str(&t).ok())
         .unwrap_or_default();
     if start.is_empty() {
         return Err("You have not started IABot from this app yet.".into());
     }
     let titles: Vec<String> = start.iter().map(|b| b.title.clone()).collect();
-    let now = Wiki::new(&i.api_url, &i.user)?.revisions(&titles).await?;
+    let now = Wiki::new(&settings.api_url, &settings.user)?
+        .revisions(&titles)
+        .await?;
     Ok(start
         .into_iter()
         .filter_map(|b| {

@@ -1,7 +1,7 @@
 //! The Wikipedia accounts: logging in, switching and logging out. Passwords are only in the keychain.
 use crate::db::{Db, Settings};
 use crate::wiki::Wiki;
-use crate::{keychain_set, oauth, AppState, Res};
+use crate::{oauth, preferences::keychain_set, state::AppState, Res};
 #[cfg(target_os = "android")]
 use keyring_core as keyring;
 use serde::Serialize;
@@ -80,8 +80,8 @@ pub async fn renew(login: &str) -> Res<oauth::Token> {
 }
 
 /// Password of the account these settings apply to.
-pub fn password(i: &Settings) -> String {
-    let (old, env) = if i.main {
+pub fn password(settings: &Settings) -> String {
+    let (old, env) = if settings.main {
         ("wikipedia_main", "WIKIMANITAS_WIKI_MAIN")
     } else {
         ("wikipedia", "WIKIMANITAS_WIKI_PASS")
@@ -89,10 +89,10 @@ pub fn password(i: &Settings) -> String {
     if let Ok(p) = std::env::var(env) {
         return p;
     }
-    match stored(&entry(&i.user)) {
+    match stored(&entry(&settings.user)) {
         Ok(p) => p,
         // Not taken over yet, for example because the keychain was locked at startup.
-        Err(_) if i.accounts.is_empty() => stored(old).unwrap_or_default(),
+        Err(_) if settings.accounts.is_empty() => stored(old).unwrap_or_default(),
         Err(_) => String::new(),
     }
 }
@@ -128,9 +128,9 @@ pub fn take_over(db: &Db) {
     }
 }
 
-fn logins(i: &Settings) -> Vec<String> {
-    let mut out = i.accounts.clone();
-    for u in [i.user.trim(), i.mainuser.trim()] {
+fn logins(settings: &Settings) -> Vec<String> {
+    let mut out = settings.accounts.clone();
+    for u in [settings.user.trim(), settings.mainuser.trim()] {
         if !u.is_empty() && !out.iter().any(|x| x == u) {
             out.push(u.into());
         }
@@ -138,61 +138,61 @@ fn logins(i: &Settings) -> Vec<String> {
     out
 }
 fn name(login: &str) -> String {
-    crate::account(&Settings {
+    crate::preferences::account(&Settings {
         user: login.into(),
         ..Default::default()
     })
 }
-fn rows(i: &Settings) -> Vec<Account> {
-    let hand = i.as_main_account().user;
-    logins(i)
+fn rows(settings: &Settings) -> Vec<Account> {
+    let hand = settings.as_main_account().user;
+    logins(settings)
         .into_iter()
         .map(|l| Account {
             name: name(&l),
             browser: oauth::is(&l),
             hand: l == hand.trim(),
-            bot: l == i.user.trim(),
+            bot: l == settings.user.trim(),
             login: l,
         })
         .collect()
 }
 
 /// A new account is for edits by hand, unless its name says it is a bot. The first one does everything.
-fn add(i: &mut Settings, login: &str) {
-    i.accounts = logins(i);
-    let known = i.accounts.iter().any(|x| x == login);
+fn add(settings: &mut Settings, login: &str) {
+    settings.accounts = logins(settings);
+    let known = settings.accounts.iter().any(|x| x == login);
     if !known {
-        i.accounts.push(login.into());
+        settings.accounts.push(login.into());
     }
     let bot = name(login).to_lowercase().ends_with("bot");
-    if i.user.trim().is_empty() || (!known && bot) {
+    if settings.user.trim().is_empty() || (!known && bot) {
         // Without this, edits by hand would silently move along to the bot.
-        if i.mainuser.trim().is_empty() {
-            i.mainuser = if i.user.trim().is_empty() {
+        if settings.mainuser.trim().is_empty() {
+            settings.mainuser = if settings.user.trim().is_empty() {
                 login.into()
             } else {
-                i.user.clone()
+                settings.user.clone()
             };
         }
-        i.user = login.into();
+        settings.user = login.into();
     }
     if !known && !bot {
-        i.mainuser = login.into();
+        settings.mainuser = login.into();
     }
 }
 /// The same person who switches from a bot password to the browser, or back, keeps their roles.
-fn take_roles(i: &mut Settings, login: &str) {
+fn take_roles(settings: &mut Settings, login: &str) {
     let same = |u: &str| !u.trim().is_empty() && u.trim() != login && name(u) == name(login);
-    for u in [&mut i.user, &mut i.mainuser] {
+    for u in [&mut settings.user, &mut settings.mainuser] {
         if same(u) {
             *u = login.into();
         }
     }
 }
-fn remove(i: &mut Settings, login: &str) {
-    i.accounts = logins(i);
-    i.accounts.retain(|x| x != login);
-    for u in [&mut i.user, &mut i.mainuser] {
+fn remove(settings: &mut Settings, login: &str) {
+    settings.accounts = logins(settings);
+    settings.accounts.retain(|x| x != login);
+    for u in [&mut settings.user, &mut settings.mainuser] {
         if u.trim() == login {
             u.clear();
         }
@@ -200,51 +200,55 @@ fn remove(i: &mut Settings, login: &str) {
 }
 
 #[tauri::command]
-pub fn accounts(s: State<AppState>) -> Res<Vec<Account>> {
-    Ok(rows(&s.db().settings()?))
+pub fn accounts(state: State<AppState>) -> Res<Vec<Account>> {
+    Ok(rows(&state.db().settings()?))
 }
 
 /// Logs in and only then stores the account.
 #[tauri::command]
-pub async fn account_login(s: State<'_, AppState>, login: String, password: String) -> Res<String> {
+pub async fn account_login(
+    state: State<'_, AppState>,
+    login: String,
+    password: String,
+) -> Res<String> {
     let (login, password) = (login.trim(), password.trim());
     // Your normal password does not belong here.
     if !login.contains('@') && !password.contains('@') {
         return Err("Use a bot password: the username then looks like Name@app.".into());
     }
-    let api = s.db().settings()?.api_url;
+    let api = state.db().settings()?.api_url;
     let who = Wiki::new(&api, login)?.login(login, password).await?;
     if !testing() {
         keychain_set(&entry(login), password)?;
     }
-    s.session.lock().await.clear();
-    let db = s.db();
-    let mut i = db.settings()?;
-    take_roles(&mut i, login);
-    add(&mut i, login);
-    db.save_settings(&i)?;
+    state.session.lock().await.clear();
+    let db = state.db();
+    let mut settings = db.settings()?;
+    take_roles(&mut settings, login);
+    add(&mut settings, login);
+    db.save_settings(&settings)?;
     Ok(format!("Logged in as {who}."))
 }
 
 /// Is logging in through the browser possible?
 #[tauri::command]
-pub fn account_browser(s: State<AppState>) -> Res<bool> {
-    Ok(!oauth::client(&s.db().settings()?).is_empty())
+pub fn account_browser(state: State<AppState>) -> Res<bool> {
+    Ok(!oauth::client(&state.db().settings()?).is_empty())
 }
 
 /// Logs in through the browser. `ready` and `failed` are what you read there afterwards, in the language of the app.
 #[tauri::command]
 pub async fn account_oauth(
     app: AppHandle,
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     ready: String,
     failed: String,
 ) -> Res<String> {
-    let i = s.db().settings()?;
+    let i = state.db().settings()?;
     let a = oauth::Attempt::new(&oauth::base(&i.api_url)?, &oauth::client(&i)).await?;
     let (send, stopped) = tokio::sync::oneshot::channel();
     // Dropping the previous one stops an attempt that was still waiting.
-    *s.login.lock().unwrap_or_else(|e| e.into_inner()) = Some(send);
+    *state.login.lock().unwrap_or_else(|e| e.into_inner()) = Some(send);
     if testing() {
         println!("OAUTH {}", a.address()?);
     } else {
@@ -264,12 +268,12 @@ pub async fn account_oauth(
     let login = oauth::login_for(&who);
     permission_set(&login, &p)?;
     {
-        let mut x = s.session.lock().await;
+        let mut x = state.session.lock().await;
         x.clear();
         x.tokens.insert(login.clone(), t);
     }
     {
-        let db = s.db();
+        let db = state.db();
         let mut i = db.settings()?;
         take_roles(&mut i, &login);
         add(&mut i, &login);
@@ -282,52 +286,52 @@ pub async fn account_oauth(
 }
 const STOPPED: &str = "Logging in was stopped.";
 #[tauri::command]
-pub fn account_oauth_stop(s: State<AppState>) {
-    s.login.lock().unwrap_or_else(|e| e.into_inner()).take();
+pub fn account_oauth_stop(state: State<AppState>) {
+    state.login.lock().unwrap_or_else(|e| e.into_inner()).take();
 }
 
 /// Can the app log in with this account right now?
 #[tauri::command]
-pub async fn account_check(s: State<'_, AppState>, login: String) -> Res<()> {
-    let i = s.db().settings()?;
+pub async fn account_check(state: State<'_, AppState>, login: String) -> Res<()> {
+    let i = state.db().settings()?;
     let i = Settings {
         main: login == i.mainuser.trim(),
         user: login,
         ..i
     };
-    s.logged_in(&i).await.map(|_| ())
+    state.logged_in(&i).await.map(|_| ())
 }
 
 /// Chooses the account for edits by hand, or for bot edits.
 #[tauri::command]
-pub fn account_use(s: State<AppState>, login: String, bot: bool) -> Res<()> {
-    let db = s.db();
-    let mut i = db.settings()?;
-    if !logins(&i).contains(&login) {
+pub fn account_use(state: State<AppState>, login: String, bot: bool) -> Res<()> {
+    let db = state.db();
+    let mut settings = db.settings()?;
+    if !logins(&settings).contains(&login) {
         return Err("Unknown account".into());
     }
     if bot {
-        if i.mainuser.trim().is_empty() {
-            i.mainuser = i.user.clone();
+        if settings.mainuser.trim().is_empty() {
+            settings.mainuser = settings.user.clone();
         }
-        i.user = login;
+        settings.user = login;
     } else {
-        i.mainuser = login;
+        settings.mainuser = login;
     }
-    db.save_settings(&i)
+    db.save_settings(&settings)
 }
 
 /// Forgets an account and its password.
 #[tauri::command]
-pub async fn account_remove(s: State<'_, AppState>, login: String) -> Res<()> {
+pub async fn account_remove(state: State<'_, AppState>, login: String) -> Res<()> {
     if !testing() {
         keychain_set(&entry(&login), "")?;
     }
-    s.session.lock().await.clear();
-    let db = s.db();
-    let mut i = db.settings()?;
-    remove(&mut i, &login);
-    db.save_settings(&i)
+    state.session.lock().await.clear();
+    let db = state.db();
+    let mut settings = db.settings()?;
+    remove(&mut settings, &login);
+    db.save_settings(&settings)
 }
 
 #[cfg(test)]

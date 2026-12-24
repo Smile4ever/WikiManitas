@@ -27,8 +27,8 @@ pub fn is(login: &str) -> bool {
     login.trim().ends_with(MARK)
 }
 /// The client ID to use: your own, or else that of the app. Empty means that logging in through the browser is not possible yet.
-pub fn client(i: &Settings) -> String {
-    let own = i.oauth_client.trim();
+pub fn client(settings: &Settings) -> String {
+    let own = settings.oauth_client.trim();
     if own.is_empty() {
         CLIENT_ID.into()
     } else {

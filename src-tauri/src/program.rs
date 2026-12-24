@@ -147,7 +147,7 @@ pub async fn run(host: &str, program: &str, args: &str, title: &str, text: &str)
             if last.is_empty() {
                 format!("code {}", out.status.code().unwrap_or(-1))
             } else {
-                crate::rules::short(last, 300)
+                crate::rules::summary::short(last, 300)
             }
         ));
     }
@@ -259,7 +259,7 @@ pub async fn run_module(code: &str, title: &str, text: &str) -> Res<Ran> {
         let said = String::from_utf8_lossy(&out.stderr).into_owned();
         return Err(format!(
             "The module gave an error: {}",
-            crate::rules::short(
+            crate::rules::summary::short(
                 said.lines()
                     .find(|l| !l.trim().is_empty())
                     .unwrap_or("?")

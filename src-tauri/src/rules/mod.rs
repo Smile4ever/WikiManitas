@@ -1,0 +1,618 @@
+//! Edit rules in the style of AutoWikiBrowser. Pure text in, text out: no network.
+pub mod categories;
+pub mod fixes;
+pub mod importing;
+pub mod pattern;
+pub mod replace;
+pub mod skip;
+pub mod summary;
+#[cfg(test)]
+mod tests;
+use self::categories::{
+    cat_link, cat_name, cat_re, categories, category_added, category_removed, CAT,
+};
+use self::fixes::{apply_fix, first_upper, replace, FIXES};
+use self::pattern::compile;
+use self::replace::{apply_rule, replacing};
+use crate::{scan, templates};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Rule {
+    pub find: String,
+    pub door: String,
+    pub regex: bool,
+    pub casesensitive: bool,
+    pub on: bool,
+    /// Only minor rules hit? Then the page can be skipped.
+    pub minor: bool,
+    pub problem_note: String,
+    /// Conditions on the text the rule works on: the page, the template or the hit above it.
+    pub asif_contains: String,
+    pub asif_not_contains: String,
+    /// Only inside this template; * is any template.
+    pub in_template: String,
+    /// Only the first hit on the page (or in each template), such as for a link.
+    pub once: bool,
+    /// Works after everything else in the task, instead of before it.
+    pub after: bool,
+    /// Repeat as long as something changes.
+    #[serde(deserialize_with = "number")]
+    pub repeat: u32,
+    /// Rules that only work on the text that was found.
+    pub sub: Vec<Rule>,
+}
+
+/// An emptied field in the screen gives null, and somebody can type 2.5 or -1.
+fn number<'de, D: serde::Deserializer<'de>, T: TryFrom<u64> + Default>(
+    d: D,
+) -> Result<T, D::Error> {
+    Ok(Option::<f64>::deserialize(d)?
+        .and_then(|x| T::try_from(x.max(0.0).round() as u64).ok())
+        .unwrap_or_default())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Task {
+    pub rules: Vec<Rule>,
+    /// Leave templates, footnotes, link targets, files, quotes and URLs alone.
+    pub protecting: bool,
+    pub fixes: Vec<String>,
+    pub category_added: Vec<String>,
+    pub category_removed: Vec<String>,
+    /// "Old > New" per line.
+    pub cat_replace: Vec<String>,
+    pub prepend: String,
+    pub append: String,
+    pub dead_links: bool,
+    /// Also plain external links and footnotes with only an address.
+    pub dead_links_plain: bool,
+    /// Give the AI examples of what you rejected or adjusted before.
+    pub ai_learn: bool,
+    pub templates: Vec<templates::Action>,
+    /// "Old.jpg > New.jpg" per line; nothing after > removes the file.
+    pub files: Vec<String>,
+    /// Wiki page with <Typo> rules.
+    pub typo_page: String,
+    /// Have links to disambiguation pages solved.
+    pub dp: bool,
+    pub dp_ai: bool,
+    /// Only these disambiguation pages; empty is all of them.
+    pub dp_only: Vec<String>,
+    /// Skip pages with one of these templates.
+    pub skip_templates_over: Vec<String>,
+    /// Skip if somebody else edited the page this recently; 0 is off.
+    #[serde(deserialize_with = "number")]
+    pub recent_hours: u32,
+    #[serde(deserialize_with = "number")]
+    pub min_chars: usize,
+    #[serde(deserialize_with = "number")]
+    pub max_chars: usize,
+    pub ai_instruction: String,
+    pub must_containing: String,
+    pub mag_not_containing: String,
+    pub condition_regex: bool,
+    pub redirects_skip: bool,
+    /// Only on the Dutch Wikipedia: pages with {{dp}}.
+    pub dp_skip: bool,
+    pub only_minor_skip: bool,
+    /// The texts above are case sensitive.
+    pub condition_case: bool,
+    /// The texts above are looked for in the result, not in the page as it was.
+    pub condition_after: bool,
+    /// Skip if find and replace, or the spelling list, changed nothing.
+    pub need_rule: bool,
+    pub need_typo: bool,
+    pub skip_no_links: bool,
+    /// Only pages in which Check text finds a mistake.
+    pub need_remark: bool,
+    /// Skip if only the standard corrections changed something.
+    pub skip_fixes: bool,
+    /// Skip if only spaces and line breaks, or only capitals, would change.
+    pub skip_space: bool,
+    pub skip_case: bool,
+    /// Also edit pages with {{nobots}}.
+    pub ignore_nobots: bool,
+    /// Pages that do not exist: "" skips them, "too" makes them as well, "only" makes them and skips the others.
+    pub missing: String,
+    /// The text at the end comes before the categories.
+    pub append_in_text: bool,
+    /// Program or script that works on the text first, and its arguments. Never read from a file.
+    pub program: String,
+    pub program_args: String,
+    /// C# or Visual Basic module for AutoWikiBrowser. From a file it comes in switched off.
+    pub module: String,
+    pub module_on: bool,
+    pub summary: String,
+    pub minor_edit: bool,
+    /// Names of namespaces on another wiki; not stored.
+    #[serde(skip)]
+    pub spaces: Option<Spaces>,
+    /// Address of the wiki, for %%server%%; not stored.
+    #[serde(skip)]
+    pub host: String,
+}
+
+/// Fills in data per page, such as %%wikidata:P569%% or %%quarry:column%%. Edits without a value for this page are dropped.
+pub fn fill_in(t: &Task, spot: &Regex, value: &dyn Fn(&regex::Captures) -> Option<String>) -> Task {
+    let fill = |s: &str, adjust: &dyn Fn(String) -> String| -> Option<String> {
+        let mut missed = false;
+        let u = spot
+            .replace_all(s, |c: &regex::Captures| {
+                value(c).filter(|w| !w.is_empty()).map_or_else(
+                    || {
+                        missed = true;
+                        String::new()
+                    },
+                    adjust,
+                )
+            })
+            .into_owned();
+        (!missed).then_some(u)
+    };
+    fn rules(v: &mut Vec<Rule>, fill: &dyn Fn(&str, &dyn Fn(String) -> String) -> Option<String>) {
+        v.retain_mut(|r| {
+            // In a regular expression a value is ordinary text.
+            let find = fill(&r.find, &|w| if r.regex { regex::escape(&w) } else { w });
+            let door = fill(&r.door, &|w| if r.regex { w.replace('$', "$$") } else { w });
+            match (find, door) {
+                (Some(z), Some(d)) => {
+                    (r.find, r.door) = (z, d);
+                    rules(&mut r.sub, fill);
+                    true
+                }
+                _ => false,
+            }
+        });
+    }
+    let plain = |w: String| w;
+    let mut t = t.clone();
+    t.templates
+        .retain_mut(|a| fill(&a.value, &plain).map(|w| a.value = w).is_some());
+    rules(&mut t.rules, &fill);
+    t.category_added
+        .retain_mut(|c| fill(c, &plain).map(|w| *c = w).is_some());
+    for v in [&mut t.prepend, &mut t.append, &mut t.ai_instruction] {
+        *v = fill(v, &plain).unwrap_or_default();
+    }
+    t
+}
+
+/// What categories and files are called on another wiki.
+#[derive(Debug, Clone)]
+pub struct Spaces {
+    cat: Regex,
+    catname: String,
+    file: Vec<String>,
+}
+
+impl Spaces {
+    pub fn new(cat: &[String], file: &[String]) -> Self {
+        let mut names: Vec<String> = cat
+            .iter()
+            .filter(|c| !c.trim().is_empty())
+            .map(|c| regex::escape(c.trim()).replace(' ', "[ _]"))
+            .collect();
+        names.push("category".into());
+        Self {
+            cat: Regex::new(&format!(
+                r"(?i)\[\[\s*(?:{})\s*:\s*([^\]|\n]+?)\s*(\|[^\]\n]*)?\]\]",
+                names.join("|")
+            ))
+            .unwrap_or_else(|_| CAT.clone()),
+            catname: cat
+                .first()
+                .filter(|c| !c.trim().is_empty())
+                .cloned()
+                .unwrap_or_else(|| "Category".into()),
+            file: file
+                .iter()
+                .chain(cat)
+                .map(|b| format!("{}:", b.trim().to_lowercase()))
+                .collect(),
+        }
+    }
+}
+
+thread_local! { static HERE: std::cell::RefCell<Option<(Regex, String)>> = const { std::cell::RefCell::new(None) }; }
+
+thread_local! { static HOST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
+
+/// The wiki that %%server%% stands for. After waiting for something this can run in another thread, so it is set again each time.
+pub fn at(host: &str) {
+    HOST.with(|h| *h.borrow_mut() = host.into());
+}
+
+/// Prepares the names of the other wiki and cleans them up, also if something goes wrong along the way.
+struct Temporary;
+
+impl Temporary {
+    fn set(r: Option<&Spaces>, host: &str) -> Self {
+        at(host);
+        HERE.with(|h| *h.borrow_mut() = r.map(|r| (r.cat.clone(), r.catname.clone())));
+        scan::extra_media(r.map(|r| r.file.clone()).unwrap_or_default());
+        Self
+    }
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        HERE.with(|h| *h.borrow_mut() = None);
+        scan::extra_media(vec![]);
+    }
+}
+
+/// Fixed corrections that do not depend on Dutch or on nlwiki.
+pub const EVERYWHERE: &[&str] = &[
+    "external_link",
+    "web_address",
+    "html_marks",
+    "entities",
+    "link_code",
+    "ref_gap",
+    "duplicate_cat",
+    "duplicate_refs",
+    "br",
+    "links",
+    "headings",
+    "template_spaces",
+    "blanklines",
+    "syntax",
+    "self_links",
+    "bold_title",
+    "degrees",
+    "hard_spaces",
+    "dashes",
+    "refs_after",
+    "bullets",
+    "order",
+    "cat_space",
+    "citations",
+    "english_dates",
+];
+
+impl Default for Task {
+    fn default() -> Self {
+        Self {
+            rules: vec![],
+            protecting: true,
+            fixes: vec![],
+            category_added: vec![],
+            category_removed: vec![],
+            cat_replace: vec![],
+            prepend: String::new(),
+            append: String::new(),
+            dead_links: false,
+            dead_links_plain: false,
+            ai_learn: true,
+            templates: vec![],
+            files: vec![],
+            typo_page: String::new(),
+            dp: false,
+            dp_ai: false,
+            dp_only: vec![],
+            skip_templates_over: ["Meebezig", "In gebruik", "Wiu", "Wiu2", "Nuweg"]
+                .map(String::from)
+                .to_vec(),
+            recent_hours: 0,
+            min_chars: 0,
+            max_chars: 0,
+            ai_instruction: String::new(),
+            must_containing: String::new(),
+            mag_not_containing: String::new(),
+            condition_regex: false,
+            redirects_skip: true,
+            dp_skip: true,
+            only_minor_skip: true,
+            summary: String::new(),
+            minor_edit: false,
+            spaces: None,
+            condition_case: false,
+            condition_after: false,
+            need_rule: false,
+            need_typo: false,
+            skip_no_links: false,
+            need_remark: false,
+            skip_fixes: false,
+            skip_space: false,
+            skip_case: false,
+            ignore_nobots: false,
+            missing: String::new(),
+            append_in_text: false,
+            program: String::new(),
+            program_args: String::new(),
+            module: String::new(),
+            module_on: false,
+            host: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Outcome {
+    pub text: String,
+    pub actions: Vec<String>,
+    /// Which parts of the task changed something, for the overview of your reviews.
+    pub causes: Vec<String>,
+    /// More changed than layout or minor rules.
+    pub substantive: bool,
+    pub notes: Vec<String>,
+}
+
+pub struct Title<'a>(pub &'a str);
+
+impl Title<'_> {
+    /// AWB keywords, so that existing rules keep working.
+    pub fn fill(&self, s: &str) -> String {
+        self.fill_as(s, |v| v.into())
+    }
+    /// `safe` prepares a value for the place where it lands, such as a regular expression.
+    fn fill_as(&self, s: &str, safe: fn(&str) -> String) -> String {
+        if !s.contains("%%") {
+            return s.into();
+        }
+        let (space, name) = match self.0.split_once(':') {
+            Some((r, n)) if !n.starts_with(' ') => (r, n),
+            _ => ("", self.0),
+        };
+        let today = crate::proposal::date_nl(chrono::Local::now().date_naive());
+        let host = HOST.with(|h| h.borrow().clone());
+        let (server, sub) = (
+            format!("https://{host}"),
+            name.rsplit_once('/').filter(|x| !x.1.is_empty()),
+        );
+        let key = if s.contains("%%key%%") {
+            crate::tidy::human_key(self.0)
+        } else {
+            String::new()
+        };
+        [
+            ("key", key.as_str()),
+            ("subpagename", sub.map_or(name, |x| x.1)),
+            ("basepagename", sub.map_or(name, |x| x.0)),
+            ("server", if host.is_empty() { "" } else { server.as_str() }),
+            ("servername", host.as_str()),
+            ("scriptpath", "/w"),
+            ("title", self.0),
+            ("fullpagename", self.0),
+            ("pagename", name),
+            ("namespace", space),
+            ("titel", self.0),
+            ("datum", today.as_str()),
+        ]
+        .iter()
+        .fold(s.to_string(), |t, (k, v)| {
+            let k = format!("%%{k}%%");
+            if t.contains(&k) {
+                t.replace(&k, &safe(v))
+            } else {
+                t
+            }
+        })
+    }
+}
+
+lazy!(TWICE, r"(?i)\bhttps?://(https?://)");
+
+lazy!(
+    COLON,
+    r"(?i)([\[=|>\s])(https?)(?://|:/)([a-z0-9][a-z0-9-]*\.[a-z])"
+);
+
+lazy!(
+    MISSPELT,
+    r"(?i)([\[=|>\s])(?:htp|hhtp|htttp|httpp|ttp)(s?)://"
+);
+
+lazy!(
+    OWN,
+    r"(?i)\[https?://([a-z][a-z-]*)\.(?:m\.)?wikipedia\.org/wiki/([^\s\[\]|?]+)[ \t]+([^\[\]\n|]+)\]"
+);
+
+lazy!(
+    ISBN,
+    r"(^|[^/=:?&\w])ISBN(?:-1[03])?[ \t]*:?[ \t]*((?:97[89][ -]?)?\d[\d -]{7,14}[\dXx])"
+);
+
+lazy!(BOLD, r"(?i)<(b|i)>([^<>'\n]+)</(b|i)\s*>");
+
+lazy!(ENTITY, r"&[A-Za-z]+;");
+
+lazy!(
+    CODED,
+    r"\[\[([^\[\]|\n#:]*(?:_|%[0-9A-Fa-f]{2})[^\[\]|\n#:]*)(\||\]\]|#)"
+);
+
+lazy!(ADDRESS, r"(?i)https?://[^\s\]|<>}]+");
+
+lazy!(
+    DATE,
+    r"(?i)\b(\d{1,2}) (januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december) (\d{4})\b"
+);
+
+lazy!(
+    REF,
+    r#"(?is)<ref(?:\s+name\s*=\s*("[^"]*"|'[^']*'|[^\s"'>/]+))?\s*>(.*?)</ref\s*>"#
+);
+
+lazy!(
+    REFNAME,
+    r#"(?i)<ref\s+name\s*=\s*("[^"]*"|'[^']*'|[^\s"'>/]+)"#
+);
+
+lazy!(
+    REFBLOK,
+    r"(?is)<references\b[^>]*[^/>]?>.*?</references\s*>"
+);
+
+pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
+    let _spaces = Temporary::set(t.spaces.as_ref(), &t.host);
+    let title = Title(title);
+    let mut u = Outcome {
+        text: text.into(),
+        ..Default::default()
+    };
+    replacing(t, &title, false, &mut u);
+    let mut spelling = vec![];
+    for r in typos {
+        if let Ok((updated, n, first)) = apply_rule(&u.text, r, &title, true) {
+            // If the "error" is in the title itself, it is probably a name.
+            if n > 0
+                && updated != u.text
+                && !compile(r, &title).is_ok_and(|x| x.is_match(title.0).unwrap_or(true))
+            {
+                u.text = updated;
+                spelling.push(first);
+            }
+        }
+    }
+    if !spelling.is_empty() {
+        u.substantive = true;
+        u.causes.push("Spelling list".into());
+        u.actions.push(format!("spelling: {}", spelling.join(", ")));
+    }
+    for f in FIXES.iter().filter(|f| t.fixes.iter().any(|x| x == f.id)) {
+        let updated = apply_fix(f.id, &u.text, title.0);
+        if updated != u.text {
+            u.actions.push(f.short.into());
+            u.causes.push(format!("Correction: {}", f.short));
+            u.substantive |= !f.cosmetic;
+            u.text = updated;
+        }
+    }
+    let step = |u: &mut Outcome, updated: String, action: String, cause: &str| {
+        if updated != u.text {
+            u.text = updated;
+            u.actions.push(action);
+            if !u.causes.iter().any(|o| o == cause) {
+                u.causes.push(cause.into());
+            }
+            u.substantive = true;
+        }
+    };
+    for a in &t.templates {
+        let a = &templates::Action {
+            value: title.fill(&a.value),
+            ..a.clone()
+        };
+        let (t2, s, p, w) = (
+            templates::apply(&u.text, a),
+            templates::name_from(&a.template),
+            a.param.trim(),
+            a.value.trim(),
+        );
+        let what = match a.action.as_str() {
+            "rename" => format!("sjabloon {s} → {w}"),
+            "remove" => format!("sjabloon {s} verwijderd"),
+            "subst" => format!("sjabloon {s} gesubstitueerd"),
+            "param_rename" => format!("{s}: {p} → {w}"),
+            "param_dropped" => format!("{s}: {p} verwijderd"),
+            _ => format!("{s}: {p} ingevuld"),
+        };
+        step(&mut u, t2, what, "Template actions");
+    }
+    for b in t.files.iter().filter(|b| !b.trim().is_empty()) {
+        let Some((old, updated)) = b.split_once('>') else {
+            u.notes.push(format!("File line without >: {b}"));
+            continue;
+        };
+        let (old, updated) = (old.trim(), updated.trim());
+        let t2 = templates::file(&u.text, old, updated);
+        step(
+            &mut u,
+            t2,
+            if updated.is_empty() {
+                format!("bestand {old} verwijderd")
+            } else if updated == "<!--" {
+                format!("bestand {old} in commentaar gezet")
+            } else {
+                format!("bestand {old} → {updated}")
+            },
+            "Files",
+        );
+    }
+    for r in &t.cat_replace {
+        let Some((old, updated)) = r.split_once('>') else {
+            continue;
+        };
+        let (old, updated) = (cat_name(old), cat_name(updated));
+        let now = categories(&u.text);
+        if !now.contains(&old) || updated.is_empty() {
+            continue;
+        }
+        let t2 = if now.contains(&updated) {
+            category_removed(&u.text, &old)
+        } else {
+            replace(&u.text, &cat_re(), false, |c| {
+                (first_upper(&c[1]) == old)
+                    .then(|| cat_link(&format!("{updated}{}", c.get(2).map_or("", |m| m.as_str()))))
+            })
+        };
+        step(
+            &mut u,
+            t2,
+            format!("categorie {old} → {updated}"),
+            "Categories",
+        );
+    }
+    for c in t
+        .category_removed
+        .iter()
+        .map(|c| cat_name(c))
+        .filter(|c| !c.is_empty())
+    {
+        let t2 = category_removed(&u.text, &c);
+        step(
+            &mut u,
+            t2,
+            format!("categorie {c} verwijderd"),
+            "Categories",
+        );
+    }
+    for c in t.category_added.iter() {
+        // Behind | comes the sort key: Schrijver|%%key%%
+        let (c, key) = match title.fill(c).trim_end_matches("]]").split_once('|') {
+            Some((c, k)) => (cat_name(c), format!("|{k}")),
+            None => (cat_name(c), String::new()),
+        };
+        if !c.is_empty() && !categories(&u.text).contains(&c) {
+            let t2 = category_added(&u.text, &format!("{c}{key}"));
+            step(
+                &mut u,
+                t2,
+                format!("categorie {c} toegevoegd"),
+                "Categories",
+            );
+        }
+    }
+    let before = title.fill(t.prepend.trim());
+    if !before.is_empty() && !u.text.contains(&before) {
+        let t2 = format!("{before}\n{}", u.text);
+        step(&mut u, t2, "tekst vooraan toegevoegd".into(), "Fixed text");
+    }
+    let behind = title.fill(t.append.trim());
+    if !behind.is_empty() && !u.text.contains(&behind) {
+        let at = if t.append_in_text {
+            crate::tidy::before_categories(&u.text, &cat_re())
+        } else {
+            u.text.trim_end().len()
+        };
+        let (front, rest) = (&u.text[..at], u.text[at..].trim());
+        let t2 = format!(
+            "{front}{}{behind}{}{rest}",
+            if front.is_empty() { "" } else { "\n\n" },
+            if rest.is_empty() { "" } else { "\n\n" }
+        );
+        step(
+            &mut u,
+            t2,
+            "tekst achteraan toegevoegd".into(),
+            "Fixed text",
+        );
+    }
+    replacing(t, &title, true, &mut u);
+    u
+}

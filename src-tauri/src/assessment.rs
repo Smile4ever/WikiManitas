@@ -1,6 +1,7 @@
 //! What is an article lacking? Measurable points without AI and, on request, points by the AI. Nothing is saved.
 use crate::{
-    links, report, rules, scan, templates, wiki::Wiki, workbench, AppState, Assistant, Res,
+    assistant::Assistant, links, progress::report, rules, scan, state::AppState, templates,
+    wiki::Wiki, workbench, Res,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -245,7 +246,7 @@ pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool
         ));
     }
     v.extend(
-        rules::notes("", t)
+        rules::summary::notes("", t)
             .into_iter()
             .filter(|x| x.contains("balanced"))
             .map(|x| point("markup", 4, x)),
@@ -256,12 +257,12 @@ pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool
 
 /// Titles from a category or a Quarry result, to check.
 #[tauri::command]
-pub async fn assess_source(s: State<'_, AppState>, source: String) -> Res<Vec<String>> {
-    let i = s.db().settings()?;
-    let w = Wiki::new(&i.api_url, &i.user)?;
+pub async fn assess_source(state: State<'_, AppState>, source: String) -> Res<Vec<String>> {
+    let settings = state.db().settings()?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     if let Some(b) = crate::quarry::Source::parse(&source) {
         return Ok(b
-            .fetch(&w, &i, "")
+            .fetch(&wiki, &settings, "")
             .await?
             .0
             .into_iter()
@@ -269,7 +270,7 @@ pub async fn assess_source(s: State<'_, AppState>, source: String) -> Res<Vec<St
             .take(MAX)
             .collect());
     }
-    w.list("category", &source, "0", MAX, 0, || false).await
+    wiki.list("category", &source, "0", MAX, 0, || false).await
 }
 const MAX: usize = 200;
 
@@ -277,16 +278,16 @@ const MAX: usize = 200;
 #[tauri::command]
 pub async fn assess(
     app: AppHandle,
-    s: State<'_, AppState>,
+    state: State<'_, AppState>,
     titles: String,
     dead_links: bool,
 ) -> Res<Vec<Reviewed>> {
     use chrono::Datelike;
-    let _busy = s.start()?;
-    let i = s.db().settings()?;
-    let nlwiki = i.real_host() == "nl.wikipedia.org";
+    let _busy = state.start()?;
+    let settings = state.db().settings()?;
+    let nlwiki = settings.real_host() == "nl.wikipedia.org";
     let mut seen = std::collections::HashSet::new();
-    let titles: Vec<String> = workbench::titles_from(&titles)
+    let titles: Vec<String> = workbench::list::titles_from(&titles)
         .into_iter()
         .filter(|t| seen.insert(t.clone()))
         .take(MAX)
@@ -294,22 +295,22 @@ pub async fn assess(
     if titles.is_empty() {
         return Err("Choose at least one page first.".into());
     }
-    let w = Wiki::new(&i.api_url, &i.user)?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let year = chrono::Local::now().year();
     let mut out = vec![];
     for (k, part) in titles.chunks(50).enumerate() {
-        if s.stop.load(SeqCst) {
+        if state.stop.load(SeqCst) {
             break;
         }
         report(&app, "Checking articles".into(), k * 50, titles.len());
-        let p: std::collections::HashMap<String, _> = w.pages(part).await?.into_iter().collect();
-        let ids = w.wikidata_ids(part).await?;
-        let orphans = w
+        let p: std::collections::HashMap<String, _> = wiki.pages(part).await?.into_iter().collect();
+        let ids = wiki.wikidata_ids(part).await?;
+        let orphans = wiki
             .orphans(&p.values().map(|p| p.title.clone()).collect::<Vec<_>>())
             .await
             .unwrap_or_default();
         for (n, t) in part.iter().enumerate() {
-            if s.stop.load(SeqCst) {
+            if state.stop.load(SeqCst) {
                 break;
             }
             let empty = |reason: &str| Reviewed {
@@ -329,7 +330,13 @@ pub async fn assess(
                 out.push(empty("Disambiguation page"));
                 continue;
             }
-            let mut points = measure(&p.title, &p.text, &i.words, year, ids.contains_key(t));
+            let mut points = measure(
+                &p.title,
+                &p.text,
+                &settings.words,
+                year,
+                ids.contains_key(t),
+            );
             if orphans.contains(&p.title) {
                 points.push(Point {
                     kind: "addition".into(),
@@ -351,7 +358,7 @@ pub async fn assess(
                     cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
                 let r = tokio::select! {
                     r = links::repair(&p.text, true, true, local) => r,
-                    _ = async { while !s.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
+                    _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
                 };
                 points.extend(linkpoints(r.1, &r.2));
                 points.sort_by_key(|p| std::cmp::Reverse(p.weight));
@@ -442,12 +449,16 @@ pub struct AiVerdict {
     note: String,
 }
 #[tauri::command]
-pub async fn assess_ai(app: AppHandle, s: State<'_, AppState>, title: String) -> Res<AiVerdict> {
-    let _busy = s.start()?;
-    let i = s.db().settings()?;
-    let ai = Assistant::new(&i, &s.workdir)?;
+pub async fn assess_ai(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    title: String,
+) -> Res<AiVerdict> {
+    let _busy = state.start()?;
+    let settings = state.db().settings()?;
+    let ai = Assistant::new(&settings, &state.workdir)?;
     report(&app, format!("AI is looking at {title}"), 0, 0);
-    let p = Wiki::new(&i.api_url, &i.user)?
+    let p = Wiki::new(&settings.api_url, &settings.user)?
         .pages(std::slice::from_ref(&title))
         .await?
         .into_iter()
@@ -466,9 +477,9 @@ pub async fn assess_ai(app: AppHandle, s: State<'_, AppState>, title: String) ->
     );
     let r = tokio::select! {
         r = ai.question(SYSTEM, &question, &schema) => r,
-        _ = async { while !s.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => Err("Stopped.".into()),
+        _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => Err("Stopped.".into()),
     };
-    ai.book(&s);
+    ai.book(&state);
     let (points, dropped) = ai_points(&r?.0, &p.text);
     let mut note = if points.is_empty() {
         "The AI found no points. That does not mean the article is fine.".to_string()

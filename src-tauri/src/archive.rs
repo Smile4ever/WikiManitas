@@ -111,8 +111,8 @@ pub async fn find_or_save(url: &str) -> Result<Archived, String> {
         Err(()) => return Err(NOT_REACHED.into()),
     }
     let (access, secret) = (
-        crate::secret("archive_access"),
-        crate::secret("archive_secret"),
+        crate::preferences::secret("archive_access"),
+        crate::preferences::secret("archive_secret"),
     );
     if access.is_empty() || secret.is_empty() {
         return Err(NO_KEYS.into());
