@@ -264,7 +264,8 @@ pub fn decode(b: &[u8], kind: &str) -> String {
     static CHARSET: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"(?i)charset\s*=\s*["']?\s*([\w-]+)"#).unwrap());
     if let Ok(t) = std::str::from_utf8(b) {
-        return t.into();
+        // Windows programs put a mark at the start, which is no part of the first title.
+        return t.trim_start_matches('\u{feff}').into();
     }
     let given = |s: &str| {
         CHARSET
@@ -403,6 +404,7 @@ mod tests {
         let old = b"<meta charset=\"iso-8859-1\">caf\xe9 \x93x\x94";
         assert!(decode(old, "text/html").ends_with("café “x”"));
         assert_eq!(decode(b"caf\xe9", "text/html"), "café");
+        assert_eq!(decode("\u{feff}Gent".as_bytes(), ""), "Gent");
         assert_eq!(decode(b"\xb1", "text/html; charset=iso-8859-2"), "ą");
         assert_eq!(decode("é".as_bytes(), "text/html; charset=iso-8859-1"), "é");
         assert_eq!(decode(b"a\xe9b", "text/html; charset=utf-8"), "a\u{fffd}b");

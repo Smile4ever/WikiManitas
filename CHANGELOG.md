@@ -61,6 +61,9 @@ Found by running every correction and check on 500 real articles, and by reading
 - A new article that already has a list of footnotes does not get a second one.
 - Wiktionary: "gent" and "Gent" are different pages when you check a text, open a link, make a page or use Quarry.
 - "Check text" looks again at pages that did not exist earlier.
+- Filling in a template: a value with an = in a parameter without a name is no longer taken for a name, the parameters after it keep their place, and a template of the same name inside it stays as it is.
+- Filling in a template puts it in the right place when you typed elsewhere in the text in the meantime.
+- The first title of a list from the web is also read when the file starts with a byte order mark.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

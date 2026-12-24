@@ -1,6 +1,7 @@
 <script>
   import { onMount, untrack } from 'svelte';
-  import { call } from './shared.svelte.js';
+  import { call, say } from './shared.svelte.js';
+  import { placeNow } from './place.js';
   import { tabWiki } from './tabs.svelte.js';
   const wiki = tabWiki();
   let { spot, title, text, ready, close } = $props();
@@ -11,12 +12,13 @@
   let loading = $state(false);
   let all = $state(false);
   let item = $state(null);
-  const old = untrack(() => text.slice(spot.begin, spot.end));
+  // The text can change while this is open.
+  const base = untrack(() => text), old = untrack(() => text.slice(spot.begin, spot.end));
   let timer;
-  function find() { clearTimeout(timer); timer = setTimeout(async () => (found = (await call('template_find', { wiki, text: name })) ?? []), 250); }
+  function find() { clearTimeout(timer); timer = setTimeout(async () => { const mine = timer, r = (await call('template_find', { wiki, text: name })) ?? []; if (mine === timer) found = r; }, 250); }
   async function fetch(n = name) {
     // Suggestions for what you typed before do not come back over the form.
-    clearTimeout(timer); name = n; found = []; loading = true;
+    clearTimeout(timer); timer = null; name = n; found = []; loading = true;
     info = (await call('template_info', { wiki, name: n })) ?? null;
     loading = false;
     if (!info) return;
@@ -38,7 +40,9 @@
   const value = (v, u, p) => (['wiki-page-name', 'wiki-file-name', 'url', 'date', 'number'].includes(v.kind) || ['P18', 'P154', 'P41', 'P94', 'P856'].includes(p) ? u[0].text : u.map((w) => w.wiki).join(', '));
   async function usage() {
     const r = await call('template_build', { old, name: info.name, values: Object.entries(values), block: info.block });
-    if (r !== undefined) ready(spot.begin, spot.end, r);
+    if (r === undefined) return;
+    const at = placeNow(base, text, spot.begin, spot.end);
+    if (at) ready(...at, r); else say('Your text changed in the meantime, so this proposal was not applied. Try again.', true);
   }
 </script>
 

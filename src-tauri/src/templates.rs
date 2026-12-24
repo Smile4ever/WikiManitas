@@ -264,20 +264,56 @@ fn quiet(t: &str, r: &std::ops::Range<usize>, new: &str, whole: bool) -> bool {
         && !left.rfind('<').is_some_and(|i| !left[i..].contains('>'))
 }
 
+/// A new value for `p`. In a parameter without a name, an = would make what is before it the name.
+fn fitting(p: &Param, w: &str) -> String {
+    if p.after_is.is_some() {
+        return w.into();
+    }
+    let (mut deep, mut out) = (0i32, String::new());
+    for (i, c) in w.char_indices() {
+        match c {
+            '{' | '[' | '<' => deep += 1,
+            '}' | ']' | '>' => deep -= 1,
+            _ => {}
+        }
+        // {{=}} itself stays as it is.
+        if c == '=' && deep <= 0 && !w[..i].ends_with("{{") {
+            out.push_str("{{=}}");
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Gives a parameter of the template with which `t` begins a value. Templates inside it stay as they are.
+pub fn set_in_first(t: &str, param: &str, value: &str) -> String {
+    let Some(first) = every(t).into_iter().next() else {
+        return t.into();
+    };
+    let action = Action {
+        template: first.name,
+        action: "param_set".into(),
+        param: param.into(),
+        value: value.into(),
+    };
+    apply_once(t, &action, false, true)
+}
+
 pub fn apply(t: &str, a: &Action) -> String {
     let mut out = t.to_string();
     // Without the last one of a parameter that is there twice, the wiki would use the other one.
     for _ in 0..if a.action == "param_dropped" { 9 } else { 0 } {
-        let next = apply_once(&out, a, true);
+        let next = apply_once(&out, a, true, false);
         if next == out {
             break;
         }
         out = next;
     }
-    apply_once(&out, a, false)
+    apply_once(&out, a, false, false)
 }
-/// With `twice` only in templates that have the parameter more than once.
-fn apply_once(t: &str, a: &Action, twice: bool) -> String {
+/// With `twice` only in templates that have the parameter more than once, with `first` only in the first template.
+fn apply_once(t: &str, a: &Action, twice: bool, first: bool) -> String {
     let mut out = t.to_string();
     if a.template.trim().is_empty() {
         return out;
@@ -295,7 +331,8 @@ fn apply_once(t: &str, a: &Action, twice: bool) -> String {
     };
     let mut every = look(t);
     let mut parse_again = false;
-    for k in (0..every.len()).rev() {
+    let many = every.len().min(if first { 1 } else { usize::MAX });
+    for k in (0..many).rev() {
         // From back to front, so usually a step does not shift what is still to come.
         if std::mem::take(&mut parse_again) {
             every = look(&out);
@@ -355,7 +392,7 @@ fn apply_once(t: &str, a: &Action, twice: bool) -> String {
                     let b = p.after_is.unwrap_or(p.begin);
                     let raw = &out[b..p.end];
                     (a.action == "param_set" || raw.trim().is_empty())
-                        .then(|| (b..p.end, value(raw, w)))
+                        .then(|| (b..p.end, value(raw, &fitting(p, w))))
                 }
                 None => {
                     let slot = s.end - 2;

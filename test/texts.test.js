@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileText } from '../src/filetext.js';
 import { linkAt } from '../src/linkat.js';
+import { placeNow } from '../src/place.js';
 import { singular, singularEnglish } from '../src/singular.js';
 
 test('one thing is singular', () => {
@@ -19,6 +20,15 @@ test('links to other wikis', () => {
   assert.deepEqual(['[[:en:Ghent]]', '[[commons:Gent]]', '[[wikt:gent]]', '[[Gent]]', '[[Alien: Isolation]]', '[[Categorie:Gent]]'].map(other), [true, true, true, false, false, false]);
 });
 
+test('a piece of the text after typing elsewhere', () => {
+  const t = 'Een {{X}} twee', now = (is) => placeNow(t, is, 4, 9);
+  assert.deepEqual(now(t), [4, 9]);
+  assert.deepEqual(now('Nog een. ' + t), [13, 18]);
+  assert.deepEqual(now(t + '.'), [4, 9]);
+  assert.deepEqual(now('Een {{X}}! twee'), [4, 9]);
+  assert.equal(now('Een {{Y}} twee'), null);
+  assert.deepEqual(placeNow('ab', 'xab', 1, 1), [2, 2]);
+});
 test('files in other character sets', async () => {
   const read = (...b) => fileText(new Blob([new Uint8Array(b)]));
   assert.equal(await read(0x43, 0xe9), 'Cé');

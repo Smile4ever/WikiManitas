@@ -1,11 +1,5 @@
 //! Help with filling in templates: parameters from the documentation (TemplateData) or from the template's code.
-use crate::{
-    scan,
-    state::AppState,
-    templates::{self, Action},
-    wiki::Wiki,
-    Res,
-};
+use crate::{scan, state::AppState, templates, wiki::Wiki, Res};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
@@ -244,8 +238,9 @@ pub fn build(old: &str, name: &str, values: &[(String, String)], block: bool) ->
             .map(|(n, w)| {
                 let w = w.trim();
                 if n.parse::<usize>().is_ok_and(|x| x == nr + 1) {
-                    nr += 1;
+                    // With a number for this one, those after it need theirs as well.
                     if !w.contains('=') {
+                        nr += 1;
                         return w.to_string();
                     }
                 }
@@ -275,15 +270,7 @@ pub fn build(old: &str, name: &str, values: &[(String, String)], block: bool) ->
             .rfind(|p| p.name == *n)
             .map(|p| old[p.after_is.unwrap_or(p.begin)..p.end].trim());
         if now.unwrap_or("") != w.trim() {
-            out = templates::apply(
-                &out,
-                &Action {
-                    template: s.name.clone(),
-                    action: "param_set".into(),
-                    param: n.clone(),
-                    value: w.clone(),
-                },
-            );
+            out = templates::set_in_first(&out, n, w);
         }
     }
     out
@@ -414,6 +401,31 @@ mod tests {
     use serde_json::json;
     fn w(v: &[(&str, &str)]) -> Vec<(String, String)> {
         v.iter().map(|x| (x.0.into(), x.1.into())).collect()
+    }
+    #[test]
+    fn equals_signs_and_nested_templates() {
+        let v = |x: &[(&str, &str)]| -> Vec<(String, String)> {
+            x.iter()
+                .map(|(a, b)| (a.to_string(), b.to_string()))
+                .collect()
+        };
+        assert_eq!(
+            build("", "X", &v(&[("1", "a=b"), ("2", "c")]), false),
+            "{{X |1=a=b |2=c}}"
+        );
+        assert_eq!(
+            build(
+                "{{X|a|c}}",
+                "X",
+                &v(&[("1", "a=b [[d]] {{e|f=g}}"), ("2", "c")]),
+                false
+            ),
+            "{{X|a{{=}}b [[d]] {{e|f=g}}|c}}"
+        );
+        assert_eq!(
+            build("{{X|p=1|q={{X|p=2}}}}", "X", &v(&[("p", "3")]), false),
+            "{{X|p=3|q={{X|p=2}}}}"
+        );
     }
     #[test]
     fn reads_documentation_and_code() {
