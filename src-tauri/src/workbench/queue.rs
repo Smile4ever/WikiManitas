@@ -38,20 +38,26 @@ pub(super) async fn calculate(
 }
 
 /// The caller holds the running task.
-pub(super) async fn propose(app: &AppHandle, s: &AppState, id: i64, target: usize) -> Res<String> {
-    let settings = settings_for_task(s, id)?;
-    let t = fitting(task(s, id)?, &settings);
+pub(super) async fn propose(
+    app: &AppHandle,
+    state: &AppState,
+    id: i64,
+    target: usize,
+) -> Res<String> {
+    let settings = settings_for_task(state, id)?;
+    let t = fitting(task(state, id)?, &settings);
     let ai = if t.ai_instruction.trim().is_empty() && !(t.dp && t.dp_ai) {
         None
     } else {
-        Some(Assistant::new(&settings, &s.workdir)?)
+        Some(Assistant::new(&settings, &state.workdir)?)
     };
     let w = Wiki::new(&settings.api_url, &settings.user)?;
     let typos = match t.typo_page.trim() {
         "" => vec![],
         title => {
             let read = || -> Res<Option<String>> {
-                s.db()
+                state
+                    .db()
                     .0
                     .query_row(
                         "SELECT rules FROM typolist WHERE title=?1",
@@ -63,7 +69,7 @@ pub(super) async fn propose(app: &AppHandle, s: &AppState, id: i64, target: usiz
             };
             if read()?.is_none() {
                 report(app, format!("Fetching spelling list {title}"), 0, 0);
-                fetch_typos(s, &settings, title).await?;
+                fetch_typos(state, &settings, title).await?;
             }
             serde_json::from_str(&read()?.unwrap_or_default()).unwrap_or_default()
         }
@@ -75,7 +81,7 @@ pub(super) async fn propose(app: &AppHandle, s: &AppState, id: i64, target: usiz
         typos,
         account: crate::preferences::account(&settings),
         earlier: if t.ai_learn && !t.ai_instruction.trim().is_empty() {
-            examples(s, id)?
+            examples(state, id)?
         } else {
             vec![]
         },
@@ -103,7 +109,7 @@ pub(super) async fn propose(app: &AppHandle, s: &AppState, id: i64, target: usiz
             50
         };
         let row: Vec<(i64, String, String, String)> = {
-            let db = s.db();
+            let db = state.db();
             let mut q = db.0.prepare("SELECT id,title,problem_note,source_row FROM page WHERE task_id=?1 AND status='waiting' ORDER BY sequence,id LIMIT ?2").map_err(db_error)?;
             let r = q
                 .query_map(params![id, count as i64], |r| {
@@ -122,11 +128,11 @@ pub(super) async fn propose(app: &AppHandle, s: &AppState, id: i64, target: usiz
         if crate::wikidata::used(&t) {
             report(app, "Fetching data from Wikidata".into(), 0, 0);
             round.wikidata =
-                crate::wikidata::items(&settings, &w, &titles, || s.stop.load(SeqCst)).await?;
+                crate::wikidata::items(&settings, &w, &titles, || state.stop.load(SeqCst)).await?;
         }
         let ai = &round.ai;
         for (pid, title, problem, source_row) in row {
-            if s.stop.load(SeqCst) {
+            if state.stop.load(SeqCst) {
                 return Ok(slot(viewed, ready, "Stopped. "));
             }
             if ready >= target {
@@ -154,12 +160,12 @@ pub(super) async fn propose(app: &AppHandle, s: &AppState, id: i64, target: usiz
             let new;
             let p = match found.get(&title) {
                 Some(_) if t.missing == "only" => {
-                    set_status(s, pid, "skipped", "This page already exists")?;
+                    set_status(state, pid, "skipped", "This page already exists")?;
                     continue;
                 }
                 Some(p) => p,
                 None if t.missing.is_empty() => {
-                    set_status(s, pid, "skipped", "Page does not exist")?;
+                    set_status(state, pid, "skipped", "Page does not exist")?;
                     continue;
                 }
                 None => {
@@ -177,13 +183,13 @@ pub(super) async fn propose(app: &AppHandle, s: &AppState, id: i64, target: usiz
             };
             let r = tokio::select! {
                 r = compute(&t, p, &problem, &source_row, &round) => r,
-                _ = async { while !s.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => continue,
+                _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => continue,
             };
-            let full = ai.as_ref().and_then(|a| a.book(s));
+            let full = ai.as_ref().and_then(|a| a.book(state));
             match r {
                 Ok(b) => {
                     ready += (b.status == "ready") as usize;
-                    save_computed(s, pid, &t, p, &b)?;
+                    save_computed(state, pid, &t, p, &b)?;
                 }
                 // With an AI error (limit, login) there is no point in going on; the page keeps waiting.
                 Err(e) if ai.is_some() => {
@@ -191,7 +197,7 @@ pub(super) async fn propose(app: &AppHandle, s: &AppState, id: i64, target: usiz
                 }
                 // Without a connection every next page would fail too.
                 Err(e) if e == crate::wiki::NO_CONNECTION => return Err(e),
-                Err(e) => set_status(s, pid, "error", &e)?,
+                Err(e) => set_status(state, pid, "error", &e)?,
             }
             if let Some(m) = full {
                 return Ok(format!("{} {m}", slot(viewed, ready, "")));
@@ -220,10 +226,15 @@ pub async fn autosave(
     r
 }
 
-pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usize) -> Res<String> {
-    let _busy = s.start()?;
-    let (t, i) = (task(s, id)?, settings_for_task(s, id)?);
-    if is_single(s, id)? || !t.ai_instruction.trim().is_empty() || t.dp {
+pub(super) async fn save_all(
+    app: &AppHandle,
+    state: &AppState,
+    id: i64,
+    target: usize,
+) -> Res<String> {
+    let _busy = state.start()?;
+    let (t, i) = (task(state, id)?, settings_for_task(state, id)?);
+    if is_single(state, id)? || !t.ai_instruction.trim().is_empty() || t.dp {
         return Err(
             "Saving automatically does not work with an AI instruction or disambiguation pages."
                 .into(),
@@ -239,7 +250,7 @@ pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usi
             format!("{saved} pages saved automatically.")
         }
     };
-    let stopped = || s.stop.load(SeqCst);
+    let stopped = || state.stop.load(SeqCst);
     let (mut saved, mut in_a_row, mut waits) = (0, 0, 0);
     // Wikipedia or the connection is gone for a while: half an hour long the app tries again every minute.
     let away = |e: &str| {
@@ -265,7 +276,7 @@ pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usi
         let end =
             std::time::Instant::now() + std::time::Duration::from_secs(if test { 2 } else { 60 });
         async move {
-            while std::time::Instant::now() < end && !s.stop.load(SeqCst) {
+            while std::time::Instant::now() < end && !state.stop.load(SeqCst) {
                 tokio::time::sleep(std::time::Duration::from_millis(150)).await;
             }
         }
@@ -274,7 +285,7 @@ pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usi
     let mut tried = std::collections::HashSet::new();
     'all: loop {
         loop {
-            let sure = certain(&s.db().0, id)?;
+            let sure = certain(&state.db().0, id)?;
             let Some(pid) = sure.into_iter().find(|x| !tried.contains(x)) else {
                 break;
             };
@@ -282,21 +293,22 @@ pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usi
                 break 'all;
             }
             // Stopping during the pause means that the next page is not saved any more.
-            while !stopped() && !i.testmode && !s.turn_in(&i).is_zero() {
-                tokio::time::sleep(s.turn_in(&i).min(std::time::Duration::from_millis(150))).await;
+            while !stopped() && !i.testmode && !state.turn_in(&i).is_zero() {
+                tokio::time::sleep(state.turn_in(&i).min(std::time::Duration::from_millis(150)))
+                    .await;
             }
             if stopped() {
                 break 'all;
             }
             // Test mode was switched on or off meanwhile: what was agreed at the start no longer holds.
-            if settings_for_task(s, id)?.testmode != i.testmode {
+            if settings_for_task(state, id)?.testmode != i.testmode {
                 return Err(format!(
                     "Stopped. {} Test mode was changed during the work.",
                     line(saved)
                 ));
             }
             tried.insert(pid);
-            let p = fetch(s, pid)?;
+            let p = fetch(state, pid)?;
             report(
                 app,
                 format!("Saving automatically: {}", p.row.title),
@@ -305,7 +317,7 @@ pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usi
             );
             match approve(
                 app,
-                s,
+                state,
                 pid,
                 p.updated.clone(),
                 p.summary,
@@ -324,7 +336,8 @@ pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usi
                 Err(e) => {
                     in_a_row += 1;
                     let all = e.contains(crate::wiki::NO_CONNECTION)
-                        || s.stopswitch
+                        || state
+                            .stopswitch
                             .lock()
                             .unwrap_or_else(|e| e.into_inner())
                             .is_some();
@@ -334,11 +347,11 @@ pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usi
                 }
             }
         }
-        if stopped() || saved >= target || count(&s.db().0, id, "waiting")? == 0 {
+        if stopped() || saved >= target || count(&state.db().0, id, "waiting")? == 0 {
             break;
         }
         // In small groups, so that little time passes between reading and saving.
-        match propose(app, s, id, (target - saved).min(25)).await {
+        match propose(app, state, id, (target - saved).min(25)).await {
             Ok(_) => {}
             Err(e) if away(&e) && waits < 30 => {
                 waits += 1;
@@ -347,7 +360,7 @@ pub(super) async fn save_all(app: &AppHandle, s: &AppState, id: i64, target: usi
             Err(e) => return Err(format!("Stopped. {} {e}", line(saved))),
         }
     }
-    let left = count(&s.db().0, id, "ready")?;
+    let left = count(&state.db().0, id, "ready")?;
     Ok(format!(
         "{}{}{}",
         if stopped() { "Stopped. " } else { "" },

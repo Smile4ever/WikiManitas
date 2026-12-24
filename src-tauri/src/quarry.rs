@@ -493,8 +493,13 @@ impl Source {
         )
     }
     /// Checks first that the run is complete: Quarry also hands out half a table.
-    pub async fn fetch(&self, w: &Wiki, settings: &Settings, page: &str) -> Res<(Vec<Row>, usize)> {
-        let about = self.info(w, settings).await?;
+    pub async fn fetch(
+        &self,
+        wiki: &Wiki,
+        settings: &Settings,
+        page: &str,
+    ) -> Res<(Vec<Row>, usize)> {
+        let about = self.info(wiki, settings).await?;
         if about
             .tables
             .get(self.table)
@@ -502,7 +507,7 @@ impl Source {
         {
             return Err("This result has more than 200000 rows. Add a LIMIT to the query.".into());
         }
-        let v = w
+        let v = wiki
             .quarry(&format!(
                 "{}/{}/json",
                 self.path(),

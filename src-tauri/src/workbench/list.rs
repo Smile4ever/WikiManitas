@@ -206,16 +206,16 @@ pub(super) fn several(kind: &str, value: &str) -> Vec<String> {
     }
 }
 
-pub(super) fn combine(s: &AppState, id: i64, titles: &[String], mode: &str) -> Res<String> {
+pub(super) fn combine(state: &AppState, id: i64, titles: &[String], mode: &str) -> Res<String> {
     if mode == "add" {
-        let n = add_titles_to(s, id, titles)?;
+        let n = add_titles_to(state, id, titles)?;
         return Ok(format!(
             "{} pages found, {n} new in the list.",
             titles.len()
         ));
     }
     let set: std::collections::HashSet<&str> = titles.iter().map(|t| t.as_str()).collect();
-    let n = remove_where(s, id, |t| set.contains(t) != (mode == "keep"))?;
+    let n = remove_where(state, id, |t| set.contains(t) != (mode == "keep"))?;
     Ok(format!(
         "{} pages compared, {n} removed from the list.",
         titles.len()

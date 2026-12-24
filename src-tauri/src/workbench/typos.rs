@@ -34,10 +34,10 @@ pub(super) fn typokey(settings: &crate::db::Settings, title: &str) -> String {
 
 pub(super) async fn fetch_typos(
     state: &AppState,
-    i: &crate::db::Settings,
+    settings: &crate::db::Settings,
     title: &str,
 ) -> Res<(usize, usize)> {
-    let p = Wiki::new(&i.api_url, &i.user)?
+    let p = Wiki::new(&settings.api_url, &settings.user)?
         .pages(&[title.to_string()])
         .await?
         .into_iter()
@@ -63,7 +63,7 @@ pub(super) async fn fetch_typos(
         .execute(
             "INSERT OR REPLACE INTO typolist VALUES(?1,?2,?3,date('now','localtime'))",
             params![
-                typokey(i, title),
+                typokey(settings, title),
                 serde_json::to_string(&good).map_err(db_error)?,
                 good.len() as i64
             ],

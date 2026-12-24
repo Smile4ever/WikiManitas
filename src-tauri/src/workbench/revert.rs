@@ -61,15 +61,16 @@ pub async fn task_revert(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     }
 }
 
-pub(super) async fn revert_page(s: &AppState, id: i64) -> Res<String> {
-    let p = fetch(s, id)?;
-    let pid: Option<i64> = s
+pub(super) async fn revert_page(state: &AppState, id: i64) -> Res<String> {
+    let p = fetch(state, id)?;
+    let pid: Option<i64> = state
         .db()
         .0
         .query_row("SELECT page_id FROM page WHERE id=?1", [id], |r| r.get(0))
         .map_err(db_error)?;
     if p.old.is_empty()
-        && s.db()
+        && state
+            .db()
             .0
             .query_row(
                 "SELECT coalesce(revision,1)=0 FROM page WHERE id=?1",
@@ -91,17 +92,17 @@ pub(super) async fn revert_page(s: &AppState, id: i64) -> Res<String> {
         return Err("Only a published edit can be reverted.".into());
     };
     match crate::sentences::reverting(
-        s,
-        settings_for_task(s, p.row.task_id)?,
+        state,
+        settings_for_task(state, p.row.task_id)?,
         pid,
         rev,
         &p.summary,
-        is_single(s, p.row.task_id)?,
+        is_single(state, p.row.task_id)?,
     )
     .await?
     {
         Storage::Succeeded(r) => {
-            s.db().0.execute("UPDATE page SET status='reverted',new_revision=?2,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, r]).map_err(db_error)?;
+            state.db().0.execute("UPDATE page SET status='reverted',new_revision=?2,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, r]).map_err(db_error)?;
             Ok(format!("{}: reverted.", p.row.title))
         }
         Storage::Conflict(m) => Err(format!("{}: {m}", p.row.title)),

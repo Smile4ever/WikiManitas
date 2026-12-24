@@ -286,13 +286,14 @@ pub(super) fn save_computed(
 }
 
 /// The rules of a task and its spelling list, for work without the wiki.
-pub fn dry(s: &AppState, id: i64) -> Res<(Task, Vec<Rule>)> {
-    let settings = settings_for_task(s, id)?;
-    let t = fitting(task(s, id)?, &settings);
+pub fn dry(state: &AppState, id: i64) -> Res<(Task, Vec<Rule>)> {
+    let settings = settings_for_task(state, id)?;
+    let t = fitting(task(state, id)?, &settings);
     let typos = if t.typo_page.trim().is_empty() {
         None
     } else {
-        s.db()
+        state
+            .db()
             .0
             .query_row(
                 "SELECT rules FROM typolist WHERE title=?1",

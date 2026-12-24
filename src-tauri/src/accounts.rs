@@ -244,8 +244,9 @@ pub async fn account_oauth(
     ready: String,
     failed: String,
 ) -> Res<String> {
-    let i = state.db().settings()?;
-    let a = oauth::Attempt::new(&oauth::base(&i.api_url)?, &oauth::client(&i)).await?;
+    let settings = state.db().settings()?;
+    let a =
+        oauth::Attempt::new(&oauth::base(&settings.api_url)?, &oauth::client(&settings)).await?;
     let (send, stopped) = tokio::sync::oneshot::channel();
     // Dropping the previous one stops an attempt that was still waiting.
     *state.login.lock().unwrap_or_else(|e| e.into_inner()) = Some(send);
@@ -262,7 +263,7 @@ pub async fn account_oauth(
         _ = stopped => return Err(STOPPED.into()),
     };
     // Which account it is becomes clear only now: it is the one that was logged in in the browser.
-    let who = Wiki::allowed(&i.api_url, "", t.access.clone())?
+    let who = Wiki::allowed(&settings.api_url, "", t.access.clone())?
         .whoami()
         .await?;
     let login = oauth::login_for(&who);
@@ -274,10 +275,10 @@ pub async fn account_oauth(
     }
     {
         let db = state.db();
-        let mut i = db.settings()?;
-        take_roles(&mut i, &login);
-        add(&mut i, &login);
-        db.save_settings(&i)?;
+        let mut settings = db.settings()?;
+        take_roles(&mut settings, &login);
+        add(&mut settings, &login);
+        db.save_settings(&settings)?;
     }
     if let Some(v) = app.get_webview_window("main") {
         let _ = v.set_focus();
@@ -293,13 +294,13 @@ pub fn account_oauth_stop(state: State<AppState>) {
 /// Can the app log in with this account right now?
 #[tauri::command]
 pub async fn account_check(state: State<'_, AppState>, login: String) -> Res<()> {
-    let i = state.db().settings()?;
-    let i = Settings {
-        main: login == i.mainuser.trim(),
+    let settings = state.db().settings()?;
+    let settings = Settings {
+        main: login == settings.mainuser.trim(),
         user: login,
-        ..i
+        ..settings
     };
-    state.logged_in(&i).await.map(|_| ())
+    state.logged_in(&settings).await.map(|_| ())
 }
 
 /// Chooses the account for edits by hand, or for bot edits.

@@ -6,12 +6,16 @@ use rusqlite::OptionalExtension;
 use tauri::State;
 
 /// Removes pages that have not been reviewed yet.
-pub(super) fn remove_where(s: &AppState, id: i64, dropped: impl Fn(&str) -> bool) -> Res<usize> {
-    remove_from(s, id, "'waiting','ready','skipped','error'", dropped)
+pub(super) fn remove_where(
+    state: &AppState,
+    id: i64,
+    dropped: impl Fn(&str) -> bool,
+) -> Res<usize> {
+    remove_from(state, id, "'waiting','ready','skipped','error'", dropped)
 }
 
-pub fn remove_waiting(s: &AppState, id: i64, dropped: impl Fn(&str) -> bool) -> Res<usize> {
-    remove_from(s, id, "'waiting'", dropped)
+pub fn remove_waiting(state: &AppState, id: i64, dropped: impl Fn(&str) -> bool) -> Res<usize> {
+    remove_from(state, id, "'waiting'", dropped)
 }
 
 pub(super) fn remove_from(

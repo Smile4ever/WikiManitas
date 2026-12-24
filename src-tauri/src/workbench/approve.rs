@@ -25,20 +25,24 @@ pub async fn page_approve(
 
 pub(super) async fn approve(
     app: &AppHandle,
-    s: &AppState,
+    state: &AppState,
     id: i64,
     text: String,
     summary: String,
     minor: bool,
     computed: String,
 ) -> Res<String> {
-    let p = fetch(s, id)?;
+    let p = fetch(state, id)?;
     let title = p.row.title.clone();
-    let single = is_single(s, p.row.task_id)?;
-    let i = settings_for_task(s, p.row.task_id)?;
-    let i = if single { i.as_main_account() } else { i };
-    if !i.testmode && !single {
-        i.bot_allowed()?;
+    let single = is_single(state, p.row.task_id)?;
+    let settings = settings_for_task(state, p.row.task_id)?;
+    let settings = if single {
+        settings.as_main_account()
+    } else {
+        settings
+    };
+    if !settings.testmode && !single {
+        settings.bot_allowed()?;
     }
     if text.trim().is_empty() || text == p.old {
         return Err("The new text is empty or the same as the old one.".into());
@@ -47,25 +51,26 @@ pub(super) async fn approve(
         return Err("Fill in an edit summary.".into());
     }
     // Claims the page in one step, so that a double click does not save twice.
-    let n = s.db().0.execute("UPDATE page SET status='saving',dp='[]',draft='',adjusted=max(adjusted,?5),computed=CASE WHEN ?5=1 THEN ?6 ELSE computed END,updated=?2,summary=?3,minor=?4,changed=CURRENT_TIMESTAMP WHERE id=?1 AND status IN ('ready','trial')",
+    let n = state.db().0.execute("UPDATE page SET status='saving',dp='[]',draft='',adjusted=max(adjusted,?5),computed=CASE WHEN ?5=1 THEN ?6 ELSE computed END,updated=?2,summary=?3,minor=?4,changed=CURRENT_TIMESTAMP WHERE id=?1 AND status IN ('ready','trial')",
         params![id, text, summary.trim(), minor, text != computed, computed]).map_err(db_error)?;
     if n == 0 {
         return Err("This page has already been handled.".into());
     }
-    if i.testmode {
-        set_status(s, id, "trial", "")?;
+    if settings.testmode {
+        set_status(state, id, "trial", "")?;
         return Ok(format!("{title}: approved in test mode, not published."));
     }
-    let r = skip_op(s, &i, id, &text, summary.trim(), minor).await;
+    let r = skip_op(state, &settings, id, &text, summary.trim(), minor).await;
     let out = match r {
         Ok(Storage::Succeeded(rev)) => {
-            s.db().0.execute("UPDATE page SET status='published',reason='',new_revision=?2,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, rev]).map_err(db_error)?;
+            state.db().0.execute("UPDATE page SET status='published',reason='',new_revision=?2,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, rev]).map_err(db_error)?;
             Ok(format!("{title}: published."))
         }
         Ok(Storage::Conflict(m)) => {
             // The problem list itself must not go through the rules of the task.
             if p.row.is_list {
-                s.db()
+                state
+                    .db()
                     .0
                     .execute("DELETE FROM page WHERE id=?1", [id])
                     .map_err(db_error)?;
@@ -76,7 +81,7 @@ pub(super) async fn approve(
             }
             // Never throw away your own text: compare it with the newest revision and let the user merge.
             if single {
-                let now = Wiki::new(&i.api_url, &i.user)?
+                let now = Wiki::new(&settings.api_url, &settings.user)?
                     .pages(std::slice::from_ref(&title))
                     .await
                     .ok()
@@ -89,15 +94,15 @@ pub(super) async fn approve(
                     })
                     .filter(|x| x.1 != x.0.text)
                 {
-                    s.db().0.execute("UPDATE page SET status='ready',old=?2,updated=?3,revision=?4,notes=?5,page_id=?6 WHERE id=?1", params![id, now.text, both, now.revision, json!([both_note(&now.author)]).to_string(), now.id]).map_err(db_error)?;
+                    state.db().0.execute("UPDATE page SET status='ready',old=?2,updated=?3,revision=?4,notes=?5,page_id=?6 WHERE id=?1", params![id, now.text, both, now.revision, json!([both_note(&now.author)]).to_string(), now.id]).map_err(db_error)?;
                     let _ = app.emit("refreshed", ());
                     return Err(format!("{title}: {m} Nothing was saved yet. Both edits are in your text now: check it and publish again."));
                 }
                 if let Some((_, now)) = now {
-                    s.db().0.execute("UPDATE page SET status='ready',old=?2,revision=?3,notes=?4,page_id=?5 WHERE id=?1", params![id, now.text, now.revision,
+                    state.db().0.execute("UPDATE page SET status='ready',old=?2,revision=?3,notes=?4,page_id=?5 WHERE id=?1", params![id, now.text, now.revision,
                         json!([format!("{} edited this page in the meantime. The comparison now uses the newest revision: what is on the left and missing on the right will be lost unless you copy it.", if now.author.is_empty() { "Somebody" } else { &now.author })]).to_string(), now.id]).map_err(db_error)?;
                 } else {
-                    set_status(s, id, "ready", &m)?;
+                    set_status(state, id, "ready", &m)?;
                 }
                 let _ = app.emit("refreshed", ());
                 return Err(format!(
@@ -105,11 +110,11 @@ pub(super) async fn approve(
                 ));
             }
             // Have it computed again: the rules then work on the newest revision.
-            set_status(s, id, "waiting", &m)?;
+            set_status(state, id, "waiting", &m)?;
             Err(format!("{title}: {m} The page is back in the queue."))
         }
         Err(e) => {
-            set_status(s, id, "ready", &e)?;
+            set_status(state, id, "ready", &e)?;
             Err(format!("{title}: {e}"))
         }
     };
@@ -204,15 +209,15 @@ pub(super) async fn make_new(
 }
 
 pub(super) async fn skip_op(
-    s: &AppState,
-    i: &crate::db::Settings,
+    state: &AppState,
+    settings: &crate::db::Settings,
     id: i64,
     text: &str,
     summary: &str,
     minor: bool,
 ) -> Res<Storage> {
-    let _slot = s.saving.lock().await;
-    let (pid, rev, title): (i64, i64, String) = s
+    let _slot = state.saving.lock().await;
+    let (pid, rev, title): (i64, i64, String) = state
         .db()
         .0
         .query_row(
@@ -221,23 +226,24 @@ pub(super) async fn skip_op(
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .map_err(db_error)?;
-    s.verify_stopswitch(i, s.logged_in(i).await?.as_ref())
+    state
+        .verify_stopswitch(settings, state.logged_in(settings).await?.as_ref())
         .await?;
-    s.wait_turn(i).await;
+    state.wait_turn(settings).await;
     if pid == 0 {
-        return make_new(s, i, id, &title, text, summary).await;
+        return make_new(state, settings, id, &title, text, summary).await;
     }
-    let r = s
-        .logged_in(i)
+    let r = state
+        .logged_in(settings)
         .await?
-        .edit_page(pid, rev, text, summary, minor, i.botflag)
+        .edit_page(pid, rev, text, summary, minor, settings.botflag)
         .await;
     if matches!(&r, Err(e) if e == SESSION_EXPIRED) {
-        s.session.lock().await.clear();
-        return s
-            .logged_in(i)
+        state.session.lock().await.clear();
+        return state
+            .logged_in(settings)
             .await?
-            .edit_page(pid, rev, text, summary, minor, i.botflag)
+            .edit_page(pid, rev, text, summary, minor, settings.botflag)
             .await;
     }
     r

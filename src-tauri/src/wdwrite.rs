@@ -497,11 +497,11 @@ pub struct Property {
     unit: String,
     source_needed: bool,
 }
-async fn property(i: &Settings, p: &str) -> Res<Property> {
+async fn property(settings: &Settings, p: &str) -> Res<Property> {
     if !(p.len() > 1 && p.starts_with('P') && p[1..].bytes().all(|b| b.is_ascii_digit())) {
         return Err("First choose a property.".into());
     }
-    let e = read(i, p, "labels|datatype").await?;
+    let e = read(settings, p, "labels|datatype").await?;
     let datatype = e["datatype"].as_str().unwrap_or("").to_string();
     let name = Some(wikidata::text(&e, "labels", "nl"))
         .filter(|n| !n.is_empty())

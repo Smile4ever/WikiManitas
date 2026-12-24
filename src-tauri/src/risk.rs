@@ -141,8 +141,8 @@ pub async fn rule_risk(
     crate::progress::finished(&app);
     r
 }
-async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
-    let settings = settings_for_task(s, id)?;
+async fn risk(state: &AppState, id: i64, config: Task) -> Res<Value> {
+    let settings = settings_for_task(state, id)?;
     let t = fitting(config, &settings);
     let mut tried: Vec<Tried> = t
         .rules
@@ -172,10 +172,10 @@ async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
             searches: 0,
             ..settings.clone()
         },
-        &s.workdir,
+        &state.workdir,
     )?;
     let titles: Vec<String> = {
-        let db = s.db();
+        let db = state.db();
         let f = |e: rusqlite::Error| e.to_string();
         let mut q = db.0.prepare("SELECT title FROM page WHERE task_id=?1 AND is_list=0 ORDER BY status='waiting' DESC, random() LIMIT ?2").map_err(f)?;
         let r = q
@@ -232,7 +232,7 @@ async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
             &schema(),
         )
         .await;
-    ai.book(s);
+    ai.book(state);
     let v = r?.0;
     Ok(
         json!({"looked": looked, "left_out": left_out, "comment": v["comment"].as_str().unwrap_or("").trim(), "usage": ai.usage_line(), "rules": judged(&t, &tried, &v)}),
