@@ -173,7 +173,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `merge.rs` | puts two edits of the same text together, if they are in different places |
 | `ideas.rs` | subjects for new articles: wish lists and other languages |
 | `article.rs`, `translate.rs`, `assessment.rs` | new article, translating, assessing |
-| `wikidata.rs`, `wdwrite.rs` | reading Wikidata; writing, reverting and comparing |
+| `wikidata.rs`, `wdwrite.rs`, `wditem.rs` | reading Wikidata; writing, reverting and comparing; one whole item, of which everything the user did not touch goes back unchanged |
 | `sentences.rs`, `scan.rs`, `source.rs`, `proposal.rs` | outdated sentences and protected parts; checking quotes, footnotes and warnings |
 | `wiki/` | the MediaWiki API: `login.rs`, `lists.rs`, `pages.rs` (reading), `save.rs`, `history.rs`, `services.rs` |
 | `assistant.rs` | picks the AI route and keeps count of the usage |

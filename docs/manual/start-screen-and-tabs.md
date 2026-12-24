@@ -91,7 +91,7 @@ javascript:location.href='wikimanitas://open?url='+encodeURIComponent(location.h
 Click that bookmark on a wiki page. The first time, your browser asks whether it may open WikiManitas. The page opens in a new tab of the app, or in the tab where it is open already. If the app is closed, it starts.
 
 - It only opens the page. Nothing is saved until you do that yourself.
-- The wiki must be in your [list of wikis](#other-wikis).
+- The wiki must be in your [list of wikis](#other-wikis). An item of Wikidata always opens, in the [item editor](wikidata.md#opening-a-whole-item).
 - You need the installer for Windows, the app for macOS, or the `.deb` or `.rpm` for Linux. The browser does not find the AppImage, and this does not work on Android.
 
 ## Other wikis

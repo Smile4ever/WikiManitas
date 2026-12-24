@@ -475,6 +475,32 @@ def statements():
     a.fill("The new item is a", "human"); a.click("human"); a.shot("u5-nieuw-item"); a.click("Create new item"); a.click("Create new item"); assert len(a.edits()) == n, "a double click makes nothing"; a.click("Yes, does not exist"); a.text("Q300: new item"); d = json.loads(a.edits()[-1]["data"]); print(d); assert d["claims"][0]["mainsnak"]["datavalue"]["value"]["id"] == "Q5"
     a.newtab("Log"); a.text("new item for Damme"); a.close()
 
+def items():
+    """A whole item of Wikidata: names, statements and pages on wikis."""
+    a = App(begin=None, testmode=False, mainuser="Hoofd@x"); sent = lambda: json.loads(a.edits()[-1]["data"])
+    a.fill("Open a page to edit it", "https://www.wikidata.org/wiki/Q100"); a.click("Open"); a.text("inwonertal"); a.text("Preferred"); a.text("Sources (1)"); assert "Ghent" in a.tabs(), a.tabs(); a.shot("w1-item")
+    value = lambda l: a.js("return document.querySelector('[aria-label=' + JSON.stringify(arguments[0]) + ']').value", l)
+    assert value("Also known as (nl)") == "Arteveldestad" and value("Label (en)") == "Ghent"
+    # names: only what changed goes to Wikidata, and it stays when you switch tabs
+    a.fill("Also known as (nl)", "Arteveldestad | Gand"); a.click("+"); a.tab("Ghent"); a.wait("!!document.querySelector('[aria-label=\"Also known as (nl)\"]')", "back"); assert value("Also known as (nl)") == "Arteveldestad | Gand"
+    a.click("Save"); a.text("Q100: saved on Wikidata."); assert sent() == {"aliases": {"nl": [{"language": "nl", "value": "Arteveldestad"}, {"language": "nl", "value": "Gand"}]}}, sent()
+    # a statement: a new amount, the date and the source go back as they were
+    label = a.js("return [...document.querySelectorAll('button[aria-label^=\"Edit inwonertal\"]')][0].getAttribute('aria-label')"); print(label)
+    a.js("document.querySelector('button[aria-label^=\"Edit inwonertal\"]').click()"); a.text("Add qualifier"); a.fill("inwonertal", "270.000"); a.click("Save"); a.text("Does 270.000 have thousands or decimals"); a.fill("inwonertal", "270000"); a.shot("w2-statement"); a.click("Save"); a.wait("!document.body.innerText.includes('Add qualifier')", "saved")
+    c = sent()["claims"][0]; print(c); assert c["id"] == "Q100$1" and c["rank"] == "preferred" and c["mainsnak"]["datavalue"]["value"] == {"amount": "+270000", "unit": "1"} and c["qualifiers"]["P585"][0]["datavalue"]["value"]["time"] == "+2024-01-01T00:00:00Z" and c["references"][0]["snaks"]["P1476"][0]["datavalue"]["value"]["text"] == "Gent in cijfers"
+    # a new value needs a source
+    n = len(a.edits()); a.click("Add statement"); a.fill("Property", "inwoner"); a.click("inwonertal"); a.text("Rank"); a.fill("inwonertal", "12"); a.click("Save"); a.text("Give a source."); assert len(a.edits()) == n
+    a.click("Add source"); a.text("Source 1"); a.fill("reference URL", "https://nl.wikipedia.org/wiki/Gent"); a.click("Save"); a.text("are not sources"); a.fill("reference URL", "https://stad.gent/x"); a.click("Save"); a.wait("!document.body.innerText.includes('Add qualifier')", "added")
+    c = sent()["claims"][0]; assert "id" not in c and c["references"][0]["snaks-order"] == ["P854", "P813"] and c["references"][0]["snaks"]["P813"][0]["datavalue"]["value"]["precision"] == 11, c
+    # removing asks first
+    a.js("[...[...document.querySelectorAll('.claim')].find(c=>c.innerText.includes('Mathias')).querySelectorAll('button')].find(b=>b.innerText.trim()==='Remove').click()"); a.click("Yes, remove"); a.wait("!document.body.innerText.includes('Mathias')", "removed"); assert sent() == {"claims": [{"id": "Q100$P6-0", "remove": ""}]}
+    # a page on a wiki
+    a.unfold(); a.click("Add page"); a.fill("Wiki", "dewiki"); a.fill("Title of the page", "Gent"); a.js("[...document.querySelectorAll('form.line button')].find(b=>b.innerText.trim()==='Save').click()"); a.wait("[...document.querySelectorAll('.links th')].some(x=>x.innerText==='dewiki')", "link"); assert sent()["sitelinks"] == {"dewiki": {"site": "dewiki", "title": "Gent"}}; a.shot("w3-links")
+    # to another item, and test mode changes nothing
+    a.click("België"); a.wait("document.querySelector('h2').innerText==='België'", "other item"); n = len(a.edits()); a.fill("Label (en)", "Belgium")
+    a.click("Save"); a.text("Q31: saved"); assert len(a.edits()) == n + 1; a.close()
+    a = App(begin="Wikidata", testmode=True); a.fill("Open an item", "Damme"); a.click("Damme"); a.wait("document.querySelector('h2')?.innerText==='Damme'||document.querySelector('h2')?.innerText==='Q200'", "item"); a.fill("Label (en)", "Damme!"); a.click("Save (test)"); a.text("Test mode: Q200 was not changed."); assert a.edits() == [] and a.js("return document.querySelector('[aria-label=\"Label (en)\"]').value") == "Damme!"; a.close()
+
 def new_page():
     a = App(begin="Edit a single page", testmode=False, mainuser="Hoofd@x")
     a.fill("Title or address", "gloednieuw onderwerp"); a.click("Open page"); a.text("gloednieuw onderwerp does not exist yet."); a.text("Start new article"); a.fill("Title or address", "Wikipedia:gloednieuw onderwerp"); a.click("Open page"); a.click("Create new page"); a.wait("!!document.querySelector('textarea')", "bewerkveld")
@@ -814,6 +840,7 @@ def handing_over():
     again(link("https://nl.m.wikipedia.org/w/index.php?title=Brugge&action=edit")); a.wait("[...document.querySelectorAll('.tab .name')].some(x=>x.innerText.trim()==='Brugge')", "second page"); n = len(a.tabs())
     again(link("https://nl.wikipedia.org/wiki/Gent")); a.wait("document.querySelector('.tab[data-active=true]').innerText.includes('Gent')", "back to the first page"); assert len(a.tabs()) == n, a.tabs()
     again(link("https://de.wikipedia.org/wiki/Gent")); a.text("de.wikipedia.org is not in your list of wikis"); assert len(a.tabs()) == n
+    again(link("https://www.wikidata.org/wiki/Q100")); a.text("Open on Wikidata"); a.click("+"); n += 2
     again(link("https://example.org/wiki/Gent")); a.text("This is not the address of a page on a wiki."); assert len(a.tabs()) == n and a.edits() == []
     a.close()
 
@@ -855,7 +882,7 @@ if __name__ == "__main__":
     if sys.argv[1:]: [globals()[n]() for n in sys.argv[1:]]; print("CHOSEN TESTS PASSED"); sys.exit()
     # All tests run, also after a failure, so that one run shows everything that is wrong.
     failed = []
-    for test in [editor, screens, handing_over, welcome, testmode, recover, automatic, parity, backups, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, problemlist, keyboard, further, fresh, workbench, comfort, ailanguage, sentences_all, updates, message, merging]:
+    for test in [editor, screens, handing_over, welcome, testmode, recover, automatic, parity, backups, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, items, problemlist, keyboard, further, fresh, workbench, comfort, ailanguage, sentences_all, updates, message, merging]:
         try: test(); print("OK", test.__name__, flush=True)
         except Exception:
             failed.append(test.__name__); traceback.print_exc(); print("FAILED", test.__name__, flush=True)

@@ -51,6 +51,18 @@ WD["Q100"]["claims"]["P1082"][0].update(qualifiers={"P585": _w({"time": "+2024-0
 WD["Q100"]["claims"]["P6"] = [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"type": "wikibase-entityid", "value": {"id": "Q400"}}}, "references": [{"snaks": {"P143": _w({"id": "Q10000"})}}]}]
 WD["Q100"]["claims"]["P1082"][0]["id"] = "Q100$1"
 for _c in WD["Q100"]["claims"]["P1082"]: _c["mainsnak"]["property"] = "P1082"
+WD["Q100"]["aliases"] = {"nl": [{"language": "nl", "value": "Arteveldestad"}]}
+WD.update({"P854": {"datatype": "url", "labels": {"en": {"value": "reference URL"}}}, "P813": {"datatype": "time", "labels": {"en": {"value": "retrieved"}}}, "P585": {"datatype": "time", "labels": {"en": {"value": "point in time"}}}})
+def _name(claims):
+    """As on Wikidata, every statement has a number and every value a hash and a datatype."""
+    for p, l in claims.items():
+        for n, c in enumerate(l):
+            c.setdefault("id", f"Q100${p}-{n}"); c["mainsnak"]["property"] = p
+            for k, s in [(p, c["mainsnak"])] + [(k, s) for m in [c.get("qualifiers", {})] + [r["snaks"] for r in c.get("references", [])] for k, v in m.items() for s in v]:
+                s["property"] = k; d = s.get("datavalue")
+                if d and "type" not in d: d["type"] = "string" if isinstance(d["value"], str) else {"time": "time", "text": "monolingualtext", "id": "wikibase-entityid", "amount": "quantity"}[next(x for x in d["value"] if x in ("time", "text", "id", "amount"))]
+                s.setdefault("snaktype", "value"); s.setdefault("datatype", WD.get(k, {}).get("datatype", "string")); s["hash"] = str(abs(hash(json.dumps(s.get("datavalue"), sort_keys=True) + k)))
+_name(WD["Q100"]["claims"])
 WDREV = {}; WDOUD = {}
 WDID = {"Gent": "Q100"}
 TD = {"title": "Sjabloon:Infobox plaats", "description": {"nl": "Gegevens over een plaats"}, "format": "block", "paramOrder": ["naam", "land", "inwoners", "burgemeester", "oud"], "params": {"naam": {"label": {"nl": "Naam"}, "type": "string", "required": True}, "land": {"type": "wiki-page-name", "suggested": True}, "inwoners": {"type": "number", "suggested": True, "description": {"nl": "Aantal inwoners"}}, "burgemeester": {"type": "string"}, "oud": {"deprecated": True}}}
@@ -103,10 +115,14 @@ def wd(p):
     if g("baserevid") != str(WDREV.get(i, 1000)): return {"error": {"code": "editconflict", "info": "conflict"}}
     WDOUD[i] = json.dumps(WD[i]); WDREV[i] = WDREV.get(i, 1000) + 1
     for k in ("labels", "descriptions", "sitelinks"): WD[i].setdefault(k, {}).update(d.get(k, {}))
+    for k in ("labels", "descriptions", "sitelinks"): WD[i][k] = {l: v for l, v in WD[i][k].items() if v.get("value", v.get("title"))}
+    WD[i].setdefault("aliases", {}).update(d.get("aliases", {}))
     for s in d.get("sitelinks", {}).values(): WDID[s["title"]] = i
     for c in d.get("claims", []):
+        if "remove" in c: [l.remove(x) for l in WD[i]["claims"].values() for x in l[:] if x["id"] == c["id"]]; continue
         if c.get("id"): er = WD[i]["claims"][c["mainsnak"]["property"]]; er[[x.get("id") for x in er].index(c["id"])] = c; continue
         WD[i].setdefault("claims", {}).setdefault(c["mainsnak"]["property"], []).append(c)
+    _name(WD[i].get("claims", {}))
     return {"success": 1, "entity": {"id": i, "lastrevid": WDREV[i]}}
 MESSAGE = []
 def q(p):

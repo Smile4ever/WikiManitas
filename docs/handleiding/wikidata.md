@@ -7,6 +7,7 @@
 - [Koppelen of een nieuw item maken](#koppelen-of-een-nieuw-item-maken)
 - [Vergelijken met de infobox](#vergelijken-met-de-infobox)
 - [Een uitspraak toevoegen](#een-uitspraak-toevoegen)
+- [Een heel item openen](#een-heel-item-openen)
 - [Waarden in een artikel zetten](#waarden-in-een-artikel-zetten)
 - [Botsingen en terugdraaien](#botsingen-en-terugdraaien)
 
@@ -60,7 +61,31 @@ Een bron is verplicht, behalve bij afbeeldingen, "is een", de eigen website en i
 
 Staat er al een andere waarde, dan vraagt de app of je het zeker weet: "Toch toevoegen". Bij een nieuw getal met een datum kun je "Dit is de geldende waarde: geef ze voorrang" aanvinken. De oude waarde blijft staan.
 
-Dit doe je beter op Wikidata zelf: coördinaten, datums van voor 1583 en getallen met een eenheid die de app niet kent.
+Voor coördinaten, datums van voor 1583, getallen met een andere eenheid en meer kwalificaties [open je het hele item](#een-heel-item-openen).
+
+## Een heel item openen
+
+Je ziet en wijzigt alles van een item: de namen in elke taal, de uitspraken met hun kwalificaties en bronnen, en de pagina's op wiki's. Zo open je er een:
+
+- vul een naam of nummer in bij "Een item openen" op het scherm Wikidata
+- typ het nummer, zoals `Q1296`, op het startscherm of bij "Ga naar"
+- klik op de naam van het item in de lijst of in de editor
+- [open het vanuit je browser](startscherm-en-tabbladen.md#een-pagina-openen-vanuit-je-browser)
+
+**Namen.** Je ziet de talen die je waarschijnlijk nodig hebt. "Alle talen tonen" toont de rest, en met "Taal toevoegen" voeg je er een toe. "Alle talen" is voor een naam die overal dezelfde is, zoals die van een persoon. Zet bij "Ook bekend als" een `|` tussen twee namen. Elke taal heeft een eigen knop "Opslaan".
+
+**Uitspraken.** Klik op "Bewerken" naast een waarde. Je kunt de waarde, de rang, de kwalificaties en de bronnen wijzigen. Wat je niet aanraakt, gaat precies zo terug als het was. Met "Waarde toevoegen" zet je er een bij, met "Uitspraak toevoegen" kies je eerst een eigenschap. Een nieuwe uitspraak heeft een bron nodig.
+
+- De rang "Voorkeur" betekent dat dit de huidige of beste waarde is. "Afgekeurd" is voor een waarde die een bron wel geeft, maar die fout is. Verwijder geen oude waarde die ooit klopte: geef de nieuwe "Voorkeur".
+- Schrijf een datum als `1950-05-03`, `1950-05` of `1950`. Bij een datum van voor 1583 kun je de juliaanse kalender kiezen.
+- Schrijf een getal zonder teken voor duizendtallen: `265086` of `12.5`.
+- Schrijf coördinaten als `51.0536, 3.7253`.
+
+**Pagina's op wiki's.** Hier koppel je de pagina van elke wiki, bijvoorbeeld `dewiki` en "Gent".
+
+Elke "Opslaan" is een aparte bewerking, die je vanuit het [Logboek](logboek.md) kunt terugdraaien. In proefmodus wordt niets opgeslagen en blijft staan wat je typte.
+
+Dit kan alleen op Wikidata zelf: decennia en eeuwen, datums van voor onze jaartelling, lexemen, items samenvoegen, en een item maken dat niet bij een artikel hoort.
 
 ## Waarden in een artikel zetten
 

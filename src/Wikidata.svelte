@@ -2,6 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { shared, say, call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
+  import { language } from './i18n.js';
   import Confirm from './Confirm.svelte';
   import PageFinder from './PageFinder.svelte';
   import ItemPicker from './ItemPicker.svelte';
@@ -15,6 +16,7 @@
   let tasks = $state([]);
   let task = $state(null);
   let busy = $state('');
+  let item = $state(null);
   onMount(async () => (tasks = ((await call('tasks', { wiki: '' })) ?? []).filter((t) => t.counts.waiting)));
   async function copyTitles() { const r = ((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title); tab.s.text = [...new Set([...s.text.split('\n').map((x) => x.trim()).filter(Boolean), ...r])].join('\n'); }
   async function runLong(cmd, args) {
@@ -81,6 +83,7 @@
 
 <section>
   {#if !s.rows.length}<h2>Wikidata</h2><p class="muted intro">Choose articles. The app shows which ones are not linked to Wikidata yet, or have no Dutch label or description there, and you fill in what is missing.</p>{/if}
+  <div class="item"><ItemPicker label="Open an item" {language} placeholder="Name or number, for example Q1296" bind:chosen={item} different={(x) => { item = null; open('item', { id: x.id }, x.label || x.id); }} /></div>
   <div class="heading">
     <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
     <div>
@@ -94,7 +97,7 @@
     <p><label class="show">Show<select bind:value={tab.s.show}><option value="work">Where something is missing</option><option value="all">All pages</option></select></label></p>
     <table><thead><tr><th scope="col">Article</th><th scope="col">Dutch label</th><th scope="col">Dutch description</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead><tbody>
       {#each work as r (r.title)}<tr>
-        <td><button class="link" data-page={r.title} onclick={() => call('open_wiki', { title: r.title, view: true })}>{r.title}</button>{#if r.id}<br /><button class="link minor" onclick={() => call('open_source', { language: '', rev: 0, wikidata: r.id })}>{r.id}</button>{/if}</td>
+        <td><button class="link" data-page={r.title} onclick={() => call('open_wiki', { title: r.title, view: true })}>{r.title}</button>{#if r.id}<br /><button class="link minor" title="Open item" onclick={() => open('item', { id: r.id }, r.id)}>{r.id}</button>{/if}</td>
         {#if r.id}
           <td><input aria-label="Label of {r.title}" bind:value={r.nl} class:updated={newLabel(r)} onkeydown={(e) => enter(e, r)} /></td>
           <td><input aria-label="Description of {r.title}" bind:value={r.nb} class:updated={newText(r)} maxlength="250" onkeydown={(e) => enter(e, r)} />{#if r.description_and}<span class="muted">en: {r.description_and}</span>{/if}{#if r.ai}<span class="muted ai">AI suggestion</span>{/if}</td>
@@ -116,6 +119,7 @@
   section { container-type: inline-size; }
   h2 { font-size: 21px; }
   .intro { margin: 6px 0 14px; max-width: 720px; }
+  .item { max-width: 420px; margin-bottom: 14px; }
   .heading { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 26px; align-items: start; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   p { margin-top: 9px; }

@@ -7,7 +7,12 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Added
 
+- A whole item of Wikidata in the app: labels, descriptions and other names in every language, statements with qualifiers, sources and rank, and the pages on wikis. [How it works](docs/manual/wikidata.md#opening-a-whole-item).
 - Open a page from your browser: an address such as `wikimanitas://open?url=…` opens that page in the editor, also when the app is open already. For Windows, macOS, and the `.deb` and `.rpm` for Linux. [How it works](docs/manual/start-screen-and-tabs.md#opening-a-page-from-your-browser).
+
+### Fixed
+
+- A name that Wikidata has once for all languages counts as a label. Before, such an item seemed to have no Dutch label.
 
 ## 0.14.0 (2026-12-24)
 

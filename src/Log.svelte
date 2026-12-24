@@ -51,7 +51,7 @@
     <table><thead><tr><th scope="col">Time</th><th scope="col">Page</th><th scope="col">Summary</th><th scope="col">Type</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead><tbody>
       {#each shown as r (r.kind + r.wiki + r.id)}<tr>
         <td class="time">{new Date(r.time).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })}</td>
-        <td><button class="link" data-page={isItem(r) ? undefined : r.title} data-wiki={r.wiki} onclick={() => (isItem(r) ? call('open_source', { language: '', rev: 0, wikidata: r.title }) : call('open_wiki', { wiki: r.wiki, title: r.title, view: true }))}>{r.title}</button>{#if r.wiki} <span class="muted">{r.wiki}</span>{/if}</td><td>{r.summary}</td><td>{KIND[r.kind]}</td>
+        <td><button class="link" data-page={isItem(r) ? undefined : r.title} data-wiki={r.wiki} onclick={() => (isItem(r) ? open('item', { id: r.title }, r.title) : call('open_wiki', { wiki: r.wiki, title: r.title, view: true }))}>{r.title}</button>{#if r.wiki} <span class="muted">{r.wiki}</span>{/if}</td><td>{r.summary}</td><td>{KIND[r.kind]}</td>
         <td class="actions">{#if r.rev && !isItem(r)}<button class="link" onclick={() => call('open_wiki', { wiki: r.wiki, title: r.title, diff: r.rev })}>View change</button>{/if}
           {#if r.reverted}Reverted{:else if byOther(r)}<span class="error">Undone by somebody else</span> <button class="link" onclick={() => call('open_wiki', { wiki: r.wiki, title: r.title })}>History</button>{:else if ['page', 'sentence', 'wikidata', 'vandalism'].includes(r.kind) && r.rev}<Confirm label="Revert" yes={'Yes, revert'} disabled={shared.inst?.testmode} action={() => back(r)} />{/if}</td>
       </tr>{/each}

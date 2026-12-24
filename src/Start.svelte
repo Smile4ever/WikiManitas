@@ -20,6 +20,7 @@
   import UpdateNotice from './UpdateNotice.svelte';
   import { open } from './tabs.svelte.js';
   import { view } from './Settings.svelte';
+  import { itemIn } from './linkat.js';
   import TitleInput from './TitleInput.svelte';
   let { tab } = $props();
   let o = $state(null);
@@ -49,7 +50,7 @@
   ]);
   let all = $state(false);
   let page = $state('');
-  const openPage = () => { const title = page.trim(); if (title) open('page', { title }); };
+  const openPage = () => { const title = page.trim(), id = itemIn(title); if (id) open('item', { id }, id); else if (title) open('page', { title }); };
   const fallback = $derived(new URL(shared.inst.api_url).hostname);
   let updated = $state(null);
   let busy = $state(false);

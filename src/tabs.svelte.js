@@ -3,7 +3,7 @@ import { say } from './shared.svelte.js';
 import { t as _t } from './i18n.js';
 // A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
 // the others take next to no memory. Texts and drafts are in the database.
-export const NAMES = { start: _t('New tab'), workbench: _t('Bot edits'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), log: _t('Log'), settings: _t('Settings') };
+export const NAMES = { start: _t('New tab'), workbench: _t('Bot edits'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), log: _t('Log'), settings: _t('Settings') };
 const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'wikidata', 'assessment'];
 const close = [];
 let counter = 1;
@@ -13,14 +13,14 @@ export const active = () => tabs.list.find((t) => t.id === tabs.active);
 export const tabWiki = () => active()?.wiki ?? '';
 /** "en" for en.wikipedia.org; other wikis in full. */
 export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
-const HOME_ONLY = ['settings', 'log', 'article', 'translation', 'wikidata', 'sentences', 'assessment'];
+const HOME_ONLY = ['settings', 'log', 'article', 'translation', 'wikidata', 'item', 'sentences', 'assessment'];
 
 const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki });
 export function choose(id) { if (id !== tabs.active) { tabs.active = id; say(''); } }
 /** Opens a screen on the wiki of this tab. A new tab always starts on the home wiki. */
 export function open(kind, s = {}, name = NAMES[kind], wiki = kind === 'start' ? '' : tabWiki()) {
   if (HOME_ONLY.includes(kind)) wiki = '';
-  let er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'start') || (kind === 'workbench' && s?.task && t.s.task === s.task) || (['page', 'translation', 'article'].includes(kind) && s?.id && t.s.id === s.id)));
+  let er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'start') || (kind === 'workbench' && s?.task && t.s.task === s.task) || (['page', 'translation', 'article', 'item'].includes(kind) && s?.id && t.s.id === s.id)));
   // A second empty tab of the same kind has no use.
   if (!er && !Object.keys(s).length) er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && !t.s.id && !t.s.task && !t.s.title);
   if (er) {

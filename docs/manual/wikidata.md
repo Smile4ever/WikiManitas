@@ -7,6 +7,7 @@
 - [Linking or making a new item](#linking-or-making-a-new-item)
 - [Comparing with the infobox](#comparing-with-the-infobox)
 - [Adding a statement](#adding-a-statement)
+- [Opening a whole item](#opening-a-whole-item)
 - [Putting values into an article](#putting-values-into-an-article)
 - [Conflicts and reverting](#conflicts-and-reverting)
 
@@ -60,7 +61,31 @@ A source is required, except for images, "instance of", the official website and
 
 If there is already a different value, the app asks whether you are sure: "Add anyway". For a new number with a date you can tick "This is the current value: give it priority". The old value stays.
 
-Some things are better done on Wikidata itself: coordinates, dates before 1583 and numbers with a unit the app does not know.
+For coordinates, dates before 1583, numbers with another unit and more qualifiers, [open the whole item](#opening-a-whole-item).
+
+## Opening a whole item
+
+You can see and change everything about an item: the names in every language, the statements with their qualifiers and sources, and the pages on wikis. There are several ways to open one:
+
+- fill in a name or number at "Open an item" on the Wikidata screen
+- type the number, such as `Q1296`, in the start screen or "Go to"
+- click the name of the item in the list or in the editor
+- [open it from your browser](start-screen-and-tabs.md#opening-a-page-from-your-browser)
+
+**Names.** You see the languages you probably need. "Show all languages" shows the rest, and "Add language" adds one. "All languages" is for a name that is the same everywhere, such as that of a person. Put `|` between two names at "Also known as". Each language has its own "Save".
+
+**Statements.** Click "Edit" next to a value. You can change the value, the rank, the qualifiers and the sources. What you don't touch goes back exactly as it was. "Add value" adds another one, "Add statement" lets you choose a property first. A new statement needs a source.
+
+- The rank "Preferred" means that this is the current or best value. "Deprecated" is for a value that a source gives but that is wrong. Don't remove an old value that was right: give the new one "Preferred".
+- Write a date as `1950-05-03`, `1950-05` or `1950`. For a date before 1583 you can choose the Julian calendar.
+- Write a number without a separator for thousands: `265086` or `12.5`.
+- Write coordinates as `51.0536, 3.7253`.
+
+**Pages on wikis.** Here you link the page of each wiki, for example `dewiki` and "Gent".
+
+Every "Save" is an edit of its own, which you can revert from the [Log](log.md). In test mode nothing is saved, and what you typed stays.
+
+Only on Wikidata itself: decades and centuries, dates before our era, lexemes, merging items, and making an item that does not belong to an article.
 
 ## Putting values into an article
 

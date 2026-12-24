@@ -285,3 +285,11 @@ There are no links to pages on {0} in the window.
 The new version could not be downloaded: {0}
 WikiManitas is open more than once. Close the other windows first.
 The new version could not be installed: {0}
+Somebody changed this on Wikidata in the meantime. Nothing was overwritten. Load the item again.
+This number is unreadable. Write for example 265086 or 12.5.
+Does {0} have thousands or decimals? Write {1}, or {2} for decimals.
+This date is unreadable. Write for example 1950-05-03, 1950-05 or 1950.
+These coordinates are unreadable. Write for example 51.0536, 3.7253.
+Enter the code of the language, for example nl or en.
+Enter the name of a wiki, for example nlwiki or commonswiki.
+There is nothing to save.

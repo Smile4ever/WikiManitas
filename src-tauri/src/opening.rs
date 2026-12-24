@@ -19,19 +19,22 @@ pub fn is_link(s: &str) -> bool {
         .is_some_and(|x| x.eq_ignore_ascii_case("wikimanitas:"))
 }
 
-/// The wiki and the title in an address for the app, or None if it is not a page of a wiki.
-fn page(link: &str) -> Option<(String, String)> {
+fn value(u: &Url, key: &str) -> Option<String> {
+    u.query_pairs()
+        .find(|x| x.0 == key)
+        .map(|x| x.1.into_owned())
+}
+/// The address of a web page in an address for the app.
+fn address(link: &str) -> Option<Url> {
     let link = Url::parse(link).ok()?;
     // Some systems write wikimanitas:open?url=…
     if link.host_str().unwrap_or(link.path()) != "open" {
         return None;
     }
-    let value = |u: &Url, k: &str| u.query_pairs().find(|x| x.0 == k).map(|x| x.1.into_owned());
     let address = Url::parse(&value(&link, "url")?).ok()?;
-    if !matches!(address.scheme(), "http" | "https") {
-        return None;
-    }
-    let host = wikihost(address.host_str()?)?;
+    matches!(address.scheme(), "http" | "https").then_some(address)
+}
+fn title(address: &Url) -> Option<String> {
     let title = match address.path().strip_prefix("/wiki/") {
         Some(t) => {
             // A + is an ordinary character in a path.
@@ -39,21 +42,45 @@ fn page(link: &str) -> Option<(String, String)> {
             let title = url::form_urlencoded::parse(pair.as_bytes()).next()?.1;
             title.into_owned()
         }
-        None => value(&address, "title")?,
+        None => value(address, "title")?,
     };
     let title = title_from(&title);
     let odd = |c: char| c.is_control() || "#<>[]|{}\u{fffd}".contains(c);
-    (!title.is_empty() && title.len() <= 255 && !title.contains(odd)).then_some((host, title))
+    (!title.is_empty() && title.len() <= 255 && !title.contains(odd)).then_some(title)
+}
+/// The wiki and the title, or None if it is not a page of a wiki.
+fn page(link: &str) -> Option<(String, String)> {
+    let address = address(link)?;
+    Some((wikihost(address.host_str()?)?, title(&address)?))
+}
+/// The number of an item on Wikidata.
+fn item(link: &str) -> Option<String> {
+    let address = address(link)?;
+    let host = address.host_str()?;
+    if !["www.wikidata.org", "m.wikidata.org", "wikidata.org"].contains(&host) {
+        return None;
+    }
+    let title = title(&address)?;
+    let id = title.strip_prefix("Special:EntityPage/").unwrap_or(&title);
+    crate::wikidata::is_item(id).then(|| id.into())
 }
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Debug, PartialEq, Default)]
 pub struct Opened {
     /// Empty for your home wiki.
     wiki: String,
     title: String,
+    /// An item on Wikidata, instead of a page.
+    item: String,
     error: String,
 }
 fn opened(link: &str, settings: &Settings) -> Opened {
+    if let Some(item) = item(link) {
+        return Opened {
+            item,
+            ..Default::default()
+        };
+    }
     let found = page(link)
         .ok_or("This is not the address of a page on a wiki.".to_string())
         .and_then(|(host, title)| {
@@ -66,7 +93,12 @@ fn opened(link: &str, settings: &Settings) -> Opened {
         Ok(p) => (p, String::new()),
         Err(e) => (Default::default(), e),
     };
-    Opened { wiki, title, error }
+    Opened {
+        wiki,
+        title,
+        error,
+        ..Default::default()
+    }
 }
 
 /// The pages that the browser asked for since the last time.
@@ -227,6 +259,7 @@ mod tests {
         }
         for address in [
             "https://example.org/wiki/Gent",
+            "https://www.wikidata.org/wiki/Q42",
             "https://nl.wikipedia.org.example.org/wiki/Gent",
             "https://nl.wikipedia.org/",
             "https://nl.wikipedia.org/wiki/",
@@ -238,6 +271,20 @@ mod tests {
         ] {
             assert_eq!(p(address), None, "{address}");
         }
+        let q = |a: &str| item(&link(a));
+        for a in [
+            "wiki/Q42",
+            "wiki/q42#P31",
+            "wiki/Special:EntityPage/Q42",
+            "w/index.php?title=Q42",
+        ] {
+            assert_eq!(
+                q(&format!("https://www.wikidata.org/{a}")).as_deref(),
+                Some("Q42")
+            );
+        }
+        assert_eq!(q("https://www.wikidata.org/wiki/Property:P31"), None);
+        assert_eq!(q("https://nl.wikipedia.org/wiki/Q42"), None);
         let gent = link("https://nl.wikipedia.org/wiki/Gent");
         assert!(page(&gent.replace("://open", ":open")).is_some());
         assert!(page(&gent.replace("open", "delete")).is_none());

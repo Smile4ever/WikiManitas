@@ -151,13 +151,14 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 
 ## Wikidata
 
+- Open a whole item, by name, by number or from the browser: labels, descriptions and other names in every language, statements with qualifiers, sources and rank, and the pages on wikis. Each change is an edit of its own that you can revert, and is refused if somebody else changed the same thing
 - Check a list of articles for a missing item, Dutch label or Dutch description, and fill them in line by line
 - See each value with its date and source, and insert it with the source as a footnote. "Imported from Wikipedia" doesn't count as a source
 - Compare an infobox with the item and choose which side to change
 - Add a statement with a date and a source from the article's footnotes. A source is required, except for images, "instance of", the official website and identifiers
 - Give a newer number priority over an older one, which stays
 - Make a new item, after choosing what kind of subject it is and seeing possible duplicates
-- Not possible: coordinates, dates before 1583, and numbers with a unit WikiManitas doesn't know
+- Not possible: decades and centuries, dates before our era, lexemes, and merging items
 
 ## AI
 

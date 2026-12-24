@@ -29,6 +29,7 @@ pub mod links;
 pub mod oauth;
 pub mod pageaction;
 pub mod quarry;
+pub mod wditem;
 pub mod wdwrite;
 pub mod wiki;
 pub mod wikidata;
@@ -190,6 +191,11 @@ pub fn run() {
             quarry::quarry_look,
             quarry::quarry_run,
             quarry::quarry_sql,
+            wditem::wd_claim,
+            wditem::wd_claim_remove,
+            wditem::wd_link,
+            wditem::wd_names,
+            wditem::wd_whole,
             wdwrite::wd_add,
             wdwrite::wd_candidates,
             wdwrite::wd_compare,

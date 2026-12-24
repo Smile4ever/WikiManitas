@@ -16,6 +16,7 @@
   import Article from './Article.svelte';
   import Assessment from './Assessment.svelte';
   import Wikidata from './Wikidata.svelte';
+  import Item from './Item.svelte';
   import Translation from './Translation.svelte';
   import Log from './Log.svelte';
   import TabList from './TabList.svelte';
@@ -36,8 +37,9 @@
   /** Pages that the browser sent here, with an address such as wikimanitas://open?url=… */
   async function openAsked() {
     if (!tabs.ready || !shared.inst?.welcomed) return;
-    for (const { wiki, title, error } of (await call('pages_asked')) ?? []) {
+    for (const { wiki, title, item, error } of (await call('pages_asked')) ?? []) {
       if (error) { say(error, true); continue; }
+      if (item) { open('item', { id: item }, item); continue; }
       const there = tabs.list.find((t) => t.kind === 'page' && t.wiki === wiki && t.name === title);
       if (there) choose(there.id); else open('page', { title }, title, wiki);
     }
@@ -323,6 +325,7 @@
   {:else if tab.kind === 'article'}<Article {tab} />
   {:else if tab.kind === 'assessment'}<Assessment {tab} />
   {:else if tab.kind === 'wikidata'}<Wikidata {tab} />
+  {:else if tab.kind === 'item'}<Item {tab} />
   {:else if tab.kind === 'translation'}<Translation {tab} />
   {:else if tab.kind === 'sentences'}<Sentences {tab} />
   {:else if tab.kind === 'log'}<Log />

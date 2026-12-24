@@ -89,7 +89,7 @@ javascript:location.href='wikimanitas://open?url='+encodeURIComponent(location.h
 Klik op die bladwijzer terwijl je op een wikipagina staat. De eerste keer vraagt je browser of hij WikiManitas mag openen. De pagina opent in een nieuw tabblad van de app, of in het tabblad waar ze al open is. Is de app dicht, dan start ze.
 
 - Er wordt alleen een pagina geopend. Er wordt niets opgeslagen tot je dat zelf doet.
-- De wiki moet in je [lijst met wiki's](#andere-wikis) staan.
+- De wiki moet in je [lijst met wiki's](#andere-wikis) staan. Een item van Wikidata opent altijd, in de [itemeditor](wikidata.md#een-heel-item-openen).
 - Je hebt het installatieprogramma voor Windows, de app voor macOS, of de `.deb` of `.rpm` voor Linux nodig. De AppImage vindt de browser niet, en op Android werkt dit niet.
 
 ## Andere wiki's

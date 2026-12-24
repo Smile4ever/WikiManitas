@@ -40,7 +40,7 @@ fn log(state: &AppState, id: &str, summary: &str, rev: Option<i64>) -> Res<()> {
         .map_err(|e| format!("Database: {e}"))
 }
 /// One edit of an existing item. `rev` is the revision it is based on, so that Wikidata notices a conflict.
-async fn edit(
+pub(crate) async fn edit(
     state: &AppState,
     settings: &Settings,
     id: &str,
@@ -68,13 +68,13 @@ async fn edit(
         v["entity"]["lastrevid"].as_i64().filter(|r| *r != rev),
     )
 }
-async fn read(settings: &Settings, id: &str, props: &str) -> Res<Value> {
+pub(crate) async fn read(settings: &Settings, id: &str, props: &str) -> Res<Value> {
     let v = wikidata::client(settings)?
         .query(&[
             ("action", "wbgetentities"),
             ("ids", id),
             ("props", props),
-            ("languages", "nl|en"),
+            ("languages", "nl|en|mul"),
         ])
         .await?;
     let e = v["entities"][id].clone();
@@ -111,7 +111,7 @@ pub async fn wd_set(
     let e = read(&settings, &id, "info|labels|descriptions|sitelinks").await?;
     let (now, data, name) = match what.as_str() {
         "label" => (
-            wikidata::text(&e, "labels", "nl"),
+            wikidata::label_nl(&e),
             json!({"labels": {"nl": {"language": "nl", "value": w}}}),
             "Dutch label",
         ),
@@ -350,7 +350,7 @@ const MONTHS: [&str; 12] = [
     "december",
 ];
 /// First date in a text: year, month and day; zero is unknown.
-fn date(s: &str) -> Option<(i32, u32, u32)> {
+pub(crate) fn date(s: &str) -> Option<(i32, u32, u32)> {
     static ISO: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(\d{4})-(\d{2})-(\d{2})\b").unwrap());
     static FULL: LazyLock<Regex> = LazyLock::new(|| {
@@ -413,7 +413,7 @@ fn number(s: &str) -> Res<String> {
             .map_or(String::new(), |d| format!(".{}", d.as_str()))
     ))
 }
-fn entity(q: &str) -> Value {
+pub(crate) fn entity(q: &str) -> Value {
     json!({"type": "wikibase-entityid", "value": {"entity-type": "item", "id": q}})
 }
 /// Properties with a number without a unit; for others a missing unit would be a mistake.
@@ -427,7 +427,7 @@ const UNIT: &[(&str, &str, &str)] = &[
     ("P2048", "Q11573", "m"),
 ];
 /// Images, a classification, an official website and identifiers speak for themselves and need no separate source.
-fn without_source(p: &str, datatype: &str) -> bool {
+pub(crate) fn without_source(p: &str, datatype: &str) -> bool {
     datatype == "external-id" || datatype == "commonsMedia" || ["P31", "P856", "P373"].contains(&p)
 }
 
@@ -465,7 +465,7 @@ fn build_value(p: &str, datatype: &str, s: &str) -> Res<Value> {
         _ => Err("The app cannot add this kind of value. Do it on Wikidata itself.".into()),
     }
 }
-fn snak(p: &str, w: &Value) -> Value {
+pub(crate) fn snak(p: &str, w: &Value) -> Value {
     json!({"snaktype": "value", "property": p, "datavalue": w})
 }
 /// Statement with an optional date and source (address and title).
@@ -497,15 +497,22 @@ pub struct Property {
     unit: String,
     source_needed: bool,
 }
-async fn property(settings: &Settings, p: &str) -> Res<Property> {
+async fn property(settings: &Settings, p: &str, language: &str) -> Res<Property> {
     if !(p.len() > 1 && p.starts_with('P') && p[1..].bytes().all(|b| b.is_ascii_digit())) {
         return Err("First choose a property.".into());
     }
-    let e = read(settings, p, "labels|datatype").await?;
+    let e = wikidata::entities(
+        &wikidata::client(settings)?,
+        &[p.to_string()],
+        "labels|datatype",
+        "",
+        language,
+    )
+    .await?
+    .remove(p)
+    .ok_or("First choose a property.")?;
     let datatype = e["datatype"].as_str().unwrap_or("").to_string();
-    let name = Some(wikidata::text(&e, "labels", "nl"))
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| wikidata::text(&e, "labels", "en"));
+    let name = crate::wditem::best(&e, "labels", language);
     Ok(Property {
         name,
         unit: UNIT.iter().find(|e| e.0 == p).map_or("", |e| e.2).into(),
@@ -515,13 +522,17 @@ async fn property(settings: &Settings, p: &str) -> Res<Property> {
     })
 }
 #[tauri::command]
-pub async fn wd_property(state: State<'_, AppState>, p: String) -> Res<Property> {
+pub async fn wd_property(
+    state: State<'_, AppState>,
+    p: String,
+    language: Option<String>,
+) -> Res<Property> {
     let settings = state.db().settings()?;
-    property(&settings, &p).await
+    property(&settings, &p, language.as_deref().unwrap_or("nl")).await
 }
 
 /// A source has to be a web address, and not a wiki of Wikimedia itself. Without an address there is nothing to check.
-fn check_source(url: &str) -> Res<()> {
+pub(crate) fn check_source(url: &str) -> Res<()> {
     if !url.is_empty() {
         let u = url::Url::parse(url)
             .ok()
@@ -599,7 +610,7 @@ pub async fn wd_add(
     if !wikidata::is_item(&id) {
         return Err("First choose an item.".into());
     }
-    let e = property(&settings, &p).await?;
+    let e = property(&settings, &p, "nl").await?;
     let w = build_value(&p, &e.datatype, &value)?;
     let point = if when.trim().is_empty() {
         None
@@ -684,7 +695,7 @@ fn with_priority(mut c: Value, er: &[&Value]) -> Vec<Value> {
         .chain([c])
         .collect()
 }
-fn equal(a: &str, b: &str) -> bool {
+pub(crate) fn equal(a: &str, b: &str) -> bool {
     a == b
         || matches!((a.parse::<f64>(), b.parse::<f64>()), (Ok(x), Ok(y)) if x == y && a.len() < 16)
 }

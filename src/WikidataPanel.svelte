@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import OpenUrl from './OpenUrl.svelte';
   import { call } from './shared.svelte.js';
-  import { tabWiki } from './tabs.svelte.js';
+  import { open, tabWiki } from './tabs.svelte.js';
   import Statement from './Statement.svelte';
   const wiki = tabWiki();
   // `set(begin, end, updated)` replaces a piece of the text.
@@ -50,7 +50,7 @@
 
 <section aria-label="Data from Wikidata">
   <form onsubmit={(e) => { e.preventDefault(); locate(); }}>
-    {#if item}<strong><button type="button" class="link" onclick={() => call('open_source', { language: '', rev: 0, wikidata: item.id })}>{item.label || item.label_and || item.id}</button></strong><span class="muted">{item.description || item.description_and}</span>
+    {#if item}<strong><button type="button" class="link" title="Open item" onclick={() => open('item', { id: item.id }, item.label || item.id)}>{item.label || item.label_and || item.id}</button></strong><span class="muted">{item.description || item.description_and}</span>
     {:else if !loading}<label>Find item<input bind:value={find} /></label><button>Find</button>{/if}
     <span class="space"></span>
     {#if item}<button type="button" onclick={() => { item = null; v = null; updated = null; part = 'data'; find = title; locate(); }}>Other item</button>{/if}

@@ -3,6 +3,7 @@
   import { tabs, NAMES, choose, closetab, open, short, tabWiki } from './tabs.svelte.js';
   import { CHOICES } from './Start.svelte';
   import { SECTIONS, view } from './Settings.svelte';
+  import { itemIn } from './linkat.js';
   // Goes anywhere: open tabs, parts of the app, unfinished work, settings and pages of the wiki. `done` closes the list.
   // `side`: the tabs are already in view at the side, so they only appear here when you search.
   let { done, side = false } = $props();
@@ -40,7 +41,7 @@
     const q = simple(title), begins = (x) => (simple(x.name).startsWith(q) ? 0 : 1);
     const known = [...places, ...work].filter((x) => simple(`${x.name} ${x.what}`).includes(q) && !isOpen(x)).sort((a, b) => begins(a) - begins(b)).slice(0, 8);
     const seen = [...found.map((t) => t.name), ...known.map((x) => x.name), title];
-    return [...known, { name: `Open page: ${title}`, what: '', kind: 'page', s: { title } }, ...pages.filter((p) => !seen.includes(p)).slice(0, 8).map((p) => ({ name: p, what: NAMES.page, kind: 'page', s: { title: p } }))];
+    return [...known, itemIn(title) ? { name: itemIn(title), what: NAMES.item, kind: 'item', s: { id: itemIn(title) } } : { name: `Open page: ${title}`, what: '', kind: 'page', s: { title } }, ...pages.filter((p) => !seen.includes(p)).slice(0, 8).map((p) => ({ name: p, what: NAMES.page, kind: 'page', s: { title: p } }))];
   });
   const count = $derived(found.length + rest.length);
   const now = $derived(Math.min(at, count - 1));

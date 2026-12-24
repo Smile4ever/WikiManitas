@@ -75,6 +75,13 @@ pub fn text(v: &Value, kind: &str, language: &str) -> String {
         .to_string()
 }
 
+/// A name that is the same in many languages is there only once, as "mul". Then a Dutch label has no use.
+pub fn label_nl(e: &Value) -> String {
+    Some(text(e, "labels", "nl"))
+        .filter(|l| !l.is_empty())
+        .unwrap_or_else(|| text(e, "labels", "mul"))
+}
+
 /// Only the best rank counts: a preferred value replaces normal ones, and deprecated ones are always dropped.
 pub fn best(claims: &Value) -> Vec<&Value> {
     let v: Vec<&Value> = claims
@@ -114,7 +121,7 @@ pub fn choose(p: &str, kind: &str, w: &[(Fact, String)]) -> Vec<usize> {
     }
 }
 /// Items referred to in a value, to fetch their names in one go.
-fn referred(v: &Value) -> Option<String> {
+pub fn referred(v: &Value) -> Option<String> {
     v["value"]["id"].as_str().map(String::from).or_else(|| {
         v["value"]["unit"]
             .as_str()
@@ -282,7 +289,7 @@ fn circumstances(
     point.map(time_raw).unwrap_or_default()
 }
 /// `names`: item to (name, Dutch article title).
-fn value(v: &Value, names: &HashMap<String, (String, String)>, language: &str) -> Option<Fact> {
+pub fn value(v: &Value, names: &HashMap<String, (String, String)>, language: &str) -> Option<Fact> {
     let w = &v["value"];
     let one = |t: String| {
         Some(Fact {
@@ -348,7 +355,7 @@ pub async fn entities(
                 ("action", "wbgetentities"),
                 ("ids", &part.join("|")),
                 ("props", props),
-                ("languages", &format!("{language}|en")),
+                ("languages", &format!("{language}|en|mul|nl")),
                 ("sitefilter", site),
             ])
             .await?;
@@ -457,7 +464,7 @@ pub async fn fetch_item(w: &Wiki, id: &str, site: &str, language: &str) -> Res<I
             ("action", "wbgetentities"),
             ("ids", id),
             ("props", "info|labels|descriptions|claims|sitelinks"),
-            ("languages", &format!("{language}|en")),
+            ("languages", &format!("{language}|en|mul")),
         ])
         .await?;
     let e = &v["entities"][id];
@@ -478,6 +485,7 @@ pub async fn fetch_item(w: &Wiki, id: &str, site: &str, language: &str) -> Res<I
             .map(|(k, e)| {
                 let n = Some(text(&e, "labels", language))
                     .filter(|n| !n.is_empty())
+                    .or_else(|| Some(text(&e, "labels", "mul")).filter(|n| !n.is_empty()))
                     .unwrap_or_else(|| text(&e, "labels", "en"));
                 let a = e["sitelinks"][site]["title"]
                     .as_str()
@@ -576,14 +584,16 @@ pub async fn wd_find(
     wiki: String,
     text: String,
     kind: Option<String>,
+    language: Option<String>,
 ) -> Res<Vec<Candidate>> {
     let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let language = language.unwrap_or_else(|| settings.wikilanguage().into());
     let v = client(&settings)?
         .query(&[
             ("action", "wbsearchentities"),
             ("search", text.trim()),
-            ("language", settings.wikilanguage()),
-            ("uselang", settings.wikilanguage()),
+            ("language", &language),
+            ("uselang", &language),
             (
                 "type",
                 if kind.as_deref() == Some("property") {
@@ -658,7 +668,7 @@ pub async fn wd_check(
             let empty = Value::Null;
             let x = e.get(&id).unwrap_or(&empty);
             ListRow {
-                label: text(x, "labels", "nl"),
+                label: label_nl(x),
                 description: text(x, "descriptions", "nl"),
                 label_and: text(x, "labels", "en"),
                 description_and: text(x, "descriptions", "en"),
