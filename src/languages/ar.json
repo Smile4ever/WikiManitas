@@ -824,6 +824,7 @@
 "Add another wiki": "إضافة ويكي آخر",
 "Language code or address": "رمز اللغة أو العنوان",
 "Only on {0}": "فقط في {0}",
+"This is not the address of a page on a wiki.": "هذا ليس عنوان صفحة في ويكي.",
 "{0} is not in your list of wikis. Add that wiki on the start screen first.": "{0} ليس في قائمة الويكيات لديك. أضفه أولًا من شاشة البداية.",
 "Your bot is not approved on {0} yet. Confirm it in Settings once it is.": "لم يُوافَق على البوت الخاص بك في {0} بعد. أكّد ذلك في الإعدادات عند الحصول على الموافقة.",
 "This address belongs to {0}, and this tab works on {1}. Open a tab for {0}.": "هذا العنوان يخص {0}، وعلامة التبويب هذه تعمل على {1}. افتح علامة تبويب لـ {0}.",

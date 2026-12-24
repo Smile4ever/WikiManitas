@@ -5231,6 +5231,7 @@ dependencies = [
  "base64 0.22.1",
  "bzip2",
  "chrono",
+ "dirs",
  "fancy-regex",
  "getrandom 0.4.4",
  "html-escape",

@@ -2,7 +2,7 @@
   import { tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { shared, say, call, loadInst, loadAccounts, checkUpdate } from './shared.svelte.js';
   import Workbench from './Workbench.svelte';
   import Sentences from './Sentences.svelte';
@@ -33,6 +33,16 @@
     const h = setTimeout(() => invoke('tabs_save', { tabs: b }).catch((e) => say(e, true)), 300);
     return () => clearTimeout(h);
   });
+  /** Pages that the browser sent here, with an address such as wikimanitas://open?url=… */
+  async function openAsked() {
+    if (!tabs.ready || !shared.inst?.welcomed) return;
+    for (const { wiki, title, error } of (await call('pages_asked')) ?? []) {
+      if (error) { say(error, true); continue; }
+      const there = tabs.list.find((t) => t.kind === 'page' && t.wiki === wiki && t.name === title);
+      if (there) choose(there.id); else open('page', { title }, title, wiki);
+    }
+  }
+  $effect(() => { if (tabs.ready && shared.inst?.welcomed) untrack(openAsked); });
   let stopswitch = $state(null);
   const look = async () => (stopswitch = await invoke('stopswitch'));
   // Every failed save can be the stop switch.
@@ -201,6 +211,7 @@
       else open('workbench', { task, step: 'reviewing', start }, name, wiki);
     }).catch((e) => say(e, true));
     const u = [
+      listen('asked', openAsked),
       listen('trouble', (e) => (trouble = e.payload)),
       listen('progress', (e) => (shared.progress = { ...e.payload, text: tm(e.payload.text) })),
       // Also arrives when the tab with vandalism is not active.

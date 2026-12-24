@@ -824,6 +824,7 @@
 "Add another wiki": "دوسرا ویکی شامل کریں",
 "Language code or address": "زبان کا کوڈ یا پتا",
 "Only on {0}": "صرف {0} پر",
+"This is not the address of a page on a wiki.": "یہ کسی ویکی کے صفحے کا پتا نہیں ہے۔",
 "{0} is not in your list of wikis. Add that wiki on the start screen first.": "{0} آپ کی ویکی فہرست میں نہیں۔ پہلے ابتدائی اسکرین پر وہ ویکی شامل کریں۔",
 "Your bot is not approved on {0} yet. Confirm it in Settings once it is.": "آپ کے روبہ کو {0} پر ابھی اجازت نہیں۔ ملنے پر ترتیبات میں تصدیق کریں۔",
 "This address belongs to {0}, and this tab works on {1}. Open a tab for {0}.": "یہ پتا {0} کا ہے، اور یہ ٹیب {1} پر کام کرتا ہے۔ {0} کے لیے ٹیب کھولیں۔",

@@ -11,6 +11,7 @@ pub mod backup;
 pub mod browser;
 pub mod db;
 pub mod messages;
+pub mod opening;
 pub mod power;
 pub mod preferences;
 pub mod progress;
@@ -84,7 +85,12 @@ type Res<T> = Result<T, String>;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(clippy::too_many_lines)] // mostly the list of commands
 pub fn run() {
-    let builder = tauri::Builder::default();
+    let context = tauri::generate_context!();
+    #[cfg(desktop)]
+    if opening::handed_over(&context.config().identifier) {
+        return;
+    }
+    let builder = tauri::Builder::default().manage(opening::Asked::default());
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
@@ -130,6 +136,8 @@ pub fn run() {
             update::started(app.handle());
             power::watch(app.handle().clone());
             backup::watch(app.handle().clone());
+            #[cfg(desktop)]
+            opening::started(app.handle(), &map);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -145,6 +153,7 @@ pub fn run() {
             browser::open_wiki,
             messages::message,
             messages::message_read,
+            opening::pages_asked,
             power::computer_off,
             power::startup,
             preferences::save_settings,
@@ -323,12 +332,17 @@ pub fn run() {
             vandal::vandal_user,
             vandal::vandal_view,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("WikiManitas could not start")
         .run(|_app, _event| {
             #[cfg(desktop)]
             if let tauri::RunEvent::Exit = _event {
                 update::install::at_exit(_app);
+            }
+            // macOS gives an address to the app that is open, and not as an argument.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = _event {
+                opening::ask(_app, urls.iter().map(|u| u.to_string()).collect());
             }
         });
 }

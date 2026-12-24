@@ -824,6 +824,7 @@
 "Add another wiki": "Tambah wiki lain",
 "Language code or address": "Kode bahasa atau alamat",
 "Only on {0}": "Hanya di {0}",
+"This is not the address of a page on a wiki.": "Ini bukan alamat halaman di sebuah wiki.",
 "{0} is not in your list of wikis. Add that wiki on the start screen first.": "{0} tidak ada di daftar wiki Anda. Tambahkan dulu wiki itu di layar awal.",
 "Your bot is not approved on {0} yet. Confirm it in Settings once it is.": "Bot Anda belum diizinkan di {0}. Konfirmasikan di Pengaturan setelah diizinkan.",
 "This address belongs to {0}, and this tab works on {1}. Open a tab for {0}.": "Alamat ini milik {0}, sedangkan tab ini bekerja di {1}. Buka tab untuk {0}.",

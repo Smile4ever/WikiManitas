@@ -5,6 +5,7 @@
 - [Tabbladen](#tabbladen)
 - [Ga naar](#ga-naar)
 - [Links openen](#links-openen)
+- [Een pagina openen vanuit je browser](#een-pagina-openen-vanuit-je-browser)
 - [Andere wiki's](#andere-wikis)
 - [Talen](#talen)
 - [Accounts](#accounts)
@@ -76,6 +77,20 @@ Klik met de rechtermuisknop op een link in de tekst, in een verschil, in een mel
 - Bij een bestandsnaam, zoals `Gent.jpg` in een infobox, kies je **"Afbeelding in mijn browser openen"** of **"Bestandsnaam kopiëren"**. Dat werkt ook als je de naam geselecteerd hebt.
 
 Heb je tekst geselecteerd of houd je Shift ingedrukt, dan krijg je het gewone menu met kopiëren en plakken.
+
+## Een pagina openen vanuit je browser
+
+Je leest een pagina in je browser en wilt ze in WikiManitas bewerken. Maak één keer een bladwijzer met dit als adres:
+
+```
+javascript:location.href='wikimanitas://open?url='+encodeURIComponent(location.href)
+```
+
+Klik op die bladwijzer terwijl je op een wikipagina staat. De eerste keer vraagt je browser of hij WikiManitas mag openen. De pagina opent in een nieuw tabblad van de app, of in het tabblad waar ze al open is. Is de app dicht, dan start ze.
+
+- Er wordt alleen een pagina geopend. Er wordt niets opgeslagen tot je dat zelf doet.
+- De wiki moet in je [lijst met wiki's](#andere-wikis) staan.
+- Je hebt het installatieprogramma voor Windows, de app voor macOS, of de `.deb` of `.rpm` voor Linux nodig. De AppImage vindt de browser niet, en op Android werkt dit niet.
 
 ## Andere wiki's
 

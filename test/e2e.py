@@ -803,6 +803,20 @@ def message():
     http("GET", "http://127.0.0.1:8099/new_message"); http("DELETE", a.u); time.sleep(1); a.start(); a.wait("!!document.querySelector('header .message')", "message"); a.js("document.querySelector('header .message').click()")
     a.text("wrote on your talk page"); a.shot("y3-message"); a.click("Mark as read"); a.wait("!document.querySelector('header .message')", "read"); a.close()
 
+def handing_over():
+    """The browser opens a page in the app with wikimanitas://open?url=…"""
+    link = lambda u: "wikimanitas://open?url=" + urllib.parse.quote(u, safe="")
+    a = App(begin=None); http("DELETE", a.u); time.sleep(1)
+    # started with an address: any other argument is ignored
+    a.start(link("https://nl.wikipedia.org/wiki/Gent"), "--task", "x"); a.wait("!!document.querySelector('textarea')", "editor"); assert "Gent" in a.tabs(), a.tabs(); assert "no task" not in a.js("return document.body.innerText")
+    # a second copy hands its address to the app that is open, and stops
+    def again(u): t = time.time(); assert subprocess.run([APP, u], env=env, timeout=20).returncode == 0; print("handed over in", round(time.time() - t, 2))
+    again(link("https://nl.m.wikipedia.org/w/index.php?title=Brugge&action=edit")); a.wait("[...document.querySelectorAll('.tab .name')].some(x=>x.innerText.trim()==='Brugge')", "second page"); n = len(a.tabs())
+    again(link("https://nl.wikipedia.org/wiki/Gent")); a.wait("document.querySelector('.tab[data-active=true]').innerText.includes('Gent')", "back to the first page"); assert len(a.tabs()) == n, a.tabs()
+    again(link("https://de.wikipedia.org/wiki/Gent")); a.text("de.wikipedia.org is not in your list of wikis"); assert len(a.tabs()) == n
+    again(link("https://example.org/wiki/Gent")); a.text("This is not the address of a page on a wiki."); assert len(a.tabs()) == n and a.edits() == []
+    a.close()
+
 def screens():
     a = App(begin=None, testmode=False, mainuser="Hoofd@x"); a.text("What do you want to do?"); a.shot("s1-start")
     a.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'é',code:'Digit2',bubbles:true}))")
@@ -841,7 +855,7 @@ if __name__ == "__main__":
     if sys.argv[1:]: [globals()[n]() for n in sys.argv[1:]]; print("CHOSEN TESTS PASSED"); sys.exit()
     # All tests run, also after a failure, so that one run shows everything that is wrong.
     failed = []
-    for test in [editor, screens, welcome, testmode, recover, automatic, parity, backups, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, problemlist, keyboard, further, fresh, workbench, comfort, ailanguage, sentences_all, updates, message, merging]:
+    for test in [editor, screens, handing_over, welcome, testmode, recover, automatic, parity, backups, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, problemlist, keyboard, further, fresh, workbench, comfort, ailanguage, sentences_all, updates, message, merging]:
         try: test(); print("OK", test.__name__, flush=True)
         except Exception:
             failed.append(test.__name__); traceback.print_exc(); print("FAILED", test.__name__, flush=True)

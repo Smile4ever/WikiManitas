@@ -824,6 +824,7 @@
 "Add another wiki": "別のウィキを追加",
 "Language code or address": "言語コードまたはアドレス",
 "Only on {0}": "{0}のみ",
+"This is not the address of a page on a wiki.": "これはウィキのページのアドレスではありません。",
 "{0} is not in your list of wikis. Add that wiki on the start screen first.": "{0}はウィキのリストにありません。先に開始画面でそのウィキを追加してください。",
 "Your bot is not approved on {0} yet. Confirm it in Settings once it is.": "あなたのボットは{0}でまだ承認されていません。承認されたら「設定」で確認してください。",
 "This address belongs to {0}, and this tab works on {1}. Open a tab for {0}.": "このアドレスは{0}のもので、このタブは{1}で作業しています。{0}用のタブを開いてください。",

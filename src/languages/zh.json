@@ -824,6 +824,7 @@
 "Add another wiki": "添加其他维基",
 "Language code or address": "语言代码或网址",
 "Only on {0}": "仅限 {0}",
+"This is not the address of a page on a wiki.": "这不是维基页面的地址。",
 "{0} is not in your list of wikis. Add that wiki on the start screen first.": "{0} 不在您的维基列表中。请先在开始页面添加该维基。",
 "Your bot is not approved on {0} yet. Confirm it in Settings once it is.": "您的机器人在 {0} 上尚未获得授权。获得后请在设置中确认。",
 "This address belongs to {0}, and this tab works on {1}. Open a tab for {0}.": "此网址属于 {0}，而此标签页用于 {1}。请为 {0} 打开一个标签页。",

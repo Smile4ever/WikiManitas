@@ -137,7 +137,7 @@ Each account keeps its client ID and refresh token in the keychain. Wikimedia re
 
 ## Code layout
 
-New here? Read [architecture.md](architecture.md) first: it follows one click through the code and has recipes for the most common changes.
+New here? Read [architecture.md](architecture.md) first: it follows one click through the code and has recipes for the most common changes. [extensions-plan.md](extensions-plan.md) is a plan for extensions; nothing of it is built yet.
 
 The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the text field for wikitext: an ordinary text field with a layer of colours under it, made by `highlight.js`. `phone.js` says whether the app runs on Android. The backend is in `src-tauri/src/`:
 
@@ -157,6 +157,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `websearch.rs` | a list from Google, Bing or DuckDuckGo: the user searches in a window, the app reads the links |
 | `pageaction.rs` | move, delete, protect and watch |
 | `power.rs` | keeping the computer awake, sleep and shutdown, `--task` and `--start` |
+| `opening.rs` | pages that the browser sends with `wikimanitas://open?url=…`, also when the app is open already. Any website can use such an address: it may open a page and do nothing else |
 | `risk.rs` | what can go wrong with find and replace: tries the rules, asks the AI, and checks its answer |
 | `templates.rs`, `templatehelp.rs` | templates and their parameters; help from TemplateData |
 | `disambig.rs` | links to disambiguation pages |

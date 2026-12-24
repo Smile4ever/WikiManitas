@@ -67,6 +67,7 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - Your reasons for rejecting go to the AI as examples (can be turned off per task)
 - Revert one page, or everything a task published
 - Start the app with `--task Name` (and `--start`) from a shortcut or a schedule
+- Open a page from the browser with a `wikimanitas://open?url=…` address
 
 ### Compared with AutoWikiBrowser
 

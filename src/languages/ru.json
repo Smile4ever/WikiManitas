@@ -824,6 +824,7 @@
 "Add another wiki": "Добавить другую вики",
 "Language code or address": "Код языка или адрес",
 "Only on {0}": "Только в {0}",
+"This is not the address of a page on a wiki.": "Это не адрес страницы вики.",
 "{0} is not in your list of wikis. Add that wiki on the start screen first.": "{0} нет в вашем списке вики. Сначала добавьте эту вики на начальном экране.",
 "Your bot is not approved on {0} yet. Confirm it in Settings once it is.": "Ваш бот ещё не одобрен в {0}. Когда разрешение будет получено, подтвердите это в разделе «Настройки».",
 "This address belongs to {0}, and this tab works on {1}. Open a tab for {0}.": "Этот адрес относится к {0}, а эта вкладка работает с {1}. Откройте вкладку для {0}.",

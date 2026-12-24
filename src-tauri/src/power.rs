@@ -67,6 +67,10 @@ pub fn computer_off(what: String) -> Res<String> {
 
 /// "--task Name" opens that task, "--start" also calculates proposals. For a shortcut or a planned start.
 fn asked(args: &[String]) -> Option<(String, bool)> {
+    // Any website can start the app with an address of its own: then no other argument counts.
+    if args.iter().any(|a| crate::opening::is_link(a)) {
+        return None;
+    }
     let n = args.iter().position(|a| a == "--task")?;
     Some((
         args.get(n + 1)?.trim().to_string(),
@@ -114,6 +118,7 @@ mod tests {
             Some(("Mijn taak".into(), true))
         );
         assert_eq!((a(&["--task"]), a(&["x"])), (None, None));
+        assert_eq!(a(&["wikimanitas://open", "--task", "x"]), None);
         for os in ["windows", "macos", "linux"] {
             assert!(
                 program("sleep", os).is_some()

@@ -3,6 +3,12 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.15.0 (not released yet)
+
+### Added
+
+- Open a page from your browser: an address such as `wikimanitas://open?url=…` opens that page in the editor, also when the app is open already. For Windows, macOS, and the `.deb` and `.rpm` for Linux. [How it works](docs/manual/start-screen-and-tabs.md#opening-a-page-from-your-browser).
+
 ## 0.14.0 (2026-12-24)
 
 ### Added

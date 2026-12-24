@@ -7,6 +7,7 @@ This chapter also covers other wikis, languages and accounts.
 - [Tabs](#tabs)
 - [Go to](#go-to)
 - [Opening links](#opening-links)
+- [Opening a page from your browser](#opening-a-page-from-your-browser)
 - [Other wikis](#other-wikis)
 - [Languages](#languages)
 - [Accounts](#accounts)
@@ -78,6 +79,20 @@ Right-click a link in the text, in a difference, in a message or in a list:
 - For a file name, such as `Gent.jpg` in an infobox, choose **"Open image in my browser"** or **"Copy file name"**. This also works when you have selected the name.
 
 If you have selected text or hold down Shift, you get the usual menu with copy and paste.
+
+## Opening a page from your browser
+
+You are reading a page in your browser and want to edit it in WikiManitas. Make a bookmark once, with this as the address:
+
+```
+javascript:location.href='wikimanitas://open?url='+encodeURIComponent(location.href)
+```
+
+Click that bookmark on a wiki page. The first time, your browser asks whether it may open WikiManitas. The page opens in a new tab of the app, or in the tab where it is open already. If the app is closed, it starts.
+
+- It only opens the page. Nothing is saved until you do that yourself.
+- The wiki must be in your [list of wikis](#other-wikis).
+- You need the installer for Windows, the app for macOS, or the `.deb` or `.rpm` for Linux. The browser does not find the AppImage, and this does not work on Android.
 
 ## Other wikis
 

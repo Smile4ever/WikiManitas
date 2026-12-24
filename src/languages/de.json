@@ -824,6 +824,7 @@
 "Add another wiki": "Weiteres Wiki hinzufügen",
 "Language code or address": "Sprachcode oder Adresse",
 "Only on {0}": "Nur auf {0}",
+"This is not the address of a page on a wiki.": "Das ist nicht die Adresse einer Seite in einem Wiki.",
 "{0} is not in your list of wikis. Add that wiki on the start screen first.": "{0} steht nicht in deiner Wiki-Liste. Füge das Wiki zuerst auf dem Startbildschirm hinzu.",
 "Your bot is not approved on {0} yet. Confirm it in Settings once it is.": "Dein Bot ist auf {0} noch nicht genehmigt. Bestätige die Genehmigung in den Einstellungen, sobald du sie hast.",
 "This address belongs to {0}, and this tab works on {1}. Open a tab for {0}.": "Diese Adresse gehört zu {0}, dieser Tab arbeitet aber auf {1}. Öffne einen Tab für {0}.",

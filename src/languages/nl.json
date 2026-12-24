@@ -828,6 +828,7 @@
 "Add another wiki": "Andere wiki toevoegen",
 "Language code or address": "Taalcode of adres",
 "Only on {0}": "Alleen op {0}",
+"This is not the address of a page on a wiki.": "Dit is niet het adres van een pagina op een wiki.",
 "{0} is not in your list of wikis. Add that wiki on the start screen first.": "{0} staat niet in je lijst met wiki's. Voeg die wiki eerst toe op het startscherm.",
 "Your bot is not approved on {0} yet. Confirm it in Settings once it is.": "Je bot heeft nog geen toestemming op {0}. Bevestig dat bij Instellingen zodra je die hebt.",
 "This address belongs to {0}, and this tab works on {1}. Open a tab for {0}.": "Dit adres hoort bij {0}, en dit tabblad werkt op {1}. Open een tabblad voor {0}.",

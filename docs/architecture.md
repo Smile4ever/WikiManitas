@@ -25,7 +25,7 @@ The app has two halves that send messages to each other.
 ```
 
 - A **command** is a Rust function with `#[tauri::command]` above it. The interface calls it by name and gets one answer.
-- An **event** goes the other way, at any time: Rust tells the interface that something happened. There are few of them: `progress`, `refreshed`, `update`, `trouble`, `quarry`, `verdict`, `translated` and `vandal`.
+- An **event** goes the other way, at any time: Rust tells the interface that something happened. There are few of them: `progress`, `refreshed`, `update`, `trouble`, `asked`, `quarry`, `verdict`, `translated` and `vandal`.
 - The interface remembers as little as possible. What has to last is in the database, so a crash loses at most a second of typing.
 - Only Rust talks to the internet and to the database. The interface can't: `tauri.conf.json` forbids it.
 
