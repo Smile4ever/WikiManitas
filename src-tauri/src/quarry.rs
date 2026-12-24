@@ -401,7 +401,7 @@ fn values(headings: &[String], title: usize, r: &Value) -> BTreeMap<String, Stri
         .collect()
 }
 /// Rows about the same page are taken together. Also returns how many rows had no usable page.
-pub fn rows(v: &Value, page: &str, english: bool) -> Res<(Vec<Row>, usize)> {
+pub fn rows(v: &Value, page: &str, english: bool, host: &str) -> Res<(Vec<Row>, usize)> {
     const SHOWN: usize = 10;
     let headings: Vec<String> = v["headers"]
         .as_array()
@@ -429,7 +429,7 @@ pub fn rows(v: &Value, page: &str, english: bool) -> Res<(Vec<Row>, usize)> {
         let ns = space.map_or(Some(0), |i| {
             r[i].as_i64().or_else(|| r[i].as_str()?.trim().parse().ok())
         });
-        let t = title_from(&cell(&r[title]));
+        let t = crate::problemlist::title_on(host, &cell(&r[title]));
         let Some(t) = ns
             .and_then(|n| crate::problemlist::in_namespace(&t, n, english))
             .filter(|_| !t.is_empty())
@@ -522,7 +522,7 @@ impl Source {
                 }
             ))
             .await?;
-        rows(&v, page, settings.other.is_some())
+        rows(&v, page, settings.other.is_some(), &settings.real_host())
     }
 }
 
@@ -707,7 +707,7 @@ mod tests {
     #[test]
     fn reads_rows() {
         let v = json!({"headers": ["page_namespace", "page_title", "aantal", "wat"], "rows": [[0, "Rode_tram", 3, null], ["14", "Trams", 1, "leeg_x"], [0, "Rode_tram", 4, "a"], [9999, "Weg", 1, ""]]});
-        let (r, lost) = rows(&v, "", false).unwrap();
+        let (r, lost) = rows(&v, "", false, "").unwrap();
         assert_eq!(
             r.iter()
                 .map(|x| (x.title.as_str(), x.note.as_str()))
@@ -721,17 +721,24 @@ mod tests {
             (
                 lost,
                 r[1].values["wat"].as_str(),
-                rows(&v, "", true).unwrap().0[1].title.as_str()
+                rows(&v, "", true, "").unwrap().0[1].title.as_str()
             ),
             (1, "leeg_x", "Category:Trams")
         );
-        let e = rows(&json!({"headers": ["naam"], "rows": [["Gent"]]}), "", false).unwrap_err();
+        let e = rows(
+            &json!({"headers": ["naam"], "rows": [["Gent"]]}),
+            "",
+            false,
+            "",
+        )
+        .unwrap_err();
         assert!(e.contains("page_title") && e.contains("naam"), "{e}");
         assert_eq!(
             rows(
                 &json!({"headers": ["naam"], "rows": [["Gent"]]}),
                 "naam",
-                false
+                false,
+                ""
             )
             .unwrap()
             .0[0]

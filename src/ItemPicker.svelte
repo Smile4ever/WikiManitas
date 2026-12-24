@@ -8,7 +8,7 @@
   async function find(t) { const r = t.trim() ? ((await call('wd_find', { wiki: '', text: t, kind, language })) ?? []) : null; if (t === text) list = r; }
   function ontype() { chosen = null; clearTimeout(timer); const t = text; timer = setTimeout(() => find(t), 300); }
   $effect(() => { if (begin && !chosen) { text = begin; find(begin); } });
-  function choose(x) { chosen = x; list = null; different?.(x); }
+  function choose(x) { chosen = x; list = null; text = ''; different?.(x); }
 </script>
 
 {#if chosen}

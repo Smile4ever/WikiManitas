@@ -4,7 +4,7 @@
 //! The system starts the app with the address. If the app is open already, that new copy leaves the address
 //! in the folder `open` next to the database, and stops. The open app looks there.
 use crate::db::{wikihost, Settings};
-use crate::{problemlist::title_from, state::AppState, Res};
+use crate::{problemlist::title_on, state::AppState, Res};
 use serde::Serialize;
 use std::sync::Mutex;
 use tauri::State;
@@ -44,7 +44,7 @@ fn title(address: &Url) -> Option<String> {
         }
         None => value(address, "title")?,
     };
-    let title = title_from(&title);
+    let title = title_on(address.host_str().unwrap_or(""), &title);
     let odd = |c: char| c.is_control() || "#<>[]|{}\u{fffd}".contains(c);
     (!title.is_empty() && title.len() <= 255 && !title.contains(odd)).then_some(title)
 }
@@ -244,6 +244,10 @@ mod tests {
             (
                 "https://nl.wikipedia.org/wiki/Gent",
                 "nl.wikipedia.org Gent",
+            ),
+            (
+                "https://nl.wiktionary.org/wiki/fiets",
+                "nl.wiktionary.org fiets",
             ),
             (
                 "https://en.m.wikipedia.org/wiki/caf%C3%A9_%26_C%2B%2B?a=b#x",

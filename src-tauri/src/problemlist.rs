@@ -78,6 +78,15 @@ pub fn title_from(s: &str) -> String {
         .map_or(String::new(), |e| e.to_uppercase().chain(c).collect())
 }
 
+/// The same for a page of the wiki `host`. In a Wiktionary, "gent" and "Gent" are two different pages.
+pub fn title_on(host: &str, s: &str) -> String {
+    if host.ends_with("wiktionary.org") {
+        let s = s.replace('_', " ");
+        return s.trim().trim_start_matches(':').trim().into();
+    }
+    title_from(s)
+}
+
 /// Files, categories and signatures are not pages to work on.
 fn usable(t: &str) -> bool {
     let space = t

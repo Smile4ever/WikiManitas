@@ -56,6 +56,11 @@ Found by running every correction and check on 500 real articles, and by reading
 - A new Wikidata item for a title with brackets in the middle gets the whole title as its label.
 - Adding an archive link replaces an empty `archiefurl` or a `dodeurl=nee` that is there already, instead of adding a second one.
 - The sort key `%%key%%` of "Lodewijk XIV" is no longer "XIV, Lodewijk".
+- A date before our era in an infobox, such as "753 v.Chr.", is no longer offered to Wikidata as the year 753.
+- Wikidata: an identifier such as 12 no longer counts as the same as 1234, and names with a | in them stay whole.
+- A new article that already has a list of footnotes does not get a second one.
+- Wiktionary: "gent" and "Gent" are different pages when you check a text, open a link, make a page or use Quarry.
+- "Check text" looks again at pages that did not exist earlier.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

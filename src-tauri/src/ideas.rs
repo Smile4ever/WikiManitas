@@ -69,7 +69,8 @@ fn is_article(link: &str) -> bool {
     !link.trim().is_empty()
         && !link.starts_with([':', '/'])
         && (before.is_empty()
-            || !(crate::problemlist::is_namespace(&before)
+            || !(crate::problemlist::elsewhere(link)
+                || crate::problemlist::is_namespace(&before)
                 || [
                     "afbeelding",
                     "image",
@@ -269,7 +270,7 @@ mod tests {
     use super::*;
     #[test]
     fn reads_a_wish_list() {
-        let t = "[[Wikipedia:Gewenste artikelen/Vrije software|Lijst]]\n== Muziek<ref>x</ref> ==\n* [[Hector Acosta]] ([[Los Acosta]])\n* [[Yuri (zangeres)]]: [[:es:Yuri (cantante)]]\n* [[Silvana Ibarra]] - https://en.wikipedia.org/wiki/Silvana_Ibarra\n<!-- [[Verborgen]] -->\n== Algemeen ==\n* [[:en:Pusheen]] als [[pusheen (kat)|Pusheen]]\n* [[:en:Great Oxidation Event]] (titel?)\n[[Automake]]&nbsp;([[:en:Automake|en]])&nbsp;- [[Belsafe]] - [[chroot]] [[:d:Q175297]]\n* [[Alien: Isolation]] [[:categorie:Muziek]] [[:wikisource:X]] [[Bestand:X.jpg]] [[Hector Acosta]]";
+        let t = "[[Wikipedia:Gewenste artikelen/Vrije software|Lijst]]\n== Muziek<ref>x</ref> ==\n* [[Hector Acosta]] ([[Los Acosta]])\n* [[Yuri (zangeres)]]: [[:es:Yuri (cantante)]]\n* [[Silvana Ibarra]] - https://en.wikipedia.org/wiki/Silvana_Ibarra\n<!-- [[Verborgen]] -->\n== Algemeen ==\n* [[:en:Pusheen]] als [[pusheen (kat)|Pusheen]]\n* [[:en:Great Oxidation Event]] (titel?)\n[[Automake]]&nbsp;([[:en:Automake|en]])&nbsp;- [[Belsafe]] - [[chroot]] [[:d:Q175297]]\n* [[Alien: Isolation]] [[:categorie:Muziek]] [[:wikisource:X]] [[wikiquote:X]] [[Bestand:X.jpg]] [[Hector Acosta]]";
         let r = from_page(t);
         let short: Vec<String> = r
             .iter()

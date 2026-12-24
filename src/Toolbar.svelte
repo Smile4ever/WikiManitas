@@ -164,7 +164,7 @@
   $effect(() => {
     const t = text;
     let late = false;
-    const h = setTimeout(() => invoke('check_text', { text: t, old }).then((r) => { if (!late) [checked, about] = [r, t]; }, () => {}), untrack(() => (!checked ? 0 : panel === 'check' ? 300 : 900)));
+    const h = setTimeout(() => invoke('check_text', { text: t, old, wiki }).then((r) => { if (!late) [checked, about] = [r, t]; }, () => {}), untrack(() => (!checked ? 0 : panel === 'check' ? 300 : 900)));
     return () => { late = true; clearTimeout(h); };
   });
   const place = (e) => { const i = text.indexOf(e.old); return i >= 0 && text.indexOf(e.old, i + 1) < 0 ? i : -1; };

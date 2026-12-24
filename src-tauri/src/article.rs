@@ -148,12 +148,13 @@ pub fn with_appendix(t: &str, rule: &str) -> String {
         u.insert_str(at, &format!("{start}{line}{rule}\n"));
         return u;
     }
-    let r = if rule.is_empty() {
-        String::new()
-    } else {
-        format!("\n{rule}")
+    // The footnotes have a list already: a second one would show them twice.
+    let block = match (NOTELIST.is_match(t), rule) {
+        (true, "") => return t.into(),
+        (true, r) => format!("{{{{Appendix|2=\n{r}\n}}}}"),
+        (false, "") => "{{Appendix|2=\n{{References}}\n}}".into(),
+        (false, r) => format!("{{{{Appendix|2=\n{{{{References}}}}\n{r}\n}}}}"),
     };
-    let block = format!("{{{{Appendix|2=\n{{{{References}}}}{r}\n}}}}");
     let slot = [CATRULE.find(t).map(|m| m.start()), t.find("{{DEFAULTSORT")]
         .into_iter()
         .flatten()
@@ -924,6 +925,14 @@ mod tests {
         assert_eq!(
             with_appendix("A\n\n[[Categorie:X]]", "* r"),
             "A\n\n{{Appendix|2=\n{{References}}\n* r\n}}\n\n[[Categorie:X]]\n"
+        );
+        assert_eq!(
+            with_appendix("A\n<references />\n", ""),
+            "A\n<references />\n"
+        );
+        assert_eq!(
+            with_appendix("A\n<references />", "* r"),
+            "A\n<references />\n\n{{Appendix|2=\n* r\n}}\n"
         );
         let t = with_appendix("A\n\n{{Appendix|2=\n{{References}}\n}}\n", "* r");
         assert_eq!(t, "A\n\n{{Appendix|2=\n{{References}}\n* r\n}}\n");

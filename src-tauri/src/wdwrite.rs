@@ -344,6 +344,16 @@ pub(crate) fn date(s: &str) -> Option<(i32, u32, u32)> {
     static AMERICAN: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(\p{L}{3,})\s+(\d{1,2}),?\s+(\d{4})\b").unwrap());
     static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(\d{4})\b").unwrap());
+    // "753 v.Chr." is not the year 753.
+    static BEFORE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)\d\s*(?:v\.?\s*chr\b|v\.?\s*c\.|b\.?\s*c\b|bce\b|voor christus|before christ)",
+        )
+        .unwrap()
+    });
+    if BEFORE.is_match(s) {
+        return None;
+    }
     let g = |c: &regex::Captures, n: usize| {
         c.get(n)
             .and_then(|x| x.as_str().parse::<u32>().ok())
@@ -795,8 +805,9 @@ fn readable(t: &str) -> String {
         .into()
 }
 fn first_number(s: &str) -> Option<f64> {
-    static R: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"-?\d{1,3}(?:[. ]\d{3})+(?:,\d+)?|-?\d+(?:,\d+)?").unwrap());
+    static R: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"-?\d{1,3}(?:[. ]\d{3})+(?:,\d+)?|-?\d+(?:[.,]\d+)?").unwrap()
+    });
     number(R.find(s)?.as_str()).ok()?.parse().ok()
 }
 /// Does the value from the infobox match what Wikidata has as current?
@@ -862,7 +873,14 @@ fn matches(datatype: &str, wiki: &str, w: &[&Fact]) -> bool {
             let l = wiki.to_lowercase();
             w.iter().any(|x| l.contains(&address(&x.raw)))
         }
-        _ => w.iter().any(|x| low.contains(&x.raw.to_lowercase())),
+        // "12" is not in "1234".
+        _ => w.iter().any(|x| {
+            let raw = x.raw.to_lowercase();
+            let part = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+            low.match_indices(&raw).any(|(i, _)| {
+                !part(low[..i].chars().next_back()) && !part(low[i + raw.len()..].chars().next())
+            })
+        }),
     }
 }
 
@@ -1134,6 +1152,9 @@ mod tests {
             "born 3 maggio 1950",
         ] {
             assert_eq!(date(s), Some((1950, 5, 3)), "{s}");
+        }
+        for t in ["21 april 753 v.Chr.", "2500 v. Chr.", "1200 BC", "1200 BCE"] {
+            assert_eq!(date(t), None, "{t}");
         }
         assert_eq!(date("Gent 1950, mei 1951"), Some((1951, 5, 0)));
         assert_eq!(timevalue("1950-05").unwrap()["value"]["precision"], 10);

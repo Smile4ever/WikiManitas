@@ -46,11 +46,13 @@
   const shown = (l) => tab.s.names[l] ?? { label: had(l).label, description: had(l).description, aliases: had(l).aliases.join(' | ') };
   const type = (l, k, v) => (tab.s.names[l] = { ...shown(l), [k]: v });
   const list = (s) => s.split('|').map((x) => x.trim()).filter(Boolean);
+  /** A name can have a | in it: names that you did not touch stay as they are. */
+  const aliases = (l) => (tab.s.names[l].aliases === had(l).aliases.join(' | ') ? had(l).aliases : list(tab.s.names[l].aliases));
   function changed(l) {
     const n = tab.s.names[l], h = had(l);
-    return n && (n.label.trim() !== h.label || n.description.trim() !== h.description || list(n.aliases).join('|') !== h.aliases.join('|'));
+    return n && (n.label.trim() !== h.label || n.description.trim() !== h.description || aliases(l).join('|') !== h.aliases.join('|'));
   }
-  const saveNames = (l) => change('wd_names', { was: had(l), now: { ...tab.s.names[l], aliases: list(tab.s.names[l].aliases), language: l } }, () => delete tab.s.names[l]);
+  const saveNames = (l) => change('wd_names', { was: had(l), now: { ...tab.s.names[l], aliases: aliases(l), language: l } }, () => delete tab.s.names[l]);
   function addLanguage(e) { e.preventDefault(); const l = code.trim().toLowerCase(); if (l && !codes.includes(l)) tab.s.extra.push(l); code = ''; }
 
   const words = (c) => [c.main, ...c.qualifiers].map((s) => `${s.name} ${s.text}`).join(' ');

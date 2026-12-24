@@ -17,7 +17,8 @@
   const named = shared.inst?.wikis?.find((w) => w.host === wiki);
   const starts = (names) => new RegExp(asis(`\\[\\[\\s*(?:${names.join('|')})\\s*:`), 'gi');
   const CATEGORY = starts(['category', 'categorie', ...(named?.cat ?? [])]), FILE = starts(['file', 'image', 'bestand', 'afbeelding', ...(named?.file ?? [])]);
-  let states = $state.raw((known[wiki] ??= {}));
+  // A page that did not exist may have been written since.
+  let states = $state.raw((known[wiki] = Object.fromEntries(Object.entries(known[wiki] ?? {}).filter(([, s]) => !s?.missing))));
   /** Did an extension notice something? */
   let others = $state(false);
   let asking = $state(false);

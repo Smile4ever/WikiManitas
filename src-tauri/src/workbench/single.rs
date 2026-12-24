@@ -55,7 +55,7 @@ pub async fn single_open(
         None if create => Page {
             id: 0,
             revision: 0,
-            title: problemlist::title_from(&t),
+            title: problemlist::title_on(&settings.real_host(), &t),
             text: String::new(),
             time: String::new(),
             author: String::new(),

@@ -380,6 +380,10 @@ impl Places {
 
 /// Everything that can be seen without asking the wiki.
 pub fn check(t: &str) -> Checked {
+    check_on(t, false)
+}
+/// `exact`: "gent" and "Gent" are two different pages, as in a Wiktionary.
+fn check_on(t: &str, exact: bool) -> Checked {
     let code = scan::edit_mask(t, false);
     let aside = scan::mask(t);
     let places = Places::new(t);
@@ -393,7 +397,7 @@ pub fn check(t: &str) -> Checked {
     errors.extend(numbers(t, &code));
     errors.extend(parameters(t, &all));
     errors.sort_by_key(|e| e.0);
-    let (again, mut references) = links(t, &code, &aside, &places);
+    let (again, mut references) = links(t, &code, &aside, &places, exact);
     references.extend(all.iter().filter_map(|s| template_reference(s, &places)));
     Checked {
         errors: places.remarks(errors),
@@ -504,7 +508,13 @@ fn parameters(t: &str, all: &[templates::Template]) -> Vec<Found> {
 }
 
 /// The links in the text: which target was linked before, and where they all lead to.
-fn links(t: &str, code: &[bool], aside: &[bool], places: &Places) -> (Vec<Remark>, Vec<Reference>) {
+fn links(
+    t: &str,
+    code: &[bool],
+    aside: &[bool],
+    places: &Places,
+    exact: bool,
+) -> (Vec<Remark>, Vec<Reference>) {
     let (mut again, mut references) = (vec![], vec![]);
     let mut earlier: HashSet<String> = HashSet::new();
     for c in OPENING.captures_iter(t) {
@@ -512,7 +522,11 @@ fn links(t: &str, code: &[bool], aside: &[bool], places: &Places) -> (Vec<Remark
         if code[g.start()] || title.is_empty() || title.starts_with('/') {
             continue;
         }
-        let title = first_upper(title);
+        let title = if exact {
+            title.replace('_', " ")
+        } else {
+            first_upper(title)
+        };
         let link = HERE.captures(&t[g.start()..]);
         let whole = link.as_ref().map_or(g.len(), |l| l.get(0).unwrap().len());
         let label = link
@@ -691,8 +705,8 @@ fn late_footnote(t: &str, code: &[bool], all: &[templates::Template]) -> Option<
 
 /// `old` is the text as it is on the wiki. A template can contain a footnote with a name; then it was already missing there.
 #[tauri::command]
-pub fn check_text(text: String, old: String) -> Checked {
-    let mut c = check(&text);
+pub fn check_text(text: String, old: String, wiki: String) -> Checked {
+    let mut c = check_on(&text, wiki.ends_with("wiktionary.org"));
     if c.errors.iter().any(|e| e.text.starts_with(NO_FOOTNOTE)) {
         let before = check(&old).errors;
         c.errors.retain(|e| {
@@ -877,6 +891,7 @@ mod tests {
     #[test]
     fn links_and_what_they_refer_to() {
         let c = check("é [[gent|stad]] en [[Gent]] en [[Gent#Haven|haven]] {{Info|p=[[Gent]]}}<ref>[[Gent]]</ref> [[Bestand:A b.jpg|x [[Brugge]]]] [[:Categorie:X]] {{DEFAULTSORT:a}} {{PAGENAME}} [[Categorie:Y|z]]");
+        assert_eq!(check_on("[[gent]] en [[Gent]]", true).again.len(), 0);
         assert_eq!(c.again.len(), 1);
         assert_eq!(
             (c.again[0].at, c.again[0].instead.as_deref()),
