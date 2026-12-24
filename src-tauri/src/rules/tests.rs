@@ -240,6 +240,52 @@ fn categories_and_files_aside() {
         "a <!-- [[Bestand:X.jpg|thumb|b]] --> c"
     );
 }
+/// What is right on one wiki can be wrong on another.
+#[test]
+fn german_and_french() {
+    let on = |host: &str, cat: &str, file: &str, fix: &str, t: &str| {
+        let task = Task {
+            spaces: Some(Spaces::new(&[cat.into()], &[file.into()])),
+            fixes: vec![fix.into()],
+            host: host.into(),
+            ..Default::default()
+        };
+        apply(&task, "T", t, &[]).text
+    };
+    let de = |fix, t| on("de.wikipedia.org", "Kategorie", "Datei", fix, t);
+    let fr = |fix, t| on("fr.wikipedia.org", "Catégorie", "Fichier", fix, t);
+    let person =
+        "Text.\n\n{{SORTIERUNG:Bach}}\n[[Kategorie:Mann]]\n\n{{Personendaten\n|NAME=Bach\n}}";
+    assert_eq!(de("order", person), person);
+    assert_eq!(
+        de(
+            "order",
+            "Text.\n\n[[Kategorie:Mann]]\n{{SORTIERUNG:Bach}}\n\n{{Personendaten\n|NAME=Bach\n}}\n"
+        ),
+        format!("{person}\n")
+    );
+    let twice = "{{CLEFDETRI:Hugo}}\n[[Catégorie:A|Hugo]]\n[[Catégorie:B|Hugo]]";
+    assert_eq!(fr("sorting", twice), twice);
+    assert_eq!(
+        fr("cat_space", twice),
+        "{{CLEFDETRI:Hugo}}\n[[Catégorie:A]]\n[[Catégorie:B]]"
+    );
+    assert_eq!(de("links", "[[Fuß|Fußß]]"), "[[Fuß]]ß");
+    assert_eq!(fr("links", "[[Fuß|Fußß]]"), "[[Fuß|Fußß]]");
+    let new = Task {
+        spaces: Some(Spaces::new(&["Kategorie".into()], &[])),
+        category_added: vec!["Neu".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        apply(&new, "T", "Text.\n\n{{Personendaten|NAME=X}}\n", &[]).text,
+        "Text.\n\n[[Kategorie:Neu]]\n\n{{Personendaten|NAME=X}}\n"
+    );
+    assert_eq!(
+        apply(&new, "T", "[[Kategorie:A]] <!-- a -->\n", &[]).text,
+        "[[Kategorie:A]] <!-- a -->\n[[Kategorie:Neu]]\n"
+    );
+}
 #[test]
 fn other_wiki() {
     let r = Some(Spaces::new(

@@ -3,7 +3,7 @@ use super::categories::{cat_link, cat_re};
 use super::{
     ADDRESS, BOLD, CODED, COLON, DATE, ENTITY, ISBN, MISSPELT, OWN, REF, REFBLOK, REFNAME, TWICE,
 };
-use crate::{scan, templates};
+use crate::{customs, scan, templates};
 use regex::{Captures, Regex};
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -280,16 +280,14 @@ pub(super) fn simplify_link(c: &Captures) -> Option<String> {
     if first_upper(target) == first_upper(label) && label.trim() == label {
         return Some(format!("[[{label}]]"));
     }
-    // The Dutch link trail glues lowercase letters after ]] to the link.
+    // The wiki glues certain letters after ]] to the link; which ones depends on the language.
     let n = target.chars().count();
     let (heading, tail): (String, String) = (
         label.chars().take(n).collect(),
         label.chars().skip(n).collect(),
     );
-    let trail = !tail.is_empty()
-        && tail
-            .chars()
-            .all(|x| x.is_ascii_lowercase() || "äöüïëéèà".contains(x));
+    let host = super::host();
+    let trail = !tail.is_empty() && tail.chars().all(|x| customs::in_trail(&host, x));
     (trail && first_upper(target) == first_upper(&heading)).then(|| format!("[[{heading}]]{tail}"))
 }
 
@@ -320,7 +318,10 @@ pub(super) fn readable(s: &str) -> Option<String> {
 pub(super) fn cat_space(t: &str) -> String {
     lazy!(
         KEY,
-        r"(?i)\{\{\s*(?:DEFAULTSORT|STANDAARDSORTERING)\s*:\s*([^{}\n]*?)\s*\}\}"
+        &format!(
+            r"(?i)\{{\{{\s*(?:{})\s*[:：]\s*([^{{}}\n]*?)\s*\}}\}}",
+            customs::SORT_NAMES
+        )
     );
     let given = KEY.captures(t).map(|c| c[1].to_string());
     replace(t, &cat_re(), false, |c| {
@@ -645,8 +646,11 @@ pub(super) fn duplicate_refs(t: &str) -> String {
 }
 
 pub(super) fn sorting(t: &str) -> String {
-    let low = t.to_lowercase();
-    if low.contains("{{defaultsort") || low.contains("{{standaardsortering") {
+    lazy!(
+        GIVEN,
+        &format!(r"(?i)\{{\{{\s*(?:{})\s*[:：]", customs::SORT_NAMES)
+    );
+    if GIVEN.is_match(t) {
         return t.into();
     }
     let m = scan::edit_mask(t, false);

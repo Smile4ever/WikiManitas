@@ -59,7 +59,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 **Footnotes and sources**
 
 - "Remove space between punctuation and footnote"
-- "Footnotes after the full stop or comma"
+- "Footnotes after the full stop or comma" ³
 - "Merge identical footnotes"
 - "Add {{Appendix}} if there are footnotes without a list" ¹ ²
 - "Citation templates: remove empty double parameters, complete www. addresses"
@@ -73,7 +73,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 - "Remove double words such as 'de de'" ¹
 - "Title in bold in the first sentence" ²
 - "Degree signs: 20 ºC becomes 20 °C"
-- "Periods with a dash: 1990-1995 becomes 1990–1995" ²
+- "Periods with a dash: 1990-1995 becomes 1990–1995" ² ³
 - "No line break between a number and its unit: 5&amp;nbsp;km" (cosmetic) ²
 
 **Categories**
@@ -95,6 +95,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 
 ¹ Only on the default wiki, because these corrections are made for Dutch text and the templates of the Dutch Wikipedia.
 ² Not included in the "Clean up markup" button of [Editing a single page](editing-a-page.md), because not every wiki wants this. You choose it for each task.
+³ Only on wikis where this is the custom. On the French Wikipedia, for example, the footnote comes before the full stop and years have a hyphen.
 
 ## Dead links
 

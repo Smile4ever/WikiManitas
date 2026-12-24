@@ -20,7 +20,7 @@ mod tests;
 pub mod typos;
 use crate::db::db_error;
 use crate::rules::{self, Task};
-use crate::{state::AppState, Res};
+use crate::{customs, state::AppState, Res};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use serde_json::Value;
@@ -66,7 +66,8 @@ pub fn fitting(mut t: Task, i: &crate::db::Settings) -> Task {
     t.dp_skip &= i.real_host() == "nl.wikipedia.org";
     t.host = i.real_host().to_string();
     if let Some(a) = &i.other {
-        t.fixes.retain(|x| rules::EVERYWHERE.contains(&x.as_str()));
+        t.fixes
+            .retain(|x| rules::EVERYWHERE.contains(&x.as_str()) && customs::suits(x, &t.host));
         t.dead_links = false;
         t.dead_links_plain = false;
         t.spaces = Some(rules::Spaces::new(&a.cat, &a.file));

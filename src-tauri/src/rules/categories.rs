@@ -64,10 +64,19 @@ pub(super) fn category_removed(t: &str, name: &str) -> String {
 }
 
 pub(super) fn category_added(t: &str, name: &str) -> String {
+    lazy!(REMARK, r"^[ \t]*<!--[^\n]*?-->");
     let m = scan::edit_mask(t, false);
     let rule = cat_link(name);
     match cat_re().find_iter(t).filter(|g| !m[g.start()]).last() {
-        Some(g) => format!("{}\n{rule}{}", &t[..g.end()], &t[g.end()..]),
-        None => format!("{}\n\n{rule}", t.trim_end()),
+        Some(g) => {
+            // A comment behind a category belongs to that category.
+            let at = g.end() + REMARK.find(&t[g.end()..]).map_or(0, |c| c.end());
+            format!("{}\n{rule}{}", &t[..at], &t[at..])
+        }
+        None => {
+            let (text, below) = t.split_at(crate::tidy::personal_data(t));
+            let gap = if below.is_empty() { "" } else { "\n\n" };
+            format!("{}\n\n{rule}{gap}{below}", text.trim_end())
+        }
     }
 }

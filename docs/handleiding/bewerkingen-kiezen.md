@@ -59,7 +59,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 **Voetnoten en bronnen**
 
 - "Spatie tussen leesteken en voetnoot weghalen"
-- "Voetnoten na de punt of komma"
+- "Voetnoten na de punt of komma" ³
 - "Identieke voetnoten samenvoegen"
 - "{{Appendix}} toevoegen als er voetnoten zijn zonder lijst" ¹ ²
 - "Bronsjablonen: lege dubbele parameters weg, www.-adressen aanvullen"
@@ -73,7 +73,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 - "Dubbele woorden zoals 'de de' weghalen" ¹
 - "Titel vet in de eerste zin" ²
 - "Gradentekens: 20 ºC wordt 20 °C"
-- "Perioden met een liggend streepje: 1990-1995 wordt 1990–1995" ²
+- "Perioden met een liggend streepje: 1990-1995 wordt 1990–1995" ² ³
 - "Geen regeleinde tussen getal en eenheid: 5&amp;nbsp;km" (cosmetisch) ²
 
 **Categorieën**
@@ -95,6 +95,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 
 ¹ Alleen op de standaardwiki.
 ² Zit niet in de knop "Opmaak opruimen" van [Eén pagina bewerken](een-pagina-bewerken.md), omdat niet elke wiki dit wil. Je kiest het per taak.
+³ Alleen op wiki's waar dat de gewoonte is. Op de Franse Wikipedia bijvoorbeeld staat de voetnoot vóór de punt en krijgen jaartallen een koppelteken.
 
 ## Dode links
 

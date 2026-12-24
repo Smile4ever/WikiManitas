@@ -119,7 +119,7 @@ pub fn extra_media(names: Vec<String>) {
 pub fn is_redirect(t: &str) -> bool {
     static REDIRECT: LazyLock<Regex> = LazyLock::new(|| {
         re(
-            r"(?i)^\s*#\s*(?:redirect|doorverwijzing|weiterleitung|redirection|redirección|rinvia|redirecionamento|patrz|przekieruj|tam|перенаправление|перенаправлення|omdirigering|omdiriger|viderestilling|ohjaus|uudelleenohjaus|přesměruj|átirányítás|yönlendirme|alih|đổi|ανακατευθυνση|пренасочване|转址|重定向|転送|リダイレクト|넘겨주기|تحويل|تغییر_?مسیر|הפניה)\s*:?\s*\[\[",
+            r"(?i)^\s*#\s*(?:redirect|doorverwijzing|weiterleitung|redirection|redirecci[oó]n|rinvia|rinvio|rimando|redirecionamento|patrz|przekieruj|tam|перенаправление|перенаправлення|omdirigering|omdiriger|viderestilling|ohjaus|uudelleenohjaus|přesměruj|átirányítás|yönlendirme|alih|đổi|ανακατευθυνση|пренасочване|转址|重定向|転送|リダイレクト|넘겨주기|تحويل|تغییر_?مسیر|הפניה)\s*:?\s*\[\[",
         )
     });
     // The Dutch and English word also count without a proper link behind it.
@@ -148,8 +148,11 @@ fn no_bots(t: &str) -> bool {
 /// The same, for whoever may ignore {{nobots}}: a page somebody is working on is still left alone.
 /// Gives the template that says so.
 pub fn in_use(t: &str) -> Option<String> {
-    static BUSY: LazyLock<Regex> =
-        LazyLock::new(|| re(r"(?i)\{\{\s*(mee[ _]?bezig|in[ _]?use)\s*(?:\||\}\})"));
+    static BUSY: LazyLock<Regex> = LazyLock::new(|| {
+        re(
+            r"(?i)\{\{\s*(mee[ _]?bezig|in[ _]?use|in[ _]bearbeitung|en[ _]travaux|en[ _]cours)\s*(?:\||\}\})",
+        )
+    });
     BUSY.captures(t).map(|c| format!("{{{{{}}}}}", &c[1]))
 }
 

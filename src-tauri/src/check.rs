@@ -74,7 +74,10 @@ lazy!(
     HTML,
     r"(?i)<(/?)(small|big|sup|sub|div|span|center|blockquote|gallery|nowiki|includeonly|noinclude|s|u|b|i|del|ins|code|math|poem)\b[^<>]*>"
 );
-lazy!(SORT, r"(?i)\{\{\s*(?:DEFAULTSORT|STANDAARDSORTERING)\s*:");
+lazy!(
+    SORT,
+    &format!(r"(?i)\{{\{{\s*(?:{})\s*[:：]", crate::customs::SORT_NAMES)
+);
 lazy!(
     PIPES,
     r"\[\[([^\[\]|\n{}<>:]+)\|[^\[\]\n|{}]*\|[^\[\]\n{}]*\]\]"
@@ -594,7 +597,7 @@ fn hints(
 ) -> Vec<(usize, usize, String)> {
     lazy!(
         USER,
-        r"(?i)\[\[\s*:?\s*(?:user|gebruiker|gebruikster)(?:[ _](?:talk|overleg)|overleg)?\s*:[^\[\]\n]*\]\]"
+        r"(?i)\[\[\s*:?\s*(?:(?:user|gebruiker|gebruikster)(?:[ _](?:talk|overleg)|overleg)?|benutzer(?:in)?(?:[ _]diskussion)?|(?:discussion[ _])?utilisat(?:eur|rice))\s*:[^\[\]\n]*\]\]"
     );
     lazy!(LINKED, r"(?m)^={2,6}[^\n]*\[\[[^\n]*=[ \t]*\r?$");
     lazy!(NOWHERE, r"\[\[[ \t]*\|[^\[\]\n]*\]\]");
@@ -640,8 +643,16 @@ fn template_hints(t: &str, all: &[templates::Template]) -> Vec<Found> {
     lazy!(VAGUE, r"^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\s*$");
     let mut out = vec![];
     for s in all {
-        if ["dode link", "dead link", "verbroken link", "deadlink"]
-            .contains(&s.name.to_lowercase().as_str())
+        if [
+            "dode link",
+            "dead link",
+            "verbroken link",
+            "deadlink",
+            "toter link",
+            "lien brisé",
+            "lien mort",
+        ]
+        .contains(&s.name.to_lowercase().as_str())
         {
             out.push((
                 s.begin,
@@ -681,8 +692,15 @@ fn late_footnote(t: &str, code: &[bool], all: &[templates::Template]) -> Option<
         .chain(
             all.iter()
                 .filter(|s| {
-                    ["references", "reflist", "appendix", "referenties"]
-                        .contains(&s.name.to_lowercase().as_str())
+                    [
+                        "references",
+                        "reflist",
+                        "appendix",
+                        "referenties",
+                        "références",
+                        "références nombreuses",
+                    ]
+                    .contains(&s.name.to_lowercase().as_str())
                 })
                 .map(|s| s.end),
         )
@@ -705,7 +723,14 @@ fn late_footnote(t: &str, code: &[bool], all: &[templates::Template]) -> Option<
 
 /// `old` is the text as it is on the wiki. A template can contain a footnote with a name; then it was already missing there.
 #[tauri::command]
-pub fn check_text(text: String, old: String, wiki: String) -> Checked {
+pub fn check_text(state: State<AppState>, text: String, old: String, wiki: String) -> Checked {
+    let other = state.db().settings().and_then(|s| s.for_wiki(&wiki));
+    let spaces = other
+        .ok()
+        .and_then(|s| s.other)
+        .map(|a| crate::rules::Spaces::new(&a.cat, &a.file));
+    // Files and categories have other names there.
+    let _names = crate::rules::Temporary::set(spaces.as_ref(), &wiki);
     let mut c = check_on(&text, wiki.ends_with("wiktionary.org"));
     if c.errors.iter().any(|e| e.text.starts_with(NO_FOOTNOTE)) {
         let before = check(&old).errors;

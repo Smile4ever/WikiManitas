@@ -12,7 +12,7 @@
   let { config = $bindable(), vies, wiki = '', first = [], id, listed, incoming = null, taken, summaries = [] } = $props();
   let fixes = $state([]);
   let test = $state({ title: 'Preview', text: '', out: null });
-  const known = call('fixes').then((r) => (fixes = (r ?? []).filter((f) => !wiki || f.everywhere)));
+  const known = call('fixes', { wiki }).then((r) => (fixes = (r ?? []).filter((f) => !wiki || f.everywhere)));
   onMount(typoInfo);
 
   const list = (field) => ({ get v() { return config[field].join('\n'); }, set v(s) { config[field] = s.split('\n'); vies(); } });

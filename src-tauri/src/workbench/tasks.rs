@@ -187,8 +187,8 @@ pub fn task_delete(state: State<AppState>, id: i64) -> Res<()> {
 }
 
 #[tauri::command]
-pub fn fixes() -> Vec<Value> {
-    rules::fixes::FIXES.iter().map(|x| json!({"id": x.id, "name": x.name, "everywhere": rules::EVERYWHERE.contains(&x.id), "cosmetic": x.cosmetic})).collect()
+pub fn fixes(wiki: String) -> Vec<Value> {
+    rules::fixes::FIXES.iter().map(|x| json!({"id": x.id, "name": x.name, "everywhere": rules::EVERYWHERE.contains(&x.id) && crate::customs::suits(x.id, &wiki), "cosmetic": x.cosmetic})).collect()
 }
 
 /// A task of WikiManitas (JSON), an AWB settings file or a list of <Typo> rules.

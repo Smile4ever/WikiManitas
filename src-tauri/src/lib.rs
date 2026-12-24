@@ -45,6 +45,7 @@ pub mod risk;
 // Bot edits: tasks, rules and lists
 pub mod awb;
 pub mod bz2;
+pub mod customs;
 pub mod dump;
 pub mod dumpsearch;
 pub mod listtools;

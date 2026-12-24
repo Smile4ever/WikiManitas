@@ -25,6 +25,10 @@ lazy!(HEADING2, r"(?m)^==[^=\n][^\n]*==[ \t]*$");
 lazy!(HEADING3, r"(?m)^={3}[^=\n][^\n]*={3}[ \t]*$");
 lazy!(MARKER, r"⟦(\d+)⟧");
 lazy!(
+    SORT,
+    &format!(r"(?i)^(?:{})\s*[:：]", crate::customs::SORT_NAMES)
+);
+lazy!(
     MARKUP,
     r"(?s)<!--.*?-->|<[^>]*>|\{\{.*?\}\}|https?://\S+|\[\[(?:Bestand|Categorie|File|Image):[^\]]*\]\]|\[\[[^\]|]*\|"
 );
@@ -405,10 +409,10 @@ fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String
             .collect();
         let updated = if let Some(c) = cite(&s.name) {
             quote(&s, t, c, language)
-        } else if s.name.starts_with("DEFAULTSORT:") || s.name.starts_with("SORTIERUNG:") {
+        } else if SORT.is_match(&s.name) {
             format!(
                 "{{{{DEFAULTSORT:{}}}}}",
-                s.name.split_once(':').map_or("", |x| x.1).trim()
+                s.name.split_once([':', '：']).map_or("", |x| x.1).trim()
             )
         } else {
             match (s.name.to_lowercase().as_str(), &unnamed[..]) {

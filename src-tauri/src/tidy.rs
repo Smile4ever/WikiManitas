@@ -397,18 +397,30 @@ fn footer(t: &str, cat: &Regex) -> usize {
         }
     }
 }
+/// A line with only the sort key.
+static SORT: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+    Regex::new(&format!(
+        r"(?i)^\{{\{{\s*(?:{})\s*[:：][^{{}}\n]*\}}\}}$",
+        crate::customs::SORT_NAMES
+    ))
+    .unwrap()
+});
+/// Where {{Personendaten}} at the end begins: the German Wikipedia wants it below the categories.
+pub fn personal_data(t: &str) -> usize {
+    let end = t.trim_end().len();
+    templates::every(t)
+        .iter()
+        .find(|s| s.end == end && s.name.eq_ignore_ascii_case("personendaten"))
+        .map_or(t.len(), |s| s.begin)
+}
 /// Where the sort key and the categories at the end begin.
 pub fn before_categories(t: &str, cat: &Regex) -> usize {
-    lazy!(
-        KEY,
-        r"(?i)^\{\{\s*(?:DEFAULTSORT|STANDAARDSORTERING)\s*:[^{}\n]*\}\}$"
-    );
-    let mut end = t.trim_end().len();
+    let mut end = t[..personal_data(t)].trim_end().len();
     loop {
         let line = t[..end].rfind('\n').map_or(0, |i| i + 1);
         let one = t[line..end].trim();
         if one.is_empty()
-            || !(INTERWIKI.is_match(one) || KEY.is_match(one) || only_categories(one, cat))
+            || !(INTERWIKI.is_match(one) || SORT.is_match(one) || only_categories(one, cat))
         {
             return end;
         }
@@ -456,13 +468,17 @@ pub fn reference_list(t: &str, cat: &Regex) -> String {
 }
 /// Sort key, categories and links to other languages at the end of the page, in that order.
 pub fn order(t: &str, cat: &Regex) -> String {
+    let at = personal_data(t);
+    let head = t[..at].trim_end();
+    if at == t.len() || head.is_empty() {
+        return in_order(t, cat);
+    }
+    format!("{}{}", in_order(head, cat), &t[head.len()..])
+}
+fn in_order(t: &str, cat: &Regex) -> String {
     lazy!(COMMENT, r"<!--[^\n]*?-->");
     // The English Wikipedia wants these under the categories.
     lazy!(STUB, r"^\{\{[^{}|]*\b[Ss]tub\}\}$");
-    lazy!(
-        SORT,
-        r"(?i)^\{\{\s*(?:DEFAULTSORT|STANDAARDSORTERING)\s*:[^{}\n]*\}\}$"
-    );
     let low = t.to_lowercase();
     if ["<noinclude", "<includeonly", "<onlyinclude"]
         .iter()

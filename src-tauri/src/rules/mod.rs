@@ -228,11 +228,16 @@ pub fn at(host: &str) {
     HOST.with(|h| *h.borrow_mut() = host.into());
 }
 
+/// The wiki this thread works for; empty if nobody said so.
+pub(super) fn host() -> String {
+    HOST.with(|h| h.borrow().clone())
+}
+
 /// Prepares the names of the other wiki and cleans them up, also if something goes wrong along the way.
-struct Temporary;
+pub struct Temporary;
 
 impl Temporary {
-    fn set(r: Option<&Spaces>, host: &str) -> Self {
+    pub fn set(r: Option<&Spaces>, host: &str) -> Self {
         at(host);
         HERE.with(|h| *h.borrow_mut() = r.map(|r| (r.cat.clone(), r.catname.clone())));
         scan::extra_media(r.map(|r| r.file.clone()).unwrap_or_default());
@@ -361,7 +366,7 @@ impl Title<'_> {
             _ => ("", self.0),
         };
         let today = crate::proposal::date_nl(chrono::Local::now().date_naive());
-        let host = HOST.with(|h| h.borrow().clone());
+        let host = host();
         let (server, sub) = (
             format!("https://{host}"),
             name.rsplit_once('/').filter(|x| !x.1.is_empty()),
