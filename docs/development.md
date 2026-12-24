@@ -91,7 +91,9 @@ CI makes a GitHub release by itself. To release:
 2. In `CHANGELOG.md`, change the heading `## 0.12.0 (not released yet)` into `## 0.12.0 (2027-01-15)`.
 3. Get it onto `main` and push.
 
-When the version is higher than the newest release tag (such as `0.12.0`, without a `v`) and the changelog no longer says *not released yet*, a push to `main` builds for every system and creates the release with every package, their checksums (`SHA256SUMS`) and that version's changelog section as its text. Any other push only builds.
+When the version is higher than the newest release tag (such as `0.12.0`, without a `v`) and the changelog no longer says *not released yet*, a push to `main` creates the release, with that version's changelog section as its text. Any other push only builds.
+
+The release appears as soon as the package for Windows is there and the screen tests passed. Android and Linux are added when they are ready, and then macOS: GitHub sometimes has no Mac free for hours. If that build was cancelled, choose *Re-run failed jobs* in that run; the package is then still added. `.github/publish.sh` does the work, and also updates the checksums (`SHA256SUMS`). Until a package is there, the app on that system keeps trying by itself.
 
 ### Letting the app update itself
 
