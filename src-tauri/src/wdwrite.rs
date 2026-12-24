@@ -154,12 +154,7 @@ pub async fn wd_set(
 pub async fn wd_candidates(state: State<'_, AppState>, title: String) -> Res<Vec<Candidate>> {
     let settings = state.db().settings()?;
     let c = wikidata::client(&settings)?;
-    let name = title
-        .split(" (")
-        .next()
-        .unwrap_or(&title)
-        .trim()
-        .to_string();
+    let name = crate::tidy::plain_name(&title).to_string();
     let mut out: Vec<Candidate> = vec![];
     let v = c
         .query(&[
@@ -255,7 +250,7 @@ pub async fn wd_new(
     }
     read(&settings, &instance_of, "info").await?;
     // The addition in brackets belongs in the title, not in the label.
-    let label = title.split(" (").next().unwrap_or(&title);
+    let label = crate::tidy::plain_name(&title);
     let site = settings.site();
     let mut d = json!({"labels": {"nl": {"language": "nl", "value": label}}, "sitelinks": {site.as_str(): {"site": site, "title": title}}, "claims": [statement("P31", &entity(&instance_of), None, None)]});
     if !description.trim().is_empty() {

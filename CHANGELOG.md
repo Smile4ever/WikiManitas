@@ -52,6 +52,8 @@ Found by running every correction and check on 500 real articles, and by reading
 - Links to Commons, Wiktionary and languages such as `zh-yue` are no longer taken for the page to work on in a problem list, or for a choice on a disambiguation page.
 - A title that starts with a dash, such as "-30-", keeps it.
 - "Footnote" no longer refers to a footnote that belongs to a group: the wiki then showed an error.
+- Translating turns dates such as "Sept. 5, 2010" and "5 de mayo de 2010" in citation templates into 2010-09-05 and 2010-05-05 too.
+- A new Wikidata item for a title with brackets in the middle gets the whole title as its label.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

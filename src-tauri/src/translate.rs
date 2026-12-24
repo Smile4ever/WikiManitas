@@ -258,21 +258,25 @@ const MONTHS: [[&str; 12]; 7] = [
         "dezembro",
     ],
 ];
-/// The number of a month, also written with three letters.
+/// The number of a month, also shortened.
 pub(crate) fn month(s: &str) -> Option<u32> {
     let s = s.to_lowercase();
+    let short = s.chars().count() == 3 || ["sept", "janv", "févr", "juil"].contains(&s.as_str());
     MONTHS
         .iter()
         .find_map(|m| {
             m.iter()
-                .position(|x| *x == s || (s.len() == 3 && x.starts_with(&s)))
+                .position(|x| *x == s || (short && x.starts_with(&s)))
         })
         .map(|i| i as u32 + 1)
 }
 /// Full dates become YYYY-MM-DD, as nlwiki asks in citation templates. A year or month stays.
 pub fn iso(w: &str) -> String {
     let w = w.trim();
-    let parts: Vec<&str> = w.split([' ', ',', '.']).filter(|x| !x.is_empty()).collect();
+    let parts: Vec<&str> = w
+        .split([' ', ',', '.'])
+        .filter(|x| !x.is_empty() && *x != "de")
+        .collect();
     let d = match parts[..] {
         [a, b, j] => month(b)
             .and_then(|m| Some((j.parse().ok()?, m, a.trim_end_matches("er").parse().ok()?)))
@@ -1259,6 +1263,19 @@ pub async fn place(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dates_in_other_languages() {
+        for (was, now) in [
+            ("Sept. 5, 2010", "2010-09-05"),
+            ("5 de mayo de 2010", "2010-05-05"),
+            ("1er févr. 2010", "2010-02-01"),
+            ("3. März 2010", "2010-03-03"),
+            ("mai 2010", "mai 2010"),
+            ("Marc 5, 2010", "Marc 5, 2010"),
+        ] {
+            assert_eq!(iso(was), now);
+        }
+    }
     fn map() -> Map {
         let m = |v: &[(&str, &str)]| {
             v.iter()
