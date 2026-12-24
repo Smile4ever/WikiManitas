@@ -1987,5 +1987,7 @@
 "{0} wants to remember more than 1 MB.": "تريد {0} حفظ أكثر من 1 ميغابايت.",
 "{0} failed three times in a row and is switched off. You can switch it on again in Settings.": "فشلت {0} ثلاث مرات متتالية وتم تعطيلها. يمكنك تفعيلها مجددًا في الإعدادات.",
 "Cannot read the file: {0}": "تعذرت قراءة الملف: {0}",
-"Extensions only work on a computer.": "تعمل الإضافات على الحاسوب فقط."
+"Extensions only work on a computer.": "تعمل الإضافات على الحاسوب فقط.",
+"This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.": "تطلب هذه الويكي اختبار كابتشا، ولا يستطيع التطبيق عرضه. أجرِ هذا التعديل في متصفحك.",
+"Wikipedia refused the edit: {0}": "رفضت ويكيبيديا التعديل: {0}"
 }

@@ -12,6 +12,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 ### Fixed
 
 - One changed word in a very long paragraph no longer marks the whole paragraph as changed. Differences on large pages also show sooner.
+- When a wiki refuses an edit, the app says why, for example that it wants a captcha.
 
 ## 0.15.0 (2026-12-24)
 

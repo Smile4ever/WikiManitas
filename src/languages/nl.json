@@ -1987,5 +1987,7 @@
 "{0} wants to remember more than 1 MB.": "{0} wil meer dan 1 MB onthouden.",
 "{0} failed three times in a row and is switched off. You can switch it on again in Settings.": "{0} is drie keer na elkaar mislukt en staat nu uit. In de instellingen kun je de extensie weer aanzetten.",
 "Cannot read the file: {0}": "Kan het bestand niet lezen: {0}",
-"Extensions only work on a computer.": "Extensies werken alleen op een computer."
+"Extensions only work on a computer.": "Extensies werken alleen op een computer.",
+"This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.": "Deze wiki vraagt een captcha, en die kan de app niet tonen. Doe deze bewerking in je browser.",
+"Wikipedia refused the edit: {0}": "Wikipedia weigerde de bewerking: {0}"
 }

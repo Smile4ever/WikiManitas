@@ -1987,5 +1987,7 @@
 "{0} wants to remember more than 1 MB.": "{0}: попытка сохранить больше 1 МБ.",
 "{0} failed three times in a row and is switched off. You can switch it on again in Settings.": "{0}: три ошибки подряд, расширение выключено. Включить его снова можно в настройках.",
 "Cannot read the file: {0}": "Не удаётся прочитать файл: {0}",
-"Extensions only work on a computer.": "Расширения работают только на компьютере."
+"Extensions only work on a computer.": "Расширения работают только на компьютере.",
+"This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.": "Эта вики запрашивает капчу, а приложение не может её показать. Сделайте эту правку в браузере.",
+"Wikipedia refused the edit: {0}": "Википедия отклонила правку: {0}"
 }

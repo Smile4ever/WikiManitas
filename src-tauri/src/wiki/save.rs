@@ -1,5 +1,44 @@
 //! Everything that changes something on the wiki.
 use super::{Res, Storage, Wiki, SESSION_EXPIRED};
+use serde_json::Value;
+
+/// Why an edit was not saved. Without a real error the wiki only says "Failure", with the reason next to it.
+pub(super) fn refusal(v: &Value) -> String {
+    let edit = &v["edit"];
+    // Wikidata says "The save has failed.", with the real reason in a list of messages.
+    let more = v["error"]["messages"].as_array().into_iter().flatten();
+    let more: Vec<&Value> = more
+        .filter(|m| m["name"] != "wikibase-api-failed-save")
+        .collect();
+    let name = |m: &&Value| m["name"].as_str().is_some_and(|n| n.contains("captcha"));
+    if edit["captcha"].is_object() || v["error"]["code"] == "captcha" || more.iter().any(name) {
+        return "This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.".into();
+    }
+    lazy!(TAG, r"<[^>]*>");
+    let html = more
+        .iter()
+        .find_map(|m| m["html"].as_str().or(m["html"]["*"].as_str()));
+    let real = html.map(|h| TAG.replace_all(h, "").trim().to_string());
+    if let Some(r) = real.filter(|r| !r.is_empty()) {
+        return html_escape::decode_html_entities(&r).into();
+    }
+    let said = [&v["error"]["info"], &edit["info"], &edit["warning"]];
+    if let Some(s) = said.iter().find_map(|x| x.as_str()) {
+        return s.into();
+    }
+    let rest = edit.as_object().into_iter().flatten();
+    let rest: Vec<String> = rest
+        .filter(|(k, _)| *k != "result")
+        .map(|(k, x)| format!("{k} {x}"))
+        .collect();
+    match rest.join(", ") {
+        s if s.is_empty() => "Wikipedia refused the edit".into(),
+        s => format!(
+            "Wikipedia refused the edit: {}",
+            crate::rules::summary::short(&s, 200)
+        ),
+    }
+}
 
 impl Wiki {
     pub async fn watch_page(&self, title: &str, on: bool) -> Res<()> {
@@ -232,12 +271,7 @@ impl Wiki {
                     .into(),
             )),
             Some("assertuserfailed") => Err(SESSION_EXPIRED.into()),
-            _ => Err(format!(
-                "Not reverted: {}",
-                v["error"]["info"]
-                    .as_str()
-                    .unwrap_or("Wikipedia refused the edit")
-            )),
+            _ => Err(format!("Not reverted: {}", refusal(&v))),
         }
     }
 
@@ -280,13 +314,7 @@ impl Wiki {
                 ),
             )),
             Some("assertuserfailed") => Err(SESSION_EXPIRED.into()),
-            _ => Err(format!(
-                "Not published: {}",
-                v["error"]["info"]
-                    .as_str()
-                    .or(v["edit"]["info"].as_str())
-                    .unwrap_or("Wikipedia refused the edit")
-            )),
+            _ => Err(format!("Not published: {}", refusal(&v))),
         }
     }
 
@@ -353,12 +381,7 @@ impl Wiki {
         if v["error"]["code"] == "assertuserfailed" {
             return Err(SESSION_EXPIRED.into());
         }
-        Err(format!(
-            "Message not placed: {}",
-            v["error"]["info"]
-                .as_str()
-                .unwrap_or("Wikipedia refused the edit")
-        ))
+        Err(format!("Message not placed: {}", refusal(&v)))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -407,12 +430,32 @@ impl Wiki {
         if v["error"]["code"] == "assertuserfailed" {
             return Err(SESSION_EXPIRED.into());
         }
-        Err(format!(
-            "Not saved: {}",
-            v["error"]["info"]
-                .as_str()
-                .or(v["edit"]["info"].as_str())
-                .unwrap_or("Wikipedia refused the edit")
-        ))
+        Err(format!("Not saved: {}", refusal(&v)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::refusal;
+    use serde_json::json;
+    #[test]
+    fn says_why_an_edit_was_refused() {
+        let captcha = json!({"edit": {"result": "Failure", "captcha": {"type": "image"}}});
+        assert!(refusal(&captcha).contains("captcha"));
+        let error = json!({"error": {"code": "protectedpage", "info": "This page is protected"}});
+        assert_eq!(refusal(&error), "This page is protected");
+        let other = json!({"edit": {"result": "Failure", "spamblacklist": "x.example"}});
+        assert_eq!(
+            refusal(&other),
+            "Wikipedia refused the edit: spamblacklist \"x.example\""
+        );
+        let item = |name: &str| {
+            json!({"error": {"code": "failed-save", "info": "The save has failed.", "messages": [
+            {"name": "wikibase-api-failed-save", "html": "The save has failed."}, {"name": name, "html": "<b>Too</b> fast &amp; often"}]}})
+        };
+        assert_eq!(refusal(&item("actionthrottledtext")), "Too fast & often");
+        assert!(refusal(&item("captcha-edit-fail")).contains("captcha"));
+        let nothing = json!({"edit": {"result": "Failure"}});
+        assert_eq!(refusal(&nothing), "Wikipedia refused the edit");
     }
 }

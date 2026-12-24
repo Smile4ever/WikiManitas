@@ -607,3 +607,5 @@ Choose the file again.
 {0} failed three times in a row and is switched off. You can switch it on again in Settings.
 Cannot read the file: {0}
 Extensions only work on a computer.
+This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.
+Wikipedia refused the edit: {0}

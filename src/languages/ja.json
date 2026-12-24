@@ -1987,5 +1987,7 @@
 "{0} wants to remember more than 1 MB.": "{0} は 1 MB を超えるデータを保存しようとしています。",
 "{0} failed three times in a row and is switched off. You can switch it on again in Settings.": "{0} は 3 回続けて失敗したため無効になりました。設定で再び有効にできます。",
 "Cannot read the file: {0}": "ファイルを読み取れません: {0}",
-"Extensions only work on a computer.": "拡張機能はコンピューターでのみ動作します。"
+"Extensions only work on a computer.": "拡張機能はコンピューターでのみ動作します。",
+"This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.": "このウィキは CAPTCHA を求めていますが、アプリでは表示できません。この編集はブラウザーで行ってください。",
+"Wikipedia refused the edit: {0}": "ウィキペディアが編集を拒否しました: {0}"
 }

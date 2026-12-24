@@ -1987,5 +1987,7 @@
 "{0} wants to remember more than 1 MB.": "{0} ১ MB-এর বেশি সংরক্ষণ করতে চায়।",
 "{0} failed three times in a row and is switched off. You can switch it on again in Settings.": "{0} পরপর তিনবার ব্যর্থ হয়েছে এবং বন্ধ করা হয়েছে। সেটিংসে আবার চালু করতে পারেন।",
 "Cannot read the file: {0}": "ফাইলটি পড়া যাচ্ছে না: {0}",
-"Extensions only work on a computer.": "এক্সটেনশন শুধু কম্পিউটারে কাজ করে।"
+"Extensions only work on a computer.": "এক্সটেনশন শুধু কম্পিউটারে কাজ করে।",
+"This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.": "এই উইকি ক্যাপচা চায়, কিন্তু অ্যাপটি তা দেখাতে পারে না। এই সম্পাদনাটি আপনার ব্রাউজারে করুন।",
+"Wikipedia refused the edit: {0}": "উইকিপিডিয়া সম্পাদনাটি প্রত্যাখ্যান করেছে: {0}"
 }

@@ -1987,5 +1987,7 @@
 "{0} wants to remember more than 1 MB.": "{0} ایک MB سے زیادہ محفوظ کرنا چاہتی ہے۔",
 "{0} failed three times in a row and is switched off. You can switch it on again in Settings.": "{0} لگاتار تین بار ناکام ہوئی اور بند کر دی گئی ہے۔ آپ اسے ترتیبات میں دوبارہ فعال کر سکتے ہیں۔",
 "Cannot read the file: {0}": "فائل پڑھی نہیں جا سکتی: {0}",
-"Extensions only work on a computer.": "ایکسٹینشنز صرف کمپیوٹر پر کام کرتی ہیں۔"
+"Extensions only work on a computer.": "ایکسٹینشنز صرف کمپیوٹر پر کام کرتی ہیں۔",
+"This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.": "یہ ویکی کیپچا مانگتا ہے، اور ایپ اسے دکھا نہیں سکتی۔ یہ ترمیم اپنے براؤزر میں کریں۔",
+"Wikipedia refused the edit: {0}": "ویکیپیڈیا نے ترمیم مسترد کر دی: {0}"
 }

@@ -1987,5 +1987,7 @@
 "{0} wants to remember more than 1 MB.": "{0} vuole conservare più di 1 MB.",
 "{0} failed three times in a row and is switched off. You can switch it on again in Settings.": "{0} non è riuscita tre volte di seguito ed è stata disattivata. Puoi riattivarla nelle impostazioni.",
 "Cannot read the file: {0}": "Impossibile leggere il file: {0}",
-"Extensions only work on a computer.": "Le estensioni funzionano solo su un computer."
+"Extensions only work on a computer.": "Le estensioni funzionano solo su un computer.",
+"This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.": "Questa wiki chiede un captcha, che l’app non può mostrare. Fai questa modifica nel tuo browser.",
+"Wikipedia refused the edit: {0}": "Wikipedia ha rifiutato la modifica: {0}"
 }

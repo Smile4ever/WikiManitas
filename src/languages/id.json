@@ -1987,5 +1987,7 @@
 "{0} wants to remember more than 1 MB.": "{0} ingin menyimpan lebih dari 1 MB.",
 "{0} failed three times in a row and is switched off. You can switch it on again in Settings.": "{0} gagal tiga kali berturut-turut dan dinonaktifkan. Anda dapat mengaktifkannya lagi di Pengaturan.",
 "Cannot read the file: {0}": "Tidak dapat membaca berkas: {0}",
-"Extensions only work on a computer.": "Ekstensi hanya berfungsi di komputer."
+"Extensions only work on a computer.": "Ekstensi hanya berfungsi di komputer.",
+"This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.": "Wiki ini meminta captcha, dan aplikasi tidak dapat menampilkannya. Lakukan suntingan ini di peramban Anda.",
+"Wikipedia refused the edit: {0}": "Wikipedia menolak suntingan: {0}"
 }

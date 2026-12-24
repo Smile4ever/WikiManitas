@@ -305,10 +305,7 @@ impl Wiki {
         match v.get("error") {
             None => Ok(v),
             Some(e) if e["code"] == "assertuserfailed" => Err(SESSION_EXPIRED.into()),
-            Some(e) => Err(format!(
-                "Not saved: {}",
-                e["info"].as_str().unwrap_or("unknown error")
-            )),
+            Some(_) => Err(format!("Not saved: {}", save::refusal(&v))),
         }
     }
 }
