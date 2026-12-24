@@ -11,10 +11,11 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same branch replaces a run that is still going, except on main: a release may be in it.
+# A newer push to the same branch replaces a run that is still going. On main every run is on its own: a release may
+# be in it, and the next one should not wait until GitHub has a Mac for this one.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
