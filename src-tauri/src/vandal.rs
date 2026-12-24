@@ -108,6 +108,10 @@ fn alone(revs: &[(i64, String)], max: usize) -> Option<&'static str> {
 
 /// Only the lines that disappeared or were added, shortened for the AI.
 pub fn core(old: &str, updated: &str) -> (String, String) {
+    core_of(old, updated, 5000)
+}
+/// The same, with at most `max` characters on each side.
+pub fn core_of(old: &str, updated: &str, max: usize) -> (String, String) {
     let mut tally: std::collections::HashMap<&str, i64> = Default::default();
     old.lines().for_each(|l| *tally.entry(l).or_default() += 1);
     updated
@@ -126,7 +130,7 @@ pub fn core(old: &str, updated: &str) -> (String, String) {
                 touch && !l.trim().is_empty()
             })
             .collect();
-        v.join("\n").chars().take(5000).collect::<String>()
+        v.join("\n").chars().take(max).collect::<String>()
     };
     (choose(old, 1), choose(updated, -1))
 }

@@ -182,6 +182,8 @@ def q(p):
         new = g("ususers") == "Nieuweling"
         return {"query": {"users": [{"name": g("ususers"), "registration": "2026-12-20T08:00:00Z" if new else "2010-01-01T00:00:00Z"}], "usercontribs": [{"tags": ["mw-reverted"] if new and i < 2 else []} for i in range(4)]}}
     if g("list") == "users": return {"query": {"users": [{"name": u, "editcount": 3 if u == "Nieuweling" else 5000} for u in g("ususers").split("|")]}}
+    if g("titles") == "Gent" and g("rvlimit") == "15":  # the history that goes to the AI
+        return {"query": {"pages": [{"pageid": 11, "revisions": [{"revid": n, "parentid": n - 1 if n > 7001 else 0, "user": u, "timestamp": f"2026-12-{d}T08:00:00Z", "comment": "", "slots": {"main": {"content": HIST[n]}}} for n, u, d in [(7003, "An", 22), (7002, "Bea", 21), (7001, "An", 20)]]}]}}
     if g("titles") == "Gent" and g("rvlimit") == "50":
         return {"query": {"pages": [{"pageid": 11, "revisions": [{"revid": n, "user": u, "timestamp": f"2026-12-{d}T08:00:00Z", "comment": c, "size": len(HIST[n])} for n, u, d, c in [(7003, "An", 22, ""), (7002, "Bea", 21, "/* Kop */ [[Gent|link]]"), (7001, "An", 20, "nieuw")]]}]}}
     if g("revids") and int(g("revids").split("|")[0]) in HIST and "content" in g("rvprop"): return {"query": {"pages": [{"revisions": [{"slots": {"main": {"content": HIST[int(g("revids"))]}}}]}]}}
@@ -281,6 +283,9 @@ def instruction(t):
     if w["instruction"] == "En het eerste punt?":
         c = w["conversation_so_far"]; assert len(c) == 2 and c[0]["your_edits"] == [{"old": "is netjes", "updated": "is een stad", "decision": "applied"}] and "Voorzitter" in c[1]["you"], c
         return {"edits": [], "summary": "", "comment": "Dat ging over de voorzitter."}
+    if w["instruction"] == "Wat deed Bea?":
+        h = w["page_history"]; assert [x["user"] for x in h] == ["An", "Bea", "An"] and h[1]["removed_lines"] == "Twee" and h[1]["added_lines"] == "Twee fout", h
+        return {"edits": [], "summary": "", "comment": "Bea verving Twee."}
     if w["instruction"] == "Drie dingen.":
         return {"edits": [{"old": "Eerste zin.", "updated": "Zin een.", "reason": "eerste"}, {"old": "Tweede zin.", "updated": "Zin twee.", "reason": "tweede"}, {"old": "Derde zin.", "updated": "Zin drie.", "reason": "derde"}], "summary": "drie zinnen herschreven", "comment": ""}
     if "netjes" in w["wikitext"]:

@@ -416,3 +416,62 @@ fn large_lists_stay_fast() {
     assert!(since.elapsed().as_secs() < 40, "{:?}", since.elapsed());
     println!("{:?}", since.elapsed());
 }
+
+fn version(rev: i64, user: &str, text: Option<&str>) -> crate::wiki::Version {
+    crate::wiki::Version {
+        rev,
+        first: rev == 1,
+        user: user.into(),
+        time: String::new(),
+        summary: String::new(),
+        text: text.map(String::from),
+    }
+}
+#[test]
+fn the_ai_sees_what_the_last_user_removed() {
+    let t = super::past::turns(&[
+        version(4, "Bea", Some("Een\nVier")),
+        version(3, "Bea", Some("Een\nTwee")),
+        version(2, "An", Some("Een\nTwee\nDrie<ref>x</ref>")),
+        version(1, "Cis", Some("Een")),
+    ]);
+    // Two edits in a row by one user count as one.
+    assert_eq!(t.len(), 3);
+    assert_eq!(t[0]["user"], "Bea");
+    assert_eq!(t[0]["edits"].as_array().unwrap().len(), 2);
+    assert_eq!(t[0]["removed_lines"], "Twee\nDrie<ref>x</ref>");
+    assert_eq!(t[0]["added_lines"], "Vier");
+    assert_eq!(t[1]["added_lines"], "Twee\nDrie<ref>x</ref>");
+    assert_eq!(t[2]["added_lines"], "Een");
+}
+#[test]
+fn the_ai_is_told_what_it_cannot_see_of_the_history() {
+    // The version before the last one shown is unknown, and a hidden text cannot be compared.
+    let t = super::past::turns(&[
+        version(9, "", Some("a")),
+        version(8, "", None),
+        version(7, "An", Some("b")),
+    ]);
+    assert_eq!(t.len(), 3, "hidden users are not taken together");
+    assert!(t
+        .iter()
+        .all(|x| x["changes_unknown"].is_string() && x["removed_lines"].is_null()));
+    // A very large edit is cut off visibly, and what no longer fits after it is not passed over in silence.
+    let big = "x".repeat(15_000);
+    let other = "y".repeat(15_000);
+    let t = super::past::turns(&[
+        version(3, "C", Some(&big)),
+        version(2, "B", Some(&other)),
+        version(1, "A", Some("z")),
+    ]);
+    assert_eq!(t[0]["cut_off"], true);
+    assert_eq!(t[0]["removed_lines"].as_str().unwrap().len(), 10_000);
+    assert!(t[1]["changes_unknown"].is_string());
+}
+#[tokio::test]
+#[ignore = "reads the real Wikipedia"]
+async fn live_history() {
+    let w = crate::wiki::Wiki::new("https://nl.wikipedia.org/w/api.php", "").unwrap();
+    let title = std::env::var("PAGE").unwrap_or("Hunebed".into());
+    println!("{:#}", super::past::page_history(&w, &title).await);
+}

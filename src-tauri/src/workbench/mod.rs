@@ -7,6 +7,7 @@ pub mod export;
 pub mod list;
 pub mod log;
 pub mod page;
+pub mod past;
 pub mod problems;
 pub mod queue;
 pub mod removed;

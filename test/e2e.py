@@ -354,6 +354,8 @@ def editor():
     assert a.js("return document.querySelector('.answer .link').title") == "https://example.org/a_(b)"; a.shot("e2-antwoord"); 
     # The next question can refer to the earlier ones, also after switching tabs.
     a.newtab("Log"); a.tab("Gent"); a.wait("document.querySelectorAll('.turn').length === 2", "conversation kept"); a.fill("Message to the AI", "En het eerste punt?"); a.click("Send"); a.text("Dat ging over de voorzitter.")
+    # The AI knows what others changed before.
+    a.fill("Message to the AI", "Wat deed Bea?"); a.click("Send"); a.text("Bea verving Twee.", timeout=60)
     # Each edit is decided apart; Ctrl+Z takes back the decision, and the summary only names what was applied.
     a.fill("New text of the page", v() + "\nEerste zin. Tweede zin. Derde zin."); a.fill("Message to the AI", "Drie dingen."); a.click("Send"); a.wait("document.querySelectorAll('.turn:last-child .edits > li').length === 3", "three edits", timeout=60); a.shot("e2-keuze")
     edit = lambda n, what: (a.js("[...document.querySelectorAll('.turn:last-child .edits > li')[arguments[0]].querySelectorAll('button')].find(b=>b.innerText===arguments[1]).click()", n, what), time.sleep(.3))

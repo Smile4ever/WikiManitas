@@ -81,7 +81,7 @@ Elke dienst ziet, zoals bij elk internetverkeer, je IP-adres.
 | Onderdeel | Wat er meegaat |
 |---|---|
 | AI-opdracht in een taak | je opdracht, de titel en wikitekst van de pagina, het probleem uit een probleemlijst, en je laatste afkeuringen en aanpassingen met reden, als dat aanstaat |
-| AI vragen in de editor | je vraag, de tekst en het gesprek tot dan toe |
+| AI vragen in de editor | je vraag, de tekst, het gesprek tot dan toe, en de laatste bewerkingen van de pagina met de gebruikersnamen, tijden, samenvattingen en gewijzigde regels |
 | Vandalisme | titel, samenvatting en de gewijzigde regels. Niet de gebruikersnaam, tenzij die in de samenvatting of tekst staat |
 | Nieuw artikel | je tekst, de inhoud van je bronnen en het gesprek |
 | Vertalen | de sectie, zonder voetnoten en sjablonen |

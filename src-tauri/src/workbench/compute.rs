@@ -39,6 +39,8 @@ pub(super) struct Round<'a> {
     pub(super) conversation: Vec<Value>,
     /// Lines that were removed and added in the editor before this.
     pub(super) so_far: Option<(String, String)>,
+    /// The latest edits to the page on the wiki, in the editor.
+    pub(super) history: Option<Value>,
     pub(super) choices: tokio::sync::Mutex<HashMap<String, Vec<Choice>>>,
     /// Items of the pages in this batch, if the task uses data from Wikidata.
     pub(super) wikidata: HashMap<String, crate::wikidata::Item>,
@@ -137,6 +139,9 @@ async fn ask_ai(
     }
     if let Some((removed, added)) = &r.so_far {
         question["changes_so_far"] = json!({"removed_lines": removed, "added_lines": added});
+    }
+    if let Some(h) = &r.history {
+        question["page_history"] = h.clone();
     }
     let archived = std::sync::Mutex::new(vec![]);
     let v = ai

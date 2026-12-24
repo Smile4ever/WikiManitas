@@ -83,7 +83,7 @@ As with all internet traffic, every service sees your IP address.
 | Part | What is sent |
 |---|---|
 | AI instruction in a task | your instruction, the title and wikitext of the page, the problem from a problem list, and your latest rejections and changes with the reasons, if that is turned on |
-| Ask AI in the editor | your question, the text and the conversation so far |
+| Ask AI in the editor | your question, the text, the conversation so far, and the latest edits to the page with the usernames, times, summaries and changed lines |
 | Vandalism | title, summary and the changed lines. Not the username, unless it is in the summary or the text |
 | New article | your text, the content of your sources and the conversation |
 | Translating | the section, without footnotes and templates |

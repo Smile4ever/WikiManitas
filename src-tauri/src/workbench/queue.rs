@@ -66,6 +66,7 @@ async fn begin<'a>(
         },
         conversation: vec![],
         so_far: None,
+        history: None,
         choices: Default::default(),
         wikidata: Default::default(),
     })

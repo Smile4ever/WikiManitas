@@ -22,6 +22,17 @@ pub struct Page {
     pub author: String,
 }
 
+/// One version of a page. The text is missing if a moderator hid it.
+pub struct Version {
+    pub rev: i64,
+    /// The page began with this version.
+    pub first: bool,
+    pub user: String,
+    pub time: String,
+    pub summary: String,
+    pub text: Option<String>,
+}
+
 pub struct Sourcearticle {
     pub page: Page,
     pub dutch: String,

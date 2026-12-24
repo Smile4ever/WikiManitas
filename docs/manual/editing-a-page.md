@@ -131,6 +131,8 @@ The summary only mentions what you applied.
 
 **Archive links.** If you ask for an archive link, the AI looks for a copy in the Wayback Machine. If there is none, it can have the page saved there. That can take a few minutes, and you need keys from archive.org for it: see [Using AI](using-ai.md). A new copy like this is public, also in test mode.
 
+**Earlier edits.** You can also ask about what others changed, for example "Did the last user remove something we should have kept?". The AI gets the last 15 versions: who edited, when, and which lines went and came. With very large edits it does not see everything, and it then says so.
+
 The conversation is kept when you switch tabs. It disappears when you close the app or click "New conversation".
 
 ## History

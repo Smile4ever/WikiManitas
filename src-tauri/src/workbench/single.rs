@@ -170,6 +170,12 @@ pub async fn single_help(
     } else {
         None
     };
+    // The AI can then also answer questions about what others changed.
+    let history = if ai.is_some() {
+        Some(super::past::page_history(&w, &title).await)
+    } else {
+        None
+    };
     let so_far = original
         .filter(|o| *o != text)
         .map(|o| crate::vandal::core(&o, &text));
@@ -192,6 +198,7 @@ pub async fn single_help(
         earlier: vec![],
         conversation: recent(conversation),
         so_far,
+        history,
     };
     let r = compute(&t, &p, "", "", &round).await;
     if let Some(a) = &round.ai {

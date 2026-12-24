@@ -12,6 +12,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - Make a list with Google, Bing or DuckDuckGo.
 - C# modules for AutoWikiBrowser can use the most common functions of AWB itself, without AWB. [Which modules work](docs/manual/coming-from-autowikibrowser.md#modules).
 - The interface in Japanese and Italian.
+- "Ask AI" in the editor knows the latest edits to the page, so you can ask whether the last user removed something that should have stayed.
 
 ### Fixed
 

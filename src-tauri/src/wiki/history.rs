@@ -1,5 +1,5 @@
 //! Revisions, recent changes and users.
-use super::{Res, Wiki, SESSION_EXPIRED};
+use super::{Res, Version, Wiki, SESSION_EXPIRED};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -267,6 +267,36 @@ impl Wiki {
             })
             .collect();
         Ok((p["pageid"].as_i64().unwrap_or(0), revs))
+    }
+
+    /// The newest versions with their text, newest first. Empty if the page does not exist.
+    pub async fn versions(&self, title: &str, max: usize) -> Res<Vec<Version>> {
+        let v = self
+            .read(&[
+                ("action", "query"),
+                ("prop", "revisions"),
+                ("titles", title),
+                ("rvprop", "ids|user|comment|timestamp|content"),
+                ("rvslots", "main"),
+                ("rvlimit", &max.to_string()),
+            ])
+            .await?;
+        Ok(v["query"]["pages"][0]["revisions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|r| {
+                let t = |k: &str| r[k].as_str().unwrap_or("").to_string();
+                Some(Version {
+                    rev: r["revid"].as_i64()?,
+                    first: r["parentid"].as_i64() == Some(0),
+                    user: t("user"),
+                    time: t("timestamp"),
+                    summary: t("comment"),
+                    text: r["slots"]["main"]["content"].as_str().map(String::from),
+                })
+            })
+            .collect())
     }
 
     /// The last 50 revisions with all details, newest first. Empty if the page does not exist.

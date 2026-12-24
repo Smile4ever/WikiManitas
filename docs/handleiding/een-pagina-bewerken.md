@@ -131,6 +131,8 @@ De samenvatting noemt alleen wat je toepaste.
 
 **Archieflinks.** Vraag je om een archieflink, dan zoekt de AI een kopie in de Wayback Machine. Is die er niet, dan kan ze de pagina daar laten opslaan. Dat kan enkele minuten duren, en je hebt er sleutels van archive.org voor nodig: zie [AI gebruiken](ai-gebruiken.md#archieflinks). Zo'n nieuwe kopie is openbaar, ook in proefmodus.
 
+**Eerdere bewerkingen.** Je kunt ook vragen wat anderen veranderden, bijvoorbeeld "Heeft de laatste gebruiker iets verwijderd dat we moesten bewaren?". De AI krijgt de laatste 15 versies mee: wie bewerkte, wanneer, en welke regels verdwenen en bijkwamen. Bij heel grote bewerkingen ziet ze niet alles, en dan zegt ze dat.
+
 Het gesprek blijft staan als je van tabblad wisselt. Het verdwijnt als je de app sluit of op "Nieuw gesprek" klikt.
 
 ## Geschiedenis
