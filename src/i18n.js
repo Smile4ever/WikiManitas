@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { singular } from './singular.js';
-// The ten most spoken languages (Ethnologue 2026), Dutch and German. The English text is the key.
-export const LANGUAGES = [['en', 'English'], ['nl', 'Nederlands'], ['de', 'Deutsch'], ['zh', '中文'], ['hi', 'हिन्दी'], ['es', 'Español'], ['ar', 'العربية'], ['fr', 'Français'], ['bn', 'বাংলা'], ['pt', 'Português'], ['id', 'Bahasa Indonesia'], ['ur', 'اردو']];
-const LOCALES = { en: 'en-GB', nl: 'nl-BE', de: 'de-DE', zh: 'zh-CN', hi: 'hi-IN', es: 'es-ES', ar: 'ar', fr: 'fr-FR', bn: 'bn-BD', pt: 'pt-PT', id: 'id-ID', ur: 'ur-PK' };
+// The ten most spoken languages (Ethnologue 2026), Dutch, German and Russian. The English text is the key.
+export const LANGUAGES = [['en', 'English'], ['nl', 'Nederlands'], ['de', 'Deutsch'], ['zh', '中文'], ['hi', 'हिन्दी'], ['es', 'Español'], ['ar', 'العربية'], ['fr', 'Français'], ['bn', 'বাংলা'], ['pt', 'Português'], ['id', 'Bahasa Indonesia'], ['ur', 'اردو'], ['ru', 'Русский']];
+const LOCALES = { en: 'en-GB', nl: 'nl-BE', de: 'de-DE', zh: 'zh-CN', hi: 'hi-IN', es: 'es-ES', ar: 'ar', fr: 'fr-FR', bn: 'bn-BD', pt: 'pt-PT', id: 'id-ID', ur: 'ur-PK', ru: 'ru-RU' };
 // Only the chosen language is loaded.
 const FILES = import.meta.glob('./languages/*.json', { import: 'default' });
 export let language = 'en';

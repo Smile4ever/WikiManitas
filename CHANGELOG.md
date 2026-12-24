@@ -5,6 +5,10 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ## 0.13.1 (not released yet)
 
+### Added
+
+- The interface in Russian.
+
 ### Fixed
 
 - Translating: what could not be carried over from the source is now called that, instead of "Not accepted".

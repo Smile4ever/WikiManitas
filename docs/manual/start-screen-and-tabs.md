@@ -99,7 +99,7 @@ Also:
 
 ## Languages
 
-The app is available in English, Dutch, German, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian and Urdu. Choose the language on the start screen or in "Settings". By default the app follows your system. Arabic and Urdu run from right to left; wikitext stays left to right.
+The app is available in English, Dutch, German, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian, Urdu and Russian. Choose the language on the start screen or in "Settings". By default the app follows your system. Arabic and Urdu run from right to left; wikitext stays left to right.
 
 On the default wiki, article text, summaries and messages to users are always in Dutch, whichever language you choose. The AI gives its explanations in the language of the app. The translations, except the Dutch one, were made with AI and have not been checked by native speakers. Rare error messages are only translated into Dutch; in the other languages they appear in English.
 

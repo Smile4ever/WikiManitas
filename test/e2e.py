@@ -523,7 +523,7 @@ def languages():
     a.newtab("Bot edits"); a.click("New task"); a.text("Get pages"); a.fill("Category", "Werk"); a.click("Get"); a.text("5 pages found, 5 new in the list."); a.shot("81-engels-lijst")
     a.newtab("Bot edits")
     a.js("document.querySelector('.plus').click()"); time.sleep(.4)
-    for k, sentence in [("ar", "ماذا تريد أن تفعل؟"), ("zh", "您想做什么？"), ("hi", "आप क्या करना चाहते हैं?"), ("es", "¿Qué quieres hacer?"), ("fr", "Que voulez-vous faire ?"), ("de", "Was möchtest du tun?"), ("bn", "আপনি কী করতে চান?"), ("pt", "O que quer fazer?"), ("id", "Apa yang ingin Anda lakukan?"), ("ur", "آپ کیا کرنا چاہتے ہیں؟"), ("nl", "Wat wil je doen?")]:
+    for k, sentence in [("ar", "ماذا تريد أن تفعل؟"), ("zh", "您想做什么？"), ("hi", "आप क्या करना चाहते हैं?"), ("es", "¿Qué quieres hacer?"), ("fr", "Que voulez-vous faire ?"), ("de", "Was möchtest du tun?"), ("ru", "Что вы хотите сделать?"), ("bn", "আপনি কী করতে চান?"), ("pt", "O que quer fazer?"), ("id", "Apa yang ingin Anda lakukan?"), ("ur", "آپ کیا کرنا چاہتے ہیں؟"), ("nl", "Wat wil je doen?")]:
         a.js("const e=document.querySelector('header select');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))", k)
         a.text(sentence); assert k == 'en' or 'Bot edits' not in a.tabs(), a.tabs(); a.shot("82-" + k)
         assert a.js("return document.documentElement.dir") == ("rtl" if k in ("ar", "ur") else "ltr"), k
@@ -701,7 +701,7 @@ def reviewing():
 
 def welcome():
     """The welcome screens: language, account, AI model and test mode; then switching accounts and mode from the header."""
-    a = App(begin=None, user="", welcomed=False, language=""); a.wait("document.querySelectorAll('.languages button').length===12", "languages"); a.shot("w1-language"); a.click("Nederlands"); a.text("Stap 2 van 4")
+    a = App(begin=None, user="", welcomed=False, language=""); a.wait("document.querySelectorAll('.languages button').length===13", "languages"); a.shot("w1-language"); a.click("Nederlands"); a.text("Stap 2 van 4")
     a.click("Vorige"); a.click("English"); a.text("Log in to Wikipedia"); a.shot("w2-account")
     a.fill("Username", "Jan"); a.fill("App password", "secret"); a.click("Log in"); a.text("Use a bot password")
     a.fill("Username", "Jan@app"); a.fill("App password", "fout"); a.click("Log in"); a.text("Login failed")

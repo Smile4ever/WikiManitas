@@ -15,7 +15,7 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 
 | Setting | Explanation | Default |
 |---|---|---|
-| "App language" | twelve languages, or "System language" | system |
+| "App language" | thirteen languages, or "System language" | system |
 | "Single letters as shortcuts (G approves, A rejects)" | turn this off if you hit keys by accident | on |
 | "Colours in wikitext" | colour for templates, links and footnotes | on |
 | "Show the tabs in a column at the side" | | off |
