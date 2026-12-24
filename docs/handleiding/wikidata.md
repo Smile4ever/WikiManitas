@@ -10,7 +10,7 @@
 - [Waarden in een artikel zetten](#waarden-in-een-artikel-zetten)
 - [Botsingen en terugdraaien](#botsingen-en-terugdraaien)
 
-![Een infobox vergelijken met Wikidata](../screenshots/wikidata-nl.png)
+![Een infobox vergelijken met Wikidata (Engelse schermtekst)](../screenshots/wikidata.png)
 
 ## Begrippen
 

@@ -11,7 +11,7 @@
 - [Als iemand je voor was](#als-iemand-je-voor-was)
 - [Een vergissing herstellen](#een-vergissing-herstellen)
 
-![Vandalismebestrijding](../screenshots/vandalism-nl.png)
+![Vandalismebestrijding (Engelse schermtekst)](../screenshots/vandalism.png)
 
 ## Stap voor stap
 

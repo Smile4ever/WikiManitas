@@ -15,7 +15,7 @@
 
 ## Een eerste regel
 
-![Een regel in stap 2 van een taak](../screenshots/rules-nl.png)
+![Een regel in stap 2 van een taak (Engelse schermtekst)](../screenshots/rules.png)
 
 1. Open een taak en ga naar "2. Bewerkingen".
 2. Klik onder "Zoeken en vervangen" op "Regel toevoegen".

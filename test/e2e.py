@@ -496,29 +496,19 @@ def translating():
     e = a.edits()[-1]; print(e); assert e["title"] == "Voorbeeldtram (Gent)" and "\n[[Categorie:Tram]]" in e["text"] and "volledig nagekeken" in e["summary"] and "1972" in e["text"]
     a.close()
 
-def docshots(language="en"):
+def docshots():
     """Screenshots for the README: SHOTS=folder python3 test/e2e.py docshots"""
-    known = {} if language == "en" else json.load(open(os.path.join(HERE, "..", "src", "languages", language + ".json"), encoding="utf-8"))
-    def say(s, *fill):
-        s = known.get(s, s) if language == "en" else known[s]
-        for i, x in enumerate(fill): s = s.replace("{%d}" % i, str(x))
-        return s
-    a = App(begin=None, testmode=False, mainuser="Hoofd@x", language=language)
-    shot = lambda name: a.shot(name if language == "en" else f"{name}-{language}")
-    k, t = lambda s: a.click(say(s)), lambda s: a.text(say(s))
-    real = lambda name: (a.js("document.querySelectorAll('option').forEach(o=>{if(o.textContent==='127.0.0.1')o.textContent='nl.wikipedia.org'})"), shot(name))
-    t("What do you want to do?"); real("start")
-    a.pick(say("Fighting vandalism")); a.text("HAHA kaas"); shot("vandalism")
-    a.newtab(say("Edit a single page")); a.fill(say("Title or address"), "Gent"); k("Open page"); a.wait("!!document.querySelector('textarea')", "field")
+    a = App(begin=None, testmode=False, mainuser="Hoofd@x")
+    k, v, t = a.click, a.fill, a.text
+    real = lambda name: (a.js("document.querySelectorAll('option').forEach(o=>{if(o.textContent==='127.0.0.1')o.textContent='nl.wikipedia.org'})"), a.shot(name))
+    a.text("What do you want to do?"); real("start")
+    a.pick("Fighting vandalism"); a.text("HAHA kaas"); a.shot("vandalism")
+    a.newtab("Edit a single page"); v("Title or address", "Gent"); k("Open page"); a.wait("!!document.querySelector('textarea')", "field")
     a.js("""const t=document.querySelector('textarea');t.value="{{Infobox plaats\\n| naam = Gent\\n| land = [[België]]\\n| inwoners = 270.000<ref>{{Citeer web|url=https://voorbeeld.be/a|titel=Bevolkingscijfers}}</ref>\\n}}\\n"+t.value;t.dispatchEvent(new Event('input',{bubbles:true}))""")
-    a.click("Wikidata"); a.text("stad.gent"); k("Compare with the infobox"); t("Different"); shot("wikidata")
-    a.newtab(say("Bot edits")); k("New task"); a.fill(say("One per line, also as [[link]] or URL"), "Leuven\nGent"); k("Add"); time.sleep(.5); a.click("2. "); k("Add rule")
-    a.fill(say("Find, rule {0}", 1), "definitif"); a.fill(say("Replace with, rule {0}", 1), "definitief"); shot("rules")
-    a.click("3. "); k("Calculate proposals"); a.wait("document.body.innerText.includes('definitief')", "proposal"); shot("review"); a.close()
-
-def docshots_nl():
-    """The same in Dutch, for docs/handleiding."""
-    docshots("nl")
+    k("Wikidata"); a.text("stad.gent"); k("Compare with the infobox"); t("Different"); a.shot("wikidata")
+    a.newtab("Bot edits"); k("New task"); v("One per line, also as [[link]] or URL", "Leuven\nGent"); k("Add"); time.sleep(.5); a.click("2. Edits"); k("Add rule")
+    a.fill("Find, rule 1", "definitif"); a.fill("Replace with, rule 1", "definitief"); a.shot("rules")
+    a.click("3. Review"); k("Calculate proposals"); a.wait("document.body.innerText.includes('definitief')", "proposal"); a.shot("review"); a.close()
 
 def languages():
     """Every language starts, changes its writing direction, and leaves no Dutch text on the English screens."""
@@ -711,7 +701,7 @@ def reviewing():
 
 def welcome():
     """The welcome screens: language, account, AI model and test mode; then switching accounts and mode from the header."""
-    a = App(begin=None, user="", welcomed=False, language=""); a.wait("document.querySelectorAll('.languages button').length===11", "languages"); a.shot("w1-language"); a.click("Nederlands"); a.text("Stap 2 van 4")
+    a = App(begin=None, user="", welcomed=False, language=""); a.wait("document.querySelectorAll('.languages button').length===12", "languages"); a.shot("w1-language"); a.click("Nederlands"); a.text("Stap 2 van 4")
     a.click("Vorige"); a.click("English"); a.text("Log in to Wikipedia"); a.shot("w2-account")
     a.fill("Username", "Jan"); a.fill("App password", "secret"); a.click("Log in"); a.text("Use a bot password")
     a.fill("Username", "Jan@app"); a.fill("App password", "fout"); a.click("Log in"); a.text("Login failed")

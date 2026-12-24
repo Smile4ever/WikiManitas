@@ -9,7 +9,7 @@
 - [Talen](#talen)
 - [Accounts](#accounts)
 
-![Het startscherm](../screenshots/start-nl.png)
+![Het startscherm (Engelse schermtekst)](../screenshots/start.png)
 
 ## Het startscherm
 

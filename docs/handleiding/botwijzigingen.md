@@ -14,7 +14,7 @@
 - [Tips](#tips)
 - [Wat kan er misgaan?](#wat-kan-er-misgaan)
 
-![Een voorstel beoordelen](../screenshots/review-nl.png)
+![Een voorstel beoordelen (Engelse schermtekst)](../screenshots/review.png)
 
 ## Hoe een taak werkt
 
