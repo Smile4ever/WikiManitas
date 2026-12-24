@@ -48,7 +48,7 @@ Een stip op een tabblad betekent dat je daar iets wijzigde dat nog niet gepublic
 
 - **Verplaatsen:** sleep het tabblad, of gebruik Ctrl+Shift+Page Up en Page Down.
 - **Sluiten:** klik op het kruisje, klik met het middelste muiswiel op het tabblad, of druk op Ctrl+W.
-- **Veel tabbladen:** met meer dan vier tabbladen verschijnt een knop met het aantal. Daar zoek je in al je tabbladen. Het muiswiel schuift de rij opzij.
+- **Veel tabbladen:** met meer dan vier tabbladen bovenaan verschijnt een knop met het aantal. Daar zoek je in al je tabbladen. Het muiswiel schuift de rij opzij.
 
 Klik met de rechtermuisknop op een tabblad voor het menu:
 
@@ -62,7 +62,9 @@ Alleen het zichtbare tabblad is geladen. De andere onthouden enkel hun plaats; t
 
 ## Ga naar
 
-Druk op Ctrl+P of klik op "Ga naar" en typ een paar letters. Je vindt er tabbladen, onderdelen, taken, onafgewerkte pagina's en vertalingen, instellingen en pagina's op de wiki. Kies met de pijltjes en Enter. Esc sluit het.
+Druk op Ctrl+P of klik op "Ga naar" en typ een paar letters. Je vindt er tabbladen, onderdelen, taken, onafgewerkte pagina's en vertalingen, instellingen en pagina's op de wiki. Kies met de pijltjes en Enter. Met Esc of een klik naast de lijst sluit je die.
+
+Zolang je niets typt, toont de lijst je open tabbladen. Staan de tabbladen aan de zijkant, dan zie je die al. De lijst begint dan met onafgewerkt werk en de onderdelen van de app.
 
 ## Links openen
 

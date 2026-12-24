@@ -14,6 +14,11 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - The interface in Japanese and Italian.
 - "Ask AI" in the editor knows the latest edits to the page, so you can ask whether the last user removed something that should have stayed.
 
+### Changed
+
+- "Go to", accounts, test mode and new messages float over the screen instead of pushing everything down. With the tabs at the side, "Go to" no longer repeats them, but starts with unfinished work and the parts of the app.
+- The start screen uses the room in a wide window.
+
 ### Fixed
 
 - The line under the name on the start screen is translated too.

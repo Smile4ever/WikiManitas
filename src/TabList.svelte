@@ -4,12 +4,13 @@
   import { CHOICES } from './Start.svelte';
   import { SECTIONS, view } from './Settings.svelte';
   // Goes anywhere: open tabs, parts of the app, unfinished work, settings and pages of the wiki. `done` closes the list.
-  let { done } = $props();
+  // `side`: the tabs are already in view at the side, so they only appear here when you search.
+  let { done, side = false } = $props();
   let text = $state('');
   let at = $state(0);
   let list = $state();
   const simple = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const found = $derived(tabs.list.filter((t) => simple(`${t.name} ${NAMES[t.kind]} ${t.wiki}`).includes(simple(text.trim()))));
+  const found = $derived(side && !text.trim() ? [] : tabs.list.filter((t) => simple(`${t.name} ${NAMES[t.kind]} ${t.wiki}`).includes(simple(text.trim()))));
   const title = $derived(text.trim());
   // Where you were, to go back there with Escape.
   const from = document.activeElement;
@@ -35,7 +36,7 @@
   });
   const isOpen = (x) => tabs.list.some((t) => t.kind === x.kind && (x.s ? (x.s.task ? t.s.task === x.s.task : x.s.id ? t.s.id === x.s.id : t.name === x.name) : !x.section && t.name === NAMES[t.kind]));
   const rest = $derived.by(() => {
-    if (!title) return [];
+    if (!title) return side ? [...work.filter((x) => !isOpen(x)).slice(0, 5), ...places.filter((x) => !x.section)] : [];
     const q = simple(title), begins = (x) => (simple(x.name).startsWith(q) ? 0 : 1);
     const known = [...places, ...work].filter((x) => simple(`${x.name} ${x.what}`).includes(q) && !isOpen(x)).sort((a, b) => begins(a) - begins(b)).slice(0, 8);
     const seen = [...found.map((t) => t.name), ...known.map((x) => x.name), title];

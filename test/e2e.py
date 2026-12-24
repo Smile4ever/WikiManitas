@@ -127,7 +127,7 @@ def workbench():
     a.click("2. Edits"); a.click("Remove"); a.click("Yes, "); a.text("Task deleted."); assert a.db("select count(*) from task")[0][0] == 1
     # Without a task the tab shows all tasks; a task that is open elsewhere is not opened twice.
     a.wait("!!document.querySelector('.tasks')", "list of tasks"); assert "Bot edits" in a.tabs(), a.tabs(); n = len(a.tabs()); a.pick("Category: Werk"); assert "Bot edits" not in a.tabs() and len(a.tabs()) == n - 1, a.tabs()
-    a.click("All tasks"); a.pick("Category: Werk"); a.text("1. List"); a.shot("8-taken"); a.js("document.querySelector('.title button').click()"); a.fill("Name of the task", "Spelling"); a.js("document.activeElement.blur()"); a.wait("document.querySelector('.tab[data-active=true] .name').innerText.trim()==='Spelling'", "renamed"); assert a.db("select name from task") == [("Spelling",)]
+    a.click("All tasks"); a.pick("Category: Werk"); a.text("1. List"); a.shot("8-taken"); a.js("document.querySelector('.title button').click()"); a.fill("Name of the task", "Spelling"); a.js("document.querySelector('input.title').dispatchEvent(new FocusEvent('blur'))"); a.wait("document.querySelector('.tab[data-active=true] .name').innerText.trim()==='Spelling'", "renamed"); assert a.db("select name from task") == [("Spelling",)]
     a.close()
 
 def automatic():
@@ -378,7 +378,10 @@ def editor():
     n = a.tabs(); menu("Log", "Duplicate"); assert a.tabs().count("Log") == 2 and len(a.tabs()) == len(n) + 1, a.tabs()
     menu("Log", "Refresh"); a.text("Reverted"); menu("Log", "Close"); assert a.tabs() == n, a.tabs()
     first = lambda: a.js("return document.querySelector('.tab[data-active=true]')?.previousElementSibling === null"); a.tab("Log"); [k("PageUp", ctrlKey=True, shiftKey=True) for _ in n]; assert first() and sorted(a.tabs()) == sorted(n), a.tabs(); n = a.tabs()
-    menu("Log", "Tabs at the side"); a.wait("!!document.querySelector('aside .tab')", "tabs at the side"); assert a.tabs() == n, a.tabs(); a.shot("e3-tabs-side"); menu("Log", "Tabs at the top"); a.wait("!!document.querySelector('header .tab')", "tabs at the top")
+    menu("Log", "Tabs at the side"); a.wait("!!document.querySelector('aside .tab')", "tabs at the side"); assert a.tabs() == n, a.tabs(); a.shot("e3-tabs-side")
+    # The list floats: it moves nothing, does not repeat the tabs, and closes with a click next to it.
+    top = "return document.querySelector('.body').getBoundingClientRect().top"; before = a.js(top); a.js("document.querySelector('.goto').click()"); a.wait("document.querySelectorAll('.panel .tabname').length>=9", "list without tabs"); assert a.js(top) == before and not a.js("return !!document.querySelector('.panel .close')"); a.shot("e3-goto-side")
+    a.js("document.querySelector('.screen').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); a.wait("!document.querySelector('.panel')", "list closed"); menu("Log", "Tabs at the top"); a.wait("!!document.querySelector('header .tab')", "tabs at the top")
     # clear old texts
     c = sqlite3.connect(DATA + "/wikimanitas.db"); c.execute("UPDATE page SET changed=datetime('now','-40 days')"); c.commit(); c.close()
     a.click("Settings"); a.click("Storage"); a.click("Delete old texts"); a.text("Texts of 1 pages cleared."); assert a.db("select old,updated,title from page") == [("", "", "Gent")]

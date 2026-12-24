@@ -101,18 +101,22 @@
 </section>
 
 <style>
-  .marker { display: flex; gap: 12px; align-items: center; margin: 0 0 12px; }
+  /* In the middle, and wider when there is room: then the parts fit in three columns. */
+  section { --wide: 860px; }
+  @container screen (min-width: 1150px) { section { --wide: 1100px; } }
+  section > :global(*) { max-width: var(--wide); margin-inline: auto; }
+  .marker { display: flex; gap: 12px; align-items: center; margin-block: 0 12px; }
   .marker span { display: grid; } .marker strong { font-size: 19px; }
   section { overflow-y: auto; flex: 1; padding: 22px 26px; border-top: 1px solid var(--edge); }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 860px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
   header select { width: auto; font-size: 14px; }
-  .top { display: flex; flex-wrap: wrap; gap: 0 22px; max-width: 860px; }
+  .top { display: flex; flex-wrap: wrap; gap: 0 22px; }
   .wiki { flex: 1 1 360px; display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; font-size: 14px; }
   .wiki label { flex: 1 1 200px; }
   h2 { font-size: 24px; }
-  ul { list-style: none; margin: 16px 0 10px; padding: 0; max-width: 860px; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+  ul { list-style: none; margin-block: 16px 10px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   li + li { border-top: 1px solid var(--edge); }
-  .block { max-width: 860px; margin-top: 18px; font-size: 14px; }
+  .block { margin-top: 18px; font-size: 14px; }
   li button { width: 100%; display: flex; align-items: center; gap: 16px; text-align: start; border: 0; border-radius: 0; padding: 12px 16px; }
   li button:hover:not(:disabled) { background: var(--choose); }
   li button:focus-visible { outline-offset: -3px; }

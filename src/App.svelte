@@ -118,6 +118,9 @@
   let selected = '';
   function pointer(e) {
     if (menu && !e.target.closest?.('.menu')) menu = null;
+    // A panel floats over the screen: a click next to it closes it. The buttons that open one do that themselves.
+    // Not with an account: you may be fetching a password from elsewhere.
+    if (panel && panel !== 'account' && !e.target.closest?.('.panel, [aria-expanded]')) panel = '';
     // A selection in a field only counts in that field.
     const f = e.target;
     selected = /^(TEXTAREA|INPUT)$/.test(f.tagName) ? f.value.slice(f.selectionStart ?? 0, f.selectionEnd ?? 0) : String(getSelection());
@@ -221,14 +224,14 @@
     {/each}
   </nav>
   <button class="plus" aria-label="New tab" title="New tab (Ctrl+T)" onclick={() => open('start')}>+</button>
-  {#if tabs.list.length > 4}<button class="plus all" aria-expanded={panel === 'tabs'} aria-label="All tabs: {tabs.list.length}" title="All tabs (Ctrl+Shift+A)" onclick={() => toggle('tabs')}>{tabs.list.length}</button>{/if}
+  {#if !vertical && tabs.list.length > 4}<button class="plus all" aria-expanded={panel === 'tabs'} aria-label="All tabs: {tabs.list.length}" title="All tabs (Ctrl+Shift+A)" onclick={() => toggle('tabs')}>{tabs.list.length}</button>{/if}
 {/snippet}
 
 {#if shared.inst?.welcomed}<header>
   <h1 class="hidden">WikiManitas</h1>
   {#if !vertical}{@render tablist()}{/if}
+  <button class="goto" class:field={vertical} aria-expanded={panel === 'tabs'} title="Go to a tab, a task, a setting or a page (Ctrl+P)" onclick={() => toggle('tabs')}>Go to</button>
   <span class="space"></span>
-  <button class="goto" aria-expanded={panel === 'tabs'} title="Go to a tab, a task, a setting or a page (Ctrl+P)" onclick={() => toggle('tabs')}>Go to</button>
   <button class="helpbutton" aria-expanded={help} onclick={() => (help = !help)}>Shortcuts</button>
   <button onclick={() => open('settings')}>Settings</button>
   {#if message}<button class="message" aria-expanded={panel === 'message'} aria-label="New message on your talk page" title="New message on your talk page" onclick={() => toggle('message')}><span translate="no">✉</span></button>{/if}
@@ -250,21 +253,21 @@
   <button role="menuitem" tabindex="-1" class="apart" onclick={turn}>{vertical ? 'Tabs at the top' : 'Tabs at the side'}</button>
   {/if}
 </div>{/key}{/if}
-{#if panel}<div class="panel">
-  {#if panel === 'tabs'}<TabList done={() => (panel = '')} />
-  {:else if panel === 'account'}<Accounts />
+{#if panel}<div class="anchor">{#if panel === 'tabs'}<div class="panel" class:start={vertical}><TabList side={vertical} done={() => (panel = '')} /></div>
+{:else}<div class="panel end">
+  {#if panel === 'account'}<Accounts />
   {:else if panel === 'message'}{#if message}<p>{message.who || 'Somebody'} wrote on your talk page{message.what ? `: ${message.what}` : '.'}</p><button class="main" onclick={() => { panel = ''; open('page', { title: message.title }, message.title, ''); }}>Open talk page</button> <button onclick={readMessage}>Mark as read</button>{/if}
   {:else if shared.inst.testmode}<p>Everything works, but nothing is published. What you already approved in test mode stays unpublished until you approve it again.</p><button class="main" onclick={() => setMode(false)}>Start publishing</button>
   {:else}<p>What you approve appears on Wikipedia right away.</p><button class="main" onclick={() => setMode(true)}>Switch to test mode</button>{/if}
-  {#if panel !== 'tabs'}<button onclick={() => (panel = '')}>Close</button>{/if}
-</div>{/if}{/if}
+  <button onclick={() => (panel = '')}>Close</button>
+</div>{/if}</div>{/if}{/if}
 
 <div class="body">
 {#if vertical}<aside style:width="{width}px">{@render tablist()}</aside>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="edge" class:sizing role="separator" aria-orientation="vertical" aria-label="Width of the tabs" aria-valuenow={width} aria-valuemin={NARROW} aria-valuemax={WIDE} tabindex="0" onpointerdown={(e) => { if (e.button === 0) { e.preventDefault(); sizing = true; } }} ondblclick={() => setWidth(230)} onkeydown={sizeKey}></div>{/if}
 <div class="screen">
-<div class="status">
+<div class="status" class:empty={!shared.busy && !shared.text && !shared.saving}>
   {#if shared.busy}
     {#if shared.progress?.total}<progress max={shared.progress.total} value={shared.progress.ready}></progress>{/if}
     <span class="clip">{shared.progress?.text ?? 'Busy'}{!shared.progress?.total ? '' : shared.progress.text.endsWith('%') ? '' : ` (${shared.progress.ready} of ${shared.progress.total})`}</span>
@@ -321,8 +324,16 @@
   header { display: flex; gap: 8px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--edge); font-size: 14px; }
   header > button { flex: none; }
   .account { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .panel { max-height: 60vh; overflow-y: auto; padding: 10px 16px 14px; border-bottom: 1px solid var(--edge); background: var(--calm); }
-  .panel > :global(*) { max-width: 640px; } .panel > button { margin-top: 10px; } .panel p { font-size: 14px; }
+  /* Without height of its own, so that opening a panel moves nothing. */
+  .anchor { position: relative; z-index: 5; height: 0; }
+  .panel { position: absolute; top: 6px; inset-inline: 0; width: min(640px, 100% - 24px); max-height: 75vh; overflow-y: auto; margin-inline: auto; padding: 10px; background: var(--surface); border: 1px solid var(--edge); border-radius: 8px; box-shadow: 0 8px 28px rgb(0 0 0 / .25); }
+  /* Below the button it belongs to. */
+  .panel.end { width: min(480px, 100% - 24px); margin-inline: auto 12px; padding: 10px 16px 14px; }
+  .panel > button { margin-top: 10px; } .panel p { font-size: 14px; }
+  /* Over the field in the header, so that there is one field to type in. */
+  .panel.start { top: -46px; margin-inline: 8px auto; }
+  /* With the tabs at the side there is room for something that looks like a search field. */
+  header > .field { flex: 0 1 360px; text-align: start; color: var(--muted); }
   @media (max-width: 900px) { header .helpbutton { display: none; } }
   @media (max-width: 700px) { header .goto { display: none; } }
   /* A phone: the tabs on a row of their own. */
@@ -375,6 +386,8 @@
   .failed ul { flex: 1; min-width: 0; max-height: 110px; margin: 0; padding: 0; overflow-y: auto; overflow-wrap: anywhere; list-style: none; }
   /* Below the screen, close to the buttons. In the page order it comes first, for screen readers. */
   .status { order: 1; margin-top: auto; border-top: 1px solid var(--edge); min-height: 34px; padding: 4px 16px; display: flex; gap: 10px; align-items: center; font-size: 14px; }
+  /* Keeps its room, so that the buttons above it stay in place when a message appears. */
+  .status.empty { border-color: transparent; }
   .status:has(> .error) { background: var(--dropped); }
   /* The header already has a line below it. */
   .screen > :global(.status + *) { border-top: 0; }

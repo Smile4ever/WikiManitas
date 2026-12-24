@@ -50,7 +50,7 @@ A dot on a tab means that you changed something there that is not published yet.
 
 - **Moving:** drag the tab, or use Ctrl+Shift+Page Up and Page Down.
 - **Closing:** click the cross, click the tab with the middle mouse button, or press Ctrl+W.
-- **Many tabs:** with more than four tabs, a button with their number appears. Use it to search all your tabs. The mouse wheel scrolls the row sideways.
+- **Many tabs:** with more than four tabs at the top, a button with their number appears. Use it to search all your tabs. The mouse wheel scrolls the row sideways.
 
 Right-click a tab for the menu:
 
@@ -64,7 +64,9 @@ Only the visible tab is loaded. The others just remember their place; texts and 
 
 ## Go to
 
-Press Ctrl+P or click "Go to" and type a few letters. You find tabs, parts of the app, tasks, unfinished pages and translations, settings and pages on the wiki. Choose with the arrow keys and Enter. Esc closes it.
+Press Ctrl+P or click "Go to" and type a few letters. You find tabs, parts of the app, tasks, unfinished pages and translations, settings and pages on the wiki. Choose with the arrow keys and Enter. Esc or a click next to the list closes it.
+
+Before you type, the list shows your open tabs. With the tabs at the side you see those already, so it starts with unfinished work and the parts of the app.
 
 ## Opening links
 
