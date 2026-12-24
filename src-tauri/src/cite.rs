@@ -75,6 +75,10 @@ pub fn known(text: &str, what: &[String]) -> Option<Known> {
         .filter(|w| !w.is_empty())
         .collect();
     let c = NOTE.captures_iter(text).find(|c| {
+        // Referring to a footnote in a group needs that group too, and it stands in another list.
+        if c[1].to_lowercase().contains("group") {
+            return false;
+        }
         // Several addresses is a footnote about more than this source; an archived copy does not count.
         let all: Vec<String> = ADDRESS
             .find_iter(&c[2])
@@ -411,6 +415,12 @@ pub fn cite_known(text: String, what: Vec<String>) -> Option<Known> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_footnote_in_a_group_is_not_used_again() {
+        let what = ["https://a.be/x".to_string()];
+        assert!(known("a<ref name=\"n\">https://a.be/x</ref>", &what).is_some());
+        assert!(known("a<ref group=\"n\" name=\"n\">https://a.be/x</ref>", &what).is_none());
+    }
 
     #[test]
     fn what_can_be_looked_up() {
