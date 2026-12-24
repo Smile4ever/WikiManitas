@@ -340,7 +340,7 @@ pub fn search_dump(
             });
         }
         let mut read = || -> Result<(), String> {
-            let start = v.start.trim();
+            let start = crate::rules::first_upper(v.start.trim());
             let (mut begun, mut batch) = (start.is_empty(), vec![]);
             while let Some(mut p) = source.next()? {
                 pages += 1;
@@ -477,7 +477,7 @@ mod tests {
             assert_eq!(
                 ask(Question {
                     max_chars: 9,
-                    start: "Om".into(),
+                    start: "om".into(),
                     ..Default::default()
                 }),
                 ["Leeg"]

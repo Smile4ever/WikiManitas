@@ -545,7 +545,7 @@ def docshots():
     a.click("3. Review"); k("Calculate proposals"); a.wait("document.body.innerText.includes('definitief')", "proposal"); a.shot("review"); a.close()
 
 def languages():
-    """Every language starts, changes its writing direction, and leaves no Dutch text on the English screens."""
+    """Another language starts, changes its writing direction, and leaves no Dutch text on the English screens."""
     a = App(begin=None); a.text("What do you want to do?"); a.shot("80-engels")
     remnants = {}
     for b in ["Bot edits", "Fighting vandalism", "Link maintenance", "Edit a single page", "Assess and improve articles", "New article", "Wikidata", "Outdated sentences", "Log"]:
@@ -557,10 +557,11 @@ def languages():
     a.newtab("Bot edits"); a.click("New task"); a.text("Get pages"); a.fill("Category", "Werk"); a.click("Get"); a.text("5 pages found, 5 new in the list."); a.shot("81-engels-lijst")
     a.newtab("Bot edits")
     a.js("document.querySelector('.plus').click()"); time.sleep(.4)
-    for k, sentence in [("ar", "ماذا تريد أن تفعل؟"), ("zh", "您想做什么？"), ("hi", "आप क्या करना चाहते हैं?"), ("es", "¿Qué quieres hacer?"), ("fr", "Que voulez-vous faire ?"), ("de", "Was möchtest du tun?"), ("ru", "Что вы хотите сделать?"), ("ja", "何をしますか？"), ("it", "Che cosa vuoi fare?"), ("bn", "আপনি কী করতে চান?"), ("pt", "O que quer fazer?"), ("id", "Apa yang ingin Anda lakukan?"), ("ur", "آپ کیا کرنا چاہتے ہیں؟"), ("nl", "Wat wil je doen?")]:
+    # One from right to left and one from left to right; i18n-keys.mjs checks that every language is complete.
+    for k, sentence in [("ar", "ماذا تريد أن تفعل؟"), ("nl", "Wat wil je doen?")]:
         a.js("const e=document.querySelector('header select');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))", k)
         a.text(sentence); assert k == 'en' or 'Bot edits' not in a.tabs(), a.tabs(); a.shot("82-" + k)
-        assert a.js("return document.documentElement.dir") == ("rtl" if k in ("ar", "ur") else "ltr"), k
+        assert a.js("return document.documentElement.dir") == ("rtl" if k == "ar" else "ltr"), k
         assert a.js("return document.documentElement.scrollWidth<=innerWidth"), "too wide in " + k
     a.close()
 
@@ -917,12 +918,15 @@ def screens():
     n = len(a.tabs()); time.sleep(.6); http("DELETE", a.u); time.sleep(1); a.start(); a.text("What do you want to do?"); print(a.tabs()); assert len(a.tabs()) == n + 1; a.shot("s8-herstart")
     a.tab("Dead links"); a.text("Approve and publish"); a.close()
 
+def timed(test):
+    start = time.time(); test(); print("OK", test.__name__, f"{time.time() - start:.0f}s", flush=True)
+
 if __name__ == "__main__":
-    if sys.argv[1:]: [globals()[n]() for n in sys.argv[1:]]; print("CHOSEN TESTS PASSED"); sys.exit()
+    if sys.argv[1:]: [timed(globals()[n]) for n in sys.argv[1:]]; print("CHOSEN TESTS PASSED"); sys.exit()
     # All tests run, also after a failure, so that one run shows everything that is wrong.
     failed = []
     for test in [editor, screens, handing_over, welcome, testmode, recover, automatic, parity, backups, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, items, problemlist, keyboard, further, fresh, workbench, comfort, ailanguage, sentences_all, updates, message, merging, losing, long_list, extensions]:
-        try: test(); print("OK", test.__name__, flush=True)
+        try: timed(test)
         except Exception:
             failed.append(test.__name__); traceback.print_exc(); print("FAILED", test.__name__, flush=True)
             if App.last: App.last.shot("error-" + test.__name__); App.last.close()

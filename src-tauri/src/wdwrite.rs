@@ -737,7 +737,7 @@ pub struct Comparison {
 /// Web sources from footnotes, without duplicates.
 pub fn sources(t: &str) -> Vec<SourceUrl> {
     static REF: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?is)<ref\b[^>/]*>(.*?)</ref\s*>").unwrap());
+        LazyLock::new(|| Regex::new(r"(?is)<ref\b[^>/]*(?:/[^>/]+)*>(.*?)</ref\s*>").unwrap());
     static LINK: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"\[?(https?://[^\s\]|<>"{}]+)(?: ([^\]\n]+)\])?"#).unwrap());
     let mut seen = BTreeSet::new();
@@ -748,9 +748,10 @@ pub fn sources(t: &str) -> Vec<SourceUrl> {
             let field = |names: &[&str]| {
                 s.as_ref()
                     .and_then(|s| {
-                        s.params
-                            .iter()
-                            .find(|p| names.contains(&p.name.to_lowercase().as_str()))
+                        s.params.iter().rfind(|p| {
+                            names.contains(&p.name.to_lowercase().as_str())
+                                && !r[p.after_is.unwrap_or(p.begin)..p.end].trim().is_empty()
+                        })
                     })
                     .map(|p| r[p.after_is.unwrap_or(p.begin)..p.end].trim().to_string())
                     .unwrap_or_default()
@@ -1230,7 +1231,7 @@ mod tests {
     }
     #[test]
     fn sources_out_footnotes() {
-        let b = sources("a<ref>{{Citeer web |url=https://a.be |titel=Een ''A''}}</ref><ref name=\"x\">[https://b.be/1 B een]</ref><ref name=\"x\" /><ref>https://c.be</ref><ref>Boek</ref><ref>[https://nl.wikipedia.org/wiki/X x]</ref><ref>{{Citeer web|url=https://a.be}}</ref>");
+        let b = sources("a<ref>{{Citeer web |url=https://a.be |title= |titel=Een ''A''}}</ref><ref name=\"x\">[https://b.be/1 B een]</ref><ref name=\"x\" /><ref name=\"y/2\">https://c.be</ref><ref>Boek</ref><ref>[https://nl.wikipedia.org/wiki/X x]</ref><ref>{{Citeer web|url=https://a.be}}</ref>");
         assert_eq!(
             b.iter()
                 .map(|b| format!("{}={}", b.url, b.title))

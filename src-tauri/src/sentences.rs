@@ -57,7 +57,14 @@ pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>) -> Res<Stri
                 if seen.len() >= limit {
                     break 'cats;
                 }
-                let ps = wiki.articles(&cat, &mut further).await?;
+                let ps = match wiki.articles(&cat, &mut further).await {
+                    Ok(ps) => ps,
+                    // What was found before this is saved already; the next start category can still work.
+                    Err(e) => {
+                        errors.push(e);
+                        break 'cats;
+                    }
+                };
                 for p in ps {
                     if seen.len() < limit && seen.insert(p.id) {
                         for v in scan::find(&p.text, &settings.words, year) {

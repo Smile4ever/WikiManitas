@@ -23,8 +23,8 @@
   let end = $state(untrack(() => field.selectionEnd));
   const watch = () => { if (document.activeElement === field) end = field.selectionEnd; };
   const before = $derived(text.slice(Math.max(0, end - 50), end).split('\n').at(-1));
-  const inside = (i) => /<ref\b[^>/]*>(?:(?!<\/ref)[^])*$/i.test(text.slice(0, i));
-  const BARE = /<ref\b([^>/]*)>\s*\[?\s*(https?:\/\/[^\s\]|<>{}]+)\s*\]?\s*<\/ref\s*>/gi;
+  const inside = (i) => /<ref\b[^>/]*(?:\/[^>/]+)*>(?:(?!<\/ref)[^])*$/i.test(text.slice(0, i));
+  const BARE = /<ref\b([^>/]*(?:\/[^>/]+)*)>\s*\[?\s*(https?:\/\/[^\s\]|<>{}]+)\s*\]?\s*<\/ref\s*>/gi;
   const bare = $derived([...new Map([...text.matchAll(BARE)].map((m) => [m[0], { old: m[0], named: m[1], url: m[2] }])).values()]);
 
   async function insert() {

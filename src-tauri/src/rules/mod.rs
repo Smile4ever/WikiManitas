@@ -11,7 +11,8 @@ mod tests;
 use self::categories::{
     cat_link, cat_name, cat_re, categories, category_added, category_removed, CAT,
 };
-use self::fixes::{apply_fix, first_upper, replace, FIXES};
+pub use self::fixes::first_upper;
+use self::fixes::{apply_fix, replace, FIXES};
 use self::pattern::compile;
 use self::replace::{apply_rule, replacing};
 use crate::{scan, templates};
@@ -547,7 +548,7 @@ fn edit_categories(t: &Task, title: &Title, u: &mut Outcome) {
         };
         let (old, updated) = (cat_name(old), cat_name(updated));
         let now = categories(&u.text);
-        if !now.contains(&old) || updated.is_empty() {
+        if !now.contains(&old) || updated.is_empty() || old == updated {
             continue;
         }
         let t2 = if now.contains(&updated) {

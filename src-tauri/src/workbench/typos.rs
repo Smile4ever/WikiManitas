@@ -9,6 +9,9 @@ use tauri::State;
 /// Fetches a spelling list from a wiki page and stores it for all tasks that use it.
 #[tauri::command]
 pub async fn typo_load(state: State<'_, AppState>, wiki: String, title: String) -> Res<String> {
+    if title.trim().is_empty() {
+        return Err("Enter a title.".into());
+    }
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     fetch_typos(&state, &settings, title.trim())
         .await

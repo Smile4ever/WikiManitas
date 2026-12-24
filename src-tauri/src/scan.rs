@@ -195,10 +195,15 @@ pub fn is_special(title: &str) -> bool {
 pub fn mask(t: &str) -> Vec<bool> {
     let mut m = vec![false; t.len()];
     for r in BLOCKS.iter() {
-        for x in r.find_iter(t) {
-            if !m[x.start()] {
+        let mut from = 0;
+        while let Some(x) = r.find_at(t, from) {
+            // A tag in a comment does not start anything: what follows can be a real one.
+            from = if m[x.start()] {
+                x.start() + 1
+            } else {
                 m[x.range()].fill(true);
-            }
+                x.end()
+            };
         }
     }
     // Nested templates, tables and file links.
@@ -541,6 +546,13 @@ mod tests {
         ] {
             assert!(z(t).is_empty(), "{t}");
         }
+    }
+    #[test]
+    fn a_tag_in_a_comment_starts_nothing() {
+        let t = "<!-- <ref> --> tekst <ref>bron</ref> einde";
+        let m = mask(t);
+        assert!(!m[t.find("tekst").unwrap()] && m[t.find("bron").unwrap()]);
+        assert!(!m[t.find("einde").unwrap()]);
     }
     #[test]
     fn abbreviations_do_not_split() {

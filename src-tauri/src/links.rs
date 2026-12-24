@@ -12,7 +12,8 @@ use url::Url;
 static PLAIN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\[(https?://[^\s\[\]<>|{}]+)([ \t][^\[\]\n]*)?\]").unwrap());
 static REFURL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(<ref[^>/]*>\s*)(https?://[^\s\[\]<>|{}]+)(\s*</ref\s*>)").unwrap()
+    Regex::new(r"(?i)(<ref\b[^>/]*(?:/[^>/]+)*>\s*)(https?://[^\s\[\]<>|{}]+)(\s*</ref\s*>)")
+        .unwrap()
 });
 
 static START: LazyLock<Regex> =
@@ -462,7 +463,7 @@ mod tests {
     }
     #[test]
     fn plain_links() {
-        let v = locate_plain("[http://a.be/x Titel 2009] <ref> http://b.be/y </ref> {{X|[http://c.be z]}} [[http://d.be]] http://e.be [https://web.archive.org/web/1/x y] <ref>Zie http://f.be</ref> <!-- [http://g.be] -->");
+        let v = locate_plain("[http://a.be/x Titel 2009] <ref name=\"b/1\"> http://b.be/y </ref> {{X|[http://c.be z]}} [[http://d.be]] http://e.be [https://web.archive.org/web/1/x y] <ref>Zie http://f.be</ref> <!-- [http://g.be] -->");
         assert_eq!(
             v.iter()
                 .map(|l| (l.url.as_str(), l.kind))

@@ -41,6 +41,10 @@ Found by running every correction and check on 500 real articles, and by reading
 - The choices for a disambiguation page skip icons and pages on other wikis, and show the article behind them.
 - When a parameter is in a template twice, the template form and the template actions of a task change the one that the wiki uses: the last one. "Remove parameter" removes both.
 - "Spaces in templates" keeps = signs lined up when one line has no space behind the `|`.
+- Footnotes with a `/` in their name are found by "Footnote", the archive links and the sources for Wikidata.
+- Replacing a category by itself with another capital no longer removes it.
+- Searching for outdated sentences goes on with the next category when one cannot be fetched.
+- In a search in a dump, "start at" also works without the capital or with underscores.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.
