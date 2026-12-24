@@ -12,11 +12,22 @@ pub struct Edits {
 
 /// 49 edits, newest first; `from` is a revision, or 0 to begin at the newest.
 #[tauri::command]
-pub async fn page_history(s: State<'_, AppState>, wiki: String, title: String, from: i64) -> Res<Edits> {
+pub async fn page_history(
+    s: State<'_, AppState>,
+    wiki: String,
+    title: String,
+    from: i64,
+) -> Res<Edits> {
     let i = s.db().settings()?.for_wiki(&wiki)?;
-    let mut edits = Wiki::new(&i.api_url, &i.user)?.edits_from(&title, from).await?;
+    let mut edits = Wiki::new(&i.api_url, &i.user)?
+        .edits_from(&title, from)
+        .await?;
     // The size of an edit follows from the version before it, so the last one waits for the next request.
-    let next = if edits.len() == 50 { edits.pop().map(|e| e.rev) } else { None };
+    let next = if edits.len() == 50 {
+        edits.pop().map(|e| e.rev)
+    } else {
+        None
+    };
     Ok(Edits { edits, next })
 }
 

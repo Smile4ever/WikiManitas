@@ -22,7 +22,11 @@ fn as_stream(w: &Work) -> Vec<u8> {
     let (byte, sh) = (w.bit / 8, w.bit % 8);
     let read = |i: usize| -> u8 {
         let a = w.raw.get(byte + i).copied().unwrap_or(0);
-        if sh == 0 { a } else { a << sh | w.raw.get(byte + i + 1).copied().unwrap_or(0) >> (8 - sh) }
+        if sh == 0 {
+            a
+        } else {
+            a << sh | w.raw.get(byte + i + 1).copied().unwrap_or(0) >> (8 - sh)
+        }
     };
     let mut v = Vec::with_capacity(w.bits / 8 + 24);
     v.extend_from_slice(b"BZh9");
@@ -59,24 +63,35 @@ impl Unpacker {
         for _ in 0..workers {
             let work = work.clone();
             std::thread::spawn(move || loop {
-                let Ok(w) = work.lock().unwrap().recv() else { break };
+                let Ok(w) = work.lock().unwrap().recv() else {
+                    break;
+                };
                 let s = as_stream(&w);
                 let mut v = Vec::with_capacity(1 << 20);
-                let r = bzip2::read::BzDecoder::new(&s[..]).read_to_end(&mut v).map(|_| v);
+                let r = bzip2::read::BzDecoder::new(&s[..])
+                    .read_to_end(&mut v)
+                    .map(|_| v);
                 let _ = w.ready.send(r);
             });
         }
         std::thread::spawn(move || {
-            let error = |e: io::Error| { let (t, r) = sync_channel(1); let _ = t.send(Err(e)); let _ = send_row.send(r); };
+            let error = |e: io::Error| {
+                let (t, r) = sync_channel(1);
+                let _ = t.send(Err(e));
+                let _ = send_row.send(r);
+            };
             // Quick preselection: 16 bits that fall inside the marker at every shift.
             let mut can = vec![false; 1 << 16];
             for m in [BLOCK, END] {
-                for s in 0..8 { can[((m << s >> 24) & 0xffff) as usize] = true }
+                for s in 0..8 {
+                    can[((m << s >> 24) & 0xffff) as usize] = true
+                }
             }
             let mut buf: Vec<u8> = vec![];
             let mut part = vec![0u8; 1 << 20];
             // Bits count from the start of `buf`; `open` is the start of the current block.
-            let (mut reg, mut spot, mut open, mut blocks): (u64, usize, Option<usize>, u64) = (0, 0, None, 0);
+            let (mut reg, mut spot, mut open, mut blocks): (u64, usize, Option<usize>, u64) =
+                (0, 0, None, 0);
             loop {
                 let n = match source.read(&mut part) {
                     Ok(0) => break,
@@ -100,7 +115,16 @@ impl Unpacker {
                         if let Some(o) = open.take() {
                             let (t, r) = sync_channel(1);
                             let raw = buf[o / 8..(begin.div_ceil(8) + 1).min(buf.len())].to_vec();
-                            if send_row.send(r).is_err() || send.send(Work { raw, bit: o % 8, bits: begin - o, ready: t }).is_err() {
+                            if send_row.send(r).is_err()
+                                || send
+                                    .send(Work {
+                                        raw,
+                                        bit: o % 8,
+                                        bits: begin - o,
+                                        ready: t,
+                                    })
+                                    .is_err()
+                            {
                                 return;
                             }
                         }
@@ -118,10 +142,16 @@ impl Unpacker {
                 open = open.map(|o| o - keep * 8);
             }
             if open.is_some() || blocks == 0 {
-                error(io::Error::new(io::ErrorKind::UnexpectedEof, "the bz2 file is incomplete"));
+                error(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "the bz2 file is incomplete",
+                ));
             }
         });
-        Self { row, now: Default::default() }
+        Self {
+            row,
+            now: Default::default(),
+        }
     }
 }
 
@@ -133,7 +163,10 @@ impl Read for Unpacker {
                 return Ok(n);
             }
             let Ok(r) = self.row.recv() else { return Ok(0) };
-            self.now = io::Cursor::new(r.recv().map_err(|_| io::Error::other("unpacking was stopped"))??);
+            self.now = io::Cursor::new(
+                r.recv()
+                    .map_err(|_| io::Error::other("unpacking was stopped"))??,
+            );
         }
     }
 }
@@ -150,22 +183,47 @@ mod tests {
     #[test]
     fn same_as_ordinary_unpacking() {
         let mut x = 1u64;
-        let mut noise = |n: usize, m: u8| -> Vec<u8> { (0..n).map(|_| { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x >> 32) as u8 % m }).collect() };
+        let mut noise = |n: usize, m: u8| -> Vec<u8> {
+            (0..n)
+                .map(|_| {
+                    x ^= x << 13;
+                    x ^= x >> 7;
+                    x ^= x << 17;
+                    (x >> 32) as u8 % m
+                })
+                .collect()
+        };
         // Many blocks in one stream, small blocks, an empty stream, repetition and several streams in a row.
-        let parts = [noise(2_500_000, 60), noise(350_000, 255), vec![], vec![7; 3_000_000], b"short".to_vec()];
+        let parts = [
+            noise(2_500_000, 60),
+            noise(350_000, 255),
+            vec![],
+            vec![7; 3_000_000],
+            b"short".to_vec(),
+        ];
         let mut bz = vec![];
         for (d, n) in parts.iter().zip([9, 1, 9, 9, 5]) {
             bz.extend(grab(d, n));
         }
         let mut out = vec![];
-        Unpacker::new(io::Cursor::new(bz.clone()), 3).read_to_end(&mut out).unwrap();
+        Unpacker::new(io::Cursor::new(bz.clone()), 3)
+            .read_to_end(&mut out)
+            .unwrap();
         assert!(out == parts.concat());
         // Truncated and damaged files give an error instead of silently less text.
-        assert!(Unpacker::new(io::Cursor::new(bz[..bz.len() / 2].to_vec()), 2).read_to_end(&mut vec![]).is_err());
+        assert!(
+            Unpacker::new(io::Cursor::new(bz[..bz.len() / 2].to_vec()), 2)
+                .read_to_end(&mut vec![])
+                .is_err()
+        );
         let mut piece = bz.clone();
         piece[100_000] ^= 0xff;
-        assert!(Unpacker::new(io::Cursor::new(piece), 2).read_to_end(&mut vec![]).is_err());
-        assert!(Unpacker::new(io::Cursor::new(b"not bz2".to_vec()), 2).read_to_end(&mut vec![]).is_err());
+        assert!(Unpacker::new(io::Cursor::new(piece), 2)
+            .read_to_end(&mut vec![])
+            .is_err());
+        assert!(Unpacker::new(io::Cursor::new(b"not bz2".to_vec()), 2)
+            .read_to_end(&mut vec![])
+            .is_err());
         // Stopping early must not leave anything hanging.
         let mut u = Unpacker::new(io::Cursor::new(bz), 2);
         u.read_exact(&mut [0; 10]).unwrap();

@@ -27,22 +27,36 @@ pub struct Images {
 }
 
 fn address() -> String {
-    let test = if cfg!(debug_assertions) { std::env::var("WIKIMANITAS_COMMONS").ok() } else { None };
+    let test = if cfg!(debug_assertions) {
+        std::env::var("WIKIMANITAS_COMMONS").ok()
+    } else {
+        None
+    };
     test.unwrap_or_else(|| "https://commons.wikimedia.org/w/api.php".into())
 }
 
 /// Descriptions on Commons are HTML.
 fn plain(v: &Value) -> String {
-    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<style\b.*?</style>|<[^>]*>").unwrap());
-    let t = TAG.replace_all(v["value"].as_str().unwrap_or(""), " ").into_owned();
-    html_escape::decode_html_entities(&t).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(300).collect()
+    static TAG: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?s)<style\b.*?</style>|<[^>]*>").unwrap());
+    let t = TAG
+        .replace_all(v["value"].as_str().unwrap_or(""), " ")
+        .into_owned();
+    html_escape::decode_html_entities(&t)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(300)
+        .collect()
 }
 
 fn image(p: &Value) -> Option<Image> {
     let i = &p["imageinfo"][0];
     let m = &i["extmetadata"];
     let date = plain(&m["DateTimeOriginal"]);
-    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b1[4-9]\d\d\b|\b20\d\d\b").unwrap());
+    static YEAR: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b1[4-9]\d\d\b|\b20\d\d\b").unwrap());
     Some(Image {
         name: p["title"].as_str()?.split_once(':')?.1.to_string(),
         thumb: i["thumburl"].as_str()?.split('?').next()?.to_string(),
@@ -50,30 +64,55 @@ fn image(p: &Value) -> Option<Image> {
         description: plain(&m["ImageDescription"]),
         author: plain(&m["Artist"]).chars().take(80).collect(),
         license: plain(&m["LicenseShortName"]),
-        year: YEAR.find(&date).map_or(String::new(), |y| y.as_str().into()),
+        year: YEAR
+            .find(&date)
+            .map_or(String::new(), |y| y.as_str().into()),
         width: i["width"].as_i64().unwrap_or(0),
         height: i["height"].as_i64().unwrap_or(0),
     })
 }
 
 #[tauri::command]
-pub async fn images_find(s: State<'_, AppState>, wiki: String, text: String, from: i64) -> Res<Images> {
+pub async fn images_find(
+    s: State<'_, AppState>,
+    wiki: String,
+    text: String,
+    from: i64,
+) -> Res<Images> {
     let i = s.db().settings()?.for_wiki(&wiki)?;
     let search = format!("{} filetype:bitmap|drawing", text.trim());
     let commons = Wiki::new(&address(), &i.user)?;
     let about = [
-        ("action", "query"), ("prop", "imageinfo"), ("iiprop", "url|size|extmetadata"), ("iiurlwidth", "250"),
-        ("iiextmetadatafilter", "ImageDescription|Artist|LicenseShortName|DateTimeOriginal"), ("iiextmetadatalanguage", i.wikilanguage()),
+        ("action", "query"),
+        ("prop", "imageinfo"),
+        ("iiprop", "url|size|extmetadata"),
+        ("iiurlwidth", "250"),
+        (
+            "iiextmetadatafilter",
+            "ImageDescription|Artist|LicenseShortName|DateTimeOriginal",
+        ),
+        ("iiextmetadatalanguage", i.wikilanguage()),
     ];
     let from = from.to_string();
     let mut q = about.to_vec();
-    q.extend([("generator", "search"), ("gsrnamespace", "6"), ("gsrsearch", search.as_str()), ("gsrlimit", "24"), ("gsroffset", from.as_str())]);
+    q.extend([
+        ("generator", "search"),
+        ("gsrnamespace", "6"),
+        ("gsrsearch", search.as_str()),
+        ("gsrlimit", "24"),
+        ("gsroffset", from.as_str()),
+    ]);
     let v = match commons.query(&q).await {
         // The search of Commons is overloaded now and then. Many subjects have a category with the same name.
         Err(e) if e.contains("too busy") => {
             let category = format!("Category:{}", text.trim());
             let mut q = about.to_vec();
-            q.extend([("generator", "categorymembers"), ("gcmtitle", category.as_str()), ("gcmtype", "file"), ("gcmlimit", "24")]);
+            q.extend([
+                ("generator", "categorymembers"),
+                ("gcmtitle", category.as_str()),
+                ("gcmtype", "file"),
+                ("gcmlimit", "24"),
+            ]);
             let v = commons.query(&q).await.unwrap_or_default();
             if from != "0" || v["query"]["pages"].as_array().is_none_or(|p| p.is_empty()) {
                 return Err("Searching on Wikimedia Commons is too busy at the moment. Try again in a minute.".into());
@@ -82,9 +121,16 @@ pub async fn images_find(s: State<'_, AppState>, wiki: String, text: String, fro
         }
         v => v?,
     };
-    let mut pages: Vec<&Value> = v["query"]["pages"].as_array().into_iter().flatten().collect();
+    let mut pages: Vec<&Value> = v["query"]["pages"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .collect();
     pages.sort_by_key(|p| p["index"].as_i64());
-    Ok(Images { images: pages.into_iter().filter_map(image).collect(), next: v["continue"]["gsroffset"].as_i64() })
+    Ok(Images {
+        images: pages.into_iter().filter_map(image).collect(),
+        next: v["continue"]["gsroffset"].as_i64(),
+    })
 }
 
 #[cfg(test)]
@@ -97,7 +143,22 @@ mod tests {
         let p = json!({"title": "File:A: b.jpg", "imageinfo": [{"thumburl": "https://thumb.wikimedia.org/a.jpg?utm_source=x", "descriptionurl": "https://commons.wikimedia.org/wiki/File:A", "width": 10, "height": 5,
             "extmetadata": {"ImageDescription": {"value": "<p>Een <b>dorp</b> &amp; kerk</p>"}, "Artist": {"value": "<a href=\"x\">Jan</a>"}, "LicenseShortName": {"value": "CC0"}, "DateTimeOriginal": {"value": "31 July 2011"}}}]});
         let i = image(&p).unwrap();
-        assert_eq!((i.name.as_str(), i.thumb.as_str(), i.description.as_str(), i.author.as_str(), i.year.as_str()), ("A: b.jpg", "https://thumb.wikimedia.org/a.jpg", "Een dorp & kerk", "Jan", "2011"));
+        assert_eq!(
+            (
+                i.name.as_str(),
+                i.thumb.as_str(),
+                i.description.as_str(),
+                i.author.as_str(),
+                i.year.as_str()
+            ),
+            (
+                "A: b.jpg",
+                "https://thumb.wikimedia.org/a.jpg",
+                "Een dorp & kerk",
+                "Jan",
+                "2011"
+            )
+        );
         assert_eq!(image(&json!({"title": "File:X.webm"})), None);
     }
 }

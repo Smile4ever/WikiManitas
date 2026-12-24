@@ -1,5 +1,10 @@
 //! Help with filling in templates: parameters from the documentation (TemplateData) or from the template's code.
-use crate::{scan, templates::{self, Action}, wiki::Wiki, Res, AppState};
+use crate::{
+    scan,
+    templates::{self, Action},
+    wiki::Wiki,
+    AppState, Res,
+};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
@@ -43,12 +48,22 @@ pub struct Spot {
 
 /// Interface text: sometimes plain text, sometimes per language.
 fn translated(v: &Value) -> String {
-    v.as_str().or(v["nl"].as_str()).or(v["en"].as_str()).or_else(|| v.as_object()?.values().next()?.as_str()).unwrap_or("").trim().to_string()
+    v.as_str()
+        .or(v["nl"].as_str())
+        .or(v["en"].as_str())
+        .or_else(|| v.as_object()?.values().next()?.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
 /// Common Dutch parameter names and their property on Wikidata.
 pub fn property(name: &str) -> Vec<&'static str> {
-    let n: String = name.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect();
+    let n: String = name
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect();
     let v: &[&str] = match n.as_str() {
         "geboortedatum" | "geboren" | "geboorte" | "gebdatum" | "gebdat" => &["P569"],
         "geboorteplaats" | "gebplaats" => &["P19"],
@@ -110,33 +125,77 @@ pub fn property(name: &str) -> Vec<&'static str> {
 
 pub fn from_templatedata(name: &str, v: &Value) -> Info {
     let p = v["params"].as_object();
-    let sequence: Vec<String> = v["paramOrder"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_else(|| p.map(|o| o.keys().cloned().collect()).unwrap_or_default());
-    let fields = sequence.into_iter().filter_map(|n| {
-        let d = p?.get(&n)?;
-        Some(Field {
-            aliases: d["aliases"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(),
-            label: translated(&d["label"]), explanation: translated(&d["description"]), kind: d["type"].as_str().unwrap_or("unknown").into(),
-            required: d["required"] == true, suggested: d["suggested"] == true, outdated: d["deprecated"].is_string() || d["deprecated"] == true,
-            example: translated(&d["example"]), fallback: translated(&d["default"]),
-            options: d["suggestedvalues"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect(),
-            wikidata: property(&n), name: n,
+    let sequence: Vec<String> = v["paramOrder"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect()
         })
-    }).collect();
+        .unwrap_or_else(|| p.map(|o| o.keys().cloned().collect()).unwrap_or_default());
+    let fields = sequence
+        .into_iter()
+        .filter_map(|n| {
+            let d = p?.get(&n)?;
+            Some(Field {
+                aliases: d["aliases"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect(),
+                label: translated(&d["label"]),
+                explanation: translated(&d["description"]),
+                kind: d["type"].as_str().unwrap_or("unknown").into(),
+                required: d["required"] == true,
+                suggested: d["suggested"] == true,
+                outdated: d["deprecated"].is_string() || d["deprecated"] == true,
+                example: translated(&d["example"]),
+                fallback: translated(&d["default"]),
+                options: d["suggestedvalues"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|x| x.as_str().map(String::from))
+                    .collect(),
+                wikidata: property(&n),
+                name: n,
+            })
+        })
+        .collect();
     let form = v["format"].as_str().unwrap_or("");
-    Info { name: name.into(), explanation: translated(&v["description"]), documented: true, block: form == "block" || form.contains("\n"), fields }
+    Info {
+        name: name.into(),
+        explanation: translated(&v["description"]),
+        documented: true,
+        block: form == "block" || form.contains("\n"),
+        fields,
+    }
 }
 /// Without documentation: every {{{name|...}}} in the code is a parameter.
 pub fn from_code(name: &str, code: &str) -> Info {
-    static P: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{\{\{\s*([^{}|<>\n]{1,60}?)\s*(?:\||\}\}\})").unwrap());
-    static N: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<noinclude>.*?</noinclude>").unwrap());
+    static P: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\{\{\{\s*([^{}|<>\n]{1,60}?)\s*(?:\||\}\}\})").unwrap());
+    static N: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?is)<noinclude>.*?</noinclude>").unwrap());
     let code = N.replace_all(code, "");
     let mut fields: Vec<Field> = vec![];
     for c in P.captures_iter(&code) {
         if !fields.iter().any(|v| v.name == c[1]) {
-            fields.push(Field { name: c[1].into(), kind: "unknown".into(), wikidata: property(&c[1]), ..Default::default() });
+            fields.push(Field {
+                name: c[1].into(),
+                kind: "unknown".into(),
+                wikidata: property(&c[1]),
+                ..Default::default()
+            });
         }
     }
-    Info { name: name.into(), block: fields.len() > 5, fields, ..Default::default() }
+    Info {
+        name: name.into(),
+        block: fields.len() > 5,
+        fields,
+        ..Default::default()
+    }
 }
 
 /// Innermost template around a place in the text.
@@ -144,13 +203,33 @@ pub fn spot(t: &str, cursor: usize) -> Option<Spot> {
     let mut b = t.len();
     let mut tally = 0;
     for (i, c) in t.char_indices() {
-        if tally >= cursor { b = i; break }
+        if tally >= cursor {
+            b = i;
+            break;
+        }
         tally += c.len_utf16();
     }
-    let s = templates::every(t).into_iter().filter(|s| s.begin <= b && b <= s.end && !s.name.starts_with('#')).min_by_key(|s| s.end - s.begin)?;
+    let s = templates::every(t)
+        .into_iter()
+        .filter(|s| s.begin <= b && b <= s.end && !s.name.starts_with('#'))
+        .min_by_key(|s| s.end - s.begin)?;
     let u = |i: usize| t[..i].encode_utf16().count();
-    let values = s.params.iter().map(|p| (p.name.clone(), t[p.after_is.unwrap_or(p.begin)..p.end].trim().to_string())).collect();
-    Some(Spot { begin: u(s.begin), end: u(s.end), name: s.name, values })
+    let values = s
+        .params
+        .iter()
+        .map(|p| {
+            (
+                p.name.clone(),
+                t[p.after_is.unwrap_or(p.begin)..p.end].trim().to_string(),
+            )
+        })
+        .collect();
+    Some(Spot {
+        begin: u(s.begin),
+        end: u(s.end),
+        name: s.name,
+        values,
+    })
 }
 
 /// Builds a new template, or adjusts an existing one without changing the rest of its layout.
@@ -159,19 +238,51 @@ pub fn build(old: &str, name: &str, values: &[(String, String)], block: bool) ->
         let v: Vec<_> = values.iter().filter(|w| !w.1.trim().is_empty()).collect();
         // Unnamed parameters in order, as long as the numbering is right and they contain no =.
         let mut nr = 0;
-        let parts: Vec<String> = v.iter().map(|(n, w)| {
-            let w = w.trim();
-            if n.parse::<usize>().is_ok_and(|x| x == nr + 1) { nr += 1; if !w.contains('=') { return w.to_string() } }
-            if block { format!("{n} = {w}") } else { format!("{n}={w}") }
-        }).collect();
-        return if parts.is_empty() { format!("{{{{{name}}}}}") } else if block { format!("{{{{{name}\n| {}\n}}}}", parts.join("\n| ")) } else { format!("{{{{{name} |{}}}}}", parts.join(" |")) };
+        let parts: Vec<String> = v
+            .iter()
+            .map(|(n, w)| {
+                let w = w.trim();
+                if n.parse::<usize>().is_ok_and(|x| x == nr + 1) {
+                    nr += 1;
+                    if !w.contains('=') {
+                        return w.to_string();
+                    }
+                }
+                if block {
+                    format!("{n} = {w}")
+                } else {
+                    format!("{n}={w}")
+                }
+            })
+            .collect();
+        return if parts.is_empty() {
+            format!("{{{{{name}}}}}")
+        } else if block {
+            format!("{{{{{name}\n| {}\n}}}}", parts.join("\n| "))
+        } else {
+            format!("{{{{{name} |{}}}}}", parts.join(" |"))
+        };
     }
-    let Some(s) = templates::every(old).into_iter().next() else { return old.into() };
+    let Some(s) = templates::every(old).into_iter().next() else {
+        return old.into();
+    };
     let mut out = old.to_string();
     for (n, w) in values {
-        let now = s.params.iter().find(|p| p.name == *n).map(|p| old[p.after_is.unwrap_or(p.begin)..p.end].trim());
+        let now = s
+            .params
+            .iter()
+            .find(|p| p.name == *n)
+            .map(|p| old[p.after_is.unwrap_or(p.begin)..p.end].trim());
         if now.unwrap_or("") != w.trim() {
-            out = templates::apply(&out, &Action { template: s.name.clone(), action: "param_set".into(), param: n.clone(), value: w.clone() });
+            out = templates::apply(
+                &out,
+                &Action {
+                    template: s.name.clone(),
+                    action: "param_set".into(),
+                    param: n.clone(),
+                    value: w.clone(),
+                },
+            );
         }
     }
     out
@@ -183,16 +294,61 @@ pub async fn template_find(s: State<'_, AppState>, wiki: String, text: String) -
     if text.trim().is_empty() {
         return Ok(vec![]);
     }
-    let v = Wiki::new(&i.api_url, &i.user)?.query(&[("action", "query"), ("list", "prefixsearch"), ("pssearch", text.trim()), ("psnamespace", "10"), ("pslimit", "12")]).await?;
-    Ok(v["query"]["prefixsearch"].as_array().into_iter().flatten().filter_map(|r| r["title"].as_str()?.split_once(':').map(|x| x.1.to_string())).filter(|t| !t.ends_with("/doc")).collect())
+    let v = Wiki::new(&i.api_url, &i.user)?
+        .query(&[
+            ("action", "query"),
+            ("list", "prefixsearch"),
+            ("pssearch", text.trim()),
+            ("psnamespace", "10"),
+            ("pslimit", "12"),
+        ])
+        .await?;
+    Ok(v["query"]["prefixsearch"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            r["title"]
+                .as_str()?
+                .split_once(':')
+                .map(|x| x.1.to_string())
+        })
+        .filter(|t| !t.ends_with("/doc"))
+        .collect())
 }
 /// Titles that start with what somebody types. In a namespace other than articles, without its name.
 #[tauri::command]
-pub async fn title_find(s: State<'_, AppState>, wiki: String, text: String, space: u32) -> Res<Vec<String>> {
+pub async fn title_find(
+    s: State<'_, AppState>,
+    wiki: String,
+    text: String,
+    space: u32,
+) -> Res<Vec<String>> {
     let i = s.db().settings()?.for_wiki(&wiki)?;
-    let v = Wiki::new(&i.api_url, &i.user)?.query(&[("action", "query"), ("list", "prefixsearch"), ("pssearch", text.trim()), ("psnamespace", &space.to_string()), ("pslimit", "12")]).await?;
-    Ok(v["query"]["prefixsearch"].as_array().into_iter().flatten().filter_map(|r| r["title"].as_str())
-        .map(|t| if space == 0 { t } else { t.split_once(':').map_or(t, |x| x.1) }.to_string()).filter(|t| space != 10 || !t.ends_with("/doc")).collect())
+    let v = Wiki::new(&i.api_url, &i.user)?
+        .query(&[
+            ("action", "query"),
+            ("list", "prefixsearch"),
+            ("pssearch", text.trim()),
+            ("psnamespace", &space.to_string()),
+            ("pslimit", "12"),
+        ])
+        .await?;
+    Ok(v["query"]["prefixsearch"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r["title"].as_str())
+        .map(|t| {
+            if space == 0 {
+                t
+            } else {
+                t.split_once(':').map_or(t, |x| x.1)
+            }
+            .to_string()
+        })
+        .filter(|t| space != 10 || !t.ends_with("/doc"))
+        .collect())
 }
 #[tauri::command]
 pub async fn template_info(s: State<'_, AppState>, wiki: String, name: String) -> Res<Info> {
@@ -204,14 +360,32 @@ pub async fn fetch(i: &crate::db::Settings, name: &str) -> Res<Info> {
     let w = Wiki::new(&i.api_url, &i.user)?;
     let name = templates::name_from(name);
     let title = format!("Template:{name}");
-    let v = w.query(&[("action", "templatedata"), ("titles", &title), ("redirects", "1"), ("includeMissingTitles", "1"), ("lang", i.wikilanguage())]).await?;
-    let p = v["pages"].as_object().and_then(|o| o.values().next()).or_else(|| v["pages"].get(0)).cloned().unwrap_or_default();
+    let v = w
+        .query(&[
+            ("action", "templatedata"),
+            ("titles", &title),
+            ("redirects", "1"),
+            ("includeMissingTitles", "1"),
+            ("lang", i.wikilanguage()),
+        ])
+        .await?;
+    let p = v["pages"]
+        .as_object()
+        .and_then(|o| o.values().next())
+        .or_else(|| v["pages"].get(0))
+        .cloned()
+        .unwrap_or_default();
     if p["params"].as_object().is_some_and(|o| !o.is_empty()) {
         return Ok(from_templatedata(&name, &p));
     }
-    let code = w.templatecode(&title).await?.ok_or_else(|| format!("Template {name} does not exist."))?;
+    let code = w
+        .templatecode(&title)
+        .await?
+        .ok_or_else(|| format!("Template {name} does not exist."))?;
     if scan::is_redirect(&code) {
-        return Err(format!("Template {name} is a redirect. Use the name it points to."));
+        return Err(format!(
+            "Template {name} is a redirect. Use the name it points to."
+        ));
     }
     Ok(from_code(&name, &code))
 }
@@ -220,7 +394,12 @@ pub fn template_spot(text: String, cursor: usize) -> Option<Spot> {
     spot(&text, cursor)
 }
 #[tauri::command]
-pub fn template_build(old: String, name: String, values: Vec<(String, String)>, block: bool) -> String {
+pub fn template_build(
+    old: String,
+    name: String,
+    values: Vec<(String, String)>,
+    block: bool,
+) -> String {
     build(&old, &name, &values, block)
 }
 
@@ -228,30 +407,79 @@ pub fn template_build(old: String, name: String, values: Vec<(String, String)>, 
 mod tests {
     use super::*;
     use serde_json::json;
-    fn w(v: &[(&str, &str)]) -> Vec<(String, String)> { v.iter().map(|x| (x.0.into(), x.1.into())).collect() }
+    fn w(v: &[(&str, &str)]) -> Vec<(String, String)> {
+        v.iter().map(|x| (x.0.into(), x.1.into())).collect()
+    }
     #[test]
     fn reads_documentation_and_code() {
-        let i = from_templatedata("X", &json!({"description": {"nl": "Uitleg"}, "format": "block", "paramOrder": ["b", "geboortedatum"], "params": {"geboortedatum": {"label": "Datum", "type": "date", "required": true, "example": {"en": "3 mei"}}, "b": {"suggested": true, "aliases": ["c"], "deprecated": false}}}));
-        assert_eq!((i.explanation.as_str(), i.block, i.fields[0].name.as_str(), i.fields[0].suggested, i.fields[0].outdated), ("Uitleg", true, "b", true, false));
-        assert_eq!((i.fields[1].required, i.fields[1].example.as_str(), i.fields[1].wikidata.clone()), (true, "3 mei", vec!["P569"]));
-        let c = from_code("X", "{{{naam|{{{1|}}}}}} {{{ foto }}}<noinclude>{{{doc}}}</noinclude> {{{naam}}}");
-        assert_eq!(c.fields.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(), ["naam", "1", "foto"]);
+        let i = from_templatedata(
+            "X",
+            &json!({"description": {"nl": "Uitleg"}, "format": "block", "paramOrder": ["b", "geboortedatum"], "params": {"geboortedatum": {"label": "Datum", "type": "date", "required": true, "example": {"en": "3 mei"}}, "b": {"suggested": true, "aliases": ["c"], "deprecated": false}}}),
+        );
+        assert_eq!(
+            (
+                i.explanation.as_str(),
+                i.block,
+                i.fields[0].name.as_str(),
+                i.fields[0].suggested,
+                i.fields[0].outdated
+            ),
+            ("Uitleg", true, "b", true, false)
+        );
+        assert_eq!(
+            (
+                i.fields[1].required,
+                i.fields[1].example.as_str(),
+                i.fields[1].wikidata.clone()
+            ),
+            (true, "3 mei", vec!["P569"])
+        );
+        let c = from_code(
+            "X",
+            "{{{naam|{{{1|}}}}}} {{{ foto }}}<noinclude>{{{doc}}}</noinclude> {{{naam}}}",
+        );
+        assert_eq!(
+            c.fields.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(),
+            ["naam", "1", "foto"]
+        );
     }
     #[test]
     fn finds_template_at_cursor() {
         let t = "é😀 {{A|x={{B|1}}|y = 2 }} z";
         let p = spot(t, 5).unwrap();
-        assert_eq!((p.begin, p.name.as_str(), p.values), (4, "A", w(&[("x", "{{B|1}}"), ("y", "2")])));
+        assert_eq!(
+            (p.begin, p.name.as_str(), p.values),
+            (4, "A", w(&[("x", "{{B|1}}"), ("y", "2")]))
+        );
         assert_eq!(spot(t, 13).unwrap().name, "B");
         assert_eq!(spot(t, 0), None);
         assert_eq!(spot(t, 99), None);
     }
     #[test]
     fn builds_and_changes() {
-        assert_eq!(build("", "X", &w(&[("1", "a"), ("2", "b=c"), ("n", "v"), ("leeg", " ")]), false), "{{X |a |2=b=c |n=v}}");
-        assert_eq!(build("", "X", &w(&[("n", "v"), ("m", "w")]), true), "{{X\n| n = v\n| m = w\n}}");
+        assert_eq!(
+            build(
+                "",
+                "X",
+                &w(&[("1", "a"), ("2", "b=c"), ("n", "v"), ("leeg", " ")]),
+                false
+            ),
+            "{{X |a |2=b=c |n=v}}"
+        );
+        assert_eq!(
+            build("", "X", &w(&[("n", "v"), ("m", "w")]), true),
+            "{{X\n| n = v\n| m = w\n}}"
+        );
         assert_eq!(build("", "X", &[], true), "{{X}}");
-        assert_eq!(build("{{X\n| n = v\n| onbekend = 1\n}}", "X", &w(&[("n", "w"), ("m", "2"), ("leeg", "")]), true), "{{X\n| n = w\n| onbekend = 1\n| m = 2\n}}");
+        assert_eq!(
+            build(
+                "{{X\n| n = v\n| onbekend = 1\n}}",
+                "X",
+                &w(&[("n", "w"), ("m", "2"), ("leeg", "")]),
+                true
+            ),
+            "{{X\n| n = w\n| onbekend = 1\n| m = 2\n}}"
+        );
         assert_eq!(build("{{X|n=v}}", "X", &w(&[("n", "")]), false), "{{X|n=}}");
     }
 }

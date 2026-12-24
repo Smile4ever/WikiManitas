@@ -133,17 +133,31 @@ pub struct WikiChoice {
 /// Turns "en", "en.wikipedia.org" or an address into the name of a Wikimedia wiki. Your login goes nowhere else.
 pub fn wikihost(s: &str) -> Option<String> {
     let s = s.trim().to_lowercase();
-    let s = s.split_once("://").map_or(s.as_str(), |x| x.1).split(['/', '?', '#']).next()?.replace(".m.", ".").replace("www.", "");
-    let code = |c: &str| (2..=16).contains(&c.len()) && c.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') && !c.starts_with('-') && !c.ends_with('-');
+    let s = s
+        .split_once("://")
+        .map_or(s.as_str(), |x| x.1)
+        .split(['/', '?', '#'])
+        .next()?
+        .replace(".m.", ".")
+        .replace("www.", "");
+    let code = |c: &str| {
+        (2..=16).contains(&c.len())
+            && c.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+            && !c.starts_with('-')
+            && !c.ends_with('-')
+    };
     if code(&s) && !s.contains("wiki") {
         return Some(format!("{}.wikipedia.org", s));
     }
     let d: Vec<&str> = s.split('.').collect();
-    let good = d.len() == 3 && d[2] == "org" && match d[1] {
-        "wikipedia" | "wiktionary" | "wikiquote" | "wikibooks" | "wikisource" | "wikinews" | "wikivoyage" | "wikiversity" => code(d[0]),
-        "wikimedia" => ["commons", "meta", "species", "incubator"].contains(&d[0]),
-        _ => false,
-    };
+    let good = d.len() == 3
+        && d[2] == "org"
+        && match d[1] {
+            "wikipedia" | "wiktionary" | "wikiquote" | "wikibooks" | "wikisource" | "wikinews"
+            | "wikivoyage" | "wikiversity" => code(d[0]),
+            "wikimedia" => ["commons", "meta", "species", "incubator"].contains(&d[0]),
+            _ => false,
+        };
     good.then_some(s)
 }
 
@@ -151,52 +165,94 @@ impl Settings {
     /// These settings with some values replaced.
     pub fn changed(&self, values: serde_json::Map<String, serde_json::Value>) -> Res<Self> {
         let mut all = serde_json::to_value(self).map_err(|e| e.to_string())?;
-        all.as_object_mut().ok_or("Invalid settings")?.extend(values);
+        all.as_object_mut()
+            .ok_or("Invalid settings")?
+            .extend(values);
         serde_json::from_value(all).map_err(|e| format!("Invalid settings: {e}"))
     }
     /// Name of the wiki these settings apply to.
     pub fn host(&self) -> String {
-        self.other.as_ref().map_or_else(|| url::Url::parse(&self.api_url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default(), |a| a.host.clone())
+        self.other.as_ref().map_or_else(
+            || {
+                url::Url::parse(&self.api_url)
+                    .ok()
+                    .and_then(|u| u.host_str().map(String::from))
+                    .unwrap_or_default()
+            },
+            |a| a.host.clone(),
+        )
     }
     /// Like host, but a test server counts as the Dutch Wikipedia.
     pub fn real_host(&self) -> String {
-        Some(self.host()).filter(|h| h.ends_with(".org")).unwrap_or_else(|| "nl.wikipedia.org".into())
+        Some(self.host())
+            .filter(|h| h.ends_with(".org"))
+            .unwrap_or_else(|| "nl.wikipedia.org".into())
     }
     /// Name of the wiki on Wikidata and in IABot, such as nlwiki.
     pub fn site(&self) -> String {
         let h = self.real_host();
         let (a, rest) = h.split_once('.').unwrap_or(("nl", ""));
         let a = a.replace('-', "_");
-        match rest.trim_end_matches(".org") { "wikipedia" | "wikimedia" => format!("{a}wiki"), r => format!("{a}{r}") }
+        match rest.trim_end_matches(".org") {
+            "wikipedia" | "wikimedia" => format!("{a}wiki"),
+            r => format!("{a}{r}"),
+        }
     }
     /// Language of data that ends up in the wikitext.
     pub fn wikilanguage(&self) -> &str {
-        self.other.as_ref().map_or("nl", |a| if a.language.is_empty() { "en" } else { &a.language })
+        self.other.as_ref().map_or("nl", |a| {
+            if a.language.is_empty() {
+                "en"
+            } else {
+                &a.language
+            }
+        })
     }
     /// The settings for a particular wiki. Empty is the home wiki. An unknown wiki is an error, never silently the home wiki.
     pub fn for_wiki(&self, wiki: &str) -> Res<Self> {
         if wiki.is_empty() || wiki == self.host() {
             return Ok(self.clone());
         }
-        let a = self.wikis.iter().find(|w| w.host == wiki && wikihost(&w.host).as_deref() == Some(wiki)).ok_or_else(|| format!("{wiki} is not in your list of wikis. Add that wiki on the start screen first."))?;
-        Ok(Self { api_url: self.api_from(wiki), botflag: self.botflag && a.bot, other: Some(a.clone()), ..self.clone() })
+        let a = self
+            .wikis
+            .iter()
+            .find(|w| w.host == wiki && wikihost(&w.host).as_deref() == Some(wiki))
+            .ok_or_else(|| {
+                format!(
+                    "{wiki} is not in your list of wikis. Add that wiki on the start screen first."
+                )
+            })?;
+        Ok(Self {
+            api_url: self.api_from(wiki),
+            botflag: self.botflag && a.bot,
+            other: Some(a.clone()),
+            ..self.clone()
+        })
     }
     pub fn api_from(&self, host: &str) -> String {
         if cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some() {
-            return self.api_url.replace("/w/api.php", &format!("/ander/{host}/w/api.php"));
+            return self
+                .api_url
+                .replace("/w/api.php", &format!("/ander/{host}/w/api.php"));
         }
         format!("https://{host}/w/api.php")
     }
     /// On another wiki the bot may only save once the user confirmed that it has permission there.
     pub fn bot_allowed(&self) -> Res<()> {
         match &self.other {
-            Some(a) if !a.bot && !self.main => Err(format!("Your bot is not approved on {} yet. Confirm it in Settings once it is.", a.host)),
+            Some(a) if !a.bot && !self.main => Err(format!(
+                "Your bot is not approved on {} yet. Confirm it in Settings once it is.",
+                a.host
+            )),
             _ => Ok(()),
         }
     }
     /// For edits by hand: never a bot flag, and the main account if it is filled in.
     pub fn as_main_account(&self) -> Self {
-        let mut i = Self { botflag: false, ..self.clone() };
+        let mut i = Self {
+            botflag: false,
+            ..self.clone()
+        };
         if !i.mainuser.trim().is_empty() {
             i.user = i.mainuser.clone();
             i.main = true;
@@ -246,9 +302,31 @@ const COLS: &str = "id,page_id,title,category,sentence,paragraph,signal,anchor,s
 
 fn item(r: &Row) -> rusqlite::Result<Item> {
     Ok(Item {
-        id: r.get(0)?, page_id: r.get(1)?, title: r.get(2)?, category: r.get(3)?, sentence: r.get(4)?, paragraph: r.get(5)?, signal: r.get(6)?,
-        anchor: r.get(7)?, score: r.get(8)?, added: r.get(9)?, status: r.get(10)?, kind: r.get(11)?, reason: r.get(12)?, updated: r.get(13)?,
-        source_url: r.get(14)?, source_title: r.get(15)?, source_quote: r.get(16)?, source_error: r.get(17)?, summary: r.get(18)?, note: r.get(19)?, revision: r.get(20)?, origin: r.get(21)?, draft: r.get(22)?, ai_new: r.get(23)?, reject_reason: r.get(24)?,
+        id: r.get(0)?,
+        page_id: r.get(1)?,
+        title: r.get(2)?,
+        category: r.get(3)?,
+        sentence: r.get(4)?,
+        paragraph: r.get(5)?,
+        signal: r.get(6)?,
+        anchor: r.get(7)?,
+        score: r.get(8)?,
+        added: r.get(9)?,
+        status: r.get(10)?,
+        kind: r.get(11)?,
+        reason: r.get(12)?,
+        updated: r.get(13)?,
+        source_url: r.get(14)?,
+        source_title: r.get(15)?,
+        source_quote: r.get(16)?,
+        source_error: r.get(17)?,
+        summary: r.get(18)?,
+        note: r.get(19)?,
+        revision: r.get(20)?,
+        origin: r.get(21)?,
+        draft: r.get(22)?,
+        ai_new: r.get(23)?,
+        reject_reason: r.get(24)?,
     })
 }
 
@@ -259,7 +337,9 @@ impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
         let c = Connection::open(path).map_err(f)?;
         // A later version may have changed the tables; going on could damage your drafts and log.
-        let v: i64 = c.query_row("PRAGMA user_version", [], |r| r.get(0)).map_err(f)?;
+        let v: i64 = c
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(f)?;
         if v > SCHEMA {
             return Err("This database was made by a newer version of WikiManitas. Install that version again.".into());
         }
@@ -302,11 +382,18 @@ impl Db {
         ).map_err(f)?;
         // 2: the values of a Quarry result per page.
         if v == 1 {
-            c.execute_batch("ALTER TABLE page ADD COLUMN source_row TEXT NOT NULL DEFAULT ''").map_err(f)?;
+            c.execute_batch("ALTER TABLE page ADD COLUMN source_row TEXT NOT NULL DEFAULT ''")
+                .map_err(f)?;
         }
         // Older versions ended summaries with a mention of the AI; proposals that are still open lose it.
-        for (table, open) in [("page", "'ready','trial','saving'"), ("item", "'proposal','doubt','trial','conflict'")] {
-            for m in [" (AI-voorstel, nagekeken door mens)", " (AI-assisted, reviewed by a human)"] {
+        for (table, open) in [
+            ("page", "'ready','trial','saving'"),
+            ("item", "'proposal','doubt','trial','conflict'"),
+        ] {
+            for m in [
+                " (AI-voorstel, nagekeken door mens)",
+                " (AI-assisted, reviewed by a human)",
+            ] {
                 c.execute(&format!("UPDATE {table} SET summary=replace(summary,?1,''),draft=replace(draft,?1,'') WHERE status IN ({open}) AND (instr(summary,?1)>0 OR instr(draft,?1)>0)"), [m]).map_err(f)?;
             }
         }
@@ -314,11 +401,23 @@ impl Db {
         Ok(Self(c))
     }
     pub fn settings(&self) -> Res<Settings> {
-        let s: Option<String> = self.0.query_row("SELECT value FROM setting WHERE key='all'", [], |r| r.get(0)).optional().map_err(f)?;
-        Ok(s.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default())
+        let s: Option<String> = self
+            .0
+            .query_row("SELECT value FROM setting WHERE key='all'", [], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(f)?;
+        Ok(s.and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default())
     }
     pub fn save_settings(&self, i: &Settings) -> Res<()> {
-        self.0.execute("INSERT OR REPLACE INTO setting VALUES('all',?1)", [serde_json::to_string(i).map_err(f)?]).map_err(f)?;
+        self.0
+            .execute(
+                "INSERT OR REPLACE INTO setting VALUES('all',?1)",
+                [serde_json::to_string(i).map_err(f)?],
+            )
+            .map_err(f)?;
         Ok(())
     }
     /// Recent reviews the AI can learn from.
@@ -335,10 +434,17 @@ impl Db {
         r
     }
     pub fn value(&self, key: &str) -> Res<Option<String>> {
-        self.0.query_row("SELECT value FROM setting WHERE key=?1", [key], |r| r.get(0)).optional().map_err(f)
+        self.0
+            .query_row("SELECT value FROM setting WHERE key=?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()
+            .map_err(f)
     }
     pub fn set_value(&self, key: &str, w: &str) -> Res<()> {
-        self.0.execute("INSERT OR REPLACE INTO setting VALUES(?1,?2)", [key, w]).map_err(f)?;
+        self.0
+            .execute("INSERT OR REPLACE INTO setting VALUES(?1,?2)", [key, w])
+            .map_err(f)?;
         Ok(())
     }
     /// Only adds unknown sentences, so that rejected ones do not come back.
@@ -347,17 +453,39 @@ impl Db {
             params![page_id, title, cat, v.sentence, v.paragraph, v.signal, v.anchor, v.score]).map(|n| n > 0).map_err(f)
     }
     pub fn list(&self, status: &str, max: u32) -> Res<Vec<Item>> {
-        let order = if matches!(status, "published" | "rejected" | "trial" | "reverted") { "changed DESC, id DESC" } else { "score DESC, id" };
-        let mut s = self.0.prepare(&format!("SELECT {COLS} FROM item WHERE status=?1 ORDER BY {order} LIMIT ?2")).map_err(f)?;
-        let r = s.query_map(params![status, max], item).map_err(f)?.collect::<Result<_, _>>().map_err(f);
+        let order = if matches!(status, "published" | "rejected" | "trial" | "reverted") {
+            "changed DESC, id DESC"
+        } else {
+            "score DESC, id"
+        };
+        let mut s = self
+            .0
+            .prepare(&format!(
+                "SELECT {COLS} FROM item WHERE status=?1 ORDER BY {order} LIMIT ?2"
+            ))
+            .map_err(f)?;
+        let r = s
+            .query_map(params![status, max], item)
+            .map_err(f)?
+            .collect::<Result<_, _>>()
+            .map_err(f);
         r
     }
     pub fn fetch(&self, id: i64) -> Res<Item> {
-        self.0.query_row(&format!("SELECT {COLS} FROM item WHERE id=?1"), [id], item).map_err(f)
+        self.0
+            .query_row(&format!("SELECT {COLS} FROM item WHERE id=?1"), [id], item)
+            .map_err(f)
     }
     pub fn counts(&self) -> Res<HashMap<String, i64>> {
-        let mut s = self.0.prepare("SELECT status,count(*) FROM item GROUP BY status").map_err(f)?;
-        let r = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map_err(f)?.collect::<Result<_, _>>().map_err(f);
+        let mut s = self
+            .0
+            .prepare("SELECT status,count(*) FROM item GROUP BY status")
+            .map_err(f)?;
+        let r = s
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(f)?
+            .collect::<Result<_, _>>()
+            .map_err(f);
         r
     }
     pub fn save(&self, i: &Item) -> Res<()> {
@@ -372,36 +500,115 @@ mod wikitests {
     use super::*;
     #[test]
     fn only_wikimedia() {
-        for (a, b) in [("en", "en.wikipedia.org"), (" FR ", "fr.wikipedia.org"), ("https://de.m.wikipedia.org/wiki/X?a=1", "de.wikipedia.org"), ("commons.wikimedia.org", "commons.wikimedia.org"), ("nl.wiktionary.org", "nl.wiktionary.org"), ("zh-min-nan", "zh-min-nan.wikipedia.org")] {
+        for (a, b) in [
+            ("en", "en.wikipedia.org"),
+            (" FR ", "fr.wikipedia.org"),
+            ("https://de.m.wikipedia.org/wiki/X?a=1", "de.wikipedia.org"),
+            ("commons.wikimedia.org", "commons.wikimedia.org"),
+            ("nl.wiktionary.org", "nl.wiktionary.org"),
+            ("zh-min-nan", "zh-min-nan.wikipedia.org"),
+        ] {
             assert_eq!(wikihost(a).as_deref(), Some(b), "{a}");
         }
         // Your password must never go here.
-        for a in ["", "x", "wikipedia.org", "en.wikipedia.org.kwaad.com", "kwaad.com", "en.wikipedia.com", "https://kwaad.com/en.wikipedia.org", "https://en.wikipedia.org@kwaad.com/", "en wikipedia", "-a.wikipedia.org", "upload.wikimedia.org"] {
+        for a in [
+            "",
+            "x",
+            "wikipedia.org",
+            "en.wikipedia.org.kwaad.com",
+            "kwaad.com",
+            "en.wikipedia.com",
+            "https://kwaad.com/en.wikipedia.org",
+            "https://en.wikipedia.org@kwaad.com/",
+            "en wikipedia",
+            "-a.wikipedia.org",
+            "upload.wikimedia.org",
+        ] {
             assert_eq!(wikihost(a), None, "{a}");
         }
     }
     #[test]
     fn never_silently_the_home_wiki() {
-        let i = Settings { botflag: true, wikis: vec![WikiChoice { host: "en.wikipedia.org".into(), language: "en".into(), ..Default::default() }, WikiChoice { host: "kwaad.com".into(), ..Default::default() }], ..Default::default() };
-        assert_eq!((i.site(), i.for_wiki("").unwrap().host()), ("nlwiki".into(), "nl.wikipedia.org".into()));
+        let i = Settings {
+            botflag: true,
+            wikis: vec![
+                WikiChoice {
+                    host: "en.wikipedia.org".into(),
+                    language: "en".into(),
+                    ..Default::default()
+                },
+                WikiChoice {
+                    host: "kwaad.com".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        assert_eq!(
+            (i.site(), i.for_wiki("").unwrap().host()),
+            ("nlwiki".into(), "nl.wikipedia.org".into())
+        );
         let e = i.for_wiki("en.wikipedia.org").unwrap();
-        assert_eq!((e.host().as_str(), e.site().as_str(), e.wikilanguage(), e.botflag), ("en.wikipedia.org", "enwiki", "en", false));
-        assert!(e.bot_allowed().is_err() && i.bot_allowed().is_ok() && Settings { mainuser: "A@x".into(), ..e.clone() }.as_main_account().bot_allowed().is_ok());
+        assert_eq!(
+            (
+                e.host().as_str(),
+                e.site().as_str(),
+                e.wikilanguage(),
+                e.botflag
+            ),
+            ("en.wikipedia.org", "enwiki", "en", false)
+        );
+        assert!(
+            e.bot_allowed().is_err()
+                && i.bot_allowed().is_ok()
+                && Settings {
+                    mainuser: "A@x".into(),
+                    ..e.clone()
+                }
+                .as_main_account()
+                .bot_allowed()
+                .is_ok()
+        );
         assert!(i.for_wiki("fr.wikipedia.org").is_err() && i.for_wiki("kwaad.com").is_err());
-        let along = |h: &str| Settings { other: Some(WikiChoice { host: h.into(), ..Default::default() }), ..Default::default() }.site();
-        assert_eq!([along("commons.wikimedia.org"), along("nl.wiktionary.org"), along("zh-min-nan.wikipedia.org")], ["commonswiki", "nlwiktionary", "zh_min_nanwiki"]);
+        let along = |h: &str| {
+            Settings {
+                other: Some(WikiChoice {
+                    host: h.into(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+            .site()
+        };
+        assert_eq!(
+            [
+                along("commons.wikimedia.org"),
+                along("nl.wiktionary.org"),
+                along("zh-min-nan.wikipedia.org")
+            ],
+            ["commonswiki", "nlwiktionary", "zh_min_nanwiki"]
+        );
     }
     #[test]
     fn opens_again_but_not_a_newer_one() {
-        let path = std::env::temp_dir().join(format!("wikimanitas-schema-{}.db", std::process::id()));
-        for _ in 0..2 { Db::open(&path).unwrap().set_value("a", "b").unwrap(); }
+        let path =
+            std::env::temp_dir().join(format!("wikimanitas-schema-{}.db", std::process::id()));
+        for _ in 0..2 {
+            Db::open(&path).unwrap().set_value("a", "b").unwrap();
+        }
         let d = Db::open(&path).unwrap();
         assert_eq!(d.value("a").unwrap().as_deref(), Some("b"));
         // A database of version 1 gets the new column and keeps its pages.
         d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
         drop(d);
         let d = Db::open(&path).unwrap();
-        assert_eq!(d.0.query_row("SELECT title||source_row||summary FROM page", [], |r| r.get::<_, String>(0)).unwrap(), "Gentx");
+        assert_eq!(
+            d.0.query_row("SELECT title||source_row||summary FROM page", [], |r| {
+                r.get::<_, String>(0)
+            })
+            .unwrap(),
+            "Gentx"
+        );
         d.0.pragma_update(None, "user_version", SCHEMA + 1).unwrap();
         drop(d);
         assert!(Db::open(&path).err().unwrap().contains("newer version"));

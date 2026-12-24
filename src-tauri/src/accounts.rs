@@ -1,9 +1,9 @@
 //! The Wikipedia accounts: logging in, switching and logging out. Passwords are only in the keychain.
 use crate::db::{Db, Settings};
 use crate::wiki::Wiki;
+use crate::{keychain_set, oauth, AppState, Res};
 #[cfg(target_os = "android")]
 use keyring_core as keyring;
-use crate::{keychain_set, oauth, AppState, Res};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
@@ -36,7 +36,14 @@ static TRIAL: std::sync::Mutex<Vec<(String, oauth::Permission)>> = std::sync::Mu
 /// What the browser gave this account. As bytes: Windows takes 2560 of them, and only half as many letters.
 pub fn permission(login: &str) -> Res<oauth::Permission> {
     if testing() {
-        return TRIAL.lock().unwrap_or_else(|e| e.into_inner()).iter().rev().find(|x| x.0 == login).map(|x| x.1.clone()).ok_or(oauth::EXPIRED.into());
+        return TRIAL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .rev()
+            .find(|x| x.0 == login)
+            .map(|x| x.1.clone())
+            .ok_or(oauth::EXPIRED.into());
     }
     match keyring::Entry::new("wikimanitas", &entry(login)).and_then(|e| e.get_secret()) {
         Ok(b) => serde_json::from_slice(&b).map_err(|_| oauth::EXPIRED.into()),
@@ -46,11 +53,16 @@ pub fn permission(login: &str) -> Res<oauth::Permission> {
 }
 fn permission_set(login: &str, p: &oauth::Permission) -> Res<()> {
     if testing() {
-        TRIAL.lock().unwrap_or_else(|e| e.into_inner()).push((login.into(), p.clone()));
+        TRIAL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((login.into(), p.clone()));
         return Ok(());
     }
     let b = serde_json::to_vec(p).map_err(|e| e.to_string())?;
-    keyring::Entry::new("wikimanitas", &entry(login)).and_then(|e| e.set_secret(&b)).map_err(|e| format!("Keychain: {e}"))
+    keyring::Entry::new("wikimanitas", &entry(login))
+        .and_then(|e| e.set_secret(&b))
+        .map_err(|e| format!("Keychain: {e}"))
 }
 /// A new access token for this account.
 pub async fn renew(login: &str) -> Res<oauth::Token> {
@@ -69,7 +81,11 @@ pub async fn renew(login: &str) -> Res<oauth::Token> {
 
 /// Password of the account these settings apply to.
 pub fn password(i: &Settings) -> String {
-    let (old, env) = if i.main { ("wikipedia_main", "WIKIMANITAS_WIKI_MAIN") } else { ("wikipedia", "WIKIMANITAS_WIKI_PASS") };
+    let (old, env) = if i.main {
+        ("wikipedia_main", "WIKIMANITAS_WIKI_MAIN")
+    } else {
+        ("wikipedia", "WIKIMANITAS_WIKI_PASS")
+    };
     if let Ok(p) = std::env::var(env) {
         return p;
     }
@@ -91,7 +107,10 @@ pub fn take_over(db: &Db) {
     if !i.accounts.is_empty() {
         return;
     }
-    let old = [("wikipedia", i.user.trim().to_string()), ("wikipedia_main", i.mainuser.trim().to_string())];
+    let old = [
+        ("wikipedia", i.user.trim().to_string()),
+        ("wikipedia_main", i.mainuser.trim().to_string()),
+    ];
     for (name, login) in old.iter().filter(|x| !x.1.is_empty()) {
         match stored(name) {
             Ok(p) if keychain_set(&entry(login), &p).is_ok() => {}
@@ -119,11 +138,23 @@ fn logins(i: &Settings) -> Vec<String> {
     out
 }
 fn name(login: &str) -> String {
-    crate::account(&Settings { user: login.into(), ..Default::default() })
+    crate::account(&Settings {
+        user: login.into(),
+        ..Default::default()
+    })
 }
 fn rows(i: &Settings) -> Vec<Account> {
     let hand = i.as_main_account().user;
-    logins(i).into_iter().map(|l| Account { name: name(&l), browser: oauth::is(&l), hand: l == hand.trim(), bot: l == i.user.trim(), login: l }).collect()
+    logins(i)
+        .into_iter()
+        .map(|l| Account {
+            name: name(&l),
+            browser: oauth::is(&l),
+            hand: l == hand.trim(),
+            bot: l == i.user.trim(),
+            login: l,
+        })
+        .collect()
 }
 
 /// A new account is for edits by hand, unless its name says it is a bot. The first one does everything.
@@ -137,7 +168,11 @@ fn add(i: &mut Settings, login: &str) {
     if i.user.trim().is_empty() || (!known && bot) {
         // Without this, edits by hand would silently move along to the bot.
         if i.mainuser.trim().is_empty() {
-            i.mainuser = if i.user.trim().is_empty() { login.into() } else { i.user.clone() };
+            i.mainuser = if i.user.trim().is_empty() {
+                login.into()
+            } else {
+                i.user.clone()
+            };
         }
         i.user = login.into();
     }
@@ -199,7 +234,12 @@ pub fn account_browser(s: State<AppState>) -> Res<bool> {
 
 /// Logs in through the browser. `ready` and `failed` are what you read there afterwards, in the language of the app.
 #[tauri::command]
-pub async fn account_oauth(app: AppHandle, s: State<'_, AppState>, ready: String, failed: String) -> Res<String> {
+pub async fn account_oauth(
+    app: AppHandle,
+    s: State<'_, AppState>,
+    ready: String,
+    failed: String,
+) -> Res<String> {
     let i = s.db().settings()?;
     let a = oauth::Attempt::new(&oauth::base(&i.api_url)?, &oauth::client(&i)).await?;
     let (send, stopped) = tokio::sync::oneshot::channel();
@@ -209,14 +249,18 @@ pub async fn account_oauth(app: AppHandle, s: State<'_, AppState>, ready: String
         println!("OAUTH {}", a.address()?);
     } else {
         use tauri_plugin_opener::OpenerExt;
-        app.opener().open_url(a.address()?.as_str(), None::<&str>).map_err(|e| e.to_string())?;
+        app.opener()
+            .open_url(a.address()?.as_str(), None::<&str>)
+            .map_err(|e| e.to_string())?;
     }
     let (p, t) = tokio::select! {
         r = a.wait(&ready, &failed) => r?,
         _ = stopped => return Err(STOPPED.into()),
     };
     // Which account it is becomes clear only now: it is the one that was logged in in the browser.
-    let who = Wiki::allowed(&i.api_url, "", t.access.clone())?.whoami().await?;
+    let who = Wiki::allowed(&i.api_url, "", t.access.clone())?
+        .whoami()
+        .await?;
     let login = oauth::login_for(&who);
     permission_set(&login, &p)?;
     {
@@ -246,7 +290,11 @@ pub fn account_oauth_stop(s: State<AppState>) {
 #[tauri::command]
 pub async fn account_check(s: State<'_, AppState>, login: String) -> Res<()> {
     let i = s.db().settings()?;
-    let i = Settings { main: login == i.mainuser.trim(), user: login, ..i };
+    let i = Settings {
+        main: login == i.mainuser.trim(),
+        user: login,
+        ..i
+    };
     s.logged_in(&i).await.map(|_| ())
 }
 
@@ -287,7 +335,12 @@ mod tests {
     use super::*;
     fn roles(i: &Settings) -> (String, String) {
         let r = rows(i);
-        let f = |g: fn(&Account) -> bool| r.iter().find(|a| g(a)).map(|a| a.name.clone()).unwrap_or_default();
+        let f = |g: fn(&Account) -> bool| {
+            r.iter()
+                .find(|a| g(a))
+                .map(|a| a.name.clone())
+                .unwrap_or_default()
+        };
         (f(|a| a.hand), f(|a| a.bot))
     }
     #[test]
@@ -301,7 +354,10 @@ mod tests {
         assert_eq!(roles(&i), ("Piet".into(), "JanBot".into()));
         // Logging in again, for example with a new password, changes no roles.
         add(&mut i, "Jan@app");
-        assert_eq!((roles(&i), i.accounts.len()), (("Piet".into(), "JanBot".into()), 3));
+        assert_eq!(
+            (roles(&i), i.accounts.len()),
+            (("Piet".into(), "JanBot".into()), 3)
+        );
         remove(&mut i, "JanBot@app");
         assert_eq!(roles(&i), ("Piet".into(), "".into()));
         // Bot first: the main account then takes over the edits by hand.
@@ -310,21 +366,35 @@ mod tests {
         add(&mut i, "Jan@app");
         assert_eq!(roles(&i), ("Jan".into(), "JanBot".into()));
         // Settings of an older version: only a bot account, which also did the edits by hand.
-        let mut i = Settings { user: "JanBot@x".into(), ..Default::default() };
+        let mut i = Settings {
+            user: "JanBot@x".into(),
+            ..Default::default()
+        };
         assert_eq!(roles(&i), ("JanBot".into(), "JanBot".into()));
         add(&mut i, "Jan@app");
         assert_eq!(roles(&i), ("Jan".into(), "JanBot".into()));
     }
     #[test]
     fn the_browser_takes_over_from_the_bot_password() {
-        let mut i = Settings { user: "JanBot@app".into(), mainuser: "Jan@app".into(), accounts: vec!["JanBot@app".into(), "Jan@app".into()], ..Default::default() };
+        let mut i = Settings {
+            user: "JanBot@app".into(),
+            mainuser: "Jan@app".into(),
+            accounts: vec!["JanBot@app".into(), "Jan@app".into()],
+            ..Default::default()
+        };
         let l = oauth::login_for("Jan");
         take_roles(&mut i, &l);
         add(&mut i, &l);
-        assert_eq!((i.user.as_str(), i.mainuser.as_str(), i.accounts.len()), ("JanBot@app", l.as_str(), 3));
+        assert_eq!(
+            (i.user.as_str(), i.mainuser.as_str(), i.accounts.len()),
+            ("JanBot@app", l.as_str(), 3)
+        );
         assert_eq!(roles(&i), ("Jan".into(), "JanBot".into()));
         // One account for everything stays that.
-        let mut i = Settings { user: "Jan@app".into(), ..Default::default() };
+        let mut i = Settings {
+            user: "Jan@app".into(),
+            ..Default::default()
+        };
         take_roles(&mut i, &l);
         add(&mut i, &l);
         assert_eq!(i.as_main_account().user, l);
@@ -332,9 +402,20 @@ mod tests {
     }
     #[test]
     fn a_screen_only_changes_its_own_settings() {
-        let i = Settings { user: "Jan@app".into(), testmode: false, ..Default::default() };
-        let n = i.changed(serde_json::from_str(r#"{"language":"nl"}"#).unwrap()).unwrap();
-        assert_eq!((n.language.as_str(), n.user.as_str(), n.testmode), ("nl", "Jan@app", false));
-        assert!(i.changed(serde_json::from_str(r#"{"pause":null}"#).unwrap()).is_err());
+        let i = Settings {
+            user: "Jan@app".into(),
+            testmode: false,
+            ..Default::default()
+        };
+        let n = i
+            .changed(serde_json::from_str(r#"{"language":"nl"}"#).unwrap())
+            .unwrap();
+        assert_eq!(
+            (n.language.as_str(), n.user.as_str(), n.testmode),
+            ("nl", "Jan@app", false)
+        );
+        assert!(i
+            .changed(serde_json::from_str(r#"{"pause":null}"#).unwrap())
+            .is_err());
     }
 }

@@ -1,7 +1,7 @@
 //! Maintenance of dead links in {{Citeer web}}: check them and propose an archived version.
-use crate::source;
-use crate::scan;
 use crate::proposal::date_nl;
+use crate::scan;
+use crate::source;
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -9,15 +9,27 @@ use std::sync::LazyLock;
 use std::time::Duration;
 use url::Url;
 
-static PLAIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(https?://[^\s\[\]<>|{}]+)([ \t][^\[\]\n]*)?\]").unwrap());
-static REFURL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(<ref[^>/]*>\s*)(https?://[^\s\[\]<>|{}]+)(\s*</ref\s*>)").unwrap());
+static PLAIN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\[(https?://[^\s\[\]<>|{}]+)([ \t][^\[\]\n]*)?\]").unwrap());
+static REFURL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(<ref[^>/]*>\s*)(https?://[^\s\[\]<>|{}]+)(\s*</ref\s*>)").unwrap()
+});
 
-static START: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\{\{\s*(?:citeer|cite)[ _]web\s*\|").unwrap());
+static START: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\{\{\s*(?:citeer|cite)[ _]web\s*\|").unwrap());
 
-const ARCHIVES: [&str; 4] = ["web.archive.org", "archive.is", "archive.today", "archive.ph"];
+const ARCHIVES: [&str; 4] = [
+    "web.archive.org",
+    "archive.is",
+    "archive.today",
+    "archive.ph",
+];
 /// Whether an address itself is at a web archive.
 pub fn is_archive(url: &str) -> bool {
-    Url::parse(url).is_ok_and(|u| u.host_str().is_some_and(|h| ARCHIVES.contains(&h.trim_start_matches("www."))))
+    Url::parse(url).is_ok_and(|u| {
+        u.host_str()
+            .is_some_and(|h| ARCHIVES.contains(&h.trim_start_matches("www.")))
+    })
 }
 
 #[derive(Debug, PartialEq, Clone)]
@@ -44,32 +56,84 @@ pub fn locate_plain(text: &str) -> Vec<Sourcelink> {
     let mut templates: Vec<std::ops::Range<usize>> = vec![];
     // Only the outermost ones, so that they can be searched by position.
     for s in crate::templates::every(text) {
-        if templates.last().is_none_or(|o| s.begin >= o.end) { templates.push(s.begin..s.end) }
+        if templates.last().is_none_or(|o| s.begin >= o.end) {
+            templates.push(s.begin..s.end)
+        }
     }
-    let within = |at: usize| templates.get(templates.partition_point(|s| s.end <= at)).is_some_and(|s| s.contains(&at));
-    let mut v: Vec<Sourcelink> = PLAIN.captures_iter(text).map(|c| {
-        let g = c.get(0).unwrap();
-        Sourcelink { begin: g.start(), end: g.end(), url: c[1].into(), accessed: c.get(2).map_or("", |x| x.as_str()).into(), kind: Kind::Brackets }
-    }).chain(REFURL.captures_iter(text).map(|c| {
-        let g = c.get(2).unwrap();
-        Sourcelink { begin: g.start(), end: g.end(), url: g.as_str().into(), accessed: String::new(), kind: Kind::Address }
-    })).filter(|l| !m[l.begin] && !within(l.begin) && !ARCHIVES.iter().any(|a| l.url.contains(a))).collect();
+    let within = |at: usize| {
+        templates
+            .get(templates.partition_point(|s| s.end <= at))
+            .is_some_and(|s| s.contains(&at))
+    };
+    let mut v: Vec<Sourcelink> = PLAIN
+        .captures_iter(text)
+        .map(|c| {
+            let g = c.get(0).unwrap();
+            Sourcelink {
+                begin: g.start(),
+                end: g.end(),
+                url: c[1].into(),
+                accessed: c.get(2).map_or("", |x| x.as_str()).into(),
+                kind: Kind::Brackets,
+            }
+        })
+        .chain(REFURL.captures_iter(text).map(|c| {
+            let g = c.get(2).unwrap();
+            Sourcelink {
+                begin: g.start(),
+                end: g.end(),
+                url: g.as_str().into(),
+                accessed: String::new(),
+                kind: Kind::Address,
+            }
+        }))
+        .filter(|l| !m[l.begin] && !within(l.begin) && !ARCHIVES.iter().any(|a| l.url.contains(a)))
+        .collect();
     v.sort_by_key(|l| l.begin);
     v
 }
 
 /// A deep address that ends at the home page or an error page has usually disappeared.
 pub(crate) fn silently_gone(from: &str, to: &str) -> bool {
-    let (Ok(a), Ok(b)) = (Url::parse(from), Url::parse(to)) else { return false };
-    let deep = |u: &Url| u.path().trim_matches('/').split('/').filter(|s| !s.is_empty()).count();
+    let (Ok(a), Ok(b)) = (Url::parse(from), Url::parse(to)) else {
+        return false;
+    };
+    let deep = |u: &Url| {
+        u.path()
+            .trim_matches('/')
+            .split('/')
+            .filter(|s| !s.is_empty())
+            .count()
+    };
     // /nl or /home/ count as a home page too.
-    let start = deep(&b) == 0 || (deep(&b) == 1 && ["nl", "en", "fr", "de", "be", "home", "index.html", "index.php", "nl-be", "nl-nl"].contains(&b.path().trim_matches('/').to_lowercase().as_str()));
+    let start = deep(&b) == 0
+        || (deep(&b) == 1
+            && [
+                "nl",
+                "en",
+                "fr",
+                "de",
+                "be",
+                "home",
+                "index.html",
+                "index.php",
+                "nl-be",
+                "nl-nl",
+            ]
+            .contains(&b.path().trim_matches('/').to_lowercase().as_str()));
     let was_deep = deep(&a) > 1 || (deep(&a) == 1 && !start_like(&a)) || a.query().is_some();
-    let errorpage = b.path().to_lowercase().split(['/', '-', '_', '.']).any(|s| s == "404" || s == "notfound") || b.path().to_lowercase().contains("not-found") || b.path().to_lowercase().contains("niet-gevonden");
+    let errorpage = b
+        .path()
+        .to_lowercase()
+        .split(['/', '-', '_', '.'])
+        .any(|s| s == "404" || s == "notfound")
+        || b.path().to_lowercase().contains("not-found")
+        || b.path().to_lowercase().contains("niet-gevonden");
     a != b && ((start && b.query().is_none() && was_deep) || (errorpage && a.path() != b.path()))
 }
 fn start_like(u: &Url) -> bool {
-    ["nl", "en", "home", "index.html", "index.php"].contains(&u.path().trim_matches('/').to_lowercase().as_str())
+    ["nl", "en", "home", "index.html", "index.php"]
+        .contains(&u.path().trim_matches('/').to_lowercase().as_str())
 }
 
 /// A domain that is for sale has often had other owners since. Only a version from around the access date is
@@ -87,15 +151,27 @@ fn parameters(s: &str) -> Vec<(String, String)> {
     let mut i = 0;
     while i < b.len() {
         match (b[i], b.get(i + 1)) {
-            (b'{', Some(b'{')) | (b'[', Some(b'[')) => { deep += 1; i += 1 }
-            (b'}', Some(b'}')) | (b']', Some(b']')) => { deep -= 1; i += 1 }
-            (b'|', _) if deep == 0 => { v.push(&s[l..i]); l = i + 1 }
+            (b'{', Some(b'{')) | (b'[', Some(b'[')) => {
+                deep += 1;
+                i += 1
+            }
+            (b'}', Some(b'}')) | (b']', Some(b']')) => {
+                deep -= 1;
+                i += 1
+            }
+            (b'|', _) if deep == 0 => {
+                v.push(&s[l..i]);
+                l = i + 1
+            }
             _ => {}
         }
         i += 1;
     }
     v.push(&s[l..]);
-    v.into_iter().filter_map(|p| p.split_once('=')).map(|(k, w)| (k.trim().to_lowercase(), w.trim().to_string())).collect()
+    v.into_iter()
+        .filter_map(|p| p.split_once('='))
+        .map(|(k, w)| (k.trim().to_lowercase(), w.trim().to_string()))
+        .collect()
 }
 
 pub fn locate(text: &str) -> Vec<Sourcelink> {
@@ -105,21 +181,49 @@ pub fn locate(text: &str) -> Vec<Sourcelink> {
     let (b, mut open, mut ends, mut i) = (text.as_bytes(), vec![], HashMap::new(), 0);
     while i + 1 < b.len() {
         match &b[i..i + 2] {
-            b"{{" => { open.push(i); i += 2 }
-            b"}}" => { i += 2; if let Some(s) = open.pop() { ends.insert(s, i); } }
+            b"{{" => {
+                open.push(i);
+                i += 2
+            }
+            b"}}" => {
+                i += 2;
+                if let Some(s) = open.pop() {
+                    ends.insert(s, i);
+                }
+            }
             _ => i += 1,
         }
     }
     for g in START.find_iter(text).filter(|g| !m[g.start()]) {
         // With {{{ the first two count as the brackets.
-        let Some(end) = ends.get(&g.start()).or_else(|| ends.get(&g.start().checked_sub(1)?)).copied() else { continue };
+        let Some(end) = ends
+            .get(&g.start())
+            .or_else(|| ends.get(&g.start().checked_sub(1)?))
+            .copied()
+        else {
+            continue;
+        };
         let p = parameters(&text[g.end()..end - 2]);
-        let fetch = |names: &[&str]| p.iter().find(|(k, w)| names.contains(&k.as_str()) && !w.is_empty()).map(|x| x.1.clone());
-        let Some(url) = fetch(&["url"]).filter(|u| u.starts_with("http")) else { continue };
-        if fetch(&["archiefurl", "archiveurl", "archive-url"]).is_some() || url.contains("web.archive.org") {
+        let fetch = |names: &[&str]| {
+            p.iter()
+                .find(|(k, w)| names.contains(&k.as_str()) && !w.is_empty())
+                .map(|x| x.1.clone())
+        };
+        let Some(url) = fetch(&["url"]).filter(|u| u.starts_with("http")) else {
+            continue;
+        };
+        if fetch(&["archiefurl", "archiveurl", "archive-url"]).is_some()
+            || url.contains("web.archive.org")
+        {
             continue;
         }
-        out.push(Sourcelink { begin: g.start(), end, url, accessed: fetch(&["bezochtdatum", "accessdate", "access-date"]).unwrap_or_default(), kind: Kind::Template });
+        out.push(Sourcelink {
+            begin: g.start(),
+            end,
+            url,
+            accessed: fetch(&["bezochtdatum", "accessdate", "access-date"]).unwrap_or_default(),
+            kind: Kind::Template,
+        });
     }
     out
 }
@@ -134,11 +238,27 @@ pub fn with_archive(template: &str, archive: &str, date: &str) -> String {
 }
 
 /// Ok(None) if there is no archived version, Err if the Internet Archive could not tell.
-pub(crate) async fn archive(http: &reqwest::Client, url: &str, year: Option<&str>, infull: bool) -> Result<Option<(String, String)>, ()> {
-    let base = if cfg!(debug_assertions) { std::env::var("WIKIMANITAS_ARCHIVE").ok() } else { None }.unwrap_or("https://archive.org/wayback/available".into());
+pub(crate) async fn archive(
+    http: &reqwest::Client,
+    url: &str,
+    year: Option<&str>,
+    infull: bool,
+) -> Result<Option<(String, String)>, ()> {
+    let base = if cfg!(debug_assertions) {
+        std::env::var("WIKIMANITAS_ARCHIVE").ok()
+    } else {
+        None
+    }
+    .unwrap_or("https://archive.org/wayback/available".into());
     let mut q = vec![("url", url)];
     q.extend(year.map(|j| ("timestamp", j)));
-    let r = http.get(base).query(&q).send().await.and_then(|r| r.error_for_status()).map_err(|_| ())?;
+    let r = http
+        .get(base)
+        .query(&q)
+        .send()
+        .await
+        .and_then(|r| r.error_for_status())
+        .map_err(|_| ())?;
     snapshot(&r.json().await.map_err(|_| ())?, infull)
 }
 fn snapshot(v: &Value, infull: bool) -> Result<Option<(String, String)>, ()> {
@@ -149,12 +269,17 @@ fn snapshot(v: &Value, infull: bool) -> Result<Option<(String, String)>, ()> {
     Ok(closest(&v["archived_snapshots"]["closest"], infull))
 }
 fn closest(s: &Value, infull: bool) -> Option<(String, String)> {
-    let ts = s["timestamp"].as_str().filter(|t| t.len() >= 8 && t.is_ascii())?;
+    let ts = s["timestamp"]
+        .as_str()
+        .filter(|t| t.len() >= 8 && t.is_ascii())?;
     if s["available"] != true || s["status"].as_str() != Some("200") {
         return None;
     }
     let d = chrono::NaiveDate::parse_from_str(&ts[..8], "%Y%m%d").ok()?;
-    Some((s["url"].as_str()?.replacen("http://", "https://", 1), if infull { date_nl(d) } else { d.to_string() }))
+    Some((
+        s["url"].as_str()?.replacen("http://", "https://", 1),
+        if infull { date_nl(d) } else { d.to_string() },
+    ))
 }
 
 /// Whether there really is a page at an address the AI gave. If the site refuses or does not answer, an archived copy is the proof.
@@ -169,7 +294,13 @@ async fn exists(http: &reqwest::Client, url: &str, local: bool) -> bool {
 }
 /// The addresses for which the app found no page.
 pub async fn missing(urls: Vec<String>, local: bool) -> Vec<String> {
-    let Ok(http) = reqwest::Client::builder().timeout(Duration::from_secs(25)).user_agent("WikiManitas link maintenance (nlwiki)").build() else { return urls };
+    let Ok(http) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(25))
+        .user_agent("WikiManitas link maintenance (nlwiki)")
+        .build()
+    else {
+        return urls;
+    };
     let slot = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
     let mut tasks = tokio::task::JoinSet::new();
     for url in urls.iter().cloned() {
@@ -187,9 +318,21 @@ pub async fn missing(urls: Vec<String>, local: bool) -> Vec<String> {
 }
 
 /// Returns the new text, the number of repaired links and notes.
-pub async fn repair(text: &str, templates: bool, plain: bool, local: bool) -> (String, usize, Vec<String>) {
+pub async fn repair(
+    text: &str,
+    templates: bool,
+    plain: bool,
+    local: bool,
+) -> (String, usize, Vec<String>) {
     const MAX: usize = 60;
-    enum Result { Good, Repaired(String, String, bool), NoneArchive, NoAnswer, ForSale, Quiet }
+    enum Result {
+        Good,
+        Repaired(String, String, bool),
+        NoneArchive,
+        NoAnswer,
+        ForSale,
+        Quiet,
+    }
     let mut every = if templates { locate(text) } else { vec![] };
     if plain {
         every.extend(locate_plain(text));
@@ -197,10 +340,21 @@ pub async fn repair(text: &str, templates: bool, plain: bool, local: bool) -> (S
     every.sort_by_key(|l| l.begin);
     let mut notes = vec![];
     if every.len() > MAX {
-        notes.push(format!("Only the first {MAX} of {} links were checked.", every.len()));
+        notes.push(format!(
+            "Only the first {MAX} of {} links were checked.",
+            every.len()
+        ));
     }
-    let Ok(http) = reqwest::Client::builder().timeout(Duration::from_secs(25)).user_agent("WikiManitas link maintenance (nlwiki)").build() else {
-        return (text.into(), 0, vec!["The link check could not start.".into()]);
+    let Ok(http) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(25))
+        .user_agent("WikiManitas link maintenance (nlwiki)")
+        .build()
+    else {
+        return (
+            text.into(),
+            0,
+            vec!["The link check could not start.".into()],
+        );
     };
     static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d\b").unwrap());
     let mut tasks = tokio::task::JoinSet::new();
@@ -275,22 +429,49 @@ mod tests {
         let t = "a<ref>{{Citeer web |url=http://x.be/{{a|b}} |titel=[[A|B]] |bezochtdatum=3 mei 2009}}</ref> {{Citeer web|url=http://y.be|archiefurl=http://z}} <nowiki>{{Citeer web|url=http://n.be}}</nowiki> {{Citeer web|url=http://open";
         let v = locate(t);
         assert_eq!(v.len(), 1);
-        assert_eq!((v[0].url.as_str(), v[0].accessed.as_str()), ("http://x.be/{{a|b}}", "3 mei 2009"));
-        assert_eq!(with_archive("{{Citeer web|url=u}}", "https://w/1", "1 mei 2010"), "{{Citeer web|url=u |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}");
+        assert_eq!(
+            (v[0].url.as_str(), v[0].accessed.as_str()),
+            ("http://x.be/{{a|b}}", "3 mei 2009")
+        );
+        assert_eq!(
+            with_archive("{{Citeer web|url=u}}", "https://w/1", "1 mei 2010"),
+            "{{Citeer web|url=u |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}"
+        );
     }
     #[test]
     fn plain_links() {
         let v = locate_plain("[http://a.be/x Titel 2009] <ref> http://b.be/y </ref> {{X|[http://c.be z]}} [[http://d.be]] http://e.be [https://web.archive.org/web/1/x y] <ref>Zie http://f.be</ref> <!-- [http://g.be] -->");
-        assert_eq!(v.iter().map(|l| (l.url.as_str(), l.kind)).collect::<Vec<_>>(), [("http://a.be/x", Kind::Brackets), ("http://b.be/y", Kind::Address), ("http://d.be", Kind::Brackets)]);
+        assert_eq!(
+            v.iter()
+                .map(|l| (l.url.as_str(), l.kind))
+                .collect::<Vec<_>>(),
+            [
+                ("http://a.be/x", Kind::Brackets),
+                ("http://b.be/y", Kind::Address),
+                ("http://d.be", Kind::Brackets)
+            ]
+        );
     }
     #[test]
     fn archive_out_of_order() {
         use serde_json::json;
-        assert_eq!(snapshot(&json!({"archived_snapshots": {}}), false), Ok(None));
-        assert_eq!(snapshot(&json!({"archived_snapshots": {}, "error": {"code": "timeout"}}), false), Err(()));
+        assert_eq!(
+            snapshot(&json!({"archived_snapshots": {}}), false),
+            Ok(None)
+        );
+        assert_eq!(
+            snapshot(
+                &json!({"archived_snapshots": {}, "error": {"code": "timeout"}}),
+                false
+            ),
+            Err(())
+        );
         assert_eq!(snapshot(&json!({"message": "busy"}), false), Err(()));
         let v = json!({"archived_snapshots": {"closest": {"available": true, "status": "200", "timestamp": "20090601120000", "url": "http://w/1"}}});
-        assert_eq!(snapshot(&v, false), Ok(Some(("https://w/1".into(), "2009-06-01".into()))));
+        assert_eq!(
+            snapshot(&v, false),
+            Ok(Some(("https://w/1".into(), "2009-06-01".into())))
+        );
     }
     #[tokio::test]
     async fn finds_addresses_without_a_page() {
@@ -301,17 +482,37 @@ mod tests {
             while let Ok((mut c, _)) = s.accept().await {
                 let mut b = [0; 2048];
                 let n = c.read(&mut b).await.unwrap_or(0);
-                let path = String::from_utf8_lossy(&b[..n]).split(' ').nth(1).unwrap_or("").to_string();
-                let head = match path.as_str() { "/nieuws/echt" | "/" => "200 OK", "/nieuws/weg" => "302 Found\r\nlocation: /", _ => "404 Not Found" };
+                let path = String::from_utf8_lossy(&b[..n])
+                    .split(' ')
+                    .nth(1)
+                    .unwrap_or("")
+                    .to_string();
+                let head = match path.as_str() {
+                    "/nieuws/echt" | "/" => "200 OK",
+                    "/nieuws/weg" => "302 Found\r\nlocation: /",
+                    _ => "404 Not Found",
+                };
                 let _ = c.write_all(format!("HTTP/1.1 {head}\r\ncontent-type: text/html\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok").as_bytes()).await;
             }
         });
         let u = |p: &str| format!("{base}{p}");
-        assert_eq!(missing(vec![u("/nieuws/echt"), u("/nieuws/verzonnen"), u("/nieuws/weg")], true).await, [u("/nieuws/verzonnen"), u("/nieuws/weg")]);
+        assert_eq!(
+            missing(
+                vec![u("/nieuws/echt"), u("/nieuws/verzonnen"), u("/nieuws/weg")],
+                true
+            )
+            .await,
+            [u("/nieuws/verzonnen"), u("/nieuws/weg")]
+        );
     }
     #[test]
     fn version_from_then() {
-        for (d, y, v) in [("1 juni 2009", Some("2009"), true), ("2010-01-03", Some("2009"), true), ("2023-08-16", Some("2009"), false), ("2023-08-16", None, false)] {
+        for (d, y, v) in [
+            ("1 juni 2009", Some("2009"), true),
+            ("2010-01-03", Some("2009"), true),
+            ("2023-08-16", Some("2009"), false),
+            ("2023-08-16", None, false),
+        ] {
             assert_eq!(from_then(d, y), v, "{d} {y:?}");
         }
     }
@@ -335,9 +536,18 @@ mod tests {
     #[test]
     fn quiet_redirect() {
         for (a, b, v) in [
-            ("http://a.be/nieuws/1", "https://www.a.be/", true), ("http://a.be/nieuws/1", "https://a.be/nl/", true), ("http://a.be/x?id=3", "https://a.be/404.html", true),
-            ("http://a.be/", "https://www.a.be/", false), ("http://a.be/nl", "https://a.be/", false), ("http://a.be/nieuws/1", "https://a.be/nieuws/1-titel", false),
-            ("http://a.be/x/404", "http://a.be/x/404", false), ("http://a.be/area-404-story", "https://a.be/area-404-story", false),
+            ("http://a.be/nieuws/1", "https://www.a.be/", true),
+            ("http://a.be/nieuws/1", "https://a.be/nl/", true),
+            ("http://a.be/x?id=3", "https://a.be/404.html", true),
+            ("http://a.be/", "https://www.a.be/", false),
+            ("http://a.be/nl", "https://a.be/", false),
+            ("http://a.be/nieuws/1", "https://a.be/nieuws/1-titel", false),
+            ("http://a.be/x/404", "http://a.be/x/404", false),
+            (
+                "http://a.be/area-404-story",
+                "https://a.be/area-404-story",
+                false,
+            ),
         ] {
             assert_eq!(silently_gone(a, b), v, "{a} {b}");
         }

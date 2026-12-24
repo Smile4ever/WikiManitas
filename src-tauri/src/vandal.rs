@@ -1,5 +1,10 @@
 //! Checking recent changes: Wikimedia's risk score, the AI's verdict, the user's decision.
-use crate::{db::Settings, report, wiki::{self, Storage, Wiki}, Assistant, Res, AppState};
+use crate::{
+    db::Settings,
+    report,
+    wiki::{self, Storage, Wiki},
+    AppState, Assistant, Res,
+};
 use rusqlite::params;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -48,8 +53,15 @@ pub struct About {
 }
 /// The last five headings of a talk page, newest first.
 pub fn subjects(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = text.lines().map(str::trim).filter(|l| l.len() > 4 && l.starts_with("==") && !l.starts_with("===") && l.ends_with("=="))
-        .map(|l| crate::disambig::plain(l.trim_matches('='))).filter(|l| !l.is_empty()).collect();
+    let mut out: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| {
+            l.len() > 4 && l.starts_with("==") && !l.starts_with("===") && l.ends_with("==")
+        })
+        .map(|l| crate::disambig::plain(l.trim_matches('=')))
+        .filter(|l| !l.is_empty())
+        .collect();
     out.reverse();
     out.truncate(5);
     out
@@ -88,32 +100,56 @@ pub fn base(revs: &[(i64, String)]) -> Option<(i64, usize)> {
 /// Why there is no version by somebody else, if all these revisions are by one known user.
 fn alone(revs: &[(i64, String)], max: usize) -> Option<&'static str> {
     let who = &revs.first()?.1;
-    (!who.is_empty() && revs.iter().all(|r| r.1 == *who)).then_some(if revs.len() < max { "page" } else { "recent" })
+    (!who.is_empty() && revs.iter().all(|r| r.1 == *who)).then_some(if revs.len() < max {
+        "page"
+    } else {
+        "recent"
+    })
 }
 
 /// Only the lines that disappeared or were added, shortened for the AI.
 pub fn core(old: &str, updated: &str) -> (String, String) {
     let mut tally: std::collections::HashMap<&str, i64> = Default::default();
     old.lines().for_each(|l| *tally.entry(l).or_default() += 1);
-    updated.lines().for_each(|l| *tally.entry(l).or_default() -= 1);
+    updated
+        .lines()
+        .for_each(|l| *tally.entry(l).or_default() -= 1);
     let choose = |t: &str, char: i64| {
         let mut t2 = tally.clone();
-        let v: Vec<&str> = t.lines().filter(|l| {
-            let n = t2.get_mut(l).unwrap();
-            let touch = *n * char > 0;
-            if touch { *n -= char }
-            touch && !l.trim().is_empty()
-        }).collect();
+        let v: Vec<&str> = t
+            .lines()
+            .filter(|l| {
+                let n = t2.get_mut(l).unwrap();
+                let touch = *n * char > 0;
+                if touch {
+                    *n -= char
+                }
+                touch && !l.trim().is_empty()
+            })
+            .collect();
         v.join("\n").chars().take(5000).collect::<String>()
     };
     (choose(old, 1), choose(updated, -1))
 }
 
 #[tauri::command]
-pub async fn vandal_fetch(app: AppHandle, s: State<'_, AppState>, wiki: String, count: usize, without_account: bool, known: Vec<i64>, quiet: bool, watchlist: bool) -> Res<Fetched> {
+pub async fn vandal_fetch(
+    app: AppHandle,
+    s: State<'_, AppState>,
+    wiki: String,
+    count: usize,
+    without_account: bool,
+    known: Vec<i64>,
+    quiet: bool,
+    watchlist: bool,
+) -> Res<Fetched> {
     // Following live runs in the background and does not hold up other tasks.
     let _busy = if quiet { None } else { Some(s.start()?) };
-    let report = |t: &str, k, n| if !quiet { report(&app, t.into(), k, n) };
+    let report = |t: &str, k, n| {
+        if !quiet {
+            report(&app, t.into(), k, n)
+        }
+    };
     let i = s.db().settings()?.for_wiki(&wiki)?;
     let w = Wiki::new(&i.api_url, &i.user)?;
     report("Fetching recent changes", 0, 0);
@@ -130,12 +166,23 @@ pub async fn vandal_fetch(app: AppHandle, s: State<'_, AppState>, wiki: String, 
     };
     let seen: std::collections::HashSet<i64> = {
         let db = s.db();
-        let mut q = db.0.prepare("SELECT rev FROM vandal WHERE wiki=?1").map_err(f)?;
-        let r = q.query_map([i.host()], |r| r.get(0)).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
+        let mut q =
+            db.0.prepare("SELECT rev FROM vandal WHERE wiki=?1")
+                .map_err(f)?;
+        let r = q
+            .query_map([i.host()], |r| r.get(0))
+            .map_err(f)?
+            .collect::<Result<_, _>>()
+            .map_err(f)?;
         r
     };
     let own = [crate::account(&i), crate::account(&i.as_main_account())];
-    rows.retain(|r| !seen.contains(&r.rev) && !known.contains(&r.rev) && !own.contains(&r.user) && (!without_account || r.without_account));
+    rows.retain(|r| {
+        !seen.contains(&r.rev)
+            && !known.contains(&r.rev)
+            && !own.contains(&r.user)
+            && (!without_account || r.without_account)
+    });
     rows.truncate(count.clamp(1, 500));
     let language = language(&i);
     let total = rows.len();
@@ -147,13 +194,24 @@ pub async fn vandal_fetch(app: AppHandle, s: State<'_, AppState>, wiki: String, 
         }
         report("Asking Wikimedia for the risk", k, total);
         let rev = |n: usize| rows.get(k + n).map(|r| r.rev);
-        let one = |r: Option<i64>| { let (w, i, t) = (&w, &i, &language); async move { match r { Some(r) => Some(w.risk(&i.risk_url, t, r).await), None => None } } };
+        let one = |r: Option<i64>| {
+            let (w, i, t) = (&w, &i, &language);
+            async move {
+                match r {
+                    Some(r) => Some(w.risk(&i.risk_url, t, r).await),
+                    None => None,
+                }
+            }
+        };
         let (a, b, c, d) = tokio::join!(one(rev(0)), one(rev(1)), one(rev(2)), one(rev(3)));
         let mut full = false;
         for (n, r) in [a, b, c, d].into_iter().enumerate() {
             match r {
                 Some(Ok(x)) => rows[k + n].risk = x,
-                Some(Err(e)) => { error = Some(e); full = true }
+                Some(Err(e)) => {
+                    error = Some(e);
+                    full = true
+                }
                 None => {}
             }
         }
@@ -166,9 +224,14 @@ pub async fn vandal_fetch(app: AppHandle, s: State<'_, AppState>, wiki: String, 
         }
     }
     rows.sort_by(|a, b| b.risk.unwrap_or(-1.0).total_cmp(&a.risk.unwrap_or(-1.0)));
-    let names: Vec<String> = rows.iter().filter(|r| !r.without_account).map(|r| r.user.clone()).collect();
+    let names: Vec<String> = rows
+        .iter()
+        .filter(|r| !r.without_account)
+        .map(|r| r.user.clone())
+        .collect();
     if let Ok(t) = w.editcounts(&names).await {
-        rows.iter_mut().for_each(|r| r.changes = t.get(&r.user).copied());
+        rows.iter_mut()
+            .for_each(|r| r.changes = t.get(&r.user).copied());
     }
     let without = rows.iter().filter(|r| r.risk.is_none()).count();
     let mut note = format!("{total} changes fetched.");
@@ -192,7 +255,9 @@ const LOOK_BACK: usize = 50;
 async fn series(s: &AppState, i: &Settings, w: &Wiki, title: &str, rev: i64) -> Res<Series> {
     let (page_id, revs) = w.history(title, LOOK_BACK).await?;
     if revs.first().map(|r| r.0) != Some(rev) {
-        return Err(format!("{title}: edited again or already reverted in the meantime."));
+        return Err(format!(
+            "{title}: edited again or already reverted in the meantime."
+        ));
     }
     let alone = alone(&revs, LOOK_BACK);
     // Without a version by somebody else, the last change can still be judged.
@@ -201,14 +266,32 @@ async fn series(s: &AppState, i: &Settings, w: &Wiki, title: &str, rev: i64) -> 
         None if alone.is_some() => (revs.get(1).map_or(0, |r| r.0), 1),
         None => return Err(format!("{title}: the username of this change is hidden, so the app cannot see which changes belong together. View it on Wikipedia.")),
     };
-    let old = if base == 0 { String::new() } else { w.revisiontext(base).await? };
+    let old = if base == 0 {
+        String::new()
+    } else {
+        w.revisiontext(base).await?
+    };
     let updated = w.revisiontext(rev).await?;
     let earlier = s.db().0.query_row("SELECT count(*) FROM vandal WHERE title=?1 AND wiki=?2 AND decision='reverted' AND time>datetime('now','-1 day')", [title, &i.host()], |r| r.get(0)).map_err(f)?;
-    Ok(Series { old, updated, count, user: revs[0].1.clone(), earlier, alone, page_id, base })
+    Ok(Series {
+        old,
+        updated,
+        count,
+        user: revs[0].1.clone(),
+        earlier,
+        alone,
+        page_id,
+        base,
+    })
 }
 
 #[tauri::command]
-pub async fn vandal_view(s: State<'_, AppState>, wiki: String, title: String, rev: i64) -> Res<Series> {
+pub async fn vandal_view(
+    s: State<'_, AppState>,
+    wiki: String,
+    title: String,
+    rev: i64,
+) -> Res<Series> {
     let i = s.db().settings()?.for_wiki(&wiki)?;
     series(&s, &i, &Wiki::new(&i.api_url, &i.user)?, &title, rev).await
 }
@@ -246,17 +329,37 @@ fn before(revs: &[(i64, String)], rev: i64) -> Option<i64> {
 
 /// Finds out why an edit cannot be reverted, so that the screen can offer the next step. None if it is still the newest.
 #[tauri::command]
-pub async fn vandal_newer(s: State<'_, AppState>, wiki: String, title: String, rev: i64) -> Res<Option<Newer>> {
+pub async fn vandal_newer(
+    s: State<'_, AppState>,
+    wiki: String,
+    title: String,
+    rev: i64,
+) -> Res<Option<Newer>> {
     let i = s.db().settings()?.for_wiki(&wiki)?;
     let w = Wiki::new(&i.api_url, &i.user)?;
     let edits = w.latest_edits(&title).await?;
-    let base = before(&edits.iter().map(|e| (e.rev, e.user.clone())).collect::<Vec<_>>(), rev);
-    let Some(mut newest) = edits.into_iter().next() else { return Ok(Some(Newer { state: "gone", newest: None, mine: false, base: None })) };
+    let base = before(
+        &edits
+            .iter()
+            .map(|e| (e.rev, e.user.clone()))
+            .collect::<Vec<_>>(),
+        rev,
+    );
+    let Some(mut newest) = edits.into_iter().next() else {
+        return Ok(Some(Newer {
+            state: "gone",
+            newest: None,
+            mine: false,
+            base: None,
+        }));
+    };
     if newest.rev == rev {
         return Ok(None);
     }
     let undone = match base {
-        Some(b) => b == newest.rev || w.revisiontext(b).await? == w.revisiontext(newest.rev).await?,
+        Some(b) => {
+            b == newest.rev || w.revisiontext(b).await? == w.revisiontext(newest.rev).await?
+        }
         None => false,
     };
     let mine = [crate::account(&i), crate::account(&i.as_main_account())].contains(&newest.user);
@@ -264,17 +367,33 @@ pub async fn vandal_newer(s: State<'_, AppState>, wiki: String, title: String, r
         // Without a score or count the edit can still be judged.
         let language = language(&i);
         if !language.is_empty() {
-            newest.risk = w.risk(&i.risk_url, &language, newest.rev).await.unwrap_or(None);
+            newest.risk = w
+                .risk(&i.risk_url, &language, newest.rev)
+                .await
+                .unwrap_or(None);
         }
         if !newest.without_account {
-            newest.changes = w.editcounts(std::slice::from_ref(&newest.user)).await.ok().and_then(|t| t.get(&newest.user).copied());
+            newest.changes = w
+                .editcounts(std::slice::from_ref(&newest.user))
+                .await
+                .ok()
+                .and_then(|t| t.get(&newest.user).copied());
         }
     }
-    Ok(Some(Newer { state: if undone { "undone" } else { "edited" }, newest: Some(newest), mine, base }))
+    Ok(Some(Newer {
+        state: if undone { "undone" } else { "edited" },
+        newest: Some(newest),
+        mine,
+        base,
+    }))
 }
 
 #[tauri::command]
-pub async fn vandal_contributions(s: State<'_, AppState>, wiki: String, user: String) -> Res<Vec<Contribution>> {
+pub async fn vandal_contributions(
+    s: State<'_, AppState>,
+    wiki: String,
+    user: String,
+) -> Res<Vec<Contribution>> {
     let i = s.db().settings()?.for_wiki(&wiki)?;
     Wiki::new(&i.api_url, &i.user)?.contributions(&user).await
 }
@@ -315,7 +434,12 @@ struct Verdict {
 
 /// Has the AI judge a series of edits. Each verdict goes to the window at once.
 #[tauri::command]
-pub async fn vandal_ai(app: AppHandle, s: State<'_, AppState>, wiki: String, rows: Vec<Request>) -> Res<String> {
+pub async fn vandal_ai(
+    app: AppHandle,
+    s: State<'_, AppState>,
+    wiki: String,
+    rows: Vec<Request>,
+) -> Res<String> {
     let _busy = s.start()?;
     let i = s.db().settings()?.for_wiki(&wiki)?;
     let ai = Assistant::new(&i, &s.workdir)?;
@@ -328,42 +452,86 @@ pub async fn vandal_ai(app: AppHandle, s: State<'_, AppState>, wiki: String, row
         report(&app, format!("AI is looking at {}", r.title), k, total);
         let one = async {
             // An edit that has been replaced by now needs no AI question.
-            let Ok(d) = series(&s, &i, &w, &r.title, r.rev).await else { return Ok(None) };
+            let Ok(d) = series(&s, &i, &w, &r.title, r.rev).await else {
+                return Ok(None);
+            };
             let (removed, added) = core(&d.old, &d.updated);
             let g = json!({"article": r.title, "summary": r.summary, "removed_lines": removed, "added_lines": added});
-            ai.question(SYSTEM, &format!("Judge this edit.\n{g}"), &schema()).await.map(Some)
+            ai.question(SYSTEM, &format!("Judge this edit.\n{g}"), &schema())
+                .await
+                .map(Some)
         };
         let u = tokio::select! {
             u = one => u,
             _ = async { while !s.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
         };
         let full = ai.book(&s);
-        let Some((o, _)) = u.map_err(|e| format!("Stopped after {k} edits. {e}"))? else { dropped += 1; continue };
+        let Some((o, _)) = u.map_err(|e| format!("Stopped after {k} edits. {e}"))? else {
+            dropped += 1;
+            continue;
+        };
         let t = |k: &str| o[k].as_str().unwrap_or("").trim().to_string();
-        let verdict = Some(t("verdict")).filter(|x| ["vandalism", "goodfaith", "fine"].contains(&x.as_str())).unwrap_or("unsure".into());
-        let _ = app.emit("verdict", Verdict { wiki: i.other.as_ref().map_or(String::new(), |a| a.host.clone()), rev: r.rev, verdict, explanation: t("explanation"), message: t("message"), fix: t("fix") });
+        let verdict = Some(t("verdict"))
+            .filter(|x| ["vandalism", "goodfaith", "fine"].contains(&x.as_str()))
+            .unwrap_or("unsure".into());
+        let _ = app.emit(
+            "verdict",
+            Verdict {
+                wiki: i.other.as_ref().map_or(String::new(), |a| a.host.clone()),
+                rev: r.rev,
+                verdict,
+                explanation: t("explanation"),
+                message: t("message"),
+                fix: t("fix"),
+            },
+        );
         n += 1;
         if let Some(m) = full.filter(|_| k + 1 < total) {
             return Ok(format!("{n} changes assessed. {m}"));
         }
     }
-    let extra = if dropped > 0 { format!(" {dropped} skipped because they have been replaced since.") } else { String::new() };
+    let extra = if dropped > 0 {
+        format!(" {dropped} skipped because they have been replaced since.")
+    } else {
+        String::new()
+    };
     Ok(format!("{n} changes assessed by the AI.{extra}"))
 }
 
 #[allow(clippy::too_many_arguments)]
-fn record(s: &AppState, wiki: &str, title: &str, rev: i64, user: &str, decision: &str, summary: &str, updated: Option<i64>) -> Res<()> {
+fn record(
+    s: &AppState,
+    wiki: &str,
+    title: &str,
+    rev: i64,
+    user: &str,
+    decision: &str,
+    summary: &str,
+    updated: Option<i64>,
+) -> Res<()> {
     s.db().0.execute("INSERT OR REPLACE INTO vandal(rev,title,user,decision,summary,updated,wiki) VALUES(?1,?2,?3,?4,?5,?6,?7)", params![rev, title, user, decision, summary, updated, wiki]).map(|_| ()).map_err(f)
 }
 
 /// Takes away only the mark of an edit: a revert stays in the log.
 fn unmark(c: &rusqlite::Connection, wiki: &str, rev: i64) -> Res<()> {
-    c.execute("DELETE FROM vandal WHERE rev=?1 AND wiki=?2 AND decision='fine'", params![rev, wiki]).map(|_| ()).map_err(f)
+    c.execute(
+        "DELETE FROM vandal WHERE rev=?1 AND wiki=?2 AND decision='fine'",
+        params![rev, wiki],
+    )
+    .map(|_| ())
+    .map_err(f)
 }
 
 /// Remembers that an edit was viewed, so that it does not come back. With `undo` it may come back after all.
 #[tauri::command]
-pub fn vandal_seen(s: State<AppState>, wiki: String, title: String, rev: i64, user: String, undo: Option<bool>) -> Res<()> {
+pub fn vandal_seen(
+    s: State<AppState>,
+    wiki: String,
+    title: String,
+    rev: i64,
+    user: String,
+    undo: Option<bool>,
+) -> Res<()> {
     let host = s.db().settings()?.for_wiki(&wiki)?.host();
     if undo == Some(true) {
         return unmark(&s.db().0, &host, rev);
@@ -373,15 +541,32 @@ pub fn vandal_seen(s: State<AppState>, wiki: String, title: String, rev: i64, us
 
 /// Proposed summary on another wiki, in the language of that wiki.
 #[tauri::command]
-pub async fn vandal_summary(s: State<'_, AppState>, wiki: String, rev: i64, user: String) -> Res<String> {
+pub async fn vandal_summary(
+    s: State<'_, AppState>,
+    wiki: String,
+    rev: i64,
+    user: String,
+) -> Res<String> {
     let i = s.db().settings()?.for_wiki(&wiki)?;
-    Ok(Wiki::new(&i.api_url, &i.user)?.undone(rev, &user).await.ok().flatten()
-        .unwrap_or_else(|| format!("Undid revision {rev} by [[Special:Contributions/{user}|{user}]]")))
+    Ok(Wiki::new(&i.api_url, &i.user)?
+        .undone(rev, &user)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| {
+            format!("Undid revision {rev} by [[Special:Contributions/{user}|{user}]]")
+        }))
 }
 
 /// Reverts all consecutive edits by the last user, after a click.
 #[tauri::command]
-pub async fn vandal_revert(s: State<'_, AppState>, wiki: String, title: String, rev: i64, summary: String) -> Res<String> {
+pub async fn vandal_revert(
+    s: State<'_, AppState>,
+    wiki: String,
+    title: String,
+    rev: i64,
+    summary: String,
+) -> Res<String> {
     let i = s.db().settings()?.for_wiki(&wiki)?.as_main_account();
     if summary.trim().is_empty() {
         return Err("Fill in an edit summary.".into());
@@ -393,16 +578,33 @@ pub async fn vandal_revert(s: State<'_, AppState>, wiki: String, title: String, 
     let w = s.logged_in(&i).await?;
     let d = series(&s, &i, &w, &title, rev).await?;
     if d.alone.is_some() {
-        return Err(format!("{title}: there is no version by somebody else to go back to."));
+        return Err(format!(
+            "{title}: there is no version by somebody else to go back to."
+        ));
     }
-    let mut r = w.revert_series(d.page_id, rev, d.base, summary.trim()).await;
+    let mut r = w
+        .revert_series(d.page_id, rev, d.base, summary.trim())
+        .await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
         s.session.lock().await.clear();
-        r = s.logged_in(&i).await?.revert_series(d.page_id, rev, d.base, summary.trim()).await;
+        r = s
+            .logged_in(&i)
+            .await?
+            .revert_series(d.page_id, rev, d.base, summary.trim())
+            .await;
     }
     match r? {
         Storage::Succeeded(updated) => {
-            record(&s, &i.host(), &title, rev, &d.user, "reverted", summary.trim(), Some(updated))?;
+            record(
+                &s,
+                &i.host(),
+                &title,
+                rev,
+                &d.user,
+                "reverted",
+                summary.trim(),
+                Some(updated),
+            )?;
             Ok(format!("{title}: reverted."))
         }
         Storage::Conflict(m) => Err(format!("{title}: {m}")),
@@ -416,14 +618,22 @@ pub async fn vandal_undo(s: State<'_, AppState>, wiki: String, rev: i64) -> Res<
     let host = i.host();
     let (title, summary, own): (String, String, Option<i64>) = s.db().0.query_row("SELECT title,summary,updated FROM vandal WHERE wiki=?1 AND rev=?2 AND decision='reverted'", params![host, rev], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .map_err(|_| "This edit had already been reverted.")?;
-    let own = own.filter(|r| *r > 0).ok_or("Only a published edit can be reverted.")?;
+    let own = own
+        .filter(|r| *r > 0)
+        .ok_or("Only a published edit can be reverted.")?;
     let (page_id, _) = Wiki::new(&i.api_url, &i.user)?.history(&title, 1).await?;
     if page_id == 0 {
         return Err(format!("{title}: The page no longer exists."));
     }
     match crate::reverting(&s, i, page_id, own, &summary, true).await? {
         Storage::Succeeded(updated) => {
-            s.db().0.execute("UPDATE vandal SET decision='undone',updated=?3 WHERE wiki=?1 AND rev=?2", params![host, rev, updated]).map_err(f)?;
+            s.db()
+                .0
+                .execute(
+                    "UPDATE vandal SET decision='undone',updated=?3 WHERE wiki=?1 AND rev=?2",
+                    params![host, rev, updated],
+                )
+                .map_err(f)?;
             Ok(format!("{title}: your revert has been undone."))
         }
         Storage::Conflict(m) => Err(format!("{title}: {m}")),
@@ -432,7 +642,13 @@ pub async fn vandal_undo(s: State<'_, AppState>, wiki: String, rev: i64) -> Res<
 
 /// Thanks the user for an edit, after a click, and remembers it as viewed.
 #[tauri::command]
-pub async fn vandal_thank(s: State<'_, AppState>, wiki: String, title: String, rev: i64, user: String) -> Res<String> {
+pub async fn vandal_thank(
+    s: State<'_, AppState>,
+    wiki: String,
+    title: String,
+    rev: i64,
+    user: String,
+) -> Res<String> {
     let i = s.db().settings()?.for_wiki(&wiki)?.as_main_account();
     if i.testmode {
         return Ok("Test mode: nobody was thanked.".into());
@@ -450,7 +666,13 @@ pub async fn vandal_thank(s: State<'_, AppState>, wiki: String, title: String, r
 
 /// Puts a message on somebody's talk page: the text the user saw and sent.
 #[tauri::command]
-pub async fn vandal_message(s: State<'_, AppState>, wiki: String, user: String, heading: String, text: String) -> Res<String> {
+pub async fn vandal_message(
+    s: State<'_, AppState>,
+    wiki: String,
+    user: String,
+    heading: String,
+    text: String,
+) -> Res<String> {
     let i = s.db().settings()?.for_wiki(&wiki)?.as_main_account();
     let (heading, text) = (heading.trim(), text.trim());
     if heading.is_empty() || text.is_empty() || user.contains(['|', '[', ']', '{', '}', '#', '/']) {
@@ -459,7 +681,11 @@ pub async fn vandal_message(s: State<'_, AppState>, wiki: String, user: String, 
     if i.testmode {
         return Ok("Test mode: the message was not placed.".into());
     }
-    let text = if text.contains("~~~") { text.to_string() } else { format!("{text} ~~~~") };
+    let text = if text.contains("~~~") {
+        text.to_string()
+    } else {
+        format!("{text} ~~~~")
+    };
     let _slot = s.saving.lock().await;
     let mut r = s.logged_in(&i).await?.talk(&user, heading, &text).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
@@ -480,14 +706,22 @@ mod tests {
     #[test]
     fn series_by_one_user() {
         let r = |v: &[(i64, &str)]| v.iter().map(|x| (x.0, x.1.to_string())).collect::<Vec<_>>();
-        assert_eq!(base(&r(&[(9, "X"), (8, "X"), (7, "A"), (6, "X")])), Some((7, 2)));
+        assert_eq!(
+            base(&r(&[(9, "X"), (8, "X"), (7, "A"), (6, "X")])),
+            Some((7, 2))
+        );
         assert_eq!(base(&r(&[(9, "X"), (8, "X")])), None);
         assert_eq!(base(&r(&[(9, ""), (8, "A")])), None);
         assert_eq!(base(&[]), None);
     }
     #[test]
     fn nobody_else_edited() {
-        let r = |v: &[&str]| v.iter().enumerate().map(|(n, u)| (n as i64, u.to_string())).collect::<Vec<_>>();
+        let r = |v: &[&str]| {
+            v.iter()
+                .enumerate()
+                .map(|(n, u)| (n as i64, u.to_string()))
+                .collect::<Vec<_>>()
+        };
         assert_eq!(alone(&r(&["X"]), 3), Some("page"));
         assert_eq!(alone(&r(&["X", "X", "X"]), 3), Some("recent"));
         assert_eq!(alone(&r(&["X", "A"]), 3), None);
@@ -496,7 +730,10 @@ mod tests {
     }
     #[test]
     fn revision_before_an_older_edit() {
-        let r: Vec<(i64, String)> = [(9, "New"), (8, "X"), (7, "X"), (6, "A")].iter().map(|x| (x.0, x.1.to_string())).collect();
+        let r: Vec<(i64, String)> = [(9, "New"), (8, "X"), (7, "X"), (6, "A")]
+            .iter()
+            .map(|x| (x.0, x.1.to_string()))
+            .collect();
         assert_eq!(before(&r, 8), Some(6));
         assert_eq!(before(&r, 5), None);
     }
@@ -504,12 +741,17 @@ mod tests {
     fn putting_back_keeps_a_revert() {
         let d = crate::db::Db::open(std::path::Path::new(":memory:")).unwrap();
         d.0.execute_batch("INSERT INTO vandal(wiki,rev,title,user,decision) VALUES('nl',1,'A','X','fine'),('nl',2,'B','X','reverted'),('fr',1,'A','X','fine');").unwrap();
-        for rev in [1, 2, 3] { unmark(&d.0, "nl", rev).unwrap(); }
+        for rev in [1, 2, 3] {
+            unmark(&d.0, "nl", rev).unwrap();
+        }
         assert_eq!(d.0.query_row("SELECT group_concat(wiki||rev||decision) FROM (SELECT * FROM vandal ORDER BY wiki,rev)", [], |r| r.get::<_, String>(0)).unwrap(), "fr1fine,nl2reverted");
     }
     #[test]
     fn only_changed_lines() {
-        assert_eq!(core("a\nb\nb\nc", "a\nb\nx\nc\nc"), ("b".into(), "x\nc".into()));
+        assert_eq!(
+            core("a\nb\nb\nc", "a\nb\nx\nc\nc"),
+            ("b".into(), "x\nc".into())
+        );
         assert_eq!(core("a", "a"), (String::new(), String::new()));
     }
 }

@@ -34,9 +34,13 @@ pub fn name_from(s: &str) -> String {
     let s = s.replace('_', " ");
     let s = s.trim();
     let low = s.to_lowercase();
-    let s = ["sjabloon:", "template:"].iter().find(|p| low.starts_with(**p)).map_or(s, |p| s[p.len()..].trim());
+    let s = ["sjabloon:", "template:"]
+        .iter()
+        .find(|p| low.starts_with(**p))
+        .map_or(s, |p| s[p.len()..].trim());
     let mut c = s.chars();
-    c.next().map_or(String::new(), |e| e.to_uppercase().chain(c).collect())
+    c.next()
+        .map_or(String::new(), |e| e.to_uppercase().chain(c).collect())
 }
 
 /// All templates, also nested ones, in order of their start.
@@ -69,24 +73,61 @@ fn parse(t: &str, begin: usize, end: usize) -> Template {
     let mut dashes = vec![];
     while i < slot {
         match (b[i], b.get(i + 1)) {
-            (b'{', Some(b'{')) | (b'[', Some(b'[')) => { deep += 1; i += 2 }
-            (b'}', Some(b'}')) | (b']', Some(b']')) => { deep -= 1; i += 2 }
-            (b'|', _) => { if deep <= 0 { dashes.push(i) } i += 1 }
+            (b'{', Some(b'{')) | (b'[', Some(b'[')) => {
+                deep += 1;
+                i += 2
+            }
+            (b'}', Some(b'}')) | (b']', Some(b']')) => {
+                deep -= 1;
+                i += 2
+            }
+            (b'|', _) => {
+                if deep <= 0 {
+                    dashes.push(i)
+                }
+                i += 1
+            }
             _ => i += 1,
         }
     }
     let name_end = dashes.first().copied().unwrap_or(slot);
     let mut nr = 0;
-    let params = dashes.iter().enumerate().map(|(k, s)| {
-        let (p, e) = (s + 1, dashes.get(k + 1).copied().unwrap_or(slot));
-        let is = t[p..e].find('=').filter(|x| !t[p..p + x].contains(['{', '[', '<']));
-        let name = is.map_or_else(|| { nr += 1; nr.to_string() }, |x| t[p..p + x].trim().to_string());
-        Param { begin: p, end: e, name, after_is: is.map(|x| p + x + 1) }
-    }).collect();
+    let params = dashes
+        .iter()
+        .enumerate()
+        .map(|(k, s)| {
+            let (p, e) = (s + 1, dashes.get(k + 1).copied().unwrap_or(slot));
+            let is = t[p..e]
+                .find('=')
+                .filter(|x| !t[p..p + x].contains(['{', '[', '<']));
+            let name = is.map_or_else(
+                || {
+                    nr += 1;
+                    nr.to_string()
+                },
+                |x| t[p..p + x].trim().to_string(),
+            );
+            Param {
+                begin: p,
+                end: e,
+                name,
+                after_is: is.map(|x| p + x + 1),
+            }
+        })
+        .collect();
     // No page has a name this long. Without a limit, {{{{…}}}} nested thousands deep would fill the memory.
     let name = &t[begin + 2..name_end];
-    let name = name.char_indices().nth(1000).map_or(name, |(i, _)| &name[..i]);
-    Template { begin, end, name_end, name: name_from(name), params }
+    let name = name
+        .char_indices()
+        .nth(1000)
+        .map_or(name, |(i, _)| &name[..i]);
+    Template {
+        begin,
+        end,
+        name_end,
+        name: name_from(name),
+        params,
+    }
 }
 
 /// Writes `name = value` in templates with one parameter per line, and `name =` without a value.
@@ -122,13 +163,32 @@ pub fn even_spaces(t: &str) -> String {
             }
             // Not at the start of a line: only the = counts.
             let own = line > s.begin && front.ends_with('\n');
-            let row = (p.begin, p.begin + blank(name), p.begin + name.trim_end_matches([' ', '\t']).len(), v, (text && gap < raw.len()).then_some(v + gap), if own { t[line..v].chars().count() } else { 0 });
-            if own { rows.push(row) } else { others.push(row) }
+            let row = (
+                p.begin,
+                p.begin + blank(name),
+                p.begin + name.trim_end_matches([' ', '\t']).len(),
+                v,
+                (text && gap < raw.len()).then_some(v + gap),
+                if own { t[line..v].chars().count() } else { 0 },
+            );
+            if own {
+                rows.push(row)
+            } else {
+                others.push(row)
+            }
         }
-        let same = |f: &dyn Fn(&(usize, usize, usize, usize, Option<usize>, usize)) -> Option<String>| rows.iter().filter_map(f).collect::<std::collections::BTreeSet<_>>().len() < 2;
+        let same =
+            |f: &dyn Fn(&(usize, usize, usize, usize, Option<usize>, usize)) -> Option<String>| {
+                rows.iter()
+                    .filter_map(f)
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .len()
+                    < 2
+            };
         let lead = same(&|r| Some(t[r.0..r.1].into()));
         let before = same(&|r| Some(t[r.2..r.3 - 1].into()));
-        let lined_up = !before && rows.iter().all(|r| r.2 < r.3 - 1) && same(&|r| Some(r.5.to_string()));
+        let lined_up =
+            !before && rows.iter().all(|r| r.2 < r.3 - 1) && same(&|r| Some(r.5.to_string()));
         if rows.is_empty() {
             continue;
         }
@@ -154,7 +214,9 @@ pub fn even_spaces(t: &str) -> String {
 
 /// A disambiguation page of the Dutch Wikipedia: {{dp}} or one of its redirects.
 pub fn is_disambiguation(t: &str) -> bool {
-    every(t).iter().any(|s| ["Dp", "DP", "Disambig", "Hndis"].contains(&s.name.as_str()))
+    every(t)
+        .iter()
+        .any(|s| ["Dp", "DP", "Disambig", "Hndis"].contains(&s.name.as_str()))
 }
 pub fn with_name(t: &str, name: &str) -> Vec<Template> {
     let n = name_from(name);
@@ -165,7 +227,11 @@ pub fn with_name(t: &str, name: &str) -> Vec<Template> {
 fn value(raw: &str, w: &str) -> String {
     let heading = if raw.starts_with(' ') { " " } else { "" };
     let plain = raw.trim_end();
-    let tail = if plain.is_empty() { raw.find('\n').map_or("", |i| &raw[i..]) } else { &raw[plain.len()..] };
+    let tail = if plain.is_empty() {
+        raw.find('\n').map_or("", |i| &raw[i..])
+    } else {
+        &raw[plain.len()..]
+    };
     format!("{heading}{w}{tail}")
 }
 
@@ -175,8 +241,12 @@ fn quiet(t: &str, r: &std::ops::Range<usize>, new: &str, whole: bool) -> bool {
     let marks = |s: &str| s.contains(['{', '}', '<', '>']);
     let (left, right) = (&t[..r.start], &t[r.end..]);
     // Not in the middle of a tag, and what comes together may not form a bracket or the end of a comment.
-    let joined = if new.is_empty() { left } else { new }.ends_with(['{', '}', '-']) && right.starts_with(['{', '}', '-', '>']);
-    !marks(new) && (whole || !marks(&t[r.clone()])) && !joined && !left.rfind('<').is_some_and(|i| !left[i..].contains('>'))
+    let joined = if new.is_empty() { left } else { new }.ends_with(['{', '}', '-'])
+        && right.starts_with(['{', '}', '-', '>']);
+    !marks(new)
+        && (whole || !marks(&t[r.clone()]))
+        && !joined
+        && !left.rfind('<').is_some_and(|i| !left[i..].contains('>'))
 }
 
 pub fn apply(t: &str, a: &Action) -> String {
@@ -187,7 +257,13 @@ pub fn apply(t: &str, a: &Action) -> String {
     // Per template also how far it and those before it reach.
     let look = |t: &str| {
         let mut far = 0;
-        with_name(t, &a.template).into_iter().map(|s| { far = s.end.max(far); (s, far) }).collect::<Vec<_>>()
+        with_name(t, &a.template)
+            .into_iter()
+            .map(|s| {
+                far = s.end.max(far);
+                (s, far)
+            })
+            .collect::<Vec<_>>()
     };
     let mut every = look(t);
     let mut parse_again = false;
@@ -202,31 +278,42 @@ pub fn apply(t: &str, a: &Action) -> String {
         let edit: Option<(std::ops::Range<usize>, String)> = match a.action.as_str() {
             "rename" if !w.is_empty() => {
                 let raw = &out[s.begin + 2..s.name_end];
-                Some((s.begin + 2..s.name_end, format!("{w}{}", &raw[raw.trim_end().len()..])))
+                Some((
+                    s.begin + 2..s.name_end,
+                    format!("{w}{}", &raw[raw.trim_end().len()..]),
+                ))
             }
             "subst" => {
                 let name = out[s.begin + 2..s.name_end].trim_start().to_lowercase();
-                (!name.starts_with("subst:") && !name.starts_with("safesubst:")).then(|| (s.begin + 2..s.begin + 2, "subst:".into()))
+                (!name.starts_with("subst:") && !name.starts_with("safesubst:"))
+                    .then(|| (s.begin + 2..s.begin + 2, "subst:".into()))
             }
             "remove" => {
-                let only = (s.begin == 0 || out[..s.begin].ends_with('\n')) && out[s.end..].starts_with('\n');
+                let only = (s.begin == 0 || out[..s.begin].ends_with('\n'))
+                    && out[s.end..].starts_with('\n');
                 Some((s.begin..s.end + only as usize, String::new()))
             }
             "param_rename" if !w.is_empty() => {
                 // If the new name already exists, renaming would hide data.
-                p.filter(|p| p.after_is.is_some() && !s.params.iter().any(|p| p.name == w)).map(|p| {
-                    let raw = &out[p.begin..p.after_is.unwrap() - 1];
-                    let heading = raw.len() - raw.trim_start().len();
-                    let (b, e) = (p.begin + heading, p.begin + raw.trim_end().len());
-                    (b..e, w.into())
-                })
+                p.filter(|p| p.after_is.is_some() && !s.params.iter().any(|p| p.name == w))
+                    .map(|p| {
+                        let raw = &out[p.begin..p.after_is.unwrap() - 1];
+                        let heading = raw.len() - raw.trim_start().len();
+                        let (b, e) = (p.begin + heading, p.begin + raw.trim_end().len());
+                        (b..e, w.into())
+                    })
             }
             "param_dropped" => {
                 p.map(|p| {
                     // With the last parameter, the line break before }} stays.
                     let last = p.end == s.end - 2;
                     let raw = &out[p.begin..p.end];
-                    let tail = if last && raw.ends_with('\n') && !out[..p.begin - 1].ends_with('\n') { "\n" } else { "" };
+                    let tail = if last && raw.ends_with('\n') && !out[..p.begin - 1].ends_with('\n')
+                    {
+                        "\n"
+                    } else {
+                        ""
+                    };
                     (p.begin - 1..p.end, tail.into())
                 })
             }
@@ -234,19 +321,28 @@ pub fn apply(t: &str, a: &Action) -> String {
                 Some(p) => {
                     let b = p.after_is.unwrap_or(p.begin);
                     let raw = &out[b..p.end];
-                    (a.action == "param_set" || raw.trim().is_empty()).then(|| (b..p.end, value(raw, w)))
+                    (a.action == "param_set" || raw.trim().is_empty())
+                        .then(|| (b..p.end, value(raw, w)))
                 }
                 None => {
                     let slot = s.end - 2;
                     let more = out[s.begin..slot].contains('\n');
                     let inside = out[s.begin..slot].trim_end().len() + s.begin;
-                    Some((inside..slot, if more { format!("\n| {} = {w}\n", a.param.trim()) } else { format!(" |{}={w}", a.param.trim()) }))
+                    Some((
+                        inside..slot,
+                        if more {
+                            format!("\n| {} = {w}\n", a.param.trim())
+                        } else {
+                            format!(" |{}={w}", a.param.trim())
+                        },
+                    ))
                 }
             },
             _ => None,
         };
         if let Some((r, new)) = edit {
-            parse_again = k > 0 && (every[k - 1].1 > r.start || !quiet(&out, &r, &new, a.action == "remove"));
+            parse_again =
+                k > 0 && (every[k - 1].1 > r.start || !quiet(&out, &r, &new, a.action == "remove"));
             out.replace_range(r, &new);
         }
     }
@@ -256,7 +352,10 @@ pub fn apply(t: &str, a: &Action) -> String {
 fn equal_file(a: &str, b: &str) -> bool {
     let n = |s: &str| {
         let l = s.trim().to_lowercase();
-        let s = ["bestand:", "file:", "afbeelding:", "image:"].iter().find(|p| l.starts_with(**p)).map_or(s.trim(), |p| s.trim()[p.len()..].trim());
+        let s = ["bestand:", "file:", "afbeelding:", "image:"]
+            .iter()
+            .find(|p| l.starts_with(**p))
+            .map_or(s.trim(), |p| s.trim()[p.len()..].trim());
         name_from(&s.split_whitespace().collect::<Vec<_>>().join(" "))
     };
     n(a) == n(b)
@@ -264,13 +363,24 @@ fn equal_file(a: &str, b: &str) -> bool {
 fn plain_name(s: &str) -> String {
     let s = s.trim();
     let l = s.to_lowercase();
-    ["bestand:", "file:", "afbeelding:", "image:"].iter().find(|p| l.starts_with(**p)).map_or(s, |p| s[p.len()..].trim()).to_string()
+    ["bestand:", "file:", "afbeelding:", "image:"]
+        .iter()
+        .find(|p| l.starts_with(**p))
+        .map_or(s, |p| s[p.len()..].trim())
+        .to_string()
 }
 
 /// Replaces a file in images, galleries and template parameters; an empty `updated` removes it.
 pub fn file(t: &str, old: &str, updated: &str) -> String {
     let aside = updated.trim() == "<!--";
-    let (old, updated) = (plain_name(old), if aside { String::new() } else { plain_name(updated) });
+    let (old, updated) = (
+        plain_name(old),
+        if aside {
+            String::new()
+        } else {
+            plain_name(updated)
+        },
+    );
     if old.is_empty() {
         return t.into();
     }
@@ -282,9 +392,15 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
         from = s;
         let rest = &out[s + 2..];
         // At the next [ it cannot become the name any more, so no need to search the whole text for an end.
-        let Some(n) = rest.find(|c| matches!(c, '|' | ']' | '\n') || (c == '[' && !odd)) else { continue };
+        let Some(n) = rest.find(|c| matches!(c, '|' | ']' | '\n') || (c == '[' && !odd)) else {
+            continue;
+        };
         let heading = &rest[..n];
-        if rest[n..].starts_with('[') || !heading.contains(':') || plain_name(heading) == heading.trim() || !equal_file(heading, &old) {
+        if rest[n..].starts_with('[')
+            || !heading.contains(':')
+            || plain_name(heading) == heading.trim()
+            || !equal_file(heading, &old)
+        {
             continue;
         }
         // Last, because this goes through the whole text.
@@ -298,17 +414,31 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
         }
         let (b, mut deep, mut i) = (out.as_bytes(), 0, s);
         let end = loop {
-            if i + 1 >= b.len() { break None }
+            if i + 1 >= b.len() {
+                break None;
+            }
             match &b[i..i + 2] {
-                b"[[" => { deep += 1; i += 2 }
-                b"]]" => { deep -= 1; i += 2; if deep == 0 { break Some(i) } }
+                b"[[" => {
+                    deep += 1;
+                    i += 2
+                }
+                b"]]" => {
+                    deep -= 1;
+                    i += 2;
+                    if deep == 0 {
+                        break Some(i);
+                    }
+                }
                 _ => i += 1,
             }
         };
         if let Some(e) = end {
             if aside {
                 // A comment in the description would end this one too early.
-                let hidden = format!("<!-- {} -->", out[s..e].replace("<!--", "").replace("-->", ""));
+                let hidden = format!(
+                    "<!-- {} -->",
+                    out[s..e].replace("<!--", "").replace("-->", "")
+                );
                 out.replace_range(s..e, &hidden);
                 continue;
             }
@@ -326,29 +456,57 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
                 let name = rule.trim_end_matches('\n').split('|').next().unwrap_or("");
                 if equal_file(name, &old) {
                     if aside {
-                        r.push_str(&format!("<!-- {} -->{}", rule.trim_end_matches('\n'), if rule.ends_with('\n') { "\n" } else { "" }));
+                        r.push_str(&format!(
+                            "<!-- {} -->{}",
+                            rule.trim_end_matches('\n'),
+                            if rule.ends_with('\n') { "\n" } else { "" }
+                        ));
                     }
                     if !updated.is_empty() {
-                        let space = name.split_once(':').map_or(String::new(), |x| format!("{}:", x.0));
+                        let space = name
+                            .split_once(':')
+                            .map_or(String::new(), |x| format!("{}:", x.0));
                         r.push_str(&format!("{space}{updated}{}", &rule[name.len()..]));
                     }
                     continue;
                 }
             }
-            if l.contains("<gallery") { in_g = true }
-            if l.contains("</gallery") { in_g = false }
+            if l.contains("<gallery") {
+                in_g = true
+            }
+            if l.contains("</gallery") {
+                in_g = false
+            }
             r.push_str(rule);
         }
         out = r;
     }
     // 3. Parameters that consist of only the file name
-    let mut spots: Vec<(usize, usize)> = every(&out).iter().flat_map(|s| s.params.iter()).map(|p| (p.after_is.unwrap_or(p.begin), p.end))
-        .filter(|(b, e)| equal_file(&out[*b..*e], &old)).collect();
+    let mut spots: Vec<(usize, usize)> = every(&out)
+        .iter()
+        .flat_map(|s| s.params.iter())
+        .map(|p| (p.after_is.unwrap_or(p.begin), p.end))
+        .filter(|(b, e)| equal_file(&out[*b..*e], &old))
+        .collect();
     spots.sort();
     for (b, e) in spots.into_iter().rev() {
         let raw = out[b..e].to_string();
-        let space = raw.trim().split_once(':').filter(|_| plain_name(&raw) != raw.trim()).map_or(String::new(), |x| format!("{}:", x.0));
-        out.replace_range(b..e, &value(&raw, &if updated.is_empty() { String::new() } else { format!("{space}{updated}") }));
+        let space = raw
+            .trim()
+            .split_once(':')
+            .filter(|_| plain_name(&raw) != raw.trim())
+            .map_or(String::new(), |x| format!("{}:", x.0));
+        out.replace_range(
+            b..e,
+            &value(
+                &raw,
+                &if updated.is_empty() {
+                    String::new()
+                } else {
+                    format!("{space}{updated}")
+                },
+            ),
+        );
     }
     out
 }
@@ -357,24 +515,50 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
 mod tests {
     use super::*;
     fn a(action: &str, param: &str, value: &str) -> Action {
-        Action { template: "sjabloon:infobox_X".into(), action: action.into(), param: param.into(), value: value.into() }
+        Action {
+            template: "sjabloon:infobox_X".into(),
+            action: action.into(),
+            param: param.into(),
+            value: value.into(),
+        }
     }
     const T: &str = "{{Infobox X\n| naam = A {{y|naam=z}} [[b|c]]\n| leeg = \n| oud = 1\n}}\ntekst {{infobox X|1}} <nowiki>{{Infobox X}}</nowiki>";
 
     #[test]
     fn spaces() {
-        let e = |a: &str, b: &str| { assert_eq!(even_spaces(a), b); assert_eq!(even_spaces(b), b, "twice"); };
+        let e = |a: &str, b: &str| {
+            assert_eq!(even_spaces(a), b);
+            assert_eq!(even_spaces(b), b, "twice");
+        };
         e("{{Infobox plaats in Nederland\n| locatie=\n| soort = Buurtschap\n| naam= Vriezelaar\n| provincie = {{NL-vlag|Gelderland}}\n| dichtheid= \n|web=x  \n}}",
           "{{Infobox plaats in Nederland\n| locatie =\n| soort = Buurtschap\n| naam = Vriezelaar\n| provincie = {{NL-vlag|Gelderland}}\n| dichtheid =\n| web = x\n}}");
         // Nested, a list as value, Windows line ends, and no space before the end.
-        e("{{A\n|a=1\n| b = {{B\n|c=2\n| d=é}}\n| lijst=\n* x\n* y\n}}", "{{A\n| a = 1\n| b = {{B\n| c = 2\n| d = é}}\n| lijst =\n* x\n* y\n}}");
-        e("{{A\r\n|a=1 \r\n| b = 2\r\n}}", "{{A\r\n| a = 1\r\n| b = 2\r\n}}");
+        e(
+            "{{A\n|a=1\n| b = {{B\n|c=2\n| d=é}}\n| lijst=\n* x\n* y\n}}",
+            "{{A\n| a = 1\n| b = {{B\n| c = 2\n| d = é}}\n| lijst =\n* x\n* y\n}}",
+        );
+        e(
+            "{{A\r\n|a=1 \r\n| b = 2\r\n}}",
+            "{{A\r\n| a = 1\r\n| b = 2\r\n}}",
+        );
         // The same everywhere, but without spaces around the =; also several on one line.
         e("{{A\n|a=1\n|b= \n|c=3\n}}", "{{A\n|a = 1\n|b =\n|c = 3\n}}");
-        e("{{A|x=1\n| a=1 |b= |c=3\n| d=\n}}", "{{A|x = 1\n| a = 1 |b = |c = 3\n| d =\n}}");
+        e(
+            "{{A|x=1\n| a=1 |b= |c=3\n| d=\n}}",
+            "{{A|x = 1\n| a = 1 |b = |c = 3\n| d =\n}}",
+        );
         // Good already, lined up, on one line, unnamed, or not a template: nothing changes.
-        for x in ["{{A\n| a = 1\n| b =\n}}", "{{A\n| a    = 1\n| lang = 2\n| b    =\n}}", "{{Citeer web|url=x| titel = y}}", "{{A\n|een\n| twee \n}}", "{{#if:x\n|a=1\n| b = 2\n}}", "{{{a\n|b=1\n| c = 2}}}",
-            "<nowiki>{{A\n|a=1\n| b = 2\n}}</nowiki>", "{{A\n| a = 1 <!-- \n|b=2  \n-->\n| c = 3\n}}", "{{A\n|a=1\n| b = 2"] {
+        for x in [
+            "{{A\n| a = 1\n| b =\n}}",
+            "{{A\n| a    = 1\n| lang = 2\n| b    =\n}}",
+            "{{Citeer web|url=x| titel = y}}",
+            "{{A\n|een\n| twee \n}}",
+            "{{#if:x\n|a=1\n| b = 2\n}}",
+            "{{{a\n|b=1\n| c = 2}}}",
+            "<nowiki>{{A\n|a=1\n| b = 2\n}}</nowiki>",
+            "{{A\n| a = 1 <!-- \n|b=2  \n-->\n| c = 3\n}}",
+            "{{A\n|a=1\n| b = 2",
+        ] {
             assert_eq!(even_spaces(x), x);
         }
     }
@@ -382,7 +566,13 @@ mod tests {
     fn parameters() {
         let s = &with_name(T, "infobox X");
         assert_eq!(s.len(), 2);
-        assert_eq!(s[0].params.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["naam", "leeg", "oud"]);
+        assert_eq!(
+            s[0].params
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>(),
+            ["naam", "leeg", "oud"]
+        );
         for (x, expected) in [
             (a("param_rename", "oud", "nieuw"), "{{Infobox X\n| naam = A {{y|naam=z}} [[b|c]]\n| leeg = \n| nieuw = 1\n}}\ntekst {{infobox X|1}}"),
             (a("param_rename", "oud", "naam"), "{{Infobox X\n| naam = A {{y|naam=z}} [[b|c]]\n| leeg = \n| oud = 1\n}}\ntekst {{infobox X|1}}"),
@@ -402,7 +592,10 @@ mod tests {
     fn files() {
         let t = "[[Bestand:oud_foto.jpg|mini|Een [[link]].]]\ntekst\n<gallery>\nBestand:Oud foto.jpg|x\nAnder.jpg|y\n</gallery>\n{{X|afbeelding=Oud foto.jpg|b=c}} [[Oud foto.jpg]]";
         assert_eq!(file(t, "Oud foto.jpg", "File:N.png"), "[[Bestand:N.png|mini|Een [[link]].]]\ntekst\n<gallery>\nBestand:N.png|x\nAnder.jpg|y\n</gallery>\n{{X|afbeelding=N.png|b=c}} [[Oud foto.jpg]]");
-        assert_eq!(file(t, "Bestand:Oud foto.jpg", ""), "tekst\n<gallery>\nAnder.jpg|y\n</gallery>\n{{X|afbeelding=|b=c}} [[Oud foto.jpg]]");
+        assert_eq!(
+            file(t, "Bestand:Oud foto.jpg", ""),
+            "tekst\n<gallery>\nAnder.jpg|y\n</gallery>\n{{X|afbeelding=|b=c}} [[Oud foto.jpg]]"
+        );
         assert_eq!(file("é {{ [[ ]] }", "x", ""), "é {{ [[ ]] }");
     }
 }

@@ -14,8 +14,17 @@ pub struct Find {
 }
 
 pub const FALLBACK_WORDS: &[&str] = &[
-    "momenteel", "op dit moment", "op dit ogenblik", "onlangs", "recentelijk", "tegenwoordig",
-    "binnenkort", "in de nabije toekomst", "vooralsnog", "tot op heden", "sinds kort",
+    "momenteel",
+    "op dit moment",
+    "op dit ogenblik",
+    "onlangs",
+    "recentelijk",
+    "tegenwoordig",
+    "binnenkort",
+    "in de nabije toekomst",
+    "vooralsnog",
+    "tot op heden",
+    "sinds kort",
 ];
 
 fn re(s: &str) -> Regex {
@@ -24,21 +33,56 @@ fn re(s: &str) -> Regex {
 
 static BLOCKS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     let mut v = vec![re(r"(?s)<!--.*?-->"), re(r"(?i)<ref\b[^>]*/>")];
-    for t in ["nowiki", "ref", "gallery", "math", "blockquote", "syntaxhighlight", "source", "timeline", "pre", "poem"] {
-        v.push(re(&format!(r"(?is)<{t}\b[^>]*[^/>]>.*?</{t}\s*>|<{t}>.*?</{t}\s*>")));
+    for t in [
+        "nowiki",
+        "ref",
+        "gallery",
+        "math",
+        "blockquote",
+        "syntaxhighlight",
+        "source",
+        "timeline",
+        "pre",
+        "poem",
+    ] {
+        v.push(re(&format!(
+            r"(?is)<{t}\b[^>]*[^/>]>.*?</{t}\s*>|<{t}>.*?</{t}\s*>"
+        )));
     }
     v
 });
-static QUOTES: LazyLock<Regex> = LazyLock::new(|| re(r#""[^"\n]{1,400}"|“[^”\n]{1,400}”|„[^”“\n]{1,400}[”“]|«[^»\n]{1,400}»"#));
+static QUOTES: LazyLock<Regex> =
+    LazyLock::new(|| re(r#""[^"\n]{1,400}"|“[^”\n]{1,400}”|„[^”“\n]{1,400}[”“]|«[^»\n]{1,400}»"#));
 static FUTURE: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?i)\b(?:zal|zullen|gaat|gaan|moet|moeten|verwacht|gepland|voorzien)\b[^.\n]{0,90}?\b((?:19|20)\d\d)\b")
+    re(
+        r"(?i)\b(?:zal|zullen|gaat|gaan|moet|moeten|verwacht|gepland|voorzien)\b[^.\n]{0,90}?\b((?:19|20)\d\d)\b",
+    )
 });
-static SHARED: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)\b(?:anno|stand van|stand per|situatie in|cijfers van)\s+(?:\w+\s+)?((?:19|20)\d\d)\b"));
+static SHARED: LazyLock<Regex> = LazyLock::new(|| {
+    re(r"(?i)\b(?:anno|stand van|stand per|situatie in|cijfers van)\s+(?:\w+\s+)?((?:19|20)\d\d)\b")
+});
 static YEAR: LazyLock<Regex> = LazyLock::new(|| re(r"\b(?:19|20)\d\d\b"));
 
 static CODE: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     let mut v = vec![re(r"(?s)<!--.*?-->")];
-    for t in ["nowiki", "math", "syntaxhighlight", "source", "timeline", "pre", "templatedata", "score", "chem", "ce", "hiero", "imagemap", "inputbox", "maplink", "mapframe", "graph"] {
+    for t in [
+        "nowiki",
+        "math",
+        "syntaxhighlight",
+        "source",
+        "timeline",
+        "pre",
+        "templatedata",
+        "score",
+        "chem",
+        "ce",
+        "hiero",
+        "imagemap",
+        "inputbox",
+        "maplink",
+        "mapframe",
+        "graph",
+    ] {
         v.push(re(&format!(r"(?is)<{t}(?:\s[^>]*[^/>])?>.*?</{t}\s*>")));
     }
     v
@@ -72,7 +116,12 @@ pub fn extra_media(names: Vec<String>) {
 }
 
 pub fn is_redirect(t: &str) -> bool {
-    let l: String = t.trim_start().chars().take(15).flat_map(char::to_lowercase).collect();
+    let l: String = t
+        .trim_start()
+        .chars()
+        .take(15)
+        .flat_map(char::to_lowercase)
+        .collect();
     l.starts_with("#doorverwijzing") || l.starts_with("#redirect")
 }
 pub fn blocked(t: &str) -> bool {
@@ -80,12 +129,16 @@ pub fn blocked(t: &str) -> bool {
 }
 fn no_bots(t: &str) -> bool {
     let l = t.to_lowercase();
-    ["{{nobots", "{{bots|deny=", "{{bots |deny="].iter().any(|p| l.contains(p))
+    ["{{nobots", "{{bots|deny=", "{{bots |deny="]
+        .iter()
+        .any(|p| l.contains(p))
 }
 /// The same, for whoever may ignore {{nobots}}: a page somebody is working on is still left alone.
 pub fn in_use(t: &str) -> bool {
     let l = t.to_lowercase();
-    ["{{meebezig", "{{mee bezig", "{{in use}}", "{{inuse}}"].iter().any(|p| l.contains(p))
+    ["{{meebezig", "{{mee bezig", "{{in use}}", "{{inuse}}"]
+        .iter()
+        .any(|p| l.contains(p))
 }
 
 pub fn mask(t: &str) -> Vec<bool> {
@@ -103,7 +156,9 @@ pub fn mask(t: &str) -> Vec<bool> {
     // Only the outermost ones, filled in at the end: filling every level of deep nesting takes long.
     let mut outer: Vec<std::ops::Range<usize>> = vec![];
     let mut hide = |s: usize, e: usize| {
-        while outer.last().is_some_and(|o| o.start > s) { outer.pop(); }
+        while outer.last().is_some_and(|o| o.start > s) {
+            outer.pop();
+        }
         outer.push(s..e);
     };
     let mut i = 0;
@@ -113,11 +168,35 @@ pub fn mask(t: &str) -> Vec<bool> {
             continue;
         }
         match (b[i], b[i + 1]) {
-            (b'{', b'{') => { batch.push((b'{', i)); i += 2; }
-            (b'{', b'|') => { batch.push((b'|', i)); i += 2; }
+            (b'{', b'{') => {
+                batch.push((b'{', i));
+                i += 2;
+            }
+            (b'{', b'|') => {
+                batch.push((b'|', i));
+                i += 2;
+            }
             (b'[', b'[') => {
-                let heading: String = t[i + 2..].chars().take(12).collect::<String>().to_lowercase();
-                let media = ["bestand:", "file:", "afbeelding:", "image:", "categorie:", "category:"].iter().any(|p| heading.trim_start().starts_with(p)) || MEDIA.with(|m| m.borrow().iter().any(|p| heading.trim_start().starts_with(p.as_str())));
+                let heading: String = t[i + 2..]
+                    .chars()
+                    .take(12)
+                    .collect::<String>()
+                    .to_lowercase();
+                let media = [
+                    "bestand:",
+                    "file:",
+                    "afbeelding:",
+                    "image:",
+                    "categorie:",
+                    "category:",
+                ]
+                .iter()
+                .any(|p| heading.trim_start().starts_with(p))
+                    || MEDIA.with(|m| {
+                        m.borrow()
+                            .iter()
+                            .any(|p| heading.trim_start().starts_with(p.as_str()))
+                    });
                 batch.push((if media { b'F' } else { b'[' }, i));
                 i += 2;
             }
@@ -146,23 +225,36 @@ pub fn mask(t: &str) -> Vec<bool> {
 }
 
 const ABBREVIATIONS: &[&str] = &[
-    "bijv", "bv", "ca", "dr", "drs", "ir", "ing", "mr", "prof", "enz", "etc", "nr", "blz", "st", "resp", "incl", "excl",
-    "max", "min", "mln", "mld", "vgl", "zgn", "jl", "sr", "jr", "nl", "circa", "o.a", "m.b.t", "t.o.v", "d.w.z", "a.d", "i.p.v", "m.a.w", "t/m",
-    "jan", "feb", "mrt", "apr", "aug", "sept", "okt", "nov", "dec",
+    "bijv", "bv", "ca", "dr", "drs", "ir", "ing", "mr", "prof", "enz", "etc", "nr", "blz", "st",
+    "resp", "incl", "excl", "max", "min", "mln", "mld", "vgl", "zgn", "jl", "sr", "jr", "nl",
+    "circa", "o.a", "m.b.t", "t.o.v", "d.w.z", "a.d", "i.p.v", "m.a.w", "t/m", "jan", "feb", "mrt",
+    "apr", "aug", "sept", "okt", "nov", "dec",
 ];
 
 fn is_abbreviation(before: &str) -> bool {
     // Eight characters are too long for an abbreviation already.
-    let near = before.char_indices().nth_back(7).map_or(before, |(i, _)| &before[i..]);
-    let w = near.rsplit(|c: char| c.is_whitespace() || "([|'".contains(c)).next().unwrap_or("").to_lowercase();
-    w.chars().count() == 1 && w.chars().all(char::is_alphabetic) || ABBREVIATIONS.contains(&w.as_str()) || (w.contains('.') && w.len() <= 7 && !w.chars().any(|c| c.is_ascii_digit()))
+    let near = before
+        .char_indices()
+        .nth_back(7)
+        .map_or(before, |(i, _)| &before[i..]);
+    let w = near
+        .rsplit(|c: char| c.is_whitespace() || "([|'".contains(c))
+        .next()
+        .unwrap_or("")
+        .to_lowercase();
+    w.chars().count() == 1 && w.chars().all(char::is_alphabetic)
+        || ABBREVIATIONS.contains(&w.as_str())
+        || (w.contains('.') && w.len() <= 7 && !w.chars().any(|c| c.is_ascii_digit()))
 }
 
 /// Boundaries of sentences within one line, in bytes of the full text.
 fn sentences(t: &str, m: &[bool], from: usize, until: usize) -> Vec<(usize, usize)> {
     let mut out = vec![];
     let mut begin = from;
-    let cs: Vec<(usize, char)> = t[from..until].char_indices().map(|(i, c)| (i + from, c)).collect();
+    let cs: Vec<(usize, char)> = t[from..until]
+        .char_indices()
+        .map(|(i, c)| (i + from, c))
+        .collect();
     let mut k = 0;
     while k < cs.len() {
         let (i, c) = cs[k];
@@ -177,10 +269,14 @@ fn sentences(t: &str, m: &[bool], from: usize, until: usize) -> Vec<(usize, usiz
         let end = cs.get(j).map_or(until, |x| x.0);
         let ok = match cs.get(j) {
             None => true,
-            Some((_, w)) if w.is_whitespace() => match cs[j..].iter().find(|x| !x.1.is_whitespace()) {
-                None => true,
-                Some((p, n)) => m[*p] || n.is_uppercase() || n.is_ascii_digit() || "['\"“„(".contains(*n),
-            },
+            Some((_, w)) if w.is_whitespace() => {
+                match cs[j..].iter().find(|x| !x.1.is_whitespace()) {
+                    None => true,
+                    Some((p, n)) => {
+                        m[*p] || n.is_uppercase() || n.is_ascii_digit() || "['\"“„(".contains(*n)
+                    }
+                }
+            }
             _ => false,
         };
         if ok {
@@ -217,9 +313,18 @@ fn anchor(sentence: &str, a: usize, b: usize) -> String {
     let before = normal(&sentence[..a]);
     let after = normal(&sentence[b..]);
     let v: Vec<&str> = before.split(' ').filter(|x| !x.is_empty()).collect();
-    let mut w: Vec<String> = v[v.len().saturating_sub(3)..].iter().map(|x| x.to_string()).collect();
+    let mut w: Vec<String> = v[v.len().saturating_sub(3)..]
+        .iter()
+        .map(|x| x.to_string())
+        .collect();
     w.push(normal(&sentence[a..b]));
-    w.extend(after.split(' ').filter(|x| !x.is_empty()).take(3).map(String::from));
+    w.extend(
+        after
+            .split(' ')
+            .filter(|x| !x.is_empty())
+            .take(3)
+            .map(String::from),
+    );
     w.join(" ")
 }
 
@@ -232,11 +337,20 @@ pub fn find(text: &str, words: &[String], year_now: i32) -> Vec<Find> {
         return vec![];
     }
     let mut m = mask(text);
-    let alt: Vec<String> = words.iter().map(|w| w.trim()).filter(|w| !w.is_empty()).map(regex::escape).collect();
+    let alt: Vec<String> = words
+        .iter()
+        .map(|w| w.trim())
+        .filter(|w| !w.is_empty())
+        .map(regex::escape)
+        .collect();
     // The same words for every page of a dump: building this takes longer than reading a page.
     thread_local! { static WORD: std::cell::RefCell<Option<Regex>> = const { std::cell::RefCell::new(None) }; }
     let source = format!(r"(?i)\b(?:{})\b", alt.join("|"));
-    let word = (!alt.is_empty()).then(|| WORD.take().filter(|w| w.as_str() == source).unwrap_or_else(|| re(&source)));
+    let word = (!alt.is_empty()).then(|| {
+        WORD.take()
+            .filter(|w| w.as_str() == source)
+            .unwrap_or_else(|| re(&source))
+    });
     for x in QUOTES.find_iter(text) {
         // Only literal quotes; HTML attributes are already inside a block.
         m[x.range()].fill(true);
@@ -281,13 +395,22 @@ pub fn find(text: &str, words: &[String], year_now: i32) -> Vec<Find> {
             if let Some(w) = &word {
                 for g in w.find_iter(sentence) {
                     if clear(g.start()) {
-                        let old = YEAR.find_iter(sentence).any(|x| clear(x.start()) && x.as_str().parse::<i32>().unwrap_or(9999) <= year_now - 5);
+                        let old = YEAR.find_iter(sentence).any(|x| {
+                            clear(x.start())
+                                && x.as_str().parse::<i32>().unwrap_or(9999) <= year_now - 5
+                        });
                         take(if old { 65 } else { 50 }, g.start(), g.end());
                     }
                 }
             }
             if let Some((score, x, y)) = best {
-                out.push(Find { sentence: sentence.into(), paragraph: r.into(), signal: sentence[x..y].into(), anchor: anchor(sentence, x, y), score });
+                out.push(Find {
+                    sentence: sentence.into(),
+                    paragraph: r.into(),
+                    signal: sentence[x..y].into(),
+                    anchor: anchor(sentence, x, y),
+                    score,
+                });
             }
         }
     }
@@ -299,7 +422,14 @@ pub fn find(text: &str, words: &[String], year_now: i32) -> Vec<Find> {
 mod tests {
     use super::*;
     fn z(t: &str) -> Vec<Find> {
-        find(t, &FALLBACK_WORDS.iter().map(|s| s.to_string()).collect::<Vec<_>>(), 2026)
+        find(
+            t,
+            &FALLBACK_WORDS
+                .iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>(),
+            2026,
+        )
     }
 
     #[test]
@@ -311,7 +441,10 @@ mod tests {
     }
     #[test]
     fn future_in_past() {
-        assert_eq!(z("De tramlijn zal naar verwachting in 2009 geopend worden.")[0].score, 90);
+        assert_eq!(
+            z("De tramlijn zal naar verwachting in 2009 geopend worden.")[0].score,
+            90
+        );
         assert!(z("De tramlijn zal naar verwachting in 2031 geopend worden.").is_empty());
     }
     #[test]
@@ -331,11 +464,21 @@ mod tests {
     #[test]
     fn abbreviations_do_not_split() {
         let v = z("Het telt momenteel ca. 40 winkels, o.a. in Gent. En verder niets.");
-        assert_eq!(v[0].sentence, "Het telt momenteel ca. 40 winkels, o.a. in Gent.");
+        assert_eq!(
+            v[0].sentence,
+            "Het telt momenteel ca. 40 winkels, o.a. in Gent."
+        );
     }
     #[test]
     fn broken_wikitext_never_panics() {
-        for t in ["{{", "[[Bestand:é", "é.", "<ref>momenteel", "}} |} ]] momenteel iets met een ë en genoeg tekst…", ""] {
+        for t in [
+            "{{",
+            "[[Bestand:é",
+            "é.",
+            "<ref>momenteel",
+            "}} |} ]] momenteel iets met een ë en genoeg tekst…",
+            "",
+        ] {
             z(t);
         }
     }

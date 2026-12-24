@@ -5,9 +5,18 @@ use std::ops::Range;
 fn same(a: &[&str], b: &[&str]) -> Option<Vec<Option<usize>>> {
     let mut out = vec![None; a.len()];
     let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-    let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x == y).count();
-    for (i, o) in out.iter_mut().enumerate().take(head) { *o = Some(i) }
-    for k in 1..=tail { out[a.len() - k] = Some(b.len() - k) }
+    let tail = a[head..]
+        .iter()
+        .rev()
+        .zip(b[head..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    for (i, o) in out.iter_mut().enumerate().take(head) {
+        *o = Some(i)
+    }
+    for k in 1..=tail {
+        out[a.len() - k] = Some(b.len() - k)
+    }
     let (a, b) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
     let (n, m) = (a.len() as isize, b.len() as isize);
     if n == 0 || m == 0 {
@@ -24,8 +33,14 @@ fn same(a: &[&str], b: &[&str]) -> Option<Vec<Option<usize>>> {
         trace.push(v[(mid - d - 1) as usize..=(mid + d + 1) as usize].to_vec());
         for k in (-d..=d).step_by(2) {
             let at = (mid + k) as usize;
-            let mut x = if k == -d || (k != d && v[at - 1] < v[at + 1]) { v[at + 1] } else { v[at - 1] + 1 };
-            while x < n && x - k < m && x - k >= 0 && a[x as usize] == b[(x - k) as usize] { x += 1 }
+            let mut x = if k == -d || (k != d && v[at - 1] < v[at + 1]) {
+                v[at + 1]
+            } else {
+                v[at - 1] + 1
+            };
+            while x < n && x - k < m && x - k >= 0 && a[x as usize] == b[(x - k) as usize] {
+                x += 1
+            }
             v[at] = x;
             if x >= n && x - k >= m {
                 found = Some(d);
@@ -38,8 +53,16 @@ fn same(a: &[&str], b: &[&str]) -> Option<Vec<Option<usize>>> {
         let old = &trace[d as usize];
         let get = |k: isize| old[(k + d + 1) as usize];
         let k = x - y;
-        let from = if k == -d || (k != d && get(k - 1) < get(k + 1)) { k + 1 } else { k - 1 };
-        let (px, py) = if d == 0 { (0, 0) } else { (get(from), get(from) - from) };
+        let from = if k == -d || (k != d && get(k - 1) < get(k + 1)) {
+            k + 1
+        } else {
+            k - 1
+        };
+        let (px, py) = if d == 0 {
+            (0, 0)
+        } else {
+            (get(from), get(from) - from)
+        };
         while x > px && y > py && x > 0 && y > 0 && a[x as usize - 1] == b[y as usize - 1] {
             x -= 1;
             y -= 1;
@@ -62,7 +85,9 @@ fn words(t: &str) -> Vec<&str> {
         }
         last = w;
     }
-    if begin < t.len() { v.push(&t[begin..]) }
+    if begin < t.len() {
+        v.push(&t[begin..])
+    }
     v
 }
 
@@ -71,7 +96,9 @@ fn join(base: &[&str], mine: &[&str], theirs: &[&str], by_word: bool) -> Option<
     // Stretches that are the same in all three.
     let mut runs: Vec<(Range<usize>, usize, usize)> = vec![];
     for i in 0..base.len() {
-        let (Some(a), Some(b)) = (m[i], t[i]) else { continue };
+        let (Some(a), Some(b)) = (m[i], t[i]) else {
+            continue;
+        };
         match runs.last_mut() {
             Some((r, x, y)) if r.end == i && *x + r.len() == a && *y + r.len() == b => r.end += 1,
             _ => runs.push((i..i + 1, a, b)),
@@ -79,13 +106,23 @@ fn join(base: &[&str], mine: &[&str], theirs: &[&str], by_word: bool) -> Option<
     }
     if by_word {
         // A few words in between are not enough to call it another place in the sentence.
-        runs.retain(|(r, x, y)| r.len() >= 8 || (r.start == 0 && *x == 0 && *y == 0) || (r.end == base.len() && *x + r.len() == mine.len() && *y + r.len() == theirs.len()));
+        runs.retain(|(r, x, y)| {
+            r.len() >= 8
+                || (r.start == 0 && *x == 0 && *y == 0)
+                || (r.end == base.len()
+                    && *x + r.len() == mine.len()
+                    && *y + r.len() == theirs.len())
+        });
     }
     runs.push((base.len()..base.len(), mine.len(), theirs.len()));
     let mut out = String::new();
     let (mut b, mut x, mut y) = (0, 0, 0);
     for (r, rx, ry) in runs {
-        let (was, own, other) = (base[b..r.start].concat(), mine[x..rx].concat(), theirs[y..ry].concat());
+        let (was, own, other) = (
+            base[b..r.start].concat(),
+            mine[x..rx].concat(),
+            theirs[y..ry].concat(),
+        );
         if own == was || own == other {
             out.push_str(&other);
         } else if other == was {
@@ -116,16 +153,54 @@ mod tests {
         let m = |a: &str, b: &str| merge(base, a, b);
         assert_eq!(m(&base.replace("Een.", "Eén."), &base.replace("Vier.", "Vier.\nVijf.")).unwrap(), "Eén.\nTwee is een lange zin over de stad Gent, waar altijd veel te doen is.\nDrie.\nVier.\nVijf.");
         // The same paragraph, far enough apart.
-        assert_eq!(m(&base.replace("Twee is", "Twee was"), &base.replace("doen is", "beleven is")).unwrap(), base.replace("Twee is", "Twee was").replace("doen is", "beleven is"));
+        assert_eq!(
+            m(
+                &base.replace("Twee is", "Twee was"),
+                &base.replace("doen is", "beleven is")
+            )
+            .unwrap(),
+            base.replace("Twee is", "Twee was")
+                .replace("doen is", "beleven is")
+        );
         // The same words, or right next to them.
-        assert_eq!(m(&base.replace("stad Gent", "stad Brugge"), &base.replace("stad Gent", "stad Aalst")), None);
-        assert_eq!(m(&base.replace("de stad", "een stad"), &base.replace("Gent,", "Aalst,")), None);
-        assert_eq!(m(&format!("{base}\nVan mij."), &format!("{base}\nVan een ander.")), None);
+        assert_eq!(
+            m(
+                &base.replace("stad Gent", "stad Brugge"),
+                &base.replace("stad Gent", "stad Aalst")
+            ),
+            None
+        );
+        assert_eq!(
+            m(
+                &base.replace("de stad", "een stad"),
+                &base.replace("Gent,", "Aalst,")
+            ),
+            None
+        );
+        assert_eq!(
+            m(
+                &format!("{base}\nVan mij."),
+                &format!("{base}\nVan een ander.")
+            ),
+            None
+        );
         // The same edit twice, a removed line, and nothing changed.
-        assert_eq!(m(&base.replace("Drie.", "3."), &base.replace("Drie.", "3.")).unwrap(), base.replace("Drie.", "3."));
-        assert_eq!(m(&base.replace("Een.\n", ""), &base.replace("Vier.", "4.")).unwrap(), base.replace("Een.\n", "").replace("Vier.", "4."));
+        assert_eq!(
+            m(&base.replace("Drie.", "3."), &base.replace("Drie.", "3.")).unwrap(),
+            base.replace("Drie.", "3.")
+        );
+        assert_eq!(
+            m(&base.replace("Een.\n", ""), &base.replace("Vier.", "4.")).unwrap(),
+            base.replace("Een.\n", "").replace("Vier.", "4.")
+        );
         assert_eq!(m(base, "Heel iets anders.").unwrap(), "Heel iets anders.");
-        assert_eq!(m(&base.replace("Drie.", ""), &base.replace("Drie.", "Drie en meer.")), None);
+        assert_eq!(
+            m(
+                &base.replace("Drie.", ""),
+                &base.replace("Drie.", "Drie en meer.")
+            ),
+            None
+        );
         assert_eq!(merge("", "a", "b"), None);
     }
 }

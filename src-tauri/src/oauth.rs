@@ -29,24 +29,45 @@ pub fn is(login: &str) -> bool {
 /// The client ID to use: your own, or else that of the app. Empty means that logging in through the browser is not possible yet.
 pub fn client(i: &Settings) -> String {
     let own = i.oauth_client.trim();
-    if own.is_empty() { CLIENT_ID.into() } else { own.into() }
+    if own.is_empty() {
+        CLIENT_ID.into()
+    } else {
+        own.into()
+    }
 }
 
 /// Where the wiki handles permissions. All Wikimedia wikis do that together on Meta-Wiki.
 pub fn base(api: &str) -> Res<String> {
     let u = Url::parse(api).map_err(|_| "Invalid API address")?;
     let host = u.host_str().unwrap_or("");
-    let ours = ["wikipedia.org", "wikimedia.org", "wikidata.org", "wiktionary.org", "wikiquote.org", "wikibooks.org", "wikisource.org", "wikinews.org", "wikivoyage.org", "wikiversity.org"];
-    if ours.iter().any(|d| host == *d || host.ends_with(&format!(".{d}"))) {
+    let ours = [
+        "wikipedia.org",
+        "wikimedia.org",
+        "wikidata.org",
+        "wiktionary.org",
+        "wikiquote.org",
+        "wikibooks.org",
+        "wikisource.org",
+        "wikinews.org",
+        "wikivoyage.org",
+        "wikiversity.org",
+    ];
+    if ours
+        .iter()
+        .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+    {
         return Ok("https://meta.wikimedia.org/w/rest.php".into());
     }
-    api.strip_suffix("api.php").map(|a| format!("{a}rest.php")).ok_or("Invalid API address".into())
+    api.strip_suffix("api.php")
+        .map(|a| format!("{a}rest.php"))
+        .ok_or("Invalid API address".into())
 }
 
 /// The form on Meta-Wiki to register an app, with everything filled in that an address can fill in.
 /// The permissions are a table, which the wiki only reads from a sent form: Settings lists them.
 pub fn register(api: &str) -> Res<Url> {
-    let mut u = Url::parse(&base(api)?.replace("rest.php", "index.php")).map_err(|_| "Invalid API address")?;
+    let mut u = Url::parse(&base(api)?.replace("rest.php", "index.php"))
+        .map_err(|_| "Invalid API address")?;
     u.query_pairs_mut()
         .append_pair("title", "Special:OAuthConsumerRegistration/propose/oauth2")
         .append_pair("wpname", "WikiManitas")
@@ -96,28 +117,61 @@ pub struct Attempt {
 impl Attempt {
     pub async fn new(base: &str, client: &str) -> Res<Self> {
         if client.is_empty() {
-            return Err("Logging in through the browser is not available yet. Use a bot password.".into());
+            return Err(
+                "Logging in through the browser is not available yet. Use a bot password.".into(),
+            );
         }
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| format!("The app cannot receive the answer of the browser: {e}"))?;
+        let listener = TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .map_err(|e| format!("The app cannot receive the answer of the browser: {e}"))?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
-        Ok(Self { listener, base: base.into(), client: client.into(), redirect: format!("http://127.0.0.1:{port}{PATH}"), state: random()?, verifier: random()? })
+        Ok(Self {
+            listener,
+            base: base.into(),
+            client: client.into(),
+            redirect: format!("http://127.0.0.1:{port}{PATH}"),
+            state: random()?,
+            verifier: random()?,
+        })
     }
     /// The page to open in the browser.
     pub fn address(&self) -> Res<Url> {
-        let q = [("response_type", "code"), ("client_id", self.client.as_str()), ("redirect_uri", &self.redirect), ("state", &self.state), ("code_challenge", &challenge(&self.verifier)), ("code_challenge_method", "S256")];
-        Url::parse_with_params(&format!("{}/oauth2/authorize", self.base), q).map_err(|e| e.to_string())
+        let q = [
+            ("response_type", "code"),
+            ("client_id", self.client.as_str()),
+            ("redirect_uri", &self.redirect),
+            ("state", &self.state),
+            ("code_challenge", &challenge(&self.verifier)),
+            ("code_challenge_method", "S256"),
+        ];
+        Url::parse_with_params(&format!("{}/oauth2/authorize", self.base), q)
+            .map_err(|e| e.to_string())
     }
     /// Waits for the browser. `ready` and `failed` are what you then read there.
     pub async fn wait(self, ready: &str, failed: &str) -> Res<(Permission, Token)> {
-        let code = tokio::time::timeout(PATIENCE, self.code(ready, failed)).await.map_err(|_| "You did not give permission in the browser in time. Try again.")??;
-        let form = [("grant_type", "authorization_code"), ("client_id", self.client.as_str()), ("redirect_uri", &self.redirect), ("code", &code), ("code_verifier", &self.verifier)];
+        let code = tokio::time::timeout(PATIENCE, self.code(ready, failed))
+            .await
+            .map_err(|_| "You did not give permission in the browser in time. Try again.")??;
+        let form = [
+            ("grant_type", "authorization_code"),
+            ("client_id", self.client.as_str()),
+            ("redirect_uri", &self.redirect),
+            ("code", &code),
+            ("code_verifier", &self.verifier),
+        ];
         exchange(&self.base, &self.client, &form).await
     }
     async fn code(&self, ready: &str, failed: &str) -> Res<String> {
         loop {
-            let Ok((mut c, _)) = self.listener.accept().await else { continue };
+            let Ok((mut c, _)) = self.listener.accept().await else {
+                continue;
+            };
             // A browser also opens connections it does not use; those must not hold up the real one.
-            let Ok(Some(line)) = tokio::time::timeout(Duration::from_secs(2), first_line(&mut c)).await else { continue };
+            let Ok(Some(line)) =
+                tokio::time::timeout(Duration::from_secs(2), first_line(&mut c)).await
+            else {
+                continue;
+            };
             let answer = self.read(&line);
             let (status, text) = match &answer {
                 None => ("404 Not Found", ""),
@@ -135,9 +189,15 @@ impl Attempt {
     /// The code from the first line of the request. `None` if it is not the answer to this attempt.
     fn read(&self, line: &str) -> Option<Res<String>> {
         let mut w = line.split(' ');
-        let (Some("GET"), Some(path)) = (w.next(), w.next()) else { return None };
+        let (Some("GET"), Some(path)) = (w.next(), w.next()) else {
+            return None;
+        };
         let u = Url::parse("http://127.0.0.1").ok()?.join(path).ok()?;
-        let q = |k: &str| u.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.into_owned());
+        let q = |k: &str| {
+            u.query_pairs()
+                .find(|(a, _)| a == k)
+                .map(|(_, v)| v.into_owned())
+        };
         // Another program or website could send a code of its own here; only this attempt knows the state.
         if u.path() != PATH || q("state")? != self.state {
             return None;
@@ -145,7 +205,13 @@ impl Attempt {
         Some(match (q("code"), q("error").as_deref()) {
             (Some(c), None) => Ok(c),
             (_, Some("access_denied")) => Err("You did not give permission in the browser.".into()),
-            (_, e) => Err(format!("Login failed: {}", q("error_description").as_deref().or(e).unwrap_or("unknown reason"))),
+            (_, e) => Err(format!(
+                "Login failed: {}",
+                q("error_description")
+                    .as_deref()
+                    .or(e)
+                    .unwrap_or("unknown reason")
+            )),
         })
     }
 }
@@ -160,13 +226,26 @@ async fn first_line(c: &mut tokio::net::TcpStream) -> Option<String> {
             return None;
         }
     }
-    String::from_utf8_lossy(&all).lines().next().map(String::from)
+    String::from_utf8_lossy(&all)
+        .lines()
+        .next()
+        .map(String::from)
 }
 
 async fn exchange(base: &str, client: &str, form: &[(&str, &str)]) -> Res<(Permission, Token)> {
     // No redirects: the code and the refresh token go to this one address only.
-    let http = reqwest::Client::builder().user_agent(concat!("WikiManitas/", env!("CARGO_PKG_VERSION"))).redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(60)).build().map_err(|e| e.to_string())?;
-    let r = http.post(format!("{base}/oauth2/access_token")).form(form).send().await.map_err(crate::wiki::unreachable)?;
+    let http = reqwest::Client::builder()
+        .user_agent(concat!("WikiManitas/", env!("CARGO_PKG_VERSION")))
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let r = http
+        .post(format!("{base}/oauth2/access_token"))
+        .form(form)
+        .send()
+        .await
+        .map_err(crate::wiki::unreachable)?;
     let status = r.status();
     let v: Value = r.json().await.unwrap_or_default();
     let t = |k: &str| v[k].as_str().filter(|s| !s.is_empty()).map(String::from);
@@ -174,7 +253,17 @@ async fn exchange(base: &str, client: &str, form: &[(&str, &str)]) -> Res<(Permi
         let refresh = t("refresh_token").ok_or("Wikipedia only gave permission for a short time. The app has to be registered with refresh tokens.")?;
         let seconds = v["expires_in"].as_u64().unwrap_or(3600);
         // A bit early, so that it does not expire halfway through an edit.
-        return Ok((Permission { base: base.into(), client: client.into(), refresh }, Token { access, until: Instant::now() + Duration::from_secs(seconds.saturating_sub(120)) }));
+        return Ok((
+            Permission {
+                base: base.into(),
+                client: client.into(),
+                refresh,
+            },
+            Token {
+                access,
+                until: Instant::now() + Duration::from_secs(seconds.saturating_sub(120)),
+            },
+        ));
     }
     if status.is_server_error() || status.as_u16() == 429 {
         return Err(format!("Wikipedia returned HTTP {status}"));
@@ -183,13 +272,28 @@ async fn exchange(base: &str, client: &str, form: &[(&str, &str)]) -> Res<(Permi
     if form[0].1 == "refresh_token" && matches!(v["error"].as_str(), Some("invalid_grant")) {
         return Err(EXPIRED.into());
     }
-    Err(format!("Login failed: {}", t("error_description").or(t("message")).or(t("error")).unwrap_or_else(|| format!("HTTP {status}"))))
+    Err(format!(
+        "Login failed: {}",
+        t("error_description")
+            .or(t("message"))
+            .or(t("error"))
+            .unwrap_or_else(|| format!("HTTP {status}"))
+    ))
 }
 pub const EXPIRED: &str = "Your permission has expired or was withdrawn. Log in again.";
 
 /// A new access token. The old refresh token may then no longer work, so store the new one at once.
 pub async fn renew(p: &Permission) -> Res<(Permission, Token)> {
-    exchange(&p.base, &p.client, &[("grant_type", "refresh_token"), ("client_id", &p.client), ("refresh_token", &p.refresh)]).await
+    exchange(
+        &p.base,
+        &p.client,
+        &[
+            ("grant_type", "refresh_token"),
+            ("client_id", &p.client),
+            ("refresh_token", &p.refresh),
+        ],
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -199,25 +303,50 @@ mod tests {
     #[test]
     fn the_challenge_follows_the_standard() {
         // The example in RFC 7636, appendix B.
-        assert_eq!(challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+        assert_eq!(
+            challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
         assert!(random().unwrap().len() == 43 && random().unwrap() != random().unwrap());
     }
     #[test]
     fn the_registration_form_is_filled_in() {
         let u = register("https://nl.wikipedia.org/w/api.php").unwrap();
         let q: std::collections::HashMap<_, _> = u.query_pairs().into_owned().collect();
-        assert!(u.as_str().starts_with("https://meta.wikimedia.org/w/index.php?title=Special"));
-        assert_eq!((q["wpcallbackUrl"].as_str(), q["wpoauth2IsConfidential"].as_str()), ("http://127.0.0.1/wikimanitas", "0"));
+        assert!(u
+            .as_str()
+            .starts_with("https://meta.wikimedia.org/w/index.php?title=Special"));
+        assert_eq!(
+            (
+                q["wpcallbackUrl"].as_str(),
+                q["wpoauth2IsConfidential"].as_str()
+            ),
+            ("http://127.0.0.1/wikimanitas", "0")
+        );
         // This would make the wiki treat opening the form as sending it.
         assert!(!q.contains_key("wpFormIdentifier") && !q.contains_key("wpEditToken"));
     }
     #[test]
     fn wikimedia_wikis_share_meta() {
-        for h in ["nl.wikipedia.org", "www.wikidata.org", "commons.wikimedia.org", "nl.wiktionary.org"] {
-            assert_eq!(base(&format!("https://{h}/w/api.php")).unwrap(), "https://meta.wikimedia.org/w/rest.php");
+        for h in [
+            "nl.wikipedia.org",
+            "www.wikidata.org",
+            "commons.wikimedia.org",
+            "nl.wiktionary.org",
+        ] {
+            assert_eq!(
+                base(&format!("https://{h}/w/api.php")).unwrap(),
+                "https://meta.wikimedia.org/w/rest.php"
+            );
         }
-        assert_eq!(base("https://wiki.example/w/api.php").unwrap(), "https://wiki.example/w/rest.php");
-        assert_eq!(base("https://notwikipedia.org/w/api.php").unwrap(), "https://notwikipedia.org/w/rest.php");
+        assert_eq!(
+            base("https://wiki.example/w/api.php").unwrap(),
+            "https://wiki.example/w/rest.php"
+        );
+        assert_eq!(
+            base("https://notwikipedia.org/w/api.php").unwrap(),
+            "https://notwikipedia.org/w/rest.php"
+        );
         assert!(base("https://wiki.example/other").is_err());
     }
     #[test]
@@ -228,28 +357,43 @@ mod tests {
     }
 
     /// A wiki that answers the given requests in order, and returns what it was asked.
-    async fn wiki(answers: Vec<(&'static str, &'static str)>) -> (String, tokio::task::JoinHandle<Vec<String>>) {
+    async fn wiki(
+        answers: Vec<(&'static str, &'static str)>,
+    ) -> (String, tokio::task::JoinHandle<Vec<String>>) {
         let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}/w/rest.php", l.local_addr().unwrap());
-        (address, tokio::spawn(async move {
-            let mut out = vec![];
-            for (status, body) in answers {
-                let (mut c, _) = l.accept().await.unwrap();
-                let mut all = vec![];
-                let mut b = [0u8; 4096];
-                loop {
-                    let n = c.read(&mut b).await.unwrap();
-                    all.extend_from_slice(&b[..n]);
-                    let t = String::from_utf8_lossy(&all).to_string();
-                    if let Some((h, rest)) = t.split_once("\r\n\r\n") {
-                        let len = h.lines().find_map(|r| r.to_lowercase().strip_prefix("content-length: ").and_then(|x| x.parse::<usize>().ok())).unwrap_or(0);
-                        if rest.len() >= len { out.push(rest.to_string()); break; }
+        (
+            address,
+            tokio::spawn(async move {
+                let mut out = vec![];
+                for (status, body) in answers {
+                    let (mut c, _) = l.accept().await.unwrap();
+                    let mut all = vec![];
+                    let mut b = [0u8; 4096];
+                    loop {
+                        let n = c.read(&mut b).await.unwrap();
+                        all.extend_from_slice(&b[..n]);
+                        let t = String::from_utf8_lossy(&all).to_string();
+                        if let Some((h, rest)) = t.split_once("\r\n\r\n") {
+                            let len = h
+                                .lines()
+                                .find_map(|r| {
+                                    r.to_lowercase()
+                                        .strip_prefix("content-length: ")
+                                        .and_then(|x| x.parse::<usize>().ok())
+                                })
+                                .unwrap_or(0);
+                            if rest.len() >= len {
+                                out.push(rest.to_string());
+                                break;
+                            }
+                        }
                     }
+                    c.write_all(format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
                 }
-                c.write_all(format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes()).await.unwrap();
-            }
-            out
-        }))
+                out
+            }),
+        )
     }
     async fn visit(u: &str) -> String {
         reqwest::get(u).await.unwrap().text().await.unwrap()
@@ -257,40 +401,96 @@ mod tests {
 
     #[tokio::test]
     async fn the_browser_brings_the_code_back() {
-        let (base, served) = wiki(vec![("200 OK", r#"{"access_token":"A1","refresh_token":"R1","expires_in":14400}"#), ("200 OK", r#"{"access_token":"A2","refresh_token":"R2","expires_in":60}"#)]).await;
+        let (base, served) = wiki(vec![
+            (
+                "200 OK",
+                r#"{"access_token":"A1","refresh_token":"R1","expires_in":14400}"#,
+            ),
+            (
+                "200 OK",
+                r#"{"access_token":"A2","refresh_token":"R2","expires_in":60}"#,
+            ),
+        ])
+        .await;
         let a = Attempt::new(&base, "client").await.unwrap();
         let u = a.address().unwrap();
         let q: std::collections::HashMap<String, String> = u.query_pairs().into_owned().collect();
-        assert_eq!((q["client_id"].as_str(), q["code_challenge_method"].as_str()), ("client", "S256"));
-        let (to, state, sent) = (q["redirect_uri"].clone(), q["state"].clone(), q["code_challenge"].clone());
+        assert_eq!(
+            (q["client_id"].as_str(), q["code_challenge_method"].as_str()),
+            ("client", "S256")
+        );
+        let (to, state, sent) = (
+            q["redirect_uri"].clone(),
+            q["state"].clone(),
+            q["code_challenge"].clone(),
+        );
         let browser = tokio::spawn(async move {
             // A connection that says nothing, the icon, and somebody else's code do not count.
-            let _silent = tokio::net::TcpStream::connect(to.trim_start_matches("http://").trim_end_matches(PATH)).await.unwrap();
+            let _silent = tokio::net::TcpStream::connect(
+                to.trim_start_matches("http://").trim_end_matches(PATH),
+            )
+            .await
+            .unwrap();
             visit(&to.replace(PATH, "/favicon.ico")).await;
-            assert!(!visit(&format!("{to}?code=EVIL&state=other")).await.contains("Done"));
+            assert!(!visit(&format!("{to}?code=EVIL&state=other"))
+                .await
+                .contains("Done"));
             visit(&format!("{to}?code=C%2B1&state={state}")).await
         });
         let (p, t) = a.wait("Done <b>", "Not").await.unwrap();
         assert!(browser.await.unwrap().contains("Done &lt;b&gt;"));
-        assert_eq!((t.access.as_str(), t.valid(), p.refresh.as_str()), ("A1", true, "R1"));
+        assert_eq!(
+            (t.access.as_str(), t.valid(), p.refresh.as_str()),
+            ("A1", true, "R1")
+        );
         let (p, t) = renew(&p).await.unwrap();
         // It expires within the margin, so it is renewed again next time.
-        assert_eq!((t.access.as_str(), t.valid(), p.refresh.as_str()), ("A2", false, "R2"));
+        assert_eq!(
+            (t.access.as_str(), t.valid(), p.refresh.as_str()),
+            ("A2", false, "R2")
+        );
         let asked = served.await.unwrap();
-        let f: std::collections::HashMap<String, String> = url::form_urlencoded::parse(asked[0].as_bytes()).into_owned().collect();
-        assert_eq!((f["code"].as_str(), challenge(&f["code_verifier"])), ("C+1", sent));
+        let f: std::collections::HashMap<String, String> =
+            url::form_urlencoded::parse(asked[0].as_bytes())
+                .into_owned()
+                .collect();
+        assert_eq!(
+            (f["code"].as_str(), challenge(&f["code_verifier"])),
+            ("C+1", sent)
+        );
         assert!(!asked[0].contains("client_secret") && asked[1].contains("refresh_token=R1"));
     }
     #[tokio::test]
     async fn refusals_are_clear() {
-        let a = Attempt::new("http://127.0.0.1:1/w/rest.php", "client").await.unwrap();
+        let a = Attempt::new("http://127.0.0.1:1/w/rest.php", "client")
+            .await
+            .unwrap();
         let (to, state) = (a.redirect.clone(), a.state.clone());
-        let b = tokio::spawn(async move { visit(&format!("{to}?error=access_denied&state={state}")).await });
-        assert!(a.wait("Done", "Not").await.err().unwrap().contains("did not give permission"));
+        let b =
+            tokio::spawn(
+                async move { visit(&format!("{to}?error=access_denied&state={state}")).await },
+            );
+        assert!(a
+            .wait("Done", "Not")
+            .await
+            .err()
+            .unwrap()
+            .contains("did not give permission"));
         assert!(b.await.unwrap().contains("Not"));
         assert!(Attempt::new("https://x/w/rest.php", "").await.is_err());
-        let (base, _) = wiki(vec![("400 Bad Request", r#"{"error":"invalid_grant","message":"x"}"#), ("503 Service Unavailable", "")]).await;
-        let p = Permission { base, client: "c".into(), refresh: "r".into() };
+        let (base, _) = wiki(vec![
+            (
+                "400 Bad Request",
+                r#"{"error":"invalid_grant","message":"x"}"#,
+            ),
+            ("503 Service Unavailable", ""),
+        ])
+        .await;
+        let p = Permission {
+            base,
+            client: "c".into(),
+            refresh: "r".into(),
+        };
         assert_eq!(renew(&p).await.err().unwrap(), EXPIRED);
         // A failure of the server says nothing about the permission.
         assert!(renew(&p).await.err().unwrap().contains("503"));

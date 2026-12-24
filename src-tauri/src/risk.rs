@@ -1,6 +1,11 @@
 //! What can go wrong with the rules to find and replace. Only when the user asks for it; changes nothing.
 //! The AI judges, but the app does the counting: rules are tried on pages from the list, and what the AI claims is tried too.
-use crate::{rules::{self, Rule, Task}, wiki::Wiki, workbench::{fitting, inst}, AppState, Assistant, Res};
+use crate::{
+    rules::{self, Rule, Task},
+    wiki::Wiki,
+    workbench::{fitting, inst},
+    AppState, Assistant, Res,
+};
 use serde_json::{json, Value};
 use tauri::{AppHandle, State};
 
@@ -25,7 +30,12 @@ fn schema() -> Value {
 
 /// A task that only does this one rule.
 fn alone(t: &Task, r: &Rule) -> Task {
-    Task { rules: vec![r.clone()], protecting: t.protecting, spaces: t.spaces.clone(), ..Default::default() }
+    Task {
+        rules: vec![r.clone()],
+        protecting: t.protecting,
+        spaces: t.spaces.clone(),
+        ..Default::default()
+    }
 }
 fn run(t: &Task, r: &Rule, title: &str, text: &str) -> String {
     rules::apply(&alone(t, r), title, text, &[]).text
@@ -34,16 +44,32 @@ fn run(t: &Task, r: &Rule, title: &str, text: &str) -> String {
 /// The places that differ, with the text around them.
 fn places(old: &str, updated: &str) -> Vec<(String, String)> {
     let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), updated.lines().collect());
-    let pairs = if a.len() == b.len() { a.into_iter().zip(b).collect() } else { vec![(old, updated)] };
-    pairs.into_iter().filter(|(a, b)| a != b).map(|(a, b)| narrow(a, b)).collect()
+    let pairs = if a.len() == b.len() {
+        a.into_iter().zip(b).collect()
+    } else {
+        vec![(old, updated)]
+    };
+    pairs
+        .into_iter()
+        .filter(|(a, b)| a != b)
+        .map(|(a, b)| narrow(a, b))
+        .collect()
 }
 fn narrow(a: &str, b: &str) -> (String, String) {
     const AROUND: usize = 60;
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let front = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let back = a[front..].iter().rev().zip(b[front..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let back = a[front..]
+        .iter()
+        .rev()
+        .zip(b[front..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
     let cut = |v: &[char]| {
-        let (from, to) = (front.saturating_sub(AROUND), (v.len() - back + AROUND).min(v.len()));
+        let (from, to) = (
+            front.saturating_sub(AROUND),
+            (v.len() - back + AROUND).min(v.len()),
+        );
         rules::short(&v[from..to].iter().collect::<String>(), 400)
     };
     (cut(&a), cut(&b))
@@ -56,9 +82,21 @@ fn describe(r: &Rule) -> Value {
 
 /// The rule as the AI would write it, if it does what the AI says: the wrong cases stay as they are, and a good one still changes.
 fn safer(t: &Task, r: &Rule, v: &Value, wrong: &[&str], good: &[&str]) -> Option<Rule> {
-    let new = Rule { find: v["find"].as_str()?.into(), door: v["replace"].as_str()?.into(), regex: v["regex"].as_bool()?, casesensitive: v["case_sensitive"].as_bool()?, ..r.clone() };
-    let same = (&new.find, &new.door, new.regex, new.casesensitive) == (&r.find, &r.door, r.regex, r.casesensitive);
-    if r.find.is_empty() || new.find.is_empty() || same || !rules::errors(&new, 0).is_empty() || wrong.is_empty() {
+    let new = Rule {
+        find: v["find"].as_str()?.into(),
+        door: v["replace"].as_str()?.into(),
+        regex: v["regex"].as_bool()?,
+        casesensitive: v["case_sensitive"].as_bool()?,
+        ..r.clone()
+    };
+    let same = (&new.find, &new.door, new.regex, new.casesensitive)
+        == (&r.find, &r.door, r.regex, r.casesensitive);
+    if r.find.is_empty()
+        || new.find.is_empty()
+        || same
+        || !rules::errors(&new, 0).is_empty()
+        || wrong.is_empty()
+    {
         return None;
     }
     let changes = |x: &&str| run(t, &new, "Preview", x) != **x;
@@ -91,7 +129,12 @@ fn judged(t: &Task, tried: &[Tried], answer: &Value) -> Vec<Value> {
 }
 
 #[tauri::command]
-pub async fn rule_risk(app: AppHandle, s: State<'_, AppState>, id: i64, config: Task) -> Res<Value> {
+pub async fn rule_risk(
+    app: AppHandle,
+    s: State<'_, AppState>,
+    id: i64,
+    config: Task,
+) -> Res<Value> {
     let r = risk(&s, id, config).await;
     crate::finished(&app);
     r
@@ -99,22 +142,45 @@ pub async fn rule_risk(app: AppHandle, s: State<'_, AppState>, id: i64, config: 
 async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
     let i = inst(s, id)?;
     let t = fitting(config, &i);
-    let mut tried: Vec<Tried> = t.rules.iter().enumerate().filter(|(_, r)| r.on && (!r.find.is_empty() || !r.sub.is_empty())).map(|(index, _)| Tried { index, ..Default::default() }).collect();
+    let mut tried: Vec<Tried> = t
+        .rules
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.on && (!r.find.is_empty() || !r.sub.is_empty()))
+        .map(|(index, _)| Tried {
+            index,
+            ..Default::default()
+        })
+        .collect();
     if tried.is_empty() {
         return Err("Add a rule first.".into());
     }
-    if let Some(e) = tried.iter().flat_map(|x| rules::errors(&t.rules[x.index], 0)).next() {
+    if let Some(e) = tried
+        .iter()
+        .flat_map(|x| rules::errors(&t.rules[x.index], 0))
+        .next()
+    {
         return Err(e);
     }
     let left_out = tried.len().saturating_sub(RULES);
     tried.truncate(RULES);
     // No web search: the answer is in the rules and the pages.
-    let ai = Assistant::new(&crate::db::Settings { searches: 0, ..i.clone() }, &s.workdir)?;
+    let ai = Assistant::new(
+        &crate::db::Settings {
+            searches: 0,
+            ..i.clone()
+        },
+        &s.workdir,
+    )?;
     let titles: Vec<String> = {
         let db = s.db();
         let f = |e: rusqlite::Error| e.to_string();
         let mut q = db.0.prepare("SELECT title FROM page WHERE task_id=?1 AND is_list=0 ORDER BY status='waiting' DESC, random() LIMIT ?2").map_err(f)?;
-        let r = q.query_map(rusqlite::params![id, PAGES as i64], |r| r.get(0)).map_err(f)?.collect::<Result<_, _>>().map_err(f)?;
+        let r = q
+            .query_map(rusqlite::params![id, PAGES as i64], |r| r.get(0))
+            .map_err(f)?
+            .collect::<Result<_, _>>()
+            .map_err(f)?;
         r
     };
     let mut looked = 0;
@@ -128,49 +194,111 @@ async fn risk(s: &AppState, id: i64, config: Task) -> Res<Value> {
                 let found = places(&p.text, &run(&t, &t.rules[x.index], &title, &p.text));
                 x.pages += !found.is_empty() as usize;
                 // A few per page, so that one page does not fill them all.
-                x.samples.extend(found.into_iter().take(3).take(SAMPLES.saturating_sub(x.samples.len())));
+                x.samples.extend(
+                    found
+                        .into_iter()
+                        .take(3)
+                        .take(SAMPLES.saturating_sub(x.samples.len())),
+                );
             }
         }
     }
-    let list: Vec<Value> = tried.iter().enumerate().map(|(k, x)| {
-        let mut v = describe(&t.rules[x.index]);
-        v["nr"] = json!(k + 1);
-        v["pages_changed"] = json!(x.pages);
-        v["samples"] = x.samples.iter().enumerate().map(|(n, (a, b))| json!({"nr": n + 1, "before": a, "after": b})).collect();
-        v
-    }).collect();
+    let list: Vec<Value> = tried
+        .iter()
+        .enumerate()
+        .map(|(k, x)| {
+            let mut v = describe(&t.rules[x.index]);
+            v["nr"] = json!(k + 1);
+            v["pages_changed"] = json!(x.pages);
+            v["samples"] = x
+                .samples
+                .iter()
+                .enumerate()
+                .map(|(n, (a, b))| json!({"nr": n + 1, "before": a, "after": b}))
+                .collect();
+            v
+        })
+        .collect();
     let question = json!({"wiki": i.host(), "protected": t.protecting, "pages_looked_at": looked, "rules": list});
-    let r = ai.question(SYSTEM, &format!("Estimate the risks of these rules:\n{question:#}"), &schema()).await;
+    let r = ai
+        .question(
+            SYSTEM,
+            &format!("Estimate the risks of these rules:\n{question:#}"),
+            &schema(),
+        )
+        .await;
     ai.book(s);
     let v = r?.0;
-    Ok(json!({"looked": looked, "left_out": left_out, "comment": v["comment"].as_str().unwrap_or("").trim(), "usage": ai.usage_line(), "rules": judged(&t, &tried, &v)}))
+    Ok(
+        json!({"looked": looked, "left_out": left_out, "comment": v["comment"].as_str().unwrap_or("").trim(), "usage": ai.usage_line(), "rules": judged(&t, &tried, &v)}),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     fn rule(find: &str, door: &str) -> Rule {
-        Rule { find: find.into(), door: door.into(), casesensitive: true, on: true, ..Default::default() }
+        Rule {
+            find: find.into(),
+            door: door.into(),
+            casesensitive: true,
+            on: true,
+            ..Default::default()
+        }
     }
     #[test]
     fn shows_the_place_that_changed() {
         let long = "x".repeat(200);
-        let v = places(&format!("a\n{long} lopen {long}\nb"), &format!("a\n{long} gaan {long}\nb"));
+        let v = places(
+            &format!("a\n{long} lopen {long}\nb"),
+            &format!("a\n{long} gaan {long}\nb"),
+        );
         assert_eq!(v.len(), 1);
-        assert!(v[0].0.contains("lopen") && v[0].1.contains("gaan") && v[0].0.chars().count() < 140, "{v:?}");
+        assert!(
+            v[0].0.contains("lopen") && v[0].1.contains("gaan") && v[0].0.chars().count() < 140,
+            "{v:?}"
+        );
         // Letters of more than one byte, and a line that disappears.
-        assert_eq!(places("é één", "é twee"), [("é één".to_string(), "é twee".to_string())]);
+        assert_eq!(
+            places("é één", "é twee"),
+            [("é één".to_string(), "é twee".to_string())]
+        );
         assert_eq!(places("a\nb\nc", "a\nc").len(), 1);
         assert!(places("a", "a").is_empty());
     }
     #[test]
     fn the_app_checks_what_the_ai_says() {
-        let t = Task { rules: vec![rule("cel", "gevangenis")], ..Default::default() };
-        let tried = [Tried { index: 0, pages: 2, samples: vec![("in de cel zat".into(), "in de gevangenis zat".into()), ("een celdeling".into(), "een gevangenisdeling".into())] }];
-        let ask = |safer: &str, example: &str, risk: &str, wrong: Value| judged(&t, &tried, &json!({"rules": [{"nr": 1, "risk": risk, "explanation": "x", "wrong_samples": wrong, "example": example,
-            "safer": {"find": safer, "replace": "gevangenis", "regex": true, "case_sensitive": true}}]})).remove(0);
+        let t = Task {
+            rules: vec![rule("cel", "gevangenis")],
+            ..Default::default()
+        };
+        let tried = [Tried {
+            index: 0,
+            pages: 2,
+            samples: vec![
+                ("in de cel zat".into(), "in de gevangenis zat".into()),
+                ("een celdeling".into(), "een gevangenisdeling".into()),
+            ],
+        }];
+        let ask = |safer: &str, example: &str, risk: &str, wrong: Value| {
+            judged(&t, &tried, &json!({"rules": [{"nr": 1, "risk": risk, "explanation": "x", "wrong_samples": wrong, "example": example,
+            "safer": {"find": safer, "replace": "gevangenis", "regex": true, "case_sensitive": true}}]})).remove(0)
+        };
         let v = ask(r"\bcel\b", "Een celkern.", "low", json!([2, 9]));
-        assert_eq!((v["risk"].as_str(), v["wrong"].as_array().unwrap().len(), v["example"][1].as_str(), v["safer"]["find"].as_str()), (Some("medium"), 1, Some("Een gevangeniskern."), Some(r"\bcel\b")));
+        assert_eq!(
+            (
+                v["risk"].as_str(),
+                v["wrong"].as_array().unwrap().len(),
+                v["example"][1].as_str(),
+                v["safer"]["find"].as_str()
+            ),
+            (
+                Some("medium"),
+                1,
+                Some("Een gevangeniskern."),
+                Some(r"\bcel\b")
+            )
+        );
         // Still wrong, finds nothing at all any more, or is not valid.
         for bad in ["cel", r"\bcellen\b", "(cel"] {
             assert!(ask(bad, "", "high", json!([2]))["safer"].is_null(), "{bad}");
