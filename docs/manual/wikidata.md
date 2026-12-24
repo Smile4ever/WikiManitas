@@ -72,9 +72,13 @@ You can see and change everything about an item: the names in every language, th
 - click the name of the item in the list or in the editor
 - [open it from your browser](start-screen-and-tabs.md#opening-a-page-from-your-browser)
 
+![An item: names in several languages, and its statements](../screenshots/item.png)
+
 **Names.** You see the languages you probably need. "Show all languages" shows the rest, and "Add language" adds one. "All languages" is for a name that is the same everywhere, such as that of a person. Put `|` between two names at "Also known as". Each language has its own "Save".
 
 **Statements.** Click "Edit" next to a value. You can change the value, the rank, the qualifiers and the sources. What you don't touch goes back exactly as it was. "Add value" adds another one, "Add statement" lets you choose a property first. A new statement needs a source.
+
+![Changing a statement: value, rank, qualifiers and sources](../screenshots/item-statement.png)
 
 - The rank "Preferred" means that this is the current or best value. "Deprecated" is for a value that a source gives but that is wrong. Don't remove an old value that was right: give the new one "Preferred".
 - Write a date as `1950-05-03`, `1950-05` or `1950`. For a date before 1583 you can choose the Julian calendar.

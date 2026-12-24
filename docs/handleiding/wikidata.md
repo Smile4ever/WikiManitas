@@ -72,9 +72,13 @@ Je ziet en wijzigt alles van een item: de namen in elke taal, de uitspraken met 
 - klik op de naam van het item in de lijst of in de editor
 - [open het vanuit je browser](startscherm-en-tabbladen.md#een-pagina-openen-vanuit-je-browser)
 
+![Een item: namen in enkele talen, en de uitspraken (Engelse schermtekst)](../screenshots/item.png)
+
 **Namen.** Je ziet de talen die je waarschijnlijk nodig hebt. "Alle talen tonen" toont de rest, en met "Taal toevoegen" voeg je er een toe. "Alle talen" is voor een naam die overal dezelfde is, zoals die van een persoon. Zet bij "Ook bekend als" een `|` tussen twee namen. Elke taal heeft een eigen knop "Opslaan".
 
 **Uitspraken.** Klik op "Bewerken" naast een waarde. Je kunt de waarde, de rang, de kwalificaties en de bronnen wijzigen. Wat je niet aanraakt, gaat precies zo terug als het was. Met "Waarde toevoegen" zet je er een bij, met "Uitspraak toevoegen" kies je eerst een eigenschap. Een nieuwe uitspraak heeft een bron nodig.
+
+![Een uitspraak wijzigen: waarde, rang, kwalificaties en bronnen (Engelse schermtekst)](../screenshots/item-statement.png)
 
 - De rang "Voorkeur" betekent dat dit de huidige of beste waarde is. "Afgekeurd" is voor een waarde die een bron wel geeft, maar die fout is. Verwijder geen oude waarde die ooit klopte: geef de nieuwe "Voorkeur".
 - Schrijf een datum als `1950-05-03`, `1950-05` of `1950`. Bij een datum van voor 1583 kun je de juliaanse kalender kiezen.

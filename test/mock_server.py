@@ -62,6 +62,8 @@ def _name(claims):
                 s["property"] = k; d = s.get("datavalue")
                 if d and "type" not in d: d["type"] = "string" if isinstance(d["value"], str) else {"time": "time", "text": "monolingualtext", "id": "wikibase-entityid", "amount": "quantity"}[next(x for x in d["value"] if x in ("time", "text", "id", "amount"))]
                 s.setdefault("snaktype", "value"); s.setdefault("datatype", WD.get(k, {}).get("datatype", "string")); s["hash"] = str(abs(hash(json.dumps(s.get("datavalue"), sort_keys=True) + k)))
+for _i, _n in {"P17": "country", "P1082": "population", "P6": "head of government", "Q31": "Belgium", "Q400": "Mathias De Clercq"}.items(): WD[_i]["labels"]["en"] = {"value": _n}
+WD["P214"] = {"datatype": "external-id", "labels": {"en": {"value": "VIAF ID"}}}; WD["P1476"] = {"datatype": "monolingualtext", "labels": {"en": {"value": "title"}}}; WD["P143"] = {"datatype": "wikibase-item", "labels": {"en": {"value": "imported from Wikimedia project"}}}; WD["Q10000"] = {"labels": {"en": {"value": "Dutch Wikipedia"}}}
 _name(WD["Q100"]["claims"])
 WDREV = {}; WDOUD = {}
 WDID = {"Gent": "Q100"}

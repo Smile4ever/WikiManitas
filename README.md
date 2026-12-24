@@ -79,6 +79,10 @@ Compare an infobox with Wikidata and choose, for each field, which side to chang
 
 ![Comparing an infobox with Wikidata](docs/screenshots/wikidata.png)
 
+Or open a whole item, and change its names, statements, sources and links.
+
+![A whole item: its names in several languages, and its statements](docs/screenshots/item.png)
+
 ### Other wikis
 
 WikiManitas started on the Dutch Wikipedia. Choose another Wikimedia wiki per tab for bot edits, vandalism, single pages and InternetArchiveBot. Assessing, new articles, labels on Wikidata and outdated sentences follow the conventions of the Dutch Wikipedia and only work there.

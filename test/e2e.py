@@ -478,18 +478,18 @@ def statements():
 def items():
     """A whole item of Wikidata: names, statements and pages on wikis."""
     a = App(begin=None, testmode=False, mainuser="Hoofd@x"); sent = lambda: json.loads(a.edits()[-1]["data"])
-    a.fill("Open a page to edit it", "https://www.wikidata.org/wiki/Q100"); a.click("Open"); a.text("inwonertal"); a.text("Preferred"); a.text("Sources (1)"); assert "Ghent" in a.tabs(), a.tabs(); a.shot("w1-item")
+    a.fill("Open a page to edit it", "https://www.wikidata.org/wiki/Q100"); a.click("Open"); a.text("population"); a.text("Preferred"); a.text("Sources (1)"); assert "Ghent" in a.tabs(), a.tabs(); a.shot("w1-item")
     value = lambda l: a.js("return document.querySelector('[aria-label=' + JSON.stringify(arguments[0]) + ']').value", l)
     assert value("Also known as (nl)") == "Arteveldestad" and value("Label (en)") == "Ghent"
     # names: only what changed goes to Wikidata, and it stays when you switch tabs
     a.fill("Also known as (nl)", "Arteveldestad | Gand"); a.click("+"); a.tab("Ghent"); a.wait("!!document.querySelector('[aria-label=\"Also known as (nl)\"]')", "back"); assert value("Also known as (nl)") == "Arteveldestad | Gand"
     a.click("Save"); a.text("Q100: saved on Wikidata."); assert sent() == {"aliases": {"nl": [{"language": "nl", "value": "Arteveldestad"}, {"language": "nl", "value": "Gand"}]}}, sent()
     # a statement: a new amount, the date and the source go back as they were
-    label = a.js("return [...document.querySelectorAll('button[aria-label^=\"Edit inwonertal\"]')][0].getAttribute('aria-label')"); print(label)
-    a.js("document.querySelector('button[aria-label^=\"Edit inwonertal\"]').click()"); a.text("Add qualifier"); a.fill("inwonertal", "270.000"); a.click("Save"); a.text("Does 270.000 have thousands or decimals"); a.fill("inwonertal", "270000"); a.shot("w2-statement"); a.click("Save"); a.wait("!document.body.innerText.includes('Add qualifier')", "saved")
+    label = a.js("return [...document.querySelectorAll('button[aria-label^=\"Edit population\"]')][0].getAttribute('aria-label')"); print(label)
+    a.js("document.querySelector('button[aria-label^=\"Edit population\"]').click()"); a.text("Add qualifier"); a.fill("population", "270.000"); a.click("Save"); a.text("Does 270.000 have thousands or decimals"); a.fill("population", "270000"); a.shot("w2-statement"); a.click("Save"); a.wait("!document.body.innerText.includes('Add qualifier')", "saved")
     c = sent()["claims"][0]; print(c); assert c["id"] == "Q100$1" and c["rank"] == "preferred" and c["mainsnak"]["datavalue"]["value"] == {"amount": "+270000", "unit": "1"} and c["qualifiers"]["P585"][0]["datavalue"]["value"]["time"] == "+2024-01-01T00:00:00Z" and c["references"][0]["snaks"]["P1476"][0]["datavalue"]["value"]["text"] == "Gent in cijfers"
     # a new value needs a source
-    n = len(a.edits()); a.click("Add statement"); a.fill("Property", "inwoner"); a.click("inwonertal"); a.text("Rank"); a.fill("inwonertal", "12"); a.click("Save"); a.text("Give a source."); assert len(a.edits()) == n
+    n = len(a.edits()); a.click("Add statement"); a.fill("Property", "inwoner"); a.click("inwonertal"); a.text("Rank"); a.fill("population", "12"); a.click("Save"); a.text("Give a source."); assert len(a.edits()) == n
     a.click("Add source"); a.text("Source 1"); a.fill("reference URL", "https://nl.wikipedia.org/wiki/Gent"); a.click("Save"); a.text("are not sources"); a.fill("reference URL", "https://stad.gent/x"); a.click("Save"); a.wait("!document.body.innerText.includes('Add qualifier')", "added")
     c = sent()["claims"][0]; assert "id" not in c and c["references"][0]["snaks-order"] == ["P854", "P813"] and c["references"][0]["snaks"]["P813"][0]["datavalue"]["value"]["precision"] == 11, c
     # removing asks first
@@ -497,7 +497,7 @@ def items():
     # a page on a wiki
     a.unfold(); a.click("Add page"); a.fill("Wiki", "dewiki"); a.fill("Title of the page", "Gent"); a.js("[...document.querySelectorAll('form.line button')].find(b=>b.innerText.trim()==='Save').click()"); a.wait("[...document.querySelectorAll('.links th')].some(x=>x.innerText==='dewiki')", "link"); assert sent()["sitelinks"] == {"dewiki": {"site": "dewiki", "title": "Gent"}}; a.shot("w3-links")
     # to another item, and test mode changes nothing
-    a.click("België"); a.wait("document.querySelector('h2').innerText==='België'", "other item"); n = len(a.edits()); a.fill("Label (en)", "Belgium")
+    a.click("Belgium"); a.wait("document.querySelector('h2').innerText==='Belgium'", "other item"); n = len(a.edits()); a.fill("Label (en)", "Kingdom of Belgium")
     a.click("Save"); a.text("Q31: saved"); assert len(a.edits()) == n + 1; a.close()
     a = App(begin="Wikidata", testmode=True); a.fill("Open an item", "Damme"); a.click("Damme"); a.wait("document.querySelector('h2')?.innerText==='Damme'||document.querySelector('h2')?.innerText==='Q200'", "item"); a.fill("Label (en)", "Damme!"); a.click("Save (test)"); a.text("Test mode: Q200 was not changed."); assert a.edits() == [] and a.js("return document.querySelector('[aria-label=\"Label (en)\"]').value") == "Damme!"; a.close()
 
@@ -538,6 +538,8 @@ def docshots():
     a.newtab("Edit a single page"); v("Title or address", "Gent"); k("Open page"); a.wait("!!document.querySelector('textarea')", "field")
     a.js("""const t=document.querySelector('textarea');t.value="{{Infobox plaats\\n| naam = Gent\\n| land = [[België]]\\n| inwoners = 270.000<ref>{{Citeer web|url=https://voorbeeld.be/a|titel=Bevolkingscijfers}}</ref>\\n}}\\n"+t.value;t.dispatchEvent(new Event('input',{bubbles:true}))""")
     k("Wikidata"); a.text("stad.gent"); k("Compare with the infobox"); t("Different"); a.shot("wikidata")
+    k("+"); v("Open a page to edit it", "Q100"); k("Open"); t("population"); a.shot("item")
+    a.js("document.querySelector('button[aria-label^=\"Edit population\"]').click()"); t("Add qualifier"); a.js("document.querySelector('dd form').scrollIntoView({ block: 'center' })"); time.sleep(.3); a.shot("item-statement")
     a.newtab("Bot edits"); k("New task"); v("One per line, also as [[link]] or URL", "Leuven\nGent"); k("Add"); time.sleep(.5); a.click("2. Edits"); k("Add rule")
     a.fill("Find, rule 1", "definitif"); a.fill("Replace with, rule 1", "definitief"); a.shot("rules")
     a.click("3. Review"); k("Calculate proposals"); a.wait("document.body.innerText.includes('definitief')", "proposal"); a.shot("review"); a.close()
