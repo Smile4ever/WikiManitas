@@ -97,7 +97,7 @@ Verder:
 
 ## Talen
 
-De app bestaat in het Engels, Nederlands, Duits, Chinees, Hindi, Spaans, Arabisch, Frans, Bengaals, Portugees, Indonesisch, Urdu en Russisch. Kies de taal op het startscherm of bij "Instellingen". Standaard volgt de app je systeem. Arabisch en Urdu lopen van rechts naar links; wikitekst blijft van links naar rechts.
+De app bestaat in het Engels, Nederlands, Duits, Chinees, Hindi, Spaans, Arabisch, Frans, Bengaals, Portugees, Indonesisch, Urdu, Russisch, Japans en Italiaans. Kies de taal op het startscherm of bij "Instellingen". Standaard volgt de app je systeem. Arabisch en Urdu lopen van rechts naar links; wikitekst blijft van links naar rechts.
 
 Op de standaardwiki zijn artikeltekst, samenvattingen en berichten aan gebruikers altijd Nederlands, welke taal je ook kiest. De uitleg van de AI volgt de taal van de app. De vertalingen zijn, behalve het Nederlands, met AI gemaakt en niet nagelezen door moedertaalsprekers. Zeldzame foutmeldingen zijn alleen in het Nederlands vertaald; in de andere talen staan ze in het Engels.
 

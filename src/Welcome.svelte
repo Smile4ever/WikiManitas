@@ -42,7 +42,7 @@
 </script>
 
 <section>
-  <p class="marker"><img src={logo} width="44" height="44" alt="" /><span><strong>WikiManitas</strong><span class="muted" lang="en">handy tools for Wikipedia editors</span></span></p>
+  <p class="marker"><img src={logo} width="44" height="44" alt="" /><span><strong>WikiManitas</strong><span class="muted">handy tools for Wikipedia editors</span></span></p>
   <p class="muted">Step {step + 1} of {TITLES.length}</p>
   <h2 tabindex="-1" bind:this={heading}>{TITLES[step]}</h2>
   {#if step === 0}

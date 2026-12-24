@@ -105,7 +105,7 @@ On Android they are in the private storage of the app; removing the app removes 
 
 ## Language
 
-The interface is in Dutch, English, German, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian, Urdu or Russian, and follows your system at first. Except for the Dutch, the texts were translated by AI and not yet checked by native speakers. Corrections are welcome: see [Translations](docs/development.md#translations).
+The interface is in Dutch, English, German, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian, Urdu, Russian, Japanese or Italian, and follows your system at first. Except for the Dutch, the texts were translated by AI and not yet checked by native speakers. Corrections are welcome: see [Translations](docs/development.md#translations).
 
 ## Licence
 

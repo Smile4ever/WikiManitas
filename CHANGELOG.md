@@ -3,6 +3,16 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.14.0 (not released yet)
+
+### Added
+
+- The interface in Japanese and Italian.
+
+### Fixed
+
+- The line under the name on the start screen is translated too.
+
 ## 0.13.1 (2026-12-24)
 
 ### Added

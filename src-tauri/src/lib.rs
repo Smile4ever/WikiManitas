@@ -512,7 +512,7 @@ fn uilanguage(language: String) {
 fn langrule(language: &str, other: Option<&db::WikiChoice>) -> String {
     let name = match language {
         "en" => "English", "zh" => "Chinese (simplified)", "hi" => "Hindi", "es" => "Spanish", "ar" => "Arabic", "fr" => "French",
-        "bn" => "Bengali", "pt" => "Portuguese", "id" => "Indonesian", "ur" => "Urdu", "de" => "German", "ru" => "Russian", _ => "Dutch",
+        "bn" => "Bengali", "pt" => "Portuguese", "id" => "Indonesian", "ur" => "Urdu", "de" => "German", "ru" => "Russian", "ja" => "Japanese", "it" => "Italian", _ => "Dutch",
     };
     if let Some(a) = other {
         return format!("\n\nThis instruction is about {}, not about the Dutch Wikipedia. Follow the layout and customs of that wiki. The editor reads {name}: write answer, explanation, comment, doubts and why in {name}. Write everything that can end up on the wiki, such as wikitext, new sentences, reason and message, in the language of that wiki (language code {}).", a.host, a.language);
