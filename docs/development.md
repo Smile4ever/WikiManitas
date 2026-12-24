@@ -70,6 +70,7 @@ The icons in `src-tauri/icons/` are made from `brand/logo.svg`: turn it into a P
 ## Tests and checks
 
 ```
+cd src-tauri && cargo fmt --check               # layout of the Rust code; without --check it is repaired
 cd src-tauri && cargo test --lib                # backend tests
 cd src-tauri && cargo clippy -- -D warnings     # Rust lints
 npm run i18n                                    # every text translated
@@ -91,6 +92,15 @@ CI makes a GitHub release by itself. To release:
 3. Get it onto `main` and push.
 
 When the version is higher than the newest release tag (such as `0.12.0`, without a `v`) and the changelog no longer says *not released yet*, a push to `main` builds for every system and creates the release with every package, their checksums (`SHA256SUMS`) and that version's changelog section as its text. Any other push only builds.
+
+### Letting the app update itself
+
+The app installs a new version by itself with `tauri-plugin-updater`. It reads `latest.json` in the newest release, which `.github/latest.mjs` makes, and accepts a package only if it is signed with the key of the project **for that version**. The public half of the key is in `src-tauri/tauri.conf.json`.
+
+- **The key** was made once with `npx tauri signer generate`. Keep the file and its password safe, outside git, with a copy. If the key is lost, everybody has to download the next version by hand; if it leaks, somebody else can sign a version.
+- **For CI:** add the secrets `UPDATE_KEY` (the content of the key file) and `UPDATE_KEY_PASSWORD`. Only `main` gets them. Without them a release still has every package, but the app can't install it by itself and only links to it.
+- **Who gets it:** the installer for Windows, the app for macOS and the AppImage. `.deb`, `.rpm`, Android and a copy that you built yourself only get the link.
+- **Test:** `python test/e2e.py updates` uses a key of its own and stops just before installing. Installing itself can only be tried with two real releases.
 
 ## Translations
 
@@ -125,25 +135,30 @@ Each account keeps its client ID and refresh token in the keychain. Wikimedia re
 
 ## Code layout
 
+New here? Read [architecture.md](architecture.md) first: it follows one click through the code and has recipes for the most common changes.
+
 The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the text field for wikitext: an ordinary text field with a layer of colours under it, made by `highlight.js`. `phone.js` says whether the app runs on Android. The backend is in `src-tauri/src/`:
 
 | File | Contents |
 |---|---|
-| `lib.rs` | start, settings, keychain, and the list of commands the interface can call |
+| `lib.rs` | the start of the app, the list of modules and the list of commands the interface can call |
+| `state.rs`, `progress.rs`, `macros.rs` | what the whole app shares while it runs; telling how far a long task is; `lazy!` for patterns |
+| `preferences.rs`, `messages.rs`, `browser.rs` | settings, keychain, open tabs; messages on your talk page; opening links in the browser |
 | `accounts.rs` | Wikipedia accounts: logging in, switching, passwords in the keychain |
 | `oauth.rs` | logging in through the browser: asking for permission and renewing it |
-| `workbench.rs` | tasks, queue, calculating and approving proposals, log |
-| `rules.rs` | find and replace, corrections, categories, skipping |
+| `workbench/` | tasks: `list.rs`, `compute.rs` (one proposal), `queue.rs` (a series, and saving automatically), `approve.rs`, `revert.rs`, `log.rs`, `ai.rs` and more |
+| `rules/` | text in, text out: `replace.rs`, `pattern.rs` (.NET patterns), `fixes.rs` (corrections), `categories.rs`, `skip.rs`, `importing.rs`, `summary.rs` |
 | `tidy.rs` | more standard corrections, after the general fixes of AutoWikiBrowser |
 | `awb.rs` | reading an AutoWikiBrowser settings file |
-| `program.rs`, `module.ps1` | the user's own program or script on each page, and modules for AutoWikiBrowser, compiled by PowerShell. Never take a program from an imported file, and never switch on a module from one |
+| `program.rs`, `module.ps1`, `wikifunctions.cs` | the user's own program or script on each page, and modules for AutoWikiBrowser, compiled by PowerShell, with our own version of the functions of AWB they use most. Never take a program from an imported file, and never switch on a module from one |
 | `listtools.rs` | keeping or removing waiting pages, Check Wikipedia, links on a web page |
+| `websearch.rs` | a list from Google, Bing or DuckDuckGo: the user searches in a window, the app reads the links |
 | `pageaction.rs` | move, delete, protect and watch |
 | `power.rs` | keeping the computer awake, sleep and shutdown, `--task` and `--start` |
 | `risk.rs` | what can go wrong with find and replace: tries the rules, asks the AI, and checks its answer |
 | `templates.rs`, `templatehelp.rs` | templates and their parameters; help from TemplateData |
 | `disambig.rs` | links to disambiguation pages |
-| `dump.rs`, `bz2.rs` | searching a database dump, unpacking on all cores |
+| `dump.rs`, `dumpsearch.rs`, `bz2.rs` | searching a database dump, unpacking on all cores |
 | `problemlist.rs` | reading and ticking off problem lists |
 | `quarry.rs` | Quarry: reading results, making queries, and its window |
 | `vandal.rs` | recent changes, risk score, AI view, reverting |
@@ -156,12 +171,13 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `ideas.rs` | subjects for new articles: wish lists and other languages |
 | `article.rs`, `translate.rs`, `assessment.rs` | new article, translating, assessing |
 | `wikidata.rs`, `wdwrite.rs` | reading Wikidata; writing, reverting and comparing |
-| `scan.rs`, `source.rs`, `proposal.rs` | outdated sentences and protected parts; checking quotes, footnotes and warnings |
-| `wiki.rs` | the MediaWiki API: lists, reading, saving |
-| `ai.rs`, `claude_code.rs` | the two AI routes |
+| `sentences.rs`, `scan.rs`, `source.rs`, `proposal.rs` | outdated sentences and protected parts; checking quotes, footnotes and warnings |
+| `wiki/` | the MediaWiki API: `login.rs`, `lists.rs`, `pages.rs` (reading), `save.rs`, `history.rs`, `services.rs` |
+| `assistant.rs` | picks the AI route and keeps count of the usage |
+| `claude_code.rs`, `ai.rs`, `openai.rs` | the three AI routes: Claude Code, the API of Anthropic and that of OpenAI. `ai.rs` also has what the two APIs share |
 | `archive.rs` | the AI's tool for archive links; Claude Code starts the app itself with `--archive-tool` to use it over MCP |
 | `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |
 | `db.rs` | SQLite; raise `SCHEMA` when a table changes, and convert older databases there |
-| `update.rs` | looks for a newer version on GitHub |
+| `update/` | looks for a newer version on GitHub; `install.rs` downloads it, checks the signature and installs it |
 
 Some Dutch in the code is meant to be there: template and parameter names of the Dutch Wikipedia, edit summaries for it, words that signal an outdated sentence, and example text in the tests.

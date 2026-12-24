@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct Rule {
     pub find: String,
+    /// What the hit is replaced by. "door" is Dutch for "by"; the name is in the saved tasks of users.
     pub door: String,
     pub regex: bool,
     pub casesensitive: bool,
