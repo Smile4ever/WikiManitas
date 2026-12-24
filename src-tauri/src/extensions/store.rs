@@ -1,0 +1,106 @@
+//! What is installed: the package itself, whether it is switched on, what it stored and its last log.
+use crate::db::{db_error as f, Db};
+use crate::Res;
+use rusqlite::OptionalExtension;
+use serde_json::Value;
+
+/// In a row; then the extension is switched off.
+pub const MOST_FAILURES: i64 = 3;
+/// Bytes of JSON.
+pub const MOST_STORED: usize = 1 << 20;
+
+pub struct Installed {
+    pub id: String,
+    pub package: Vec<u8>,
+    pub on: bool,
+    pub log: String,
+}
+pub fn all(db: &Db) -> Res<Vec<Installed>> {
+    let mut q =
+        db.0.prepare("SELECT id,package,enabled,log FROM extension ORDER BY id")
+            .map_err(f)?;
+    let r = q
+        .query_map([], |r| {
+            Ok(Installed {
+                id: r.get(0)?,
+                package: r.get(1)?,
+                on: r.get(2)?,
+                log: r.get(3)?,
+            })
+        })
+        .map_err(f)?;
+    r.collect::<Result<_, _>>().map_err(f)
+}
+/// The package of an extension that is switched on, and what it stored.
+pub fn fetch(db: &Db, id: &str) -> Res<(Vec<u8>, Value)> {
+    let r: Option<(Vec<u8>, String)> =
+        db.0.query_row(
+            "SELECT package,data FROM extension WHERE id=?1 AND enabled=1",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(f)?;
+    let (package, data) = r.ok_or("This extension is not switched on.")?;
+    Ok((
+        package,
+        serde_json::from_str(&data).unwrap_or_else(|_| serde_json::json!({})),
+    ))
+}
+/// A newer version keeps what the old one stored.
+pub fn install(db: &Db, id: &str, package: &[u8]) -> Res<()> {
+    db.0.execute("INSERT INTO extension(id,package) VALUES(?1,?2) ON CONFLICT(id) DO UPDATE SET package=?2,enabled=1,failures=0,log=''", (id, package))
+        .map_err(f)?;
+    Ok(())
+}
+pub fn switch(db: &Db, id: &str, on: bool) -> Res<()> {
+    db.0.execute(
+        "UPDATE extension SET enabled=?2,failures=0 WHERE id=?1",
+        (id, on),
+    )
+    .map_err(f)?;
+    Ok(())
+}
+pub fn remove(db: &Db, id: &str) -> Res<()> {
+    db.0.execute("DELETE FROM extension WHERE id=?1", [id])
+        .map_err(f)?;
+    Ok(())
+}
+/// Keeps what a run left behind. Gives true when the extension was switched off because it keeps failing.
+pub fn ran(db: &Db, id: &str, good: bool, log: &str, data: Option<&Value>) -> Res<bool> {
+    db.0.execute("UPDATE extension SET failures=CASE WHEN ?2 THEN 0 ELSE failures+1 END, log=CASE WHEN ?3='' THEN log ELSE ?3 END, data=COALESCE(?4,data) WHERE id=?1", (id, good, log, data.map(Value::to_string)))
+        .map_err(f)?;
+    let off =
+        db.0.execute(
+            "UPDATE extension SET enabled=0 WHERE id=?1 AND enabled=1 AND failures>=?2",
+            (id, MOST_FAILURES),
+        )
+        .map_err(f)?;
+    Ok(off > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn three_failures_switch_it_off() {
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        install(&db, "a@b", b"zip").unwrap();
+        assert!(!ran(&db, "a@b", true, "log", Some(&json!({"n": 1}))).unwrap());
+        assert_eq!(fetch(&db, "a@b").unwrap().1, json!({"n": 1}));
+        let bad = || ran(&db, "a@b", false, "", None).unwrap();
+        assert!(!bad() && !bad());
+        ran(&db, "a@b", true, "", None).unwrap();
+        assert!(!bad() && !bad() && bad());
+        assert!(fetch(&db, "a@b").is_err() && !all(&db).unwrap()[0].on);
+        // The new version starts again, and still has what was stored.
+        install(&db, "a@b", b"new").unwrap();
+        assert_eq!(
+            fetch(&db, "a@b").unwrap(),
+            (b"new".to_vec(), json!({"n": 1}))
+        );
+        remove(&db, "a@b").unwrap();
+        assert!(all(&db).unwrap().is_empty());
+    }
+}

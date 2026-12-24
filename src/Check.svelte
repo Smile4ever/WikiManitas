@@ -10,11 +10,14 @@
   import { meaning } from './diff.js';
   import { shared } from './shared.svelte.js';
   import { tabWiki } from './tabs.svelte.js';
+  import ExtensionRemarks from './ExtensionRemarks.svelte';
   // What the app noticed about the text. `checked` is the answer of check_text about `about`.
-  let { text, checked, about, show, write, close, article = false } = $props();
+  let { text, title, checked, about, show, write, close, article = false } = $props();
   const wiki = tabWiki();
   const CATEGORY = new RegExp(asis(`\\[\\[(?:${['category', 'categorie', ...(shared.inst?.wikis?.find((w) => w.host === wiki)?.cat ?? [])].join('|')}):`), 'gi');
   let states = $state.raw((known[wiki] ??= {}));
+  /** Did an extension notice something? */
+  let others = $state(false);
   let asking = $state(false);
   let failed = $state('');
   let alive = true;
@@ -66,7 +69,7 @@
   <header><h3>Check text</h3>{#if asking}<span class="muted" role="status">Checking links</span>{/if}<span class="space"></span><button onclick={close}>Close</button></header>
   <p class="muted">{counts.words.toLocaleString(LOCALE)} words, {counts.links} links, {counts.notes} footnotes, {counts.images} images, {counts.categories} categories</p>
   {#if failed}<p class="error">{tm(failed)} <button onclick={() => (failed = '')}>Try again</button></p>{/if}
-  {#if nothing}<p>Nothing found.</p>{/if}
+  {#if nothing && !others}<p>Nothing found.</p>{/if}
   {#if errors.length}
     <h4>Mistakes in the markup</h4>
     <ul>{#each errors as e}<li><span>{tm(e.text)} <span class="muted piece" dir="ltr" translate="no">{piece(e)}</span></span><button disabled={!fresh} onclick={() => show(e.at, e.long)}>Show</button></li>{/each}</ul>
@@ -99,6 +102,7 @@
     <details><summary>Linked more than once: {again.length}</summary>
       <ul>{#each again as r}<li><span>{tm(r.text)}</span><button disabled={!fresh} onclick={() => replace(r, r.instead)}>Remove link</button><button disabled={!fresh} onclick={() => show(r.at, r.long)}>Show</button></li>{/each}</ul></details>
   {/if}
+  <ExtensionRemarks bind:any={others} {text} {title} {show} {write} />
 </section>
 
 <style>

@@ -1,6 +1,10 @@
 # Plan: extensions in WikiManitas
 
-**Status: a proposal. Nothing of this is built yet.** For whoever is going to build it, and for people who write browser extensions and want to say whether this is enough for them.
+**Status: the first version is built** (steps 1 to 3 below, for 0.16.0). How to write an extension is in [writing-extensions.md](writing-extensions.md); this page is about the choices behind it, and what may come later. What differs from the first plan:
+
+- **A process of its own from the start.** Trying the engine showed why: it stops ordinary endless loops, memory bombs and slow regular expressions, but not a loop around a slow built-in function, such as `for (;;) text.split("")`. The app can always end a process. One question goes in and one answer comes out, so the messages back and forth described below are not needed.
+- **The package stays one file in the database**, and is only read in memory. Nothing is unpacked, so there are no hashes to check either.
+- **Left out for now:** the form for settings, `runtime.onInstalled`, loading a folder, the button to start without extensions, icons, Android, and everything in steps 4 and 5.
 
 - [In short](#in-short)
 - [What an extension can do](#what-an-extension-can-do)
@@ -225,9 +229,9 @@ An imported task file never installs an extension or switches one on. That is th
 
 Each step can be released, and has a reason to stop.
 
-1. **Try the engine.** A module without a screen: run a script on a text, with the limits. Tests with an endless loop, a memory bomb, deep recursion and a slow regex, on Windows, macOS, Linux and Android in CI. Measure the time for a page of 500 KB and how much the installer grows. *Stop, or go back to the sandboxed frame, if a script cannot be stopped in time on every system.*
-2. **Commands in the editor, from a folder.** Manifest, bridge, `commands.onRun`, `i18n`, the button "Extensions", the comparison. Hidden behind a setting for developers. *Stop if two real extensions cannot be written with it.*
-3. **Installing.** Package, permissions, storage, settings form, management, checks in the editor, the manual, and an example in `examples/`. This is the first version for everybody.
+1. **Try the engine.** *Done.* A module without a screen: run a script on a text, with the limits. Tests with an endless loop, a memory bomb, deep recursion and a slow regex, on Windows, macOS, Linux and Android in CI. Measure the time for a page of 500 KB and how much the installer grows. *Stop, or go back to the sandboxed frame, if a script cannot be stopped in time on every system.*
+2. **Commands in the editor, from a folder.** *Done, from a file.* Manifest, bridge, `commands.onRun`, `i18n`, the button "Extensions", the comparison. Hidden behind a setting for developers. *Stop if two real extensions cannot be written with it.*
+3. **Installing.** *Done, without the form for settings.* Package, permissions, storage, settings form, management, checks in the editor, the manual, and an example in `examples/`. This is the first version for everybody.
 4. **Internet.** `host_permissions` and `net.fetch`. Only if there is an extension that needs it.
 5. **Bot edits.** An extension as a part of "Edits", and "skip" with a reason.
 

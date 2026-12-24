@@ -10,6 +10,7 @@ mod macros;
 pub mod backup;
 pub mod browser;
 pub mod db;
+pub mod extensions;
 pub mod messages;
 pub mod opening;
 pub mod power;
@@ -154,6 +155,13 @@ pub fn run() {
             browser::open_source,
             browser::open_web,
             browser::open_wiki,
+            extensions::extension_check,
+            extensions::extension_choose,
+            extensions::extension_install,
+            extensions::extension_on,
+            extensions::extension_remove,
+            extensions::extension_run,
+            extensions::extensions,
             messages::message,
             messages::message_read,
             opening::pages_asked,

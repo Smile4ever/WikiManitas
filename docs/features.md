@@ -200,12 +200,18 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 - Looks on GitHub once a day for a newer version (can be switched off)
 - Downloads it in the background and installs it when you close the app, or right away if you want. Only when it is signed with the key of the project. On Windows, macOS and with the AppImage for Linux; elsewhere the app links to the download
 
+## Extensions
+
+- Small programs by others that add buttons and checks to the editor, installed from a file under *Settings*, *Extensions*. They propose; you see the difference and publish. They cannot publish, log in, reach the internet or open files
+- Each runs in a separate process with limits on time and memory, and is switched off after three failures in a row
+- [How to write one](writing-extensions.md), with an [example](../examples/units)
+
 ## On Android
 
 The same app and the same parts as on a computer, with these differences:
 
 - AI only with your own API key, from Anthropic or OpenAI: Claude Code does not exist for Android
-- No programs or modules on each page, and no searching a database dump
+- No extensions, no programs or modules on each page, and no searching a database dump
 - InternetArchiveBot and Quarry open in your browser; for a new query, the SQL is on the clipboard
 - A backup every day, but no saving one elsewhere or reading one from a file
 - No exporting of a task, a list or the log of a task: Android hides the folder in which an app may put files

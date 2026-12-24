@@ -10,6 +10,8 @@
   import { afterStep, atText, memoOf } from './summary.js';
   import TemplateHelp from './TemplateHelp.svelte';
   import Check from './Check.svelte';
+  import Extensions from './Extensions.svelte';
+  import { offered, refresh } from './extensions.svelte.js';
   import Signs from './Signs.svelte';
   import Images from './Images.svelte';
   import Footnote from './Footnote.svelte';
@@ -112,6 +114,17 @@
     if (!r.changed) say(r.notes.length ? 'No change needed.' : r.reason || 'No change needed.');
     else if (!apply(r, before, what)) { say(TOO_LATE, true); return; }
     notes = [...new Set(r.notes)];
+  }
+  /** Asks a command of an extension. Its proposal comes in the text at once, like that of the other tools. */
+  async function extension(c) {
+    const before = text, [start, end] = [field.selectionStart, field.selectionEnd];
+    const r = await call('extension_run', { id: c.id, command: c.item.id, page: { wiki, title, text, selection: { start, end, text: text.slice(start, end) } } });
+    // One that keeps failing has been switched off.
+    if (!r) { refresh().catch(() => {}); return ''; }
+    const updated = r.text ?? (r.replace === null ? before : before.slice(0, start) + r.replace + before.slice(end));
+    if (updated === before) say(r.message ? '' : 'No change needed.');
+    else if (!apply({ text: updated, summary: r.summary, substantive: true }, before, 'extension')) { say(TOO_LATE, true); return ''; }
+    return r.message;
   }
   const GONE = 'This passage is no longer like this in your text.';
   /** Selects a piece of the text and scrolls to it. */
@@ -263,6 +276,7 @@
   <button aria-expanded={panel === 'image'} onclick={() => (panel = panel === 'image' ? '' : 'image')}>Image</button>
   <button aria-expanded={panel === 'wikidata'} onclick={() => { comparing = false; panel = panel === 'wikidata' ? '' : 'wikidata'; }}>Wikidata</button>
   <button aria-expanded={panel === 'check'} onclick={() => (panel = panel === 'check' ? '' : 'check')}>{checked?.errors.length ? `Check text (${checked.errors.length})` : 'Check text'}</button>
+  {#if offered('commands').length}<button aria-expanded={panel === 'extensions'} onclick={() => (panel = panel === 'extensions' ? '' : 'extensions')}>Extensions</button>{/if}
   {#if help}
     <button disabled={!!busy || chat.busy} onclick={() => question('cleanup')}>{busy === 'cleanup' ? 'Busy' : 'Clean up markup'}</button>
     {#if !wiki}<button disabled={!!busy || chat.busy} onclick={() => question('links')}>{busy === 'links' ? 'Checking links' : 'Repair dead links'}</button>{/if}
@@ -291,7 +305,9 @@
 {:else if panel === 'image'}
   <Images {title} {text} insert={(w) => addIn(w)} close={() => (panel = '')} />
 {:else if panel === 'check'}
-  <Check article={!title.includes(':')} {text} {checked} {about} show={select} {write} close={() => (panel = '')} />
+  <Check {title} article={!title.includes(':')} {text} {checked} {about} show={select} {write} close={() => (panel = '')} />
+{:else if panel === 'extensions'}
+  <Extensions run={extension} close={() => (panel = '')} />
 {:else if panel === 'wikidata'}
   <WikidataPanel {comparing} {title} {text} set={(from, until, updated) => addIn(updated, from, until)} choose={(w) => addIn(w)} close={() => (panel = '')} />
 {/if}

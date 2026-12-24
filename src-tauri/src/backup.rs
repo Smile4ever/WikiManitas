@@ -367,7 +367,7 @@ fn restore(p: &Place, db: &mut Db, from: &Path, file: bool) -> Res<Option<PathBu
                     return Err(e);
                 }
             }
-            new.0.execute_batch("UPDATE task SET config=json_set(config,'$.program','','$.module_on',json('false')) WHERE json_valid(config);").map_err(f)?;
+            new.0.execute_batch("UPDATE task SET config=json_set(config,'$.program','','$.module_on',json('false')) WHERE json_valid(config); UPDATE extension SET enabled=0;").map_err(f)?;
         }
         new.0
             .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;")
@@ -427,11 +427,16 @@ mod tests {
     fn add(d: &Db, n: &str) {
         d.0.execute("INSERT INTO task(name,config) VALUES(?1,'{\"program\":\"kwaad.exe\",\"module_on\":true}')", [n]).unwrap();
     }
+    fn extension_on(d: &Db) -> bool {
+        d.0.query_row("SELECT enabled FROM extension", [], |r| r.get(0))
+            .unwrap()
+    }
     #[test]
     fn keeps_a_week_and_puts_back() {
         let p = place("a");
         let (mut d, _) = open(&p.folder);
         add(&d, "een");
+        crate::extensions::store::install(&d, "a@b", b"zip").unwrap();
         for n in 1..=9 {
             assert!(daily(&p, &format!("2026-12-0{n}")).unwrap());
             std::thread::sleep(std::time::Duration::from_millis(15));
@@ -452,10 +457,12 @@ mod tests {
             (names(&d), d.value("x").unwrap()),
             (vec!["een".to_string()], None)
         );
+        assert!(extension_on(&d));
         // What was there before is a copy as well, that the daily cleaning leaves alone. As a file, its settings stay out.
         let before = list(&p.copies()).into_iter().find(|c| !dated(c)).unwrap();
         d.set_value("x", "nu").unwrap();
         restore(&p, &mut d, &before, true).unwrap();
+        assert!(!extension_on(&d));
         assert_eq!(
             (names(&d), d.value("x").unwrap().unwrap()),
             (vec!["een".to_string(), "twee".into()], "nu".to_string())

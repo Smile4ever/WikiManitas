@@ -1,5 +1,6 @@
 <script module>
-  export const SECTIONS = [['general', 'General'], ['accounts', 'Accounts'], ['publish', 'Publish'], ['sentences', 'Outdated sentences'], ['ai', 'AI'], ['storage', 'Storage'], ['advanced', 'Advanced'], ['about', 'About WikiManitas']];
+  import { PHONE } from './phone.js';
+  export const SECTIONS = [['general', 'General'], ['accounts', 'Accounts'], ['publish', 'Publish'], ['sentences', 'Outdated sentences'], ['ai', 'AI'], ['storage', 'Storage'], ...(PHONE ? [] : [['extensions', 'Extensions']]), ['advanced', 'Advanced'], ['about', 'About WikiManitas']];
   // The open section; also set by a link that opens Settings at the right place.
   export const view = $state({ section: 'general' });
   // Changes that were not saved yet when you left this screen. In memory only, because keys can be among them.
@@ -8,11 +9,11 @@
 
 <script>
   import { asis, LOCALE, LANGUAGES } from './i18n.js';
-  import { PHONE } from './phone.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Accounts from './Accounts.svelte';
   import Confirm from './Confirm.svelte';
+  import ExtensionSettings from './ExtensionSettings.svelte';
   import Fold from './Fold.svelte';
   import { keyOf } from './models.js';
   import UpdateNotice from './UpdateNotice.svelte';
@@ -208,6 +209,12 @@
           {#if foreign}<p dir="auto">{foreign}</p><p class="row"><Confirm label="Put this backup back" yes="Yes, replace what I have now" note="Your settings stay as they are, and programs and modules in tasks are switched off." disabled={busy} action={() => restore(foreign, true)} /></p>{/if}
         </fieldset>
       </div>
+      {#if !PHONE}<div data-section="extensions" hidden={view.section !== 'extensions'}>
+        <fieldset>
+          <legend>Extensions</legend>
+          <ExtensionSettings {call} {busy} />
+        </fieldset>
+      </div>{/if}
       <div data-section="advanced" hidden={view.section !== 'advanced'}>
         <fieldset>
           <legend>Advanced</legend>

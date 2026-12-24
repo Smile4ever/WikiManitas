@@ -3,6 +3,12 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.16.0 (not released yet)
+
+### Added
+
+- Extensions: small programs by others that add buttons and checks to the editor. They propose, and you decide; they cannot publish, log in or reach the internet. Not on Android. [How it works](docs/manual/settings.md#extensions), and [how to write one](docs/writing-extensions.md).
+
 ## 0.15.0 (2026-12-24)
 
 ### Added

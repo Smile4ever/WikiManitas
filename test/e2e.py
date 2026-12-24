@@ -838,6 +838,30 @@ def long_list():
     a.click("All tasks"); a.pick("Pagina 0"); a.click("3. Review"); a.fill("Show", "skipped"); count = "document.querySelectorAll('.row').length"; a.wait(count + "===500", "the first 500"); a.text("500 of 1200")
     a.fill("Search in these pages", "pagina 1187"); a.wait(count + "===1", "found"); a.text("Pagina 1187"); a.fill("Search in these pages", ""); a.wait(count + "===500", "all of them"); a.close()
 
+def extensions():
+    """Installing the example, using its button and its check; a script that never stops is ended and switched off."""
+    import zipfile
+    package = os.path.join(tempfile.gettempdir(), f"wikimanitas-extension-{os.getpid()}.zip"); env["WIKIMANITAS_EXTENSION"] = package
+    def pack(files):
+        with zipfile.ZipFile(package, "w") as z: [z.writestr(n, t) for n, t in files.items()]
+    top = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "examples", "units")
+    pack({os.path.relpath(os.path.join(d, f), top).replace(os.sep, "/"): open(os.path.join(d, f), encoding="utf-8").read() for d, _, fs in os.walk(top) for f in fs})
+    def install(n): a.click("Install from a file"); a.click("Install and allow"); a.text("The extension is installed."); assert n in a.js("return document.querySelector('[data-section=extensions]').innerText")
+    a = App(begin="Edit a single page"); a.fill("Title or address", "Leuven"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); buttons = "[...document.querySelectorAll('.tools button')].map(x=>x.innerText.trim())"
+    assert "Extensions" not in a.js("return " + buttons); a.click("Settings"); a.click("Extensions"); a.click("Install from a file"); a.text("Units"); a.text("Proposes changes, which you see before you publish"); a.shot("z1-extension"); a.click("Cancel"); install("Units")
+    a.tab("Leuven"); a.fill("New text of the page", "😀 Het is 5km ver en weegt 3,5kg."); a.click("Extensions"); a.click("Space before units"); a.text("Places changed: 2. In all pages so far: 2."); value = "document.querySelector('textarea.mono').value"
+    assert a.js("return " + value) == "😀 Het is 5 km ver en weegt 3,5 kg."; assert a.db("select 1 from page where draft like '%5 km%'") is not None; a.shot("z2-extension"); a.click("Space before units"); a.text("Every unit has a space already.")
+    a.fill("New text of the page", "😀 Het is 5km ver."); a.click("Check text"); a.text("There is no space before the unit"); a.shot("z3-extension"); a.click("Apply"); a.wait(value + "==='😀 Het is 5 km ver.'", "applied")
+    # one that never stops: the engine cannot end this loop itself
+    pack({"manifest.json": json.dumps({"manifest_version": 3, "name": "Endless", "version": "1", "browser_specific_settings": {"gecko": {"id": "endless@example.org"}}, "background": {"scripts": ["a.js"]}, "wikimanitas": {"api": 1, "permissions": ["page.read"], "checks": [{"id": "x", "title": "Endless"}]}}), "a.js": "wikimanitas.checks.onRun.addListener(()=>{const t='ab'.repeat(1.5e5);for(;;)t.split('')})"})
+    a.click("Settings"); install("Endless"); a.tab("Leuven"); a.click("Check text") if not a.js("return !!document.querySelector('section[aria-label=\"Check text\"]')") else None
+    failures = lambda: a.db("select failures from extension where id like 'endless%'")[0][0]
+    for n in (1, 2):
+        a.text("Endless took too long and was stopped.", timeout=20); time.sleep(2); assert failures() == n; a.fill("New text of the page", f"Tekst {n}"); end = time.time() + 20
+        while failures() == n and time.time() < end: time.sleep(.3)
+    a.text("failed three times in a row", timeout=20); assert a.db("select enabled from extension where id like 'endless%'") == [(0,)]
+    a.click("Settings"); a.js("[...document.querySelectorAll('[data-section=extensions] section[aria-label=Units] button')].find(x=>x.innerText==='Remove').click()"); a.click("Yes, remove it"); a.text("Deleted."); assert a.db("select id from extension") == [("endless@example.org",)]; a.close(); del env["WIKIMANITAS_EXTENSION"]; os.remove(package)
+
 def message():
     """A new message on your own talk page shows in the header until you have read it."""
     a = App(begin=None); a.text("What do you want to do?"); time.sleep(1); assert not a.js("return !!document.querySelector('header .message')")
@@ -897,7 +921,7 @@ if __name__ == "__main__":
     if sys.argv[1:]: [globals()[n]() for n in sys.argv[1:]]; print("CHOSEN TESTS PASSED"); sys.exit()
     # All tests run, also after a failure, so that one run shows everything that is wrong.
     failed = []
-    for test in [editor, screens, handing_over, welcome, testmode, recover, automatic, parity, backups, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, items, problemlist, keyboard, further, fresh, workbench, comfort, ailanguage, sentences_all, updates, message, merging, losing, long_list]:
+    for test in [editor, screens, handing_over, welcome, testmode, recover, automatic, parity, backups, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, items, problemlist, keyboard, further, fresh, workbench, comfort, ailanguage, sentences_all, updates, message, merging, losing, long_list, extensions]:
         try: test(); print("OK", test.__name__, flush=True)
         except Exception:
             failed.append(test.__name__); traceback.print_exc(); print("FAILED", test.__name__, flush=True)

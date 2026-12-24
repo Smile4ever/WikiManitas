@@ -181,6 +181,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `assistant.rs` | picks the AI route and keeps count of the usage |
 | `claude_code.rs`, `ai.rs`, `openai.rs` | the three AI routes: Claude Code, the API of Anthropic and that of OpenAI. `ai.rs` also has what the two APIs share |
 | `archive.rs` | the AI's tool for archive links; Claude Code starts the app itself with `--archive-tool` to use it over MCP |
+| `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there |
 | `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |
 | `db.rs` | SQLite; raise `SCHEMA` when a table changes, and convert older databases there |
 | `update/` | looks for a newer version on GitHub; `install.rs` downloads it, checks the signature and installs it |

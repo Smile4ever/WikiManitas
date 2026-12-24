@@ -63,6 +63,20 @@ Hier zie je hoe groot de database is.
 - **"Oude teksten wissen"** haalt de volledige tekst weg van pagina's die je meer dan 30 dagen geleden afhandelde. Het logboek en terugdraaien blijven werken; alleen het verschil zie je niet meer in de app.
 - **Reservekopieën:** zie [Reservekopieën](veiligheid-en-privacy.md#reservekopieën).
 
+## Extensies
+
+Een extensie is een klein programma van iemand anders dat knoppen en controles toevoegt aan de editor. Niet op Android.
+
+1. Klik op "Installeren uit een bestand" en kies een `.zip` of `.xpi` die voor WikiManitas gemaakt is.
+2. Lees wat ze mag doen en klik op "Installeren en toestaan". WikiManitas controleert niet wie ze gemaakt heeft: doe dit alleen als je die persoon vertrouwt.
+3. In de editor staat nu een knop "Extensies". Wat een extensie voorstelt, komt in je tekst; bekijk het verschil voor je publiceert. Haar controles staan bij "Tekst controleren".
+
+Een extensie kan niet publiceren, niet aanmelden, niet op internet en je bestanden niet openen. Ze kan wel iets voorstellen dat juist lijkt en toch fout is.
+
+Bij *Extensies* zet je er ook een uit, zie je wat ze de laatste keer schreef, of verwijder je ze. Mislukt ze drie keer na elkaar, dan zet de app ze uit. Om er een bij te werken, installeer je het nieuwere bestand; wat ze onthouden heeft, blijft. Extensies voor een browser werken hier niet.
+
+Wil je er zelf een maken? Zie [Writing an extension](../writing-extensions.md) (Engels).
+
 ## Geavanceerd
 
 Laat dit met rust, tenzij je weet waarom je het verandert.

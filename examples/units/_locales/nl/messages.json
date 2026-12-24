@@ -1,0 +1,9 @@
+{
+  "name": { "message": "Eenheden" },
+  "description": { "message": "Zet een spatie tussen een getal en zijn eenheid" },
+  "command": { "message": "Spatie voor eenheden" },
+  "nothing": { "message": "Elke eenheid heeft al een spatie." },
+  "missing": { "message": "Er staat geen spatie voor de eenheid" },
+  "summary": { "message": "spatie voor eenheid" },
+  "done": { "message": "Aangepaste plaatsen: $1. In alle pagina's tot nu toe: $2." }
+}

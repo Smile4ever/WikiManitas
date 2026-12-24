@@ -585,3 +585,25 @@ Reverting {0}
 Looking up links on the Dutch Wikipedia
 Looking up templates on the Dutch Wikipedia
 Looking up categories on the Dutch Wikipedia
+This file is not a readable .zip or .xpi.
+This extension is too large.
+The commands or checks in manifest.json are not right.
+This extension asks for '{0}', which WikiManitas does not give.
+This is not an extension: there is no manifest.json in it.
+The file manifest.json is unreadable: {0}
+This extension was not made for WikiManitas. Extensions for a browser do not work here.
+This extension needs a newer version of WikiManitas.
+This extension was made for an older version of WikiManitas.
+The extension has no valid id in browser_specific_settings.gecko.id.
+A script that manifest.json mentions is not in the extension.
+This extension has no commands and no checks.
+The engine for extensions cannot be started: {0}
+This extension is not switched on.
+Choose the file again.
+{0} took too long and was stopped.
+{0} failed: {1}
+{0} gave an answer that WikiManitas does not understand.
+{0} wants to remember more than 1 MB.
+{0} failed three times in a row and is switched off. You can switch it on again in Settings.
+Cannot read the file: {0}
+Extensions only work on a computer.

@@ -1,0 +1,9 @@
+{
+  "name": { "message": "Units" },
+  "description": { "message": "Puts a space between a number and its unit" },
+  "command": { "message": "Space before units" },
+  "nothing": { "message": "Every unit has a space already." },
+  "missing": { "message": "There is no space before the unit" },
+  "summary": { "message": "space before unit" },
+  "done": { "message": "Places changed: $1. In all pages so far: $2." }
+}

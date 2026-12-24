@@ -63,6 +63,20 @@ Here you see how large the database is.
 - **"Delete old texts"** removes the full text of pages you finished more than 30 days ago. The log and reverting keep working; you just no longer see the difference in the app.
 - **Backups:** see [Backups](safety-and-privacy.md#backups).
 
+## Extensions
+
+An extension is a small program by somebody else that adds buttons and checks to the editor. Not on Android.
+
+1. Click "Install from a file" and choose a `.zip` or `.xpi` that was made for WikiManitas.
+2. Read what it may do, and click "Install and allow". WikiManitas does not check who made it, so only do this if you trust that person.
+3. In the editor there is now a button "Extensions". What an extension proposes comes in your text; look at the difference before you publish. Its checks are in "Check text".
+
+An extension cannot publish, log in, reach the internet or open your files. It can still propose something that looks right and is wrong.
+
+Under *Extensions* you also switch one off, see what it wrote the last time, or remove it. If it fails three times in a row, the app switches it off. To update one, install the newer file; what it remembered stays. Extensions for a browser do not work here.
+
+Do you want to make one? See [Writing an extension](../writing-extensions.md).
+
 ## Advanced
 
 Leave this alone unless you know why you are changing it.
