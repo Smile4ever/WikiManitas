@@ -3,6 +3,7 @@
   import { PHONE } from './phone.js';
   import { onMount, tick } from 'svelte';
   import { call, say } from './shared.svelte.js';
+  import { fileText } from './filetext.js';
   import { pagediff } from './pagediff.js';
   import Diff from './Diff.svelte';
   import Fold from './Fold.svelte';
@@ -84,7 +85,7 @@
   onMount(() => { if (incoming) { const f = incoming; taken?.(); file(f); } });
   async function file(f) {
     if (!f) return;
-    const r = await call('importfile', { text: await f.text() });
+    const r = await call('importfile', { text: await fileText(f) });
     if (!r) return;
     read = [];
     if (r.awb) { await known; await fromAwb(r.awb); say('AWB settings read.'); }

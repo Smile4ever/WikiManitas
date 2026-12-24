@@ -125,6 +125,8 @@ async fn get(url: &str) -> Res<String> {
             r.status().as_u16()
         ));
     }
+    let kind = r.headers().get("content-type");
+    let kind = kind.and_then(|h| h.to_str().ok()).unwrap_or("").to_string();
     let (mut r, mut b) = (r, vec![]);
     while let Some(c) = r.chunk().await.map_err(|_| "The page cannot be fetched.")? {
         b.extend_from_slice(&c);
@@ -132,7 +134,7 @@ async fn get(url: &str) -> Res<String> {
             return Err("This page is too large.".into());
         }
     }
-    Ok(String::from_utf8_lossy(&b).into_owned())
+    Ok(crate::source::decode(&b, &kind))
 }
 /// Check Wikipedia gives a plain list per error number.
 pub async fn checkwiki(api: &str, host: &str, number: &str, max: usize) -> Res<Vec<String>> {

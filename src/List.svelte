@@ -1,5 +1,6 @@
 <script>
   import { tm } from './i18n.js';
+  import { fileText } from './filetext.js';
   import { PHONE } from './phone.js';
   import { untrack } from 'svelte';
   import { call, runCommand, shared, say } from './shared.svelte.js';
@@ -60,7 +61,7 @@
   /** The titles come in the field first, so you see what you add. */
   async function readFile(e) {
     const f = e.target.files[0]; e.target.value = '';
-    if (f) paste = [paste.trimEnd(), (await f.text()).replace(/^\uFEFF/, '').trim()].filter(Boolean).join('\n');
+    if (f) paste = [paste.trimEnd(), (await fileText(f)).trim()].filter(Boolean).join('\n');
   }
   async function instruction(cmd, args = {}) { const r = await call(cmd, { id: task.id, ...args }); if (r) { say(r); reload(); } }
   let pl = $state({ title: '', heading: '' });

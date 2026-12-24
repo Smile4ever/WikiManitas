@@ -1,5 +1,6 @@
 <script>
   import { tm } from './i18n.js';
+  import { fileText } from './filetext.js';
   import { PHONE } from './phone.js';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
@@ -157,7 +158,7 @@
   }
   async function readTask(f) {
     // Anything else than settings or rules is a list of titles. A file that cannot be read makes no task.
-    const text = (await f.text()).replace(/^\uFEFF/, ''), titles = !/^\s*[<{]|<Typo/.test(text);
+    const text = await fileText(f), titles = !/^\s*[<{]|<Typo/.test(text);
     if (titles ? !text.trim() : (await call('importfile', { text })) === undefined) return;
     const id = await call('task_new', { wiki: tab.wiki, name: f.name.replace(/\.[^.]*$/, '').slice(0, 80) || numbered(1), config: null });
     if (id === undefined) return;

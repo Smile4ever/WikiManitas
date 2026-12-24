@@ -4,7 +4,7 @@ use super::Rule;
 /// Reads find-and-replace rules from an AWB settings file or a list of <Typo> rules.
 pub fn importfile(text: &str) -> Vec<Rule> {
     lazy!(REPL, r"(?s)<Replacement>(.*?)</Replacement>");
-    lazy!(TYPO, r#"<Typo\s+([^>]*?)/?>"#);
+    lazy!(TYPO, r#"<Typo\s+((?:[^>"]|"[^"\n]*")*?)/?>"#);
     lazy!(ATTR, r#"(\w+)\s*=\s*"([^"]*)""#);
     let un = |s: &str| html_escape::decode_html_entities(s).into_owned();
     let mut v = vec![];

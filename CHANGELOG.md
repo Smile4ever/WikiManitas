@@ -47,6 +47,8 @@ Found by running every correction and check on 500 real articles, and by reading
 - In a search in a dump, "start at" also works without the capital or with underscores.
 - When Wikidata does not answer, a task that uses its data stops and the pages keep waiting. Before, they were skipped as if there was no data.
 - A task no longer gets the name of a source that gave an error.
+- Spelling rules with a `>` in the pattern, such as `(?<name>…)`, are read from a list. Before, they were left out.
+- Lists and rules from a file, and titles from a web page, keep their accents when they are not in UTF-8, such as a list from Excel.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

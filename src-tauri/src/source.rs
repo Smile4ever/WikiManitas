@@ -260,7 +260,7 @@ pub fn readable(html: &str) -> (String, String) {
 }
 
 /// The text of a page in the character set it says it has. Many old pages only say so in the page itself, or not at all.
-fn decode(b: &[u8], kind: &str) -> String {
+pub fn decode(b: &[u8], kind: &str) -> String {
     static CHARSET: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r#"(?i)charset\s*=\s*["']?\s*([\w-]+)"#).unwrap());
     if let Ok(t) = std::str::from_utf8(b) {

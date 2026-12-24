@@ -561,8 +561,9 @@ fn new_corrections() {
 #[test]
 fn spelling_and_skipping() {
     let v = importfile(
-        r#"<Typo word="x" find="\bdefinitif\b" replace="definitief" /><Typo word="y" find="\bgent\b" replace="Gent" />"#,
+        r#"<Typo word="x" find="\bdefinitif\b" replace="definitief" /><Typo word="y" find="\bgent\b" replace="Gent" /><Typo word="z" find="(?<a>x)yz" replace="${a}" />"#,
     );
+    assert_eq!((v.len(), v[2].find.as_str()), (3, "(?<a>x)yz"));
     let u = apply(&Task::default(), "gent", "gent is definitif", &v);
     assert_eq!(
         (u.text.as_str(), u.actions[0].as_str()),
