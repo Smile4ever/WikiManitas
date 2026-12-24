@@ -109,7 +109,7 @@ The app installs a new version by itself with `tauri-plugin-updater`. It reads `
 The English text in the code is the key; while building, `i18n-plugin.js` collects the texts from the screens. The translations are in `src/languages/<code>.json`, one per language.
 
 - `npm run i18n` says per language what is missing.
-- Messages from Rust that every language needs are listed in `i18n-core.txt`. Rarer ones only have a Dutch translation; other languages show them in English.
+- Messages from Rust are listed in `i18n-core.txt`, and every language needs all of them. A message that is not there appears in English.
 - Text meant for the Dutch Wikipedia goes through `nl("…")` and is never translated; text for the AI goes through `asis("…")`.
 - `src/singular.js` turns "1 pagina's" into "1 pagina" in Dutch messages. Add a noun there when a new message counts something else.
 - To correct a translation, change only the text after the colon, and keep `{0}`, `{1}` and so on.

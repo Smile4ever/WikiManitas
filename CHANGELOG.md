@@ -12,6 +12,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Fixed
 
+- All messages are translated into every language. Before, nearly 300 rarer ones only had a Dutch translation.
 - A name that Wikidata has once for all languages counts as a label. Before, such an item seemed to have no Dutch label.
 
 ## 0.14.0 (2026-12-24)

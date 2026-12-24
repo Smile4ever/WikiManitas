@@ -1,7 +1,6 @@
 // Collects all translatable texts: from the screens, from src/*.js and the messages of the core (i18n-core.txt).
 // node i18n-keys.mjs         checks whether every language is complete
 // node i18n-keys.mjs list    shows the numbered list
-// Rare messages of the core only have a Dutch translation; other languages show them in English.
 import { readFileSync as read, readdirSync } from 'node:fs';
 import { translate, keys } from './i18n-plugin.js';
 // Names and codes that are the same in every language.

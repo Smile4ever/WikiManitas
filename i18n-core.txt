@@ -293,3 +293,293 @@ These coordinates are unreadable. Write for example 51.0536, 3.7253.
 Enter the code of the language, for example nl or en.
 Enter the name of a wiki, for example nlwiki or commonswiki.
 There is nothing to save.
+The Internet Archive did not respond. Try this link again later: {0}
+The app found no page at this address, so the edit of the AI was not used: {0}
+This quote is on the source page: "{0}" Check whether it supports the text: {1}
+The quote of the AI is not confirmed ({0}). Open the source and check it yourself: {1}
+First enter your Anthropic API key in Settings.
+The AI's answer was too long
+The AI refused this instruction
+The AI stopped without an answer ({0})
+The AI did not reach an answer
+The AI service cannot be reached: {0}
+Unreadable answer from the AI service (HTTP {0})
+AI service: {0}
+unknown error
+The AI service is overloaded; try again later
+{0} {1} no footnote.
+paragraph has
+paragraphs have
+This article no longer exists.
+Enter a title.
+This is not an article title. Create other pages with Edit a single page.
+Give the full address of the source, with https://.
+More than 40 sources is not possible.
+Source {0} added, but the app cannot read it ({1}). The AI does not use it; you can refer to it yourself.
+This source no longer exists.
+Write a question first.
+This text is too long for the AI.
+The links could not be checked.
+This proposal no longer exists.
+There are no new checked sections. Tick them in the translation first.
+{0} {1} added to the article.
+There is no text in the article yet.
+First tick that you checked the whole text against the sources. You can already publish in your sandbox.
+Choose at least one page first.
+AI is looking at {0}
+The page is too long for the AI instruction.
+Invalid URL
+Cannot be reached at a public address
+Does not load
+Broken redirect
+Too many redirects
+The quote is not literally on the source page
+Wikipedia itself is not a source
+Invalid source URL
+The source cannot be reached at a public address
+The source page does not load
+The source page returned HTTP {0}
+The source is a PDF; check it yourself
+The source page broke off
+the bz2 file is incomplete
+unpacking was stopped
+Claude Code is not logged in. Run 'claude auth login' in a terminal.
+Claude Code is not at {0}.
+Claude Code does not answer
+Claude Code does not start: {0}
+no answer
+Claude Code gave no usable answer
+Claude Code took longer than five minutes
+Invalid pattern '{0}': {1}
+Enter at least one search condition.
+The dump cannot be opened: {0}
+The dump is damaged or incomplete: {0}
+The dump is damaged: {0}
+Searching stopped unexpectedly
+No pages found. Use a 'pages-articles' file (.xml or .xml.bz2).
+IABot saves to Wikipedia itself, without a proposal. First switch off test mode in Settings.
+IABot accepts at most 5000 pages per job, and 500 if you have fewer than 1000 edits.
+IABot is open in your browser. Paste the titles in the text field there.
+IABot's window could not open: {0}
+You have not started IABot from this app yet.
+Stopped: {0} wrote on your talk page{1}{2}.
+Invalid API address
+Unknown address
+Invalid link
+Opening dump
+{0}{1} pages read, {2} found, {3} new in the list.
+{0}{1} pages read, {2} new candidates.
+Unknown secret
+Keychain: {0}
+The API address must start with https.
+Fetching subcategories of {0}
+Stopped. {0} new candidates in {1} articles.
+{0}: {1} new candidates
+{0} cannot be reached. {1}
+Enter the price per million tokens in Settings; without a price the cost limit cannot work.
+This sentence is no longer like this in the article.
+The AI gave an unreadable answer
+There are no candidates. Search the categories first.
+Stopped after {0} sentences; {1} ready to review.
+AI is judging {0}, {1}
+Stopped after {0} sentences. {1}
+{0} sentences assessed, {1} proposals ready. {2}
+Stopped; {0} proposals ready.
+Claude Code's limit was reached; the rest went through the API.
+{0} sentences assessed, {1} proposals ready ({2}).{3}
+This proposal has already been handled.
+The new sentence is empty or the same as the old one.
+This is already published; revert it on Wikipedia.
+This is already published.
+Only a published edit can be reverted.
+Only the first {0} of {1} links were checked.
+The link check could not start.
+The domain is for sale. Look for an archived version from before that yourself: {0}
+Redirects to a home or error page; check whether the source is really gone: {0}
+Quarry did not return a table.
+The heading '{0}' is not on this page.
+No list found. The app reads lines with * or # and table rows that contain a link.
+Rule '{0}' is not a valid regular expression: {1}
+Sub-rules can be at most ten levels deep.
+Rule '{0}' is too heavy for this page
+Shorter than the minimum
+Longer than the maximum
+Contains {{nobots}} or {{meebezig}}
+Contains the template {0}
+The condition is too heavy for this page
+Does not contain the required text
+Contains excluded text
+Rule: {0}
+Correction: {0}
+Template actions
+File line without >: {0}
+Fixed text
+The page would become empty.
+Template {0} is a redirect. Use the name it points to.
+{0} {1} edits have no score and are at the bottom.
+{0}: there is no version by somebody else to go back to.
+{0}: the username of this change is hidden, so the app cannot see which changes belong together. View it on Wikipedia.
+Stopped after {0} edits. {1}
+{0} changes assessed. {1}
+{0} skipped because they have been replaced since.
+{0} changes assessed by the AI.{1}
+Enter a subject and a message.
+Test mode: the message was not placed.
+This is not the address of a Wikipedia.
+Choose another language than Dutch, for example en, de or fr.
+Enter the title or address of the source article.
+This is a redirect. Give the article itself.
+Looking up Dutch {0}
+This article has no text to translate.
+This translation no longer exists.
+Stopped after {0} sections. {1}
+The AI gave no translation for {0}.
+{0} sections translated. {1}
+{0} sections translated. Check every sentence against the source.
+Still to check: {0} sections. Meanwhile, put it in your sandbox.
+Give the article a valid title.
+An existing footnote disappeared or changed.
+The old footnote is still there. Check whether it supports the new sentence.
+Not found in the old sentence or the quote: {0}.
+Internal links disappeared.
+A {0} is not closed properly.
+A footnote is not closed properly.
+The new sentence is much longer than the old one.
+Item {0} does not exist on Wikidata.
+Enter a value first.
+Wikidata accepts at most 250 characters.
+link to
+Unknown edit
+Test mode: no item was created.
+This article has been linked in the meantime.
+new item for {0}
+{0}: new item created for {1}.
+There is already another value:
+{0}: saved on Wikidata. Another value still has priority there; change the rank on Wikidata itself if the new one applies.
+This task no longer exists.
+Wait until the running task is finished, or stop it first.
+Unnamed
+This JSON file is not a WikiManitas task.
+No rules found. Use a WikiManitas task, an AWB settings file or a list of <Typo> rules.
+The source has at least {0} pages. Raise the maximum to compare correctly.
+Stopped. The list did not change.
+Only {0} pages are waiting; splitting is not needed.
+That gives more than 100 tasks. Choose larger parts.
+Divided over {0} tasks.
+Enter the title or address of a wiki page.
+{0} pages on the problem list, {1} new in the task.{2}
+A Quarry result cannot be ticked off. Run the query there again.
+The app cannot strike through table rows and points with sub-lines. Choose removing.
+No published pages of this task are on the list any more.
+{0} table rows or points with sub-lines were not struck through.
+The problem list is being saved; try again in a moment.
+{0} spelling rules loaded.{1}
+{0} rules are invalid and were skipped.
+No <Typo> rules found on {0}.
+This address belongs to {0}, and this tab works on {1}. Open a tab for {2}.
+Invalid filter: {0}
+An AI edit did not fit exactly and was left out: {0}
+The AI added a URL. Open and check it.
+The AI added a URL. Open and check it: {0}
+First switch off test mode to revert edits.
+{0} {1} failed, for example: {2}
+Edited only recently by {0}
+No change. AI: {0}
+No change. {0}
+Only minor or cosmetic changes
+Fetching spelling list {0}
+{0}{1} pages processed, {2} with changes.
+{0}: {1} with changes{2}
+This page is no longer in the list.
+The new text is empty or the same as the old one.
+This page has already been handled.
+{0}: {1} Make the proposal for the problem list again.
+{0} edited this page in the meantime. The comparison now uses the newest revision: what is on the left and missing on the right will be lost unless you copy it.
+{0}: {1} Nothing was saved; your text is kept.
+{0}: {1} The page is back in the queue.
+This page does not exist:
+Enter the title or address of a page.
+{0} is being saved.
+This page has {{meebezig}}: somebody else is working on it.
+The app can only repair dead links on your default wiki. Use IABot here.
+Write an instruction for the AI first.
+Texts of {0} pages cleared.
+Unknown status
+Saving failed: {0}
+You are no longer logged in to Wikipedia.
+Wikipedia returned HTTP {0}
+Unreadable answer from Wikipedia
+Wikipedia is overloaded; try again later
+Unreadable answer from Wikidata's query service.
+Wikidata's query service asks you to wait a moment.
+Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.
+The query took too long or failed. Make it stricter or lower the maximum.
+Unreadable answer from Quarry.
+{0} does not exist or is empty. Change the name in Settings.
+Unknown source
+No preview: {0}
+The page no longer exists.
+No token received from Wikipedia
+unknown reason
+The article no longer exists.
+This sentence is in the article more than once.
+Not reverted: {0}
+Wikipedia refused the edit
+Your bot password may not read your watchlist. Give it the right to view your watchlist on Special:BotPasswords.
+The article {0} does not exist in that language.
+Not published: {0}
+Wikimedia's risk service asks you to wait a moment.
+Wikimedia's risk service refuses the request (HTTP {0}). Wikimedia is changing these addresses step by step; check the address in Settings.
+This revision can no longer be read on Wikipedia.
+Message not placed: {0}
+Somebody else just edited the article. Try again.
+This condition is unreadable: {0}. Write for example P31=Q5.
+Give at least one condition with a value, for example P31=Q5.
+Chinese (simplified)
+Arabic
+Bengali
+Portuguese
+Indonesian
+Dutch
+GitHub cannot be reached.
+GitHub returned HTTP {0}
+Unreadable answer from GitHub.
+This result has more than 200000 rows. Add a LIMIT to the query.
+Enter a number above zero.
+Enter the name of a template first.
+The answer has an archive link that did not come from the Internet Archive. Do not use it: {0}
+An AI edit with an archive link that did not come from the Internet Archive was left out: {0}
+Claude Code took longer than fifteen minutes
+WikiManitas has no permission to read your watchlist.
+Logging in through the browser is not available yet. Use a bot password.
+The app cannot receive the answer of the browser: {0}
+This account belongs to another wiki. Log in again for this one.
+Wikipedia only gave permission for a short time. The app has to be registered with refresh tokens.
+Enter a subject first.
+The page cannot be fetched.
+The page cannot be fetched: {0}
+This page is too large.
+Enter the number of the error, for example 16.
+Enter an address that starts with https://.
+This pattern is too heavy for this page.
+Enter a reason. It is shown in the log of the wiki.
+Enter a new title that differs from the old one.
+This does not work on this computer.
+There is no task called {0}.
+The program did not finish within {0} seconds.
+The program did not give back UTF-8 text.
+The program gave back no text.
+The module gave an error: {0}
+PowerShell is needed for a module, and cannot be started: {0}
+The title holds a character that this program could run as a command: {0}
+The file with the text cannot be read any more: {0}
+Unknown account
+Unknown file
+Invalid settings
+Invalid settings: {0}
+Quarry's window could not open: {0}
+Database: {0}
+Your archive.org keys contain an invalid character. Enter them again in Settings, under AI.
+archive.org did not accept your keys. Check them in Settings, under AI.
+The Internet Archive gets too many requests from you right now. Try again later.
+The Internet Archive is still busy with this page after {0} minutes. Try again later.
