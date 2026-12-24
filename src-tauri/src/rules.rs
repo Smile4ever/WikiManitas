@@ -243,7 +243,7 @@ impl Title<'_> {
 }
 
 /// Replacement text with the $ rules of .NET: "$1s" is group 1 followed by an s.
-fn extend(door: &str, c: &fancy_regex::Captures) -> String {
+fn extend(door: &str, c: &fancy_regex::Captures<str>) -> String {
     let mut out = String::new();
     let mut i = door.char_indices().peekable();
     while let Some((p, ch)) = i.next() {
@@ -325,15 +325,16 @@ fn wider(p: &str) -> Option<Regex> {
         let all = |v: &[Expr], less: &mut bool| v.iter().map(|x| strip(x, less)).collect::<Option<Vec<_>>>();
         let one = |x: &Expr, less: &mut bool| strip(x, less).map(Box::new);
         Some(match e {
-            Assertion(LeftWordBoundary | RightWordBoundary | WordBoundary | NotWordBoundary) | LookAround(..) | KeepOut => { *less = true; Group(Box::new(Empty)) }
+            // to_str panics on some other assertions, such as \Z.
+            Empty | Any { .. } | Assertion(StartText | EndText | StartLine { .. } | EndLine { .. }) | Literal { .. } | Delegate { .. } => e.clone(),
+            Assertion(_) | LookAround(..) | KeepOut => { *less = true; Group(Arc::new(Empty)) }
             // Anything can stand where a group is repeated.
-            Backref { .. } => { *less = true; Repeat { child: Box::new(Any { newline: true }), lo: 0, hi: usize::MAX, greedy: true } }
+            Backref { .. } => { *less = true; Repeat { child: Box::new(Any { newline: true, crlf: false }), lo: 0, hi: usize::MAX, greedy: true } }
             AtomicGroup(x) => { *less = true; *one(x, less)? }
             Concat(v) => Concat(all(v, less)?),
             Alt(v) => Alt(all(v, less)?),
-            Group(x) => Group(one(x, less)?),
+            Group(x) => Group(Arc::new(strip(x, less)?)),
             Repeat { child, lo, hi, greedy } => Repeat { child: one(child, less)?, lo: *lo, hi: *hi, greedy: *greedy },
-            Empty | Any { .. } | Assertion(_) | Literal { .. } | Delegate { .. } => e.clone(),
             _ => return None,
         })
     }
@@ -686,7 +687,7 @@ pub fn apply_fix(id: &str, t: &str, title: &str) -> String {
         }
         "duplicate_word" => {
             let m = scan::edit_mask(t, true);
-            DUPLICATE.replace_all(t, |c: &fancy_regex::Captures| {
+            DUPLICATE.replace_all(t, |c: &fancy_regex::Captures<str>| {
                 let g = c.get(0).unwrap();
                 if m[g.start()] { g.as_str().to_string() } else { c[1].to_string() }
             }).into_owned()
@@ -1148,7 +1149,7 @@ mod tests {
     }
     #[test]
     fn the_wider_pattern_misses_nothing() {
-        for (p, text) in [(r"(?<!x)a\b", "xa a"), (r"(?i)\bk(?=s)", "KS"), (r"(\w)\1", "abb"), (r"(?>a+)b", "aab"), (r"(?m)^\bb$", "a\nb"), (r"a\Kb", "ab"), (r"\b(?:|c)\b", "c")] {
+        for (p, text) in [(r"(?<!x)a\b", "xa a"), (r"(?i)\bk(?=s)", "KS"), (r"(\w)\1", "abb"), (r"(?>a+)b", "aab"), (r"(?m)^\bb$", "a\nb"), (r"a\Kb", "ab"), (r"\b(?:|c)\b", "c"), (r"a\Z", "a")] {
             let p = Pattern::new(p, 1000).unwrap();
             assert!(p.wider.is_some() && p.is_match(text).unwrap(), "{:?}", p.wider);
         }
