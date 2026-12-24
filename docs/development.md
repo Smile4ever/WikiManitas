@@ -80,6 +80,8 @@ npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 
 The last one operates the real app against a simulated Wikipedia, Wikidata and AI (`test/mock_server.py`); nothing is sent to the real ones. On Linux it needs `tauri-driver`, `WebKitWebDriver` and `claude` in the PATH; on Windows only Node.js and `claude`: there `npm run quick`, then `python test/e2e.py`. macOS has no driver. Names after `e2e.py` run only those tests. `SHOTS=folder python3 test/e2e.py docshots` makes the screenshots in `docs/screenshots/`.
 
+The screen tests run up to four at the same time, each in a process of its own with its own ports and data folder, so another run can go on beside it. `JOBS=1` runs them one after the other, `JOBS=2` helps when the computer is short of memory. A new test goes in the list `TESTS`, the longest ones first. In a test, use `MOCK` for the address of the simulated server, never a fixed port.
+
 `src-tauri/src/robust.rs` sends random, broken and long wikitext through everything that reads or changes it. `ROBUST=30000 cargo test --lib robust -- --nocapture` does that thoroughly, in a few minutes, and prints what is slow.
 
 CI (`.github/workflows/ci.yml`) runs all of these on every push, and builds the app for Windows, macOS, Linux and Android. When a screen test fails, its screenshots are under *Artifacts* with the run.

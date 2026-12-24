@@ -2,7 +2,8 @@
 import http from 'node:http';
 import { spawn } from 'node:child_process';
 
-const PORT = 9444;
+// Each run of e2e.py has its own ports, so that several can run at the same time.
+const [LISTEN, PORT] = [Number(process.argv[2] ?? 4444), Number(process.argv[3] ?? 9444)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let app = null, current = '', links = {};
 const windows = () => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json()).then((l) => l.filter((x) => x.type === 'page')).catch(() => []);
@@ -65,4 +66,4 @@ http.createServer((q, r) => {
     r.writeHead(code, { 'content-type': 'application/json' });
     r.end(JSON.stringify({ value }));
   });
-}).listen(4444, '127.0.0.1');
+}).listen(LISTEN, '127.0.0.1');

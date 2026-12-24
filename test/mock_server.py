@@ -366,7 +366,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/query/1234/result/latest/1/json": return self.send({"meta": {}, "headers": ["artikelnaam", "jaar"], "rows": [["Gent", 1900]]})
         if u.path == "/release": return self.send({"tag_name": RELEASE[-1]})
         if u.path == "/new_message": MESSAGE.append(1); return self.send({})
-        if u.path == "/release/latest.json": return self.send({"version": RELEASE[-1], "platforms": {"test": {"signature": SIGNATURE, "url": "http://127.0.0.1:8099/release/package"}}})
+        if u.path == "/release/latest.json": return self.send({"version": RELEASE[-1], "platforms": {"test": {"signature": SIGNATURE, "url": f"http://127.0.0.1:{P}/release/package"}}})
         if u.path == "/release/package": return self.send(PACKAGE + ("changed on the way" if "damaged" in RELEASE else ""), "application/octet-stream")
         if u.path == "/damaged_release": RELEASE[:] = ["damaged", "9.9.9"]; return self.send({})
         if u.path == "/zoek": return self.send("<title>Results</title><p>" + parse_qs(u.query).get("q", ["?"])[0] + "</p>" + "".join(f'<a href="{h}">x</a> ' for h in ("https://nl.wikipedia.org/wiki/Gent", "https://nl.m.wikipedia.org/wiki/Gent", "/url?q=https%3A%2F%2Fnl.wikipedia.org%2Fwiki%2FBrugge_(stad)&sa=U", "https://nl.wikipedia.org/wiki/Gent#Geschiedenis", "https://example.org/")), "text/html")
