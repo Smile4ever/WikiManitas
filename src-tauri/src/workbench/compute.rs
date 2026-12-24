@@ -96,6 +96,117 @@ pub(super) async fn along_program(
     Ok(Ok(u))
 }
 
+/// Puts archived versions behind the dead links.
+async fn repair_links(t: &Task, u: &mut rules::Outcome) {
+    let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+    let (text, n, m) = links::repair(&u.text, t.dead_links, t.dead_links_plain, local).await;
+    u.text = text;
+    u.notes.extend(m);
+    if n > 0 {
+        u.actions.push(if n == 1 {
+            "archieflink voor 1 dode link".into()
+        } else {
+            format!("archieflinks voor {n} dode links")
+        });
+        u.causes.push("Dead links".into());
+        u.substantive = true;
+    }
+}
+
+/// What the AI did on a page.
+#[derive(Default)]
+struct ByAi {
+    comment: String,
+    edits: Vec<Value>,
+    /// For the edit summary.
+    words: Vec<String>,
+}
+/// Has the AI carry out the instruction of the task, and checks its answer before it changes the text in `u`.
+async fn ask_ai(
+    ai: &Assistant,
+    t: &Task,
+    p: &Page,
+    problem: &str,
+    r: &Round<'_>,
+    u: &mut rules::Outcome,
+) -> Res<ByAi> {
+    let before_ai = u.actions.len();
+    let mut question = json!({"instruction": t.ai_instruction, "page": p.title, "today": chrono::Local::now().date_naive().to_string(), "wikitext": u.text, "summary_language": if r.other { "English" } else { "Dutch" }, "earlier_reviews": r.earlier, "problem_from_list": problem});
+    if !r.conversation.is_empty() {
+        question["conversation_so_far"] = json!(r.conversation);
+    }
+    if let Some((removed, added)) = &r.so_far {
+        question["changes_so_far"] = json!({"removed_lines": removed, "added_lines": added});
+    }
+    let archived = std::sync::Mutex::new(vec![]);
+    let v = ai
+        .question_archive(
+            AI_SYSTEM,
+            &format!("Carry out the instruction on this page:\n{question:#}"),
+            &ai_schema(),
+            &archived,
+        )
+        .await?;
+    let mut archives = archived.into_inner().unwrap_or_else(|e| e.into_inner());
+    // Earlier edits were checked when they were made; what the AI said itself does not count.
+    let earlier = r
+        .conversation
+        .iter()
+        .flat_map(|c| {
+            c["your_edits"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|e| &e["updated"])
+                .chain([&c["editor"]])
+        })
+        .filter_map(|x| x.as_str());
+    archives.extend(given_archives(
+        &earlier
+            .chain([t.ai_instruction.as_str(), problem])
+            .collect::<Vec<_>>(),
+    ));
+    let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+    let (kept, missing) = without_missing(
+        &v,
+        &u.text,
+        &format!("{} {problem}", t.ai_instruction),
+        local,
+    )
+    .await;
+    u.notes.extend(missing);
+    let mut ai_edits = process_ai(u, &kept, &archives);
+    check_quotes(u, &mut ai_edits, &kept, local).await;
+    let words = ai_summary(&v, ai_edits.len(), &u.actions[before_ai..]);
+    Ok(ByAi {
+        comment: v["comment"].as_str().unwrap_or("").trim().into(),
+        edits: ai_edits,
+        words,
+    })
+}
+
+fn skipped(reason: String, u: rules::Outcome) -> Computed {
+    Computed {
+        status: "skipped",
+        reason,
+        u,
+        summary: String::new(),
+        dp: vec![],
+        ai_edits: vec![],
+    }
+}
+/// Why nothing changed: what the AI says about it, or else the first note.
+fn unchanged(comment: &str, notes: &[String]) -> String {
+    if !comment.is_empty() {
+        format!("No change. AI: {comment}")
+    } else if let Some(m) = notes.first() {
+        format!("No change. {m}")
+    } else {
+        "No change needed".into()
+    }
+}
+
+/// Makes the proposal for one page: program, rules, dead links, AI, disambiguation pages, and then whether to skip it.
 pub(super) async fn compute(
     t: &Task,
     p: &Page,
@@ -117,16 +228,7 @@ pub(super) async fn compute(
     } else {
         t
     };
-    let over = |reason: String, u| {
-        Ok(Computed {
-            status: "skipped",
-            reason,
-            u,
-            summary: String::new(),
-            dp: vec![],
-            ai_edits: vec![],
-        })
-    };
+    let over = |reason: String, u| Ok(skipped(reason, u));
     if let Some(r) = rules::skip::skip(t, &p.title, &p.text)? {
         return over(r, Default::default());
     }
@@ -141,23 +243,10 @@ pub(super) async fn compute(
         Err(reason) => return over(reason, Default::default()),
     };
     if t.dead_links || t.dead_links_plain {
-        let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
-        let (text, n, m) = links::repair(&u.text, t.dead_links, t.dead_links_plain, local).await;
-        u.text = text;
-        u.notes.extend(m);
-        if n > 0 {
-            u.actions.push(if n == 1 {
-                "archieflink voor 1 dode link".into()
-            } else {
-                format!("archieflinks voor {n} dode links")
-            });
-            u.causes.push("Dead links".into());
-            u.substantive = true;
-        }
+        repair_links(t, &mut u).await;
     }
-    let (mut comment, mut ai_edits) = (String::new(), vec![]);
     let before_ai = u.actions.len();
-    let mut ai_words = vec![];
+    let mut by_ai = ByAi::default();
     if let Some(ai) =
         r.ai.as_ref()
             .filter(|_| !t.ai_instruction.trim().is_empty())
@@ -166,55 +255,7 @@ pub(super) async fn compute(
             u.notes
                 .push("The page is too long for the AI instruction.".into());
         } else {
-            let mut question = json!({"instruction": t.ai_instruction, "page": p.title, "today": chrono::Local::now().date_naive().to_string(), "wikitext": u.text, "summary_language": if r.other { "English" } else { "Dutch" }, "earlier_reviews": r.earlier, "problem_from_list": problem});
-            if !r.conversation.is_empty() {
-                question["conversation_so_far"] = json!(r.conversation);
-            }
-            if let Some((removed, added)) = &r.so_far {
-                question["changes_so_far"] =
-                    json!({"removed_lines": removed, "added_lines": added});
-            }
-            let archived = std::sync::Mutex::new(vec![]);
-            let v = ai
-                .question_archive(
-                    AI_SYSTEM,
-                    &format!("Carry out the instruction on this page:\n{question:#}"),
-                    &ai_schema(),
-                    &archived,
-                )
-                .await?;
-            let mut archives = archived.into_inner().unwrap_or_else(|e| e.into_inner());
-            // Earlier edits were checked when they were made; what the AI said itself does not count.
-            let earlier = r
-                .conversation
-                .iter()
-                .flat_map(|c| {
-                    c["your_edits"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .map(|e| &e["updated"])
-                        .chain([&c["editor"]])
-                })
-                .filter_map(|x| x.as_str());
-            archives.extend(given_archives(
-                &earlier
-                    .chain([t.ai_instruction.as_str(), problem])
-                    .collect::<Vec<_>>(),
-            ));
-            let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
-            let (kept, missing) = without_missing(
-                &v,
-                &u.text,
-                &format!("{} {problem}", t.ai_instruction),
-                local,
-            )
-            .await;
-            u.notes.extend(missing);
-            ai_edits = process_ai(&mut u, &kept, &archives);
-            check_quotes(&mut u, &mut ai_edits, &kept, local).await;
-            ai_words = ai_summary(&v, ai_edits.len(), &u.actions[before_ai..]);
-            comment = v["comment"].as_str().unwrap_or("").trim().to_string();
+            by_ai = ask_ai(ai, t, p, problem, r, &mut u).await?;
         }
     }
     let dp = if t.dp {
@@ -234,13 +275,7 @@ pub(super) async fn compute(
         u.causes.push("Disambiguation pages".into());
     }
     if u.text == p.text && dp.is_empty() {
-        let reason = if !comment.is_empty() {
-            format!("No change. AI: {comment}")
-        } else if let Some(m) = u.notes.first() {
-            format!("No change. {m}")
-        } else {
-            "No change needed".into()
-        };
+        let reason = unchanged(&by_ai.comment, &u.notes);
         return over(reason, u);
     }
     if let Some(reason) =
@@ -256,16 +291,16 @@ pub(super) async fn compute(
     let summary = rules::summary::summary(
         t,
         &p.title,
-        &[&u.actions[..before_ai], &ai_words].concat(),
+        &[&u.actions[..before_ai], &by_ai.words].concat(),
         r.other,
     );
     Ok(Computed {
         status: "ready",
-        reason: comment,
+        reason: by_ai.comment,
         u,
         summary,
         dp,
-        ai_edits,
+        ai_edits: by_ai.edits,
     })
 }
 

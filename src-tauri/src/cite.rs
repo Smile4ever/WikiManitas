@@ -151,6 +151,44 @@ fn address(s: &str) -> String {
     .fold(s.trim().into(), |u: String, (c, s)| u.replace(*c, s))
 }
 
+/// Library catalogues use three letters.
+const THREE_LETTERS: [(&str, &str); 10] = [
+    ("eng", "en"),
+    ("dut", "nl"),
+    ("nld", "nl"),
+    ("fre", "fr"),
+    ("fra", "fr"),
+    ("ger", "de"),
+    ("deu", "de"),
+    ("spa", "es"),
+    ("ita", "it"),
+    ("por", "pt"),
+];
+/// The code of a language, or empty if it is the language of the wiki.
+fn language_code(v: &str, language: &str) -> String {
+    let short = v.split(['-', '_']).next().unwrap_or("").to_lowercase();
+    let short = THREE_LETTERS
+        .iter()
+        .find(|x| x.0 == short)
+        .map_or(short, |x| x.1.into());
+    if short == language {
+        String::new()
+    } else if (2..=3).contains(&short.len()) {
+        short
+    } else {
+        field(v)
+    }
+}
+/// First and last name.
+fn person(p: &Value) -> String {
+    [&p[0], &p[1]]
+        .iter()
+        .filter_map(|x| x.as_str())
+        .map(field)
+        .filter(|x| !x.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 /// Fills in the template as the `maps` of its documentation prescribe.
 fn values(found: &Map<String, Value>, doc: &Value, language: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
@@ -162,15 +200,6 @@ fn values(found: &Map<String, Value>, doc: &Value, language: &str) -> Vec<(Strin
             out.push((name.into(), value));
         }
     };
-    let person = |p: &Value| {
-        [&p[0], &p[1]]
-            .iter()
-            .filter_map(|x| x.as_str())
-            .map(field)
-            .filter(|x| !x.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
     for (key, to) in map {
         let Some(v) = found.get(key) else { continue };
         match (v, to) {
@@ -178,32 +207,7 @@ fn values(found: &Map<String, Value>, doc: &Value, language: &str) -> Vec<(Strin
                 to,
                 match key.as_str() {
                     "url" | "archiveUrl" => address(v),
-                    "language" => {
-                        let short = v.split(['-', '_']).next().unwrap_or("").to_lowercase();
-                        // Library catalogues use three letters.
-                        let short = [
-                            ("eng", "en"),
-                            ("dut", "nl"),
-                            ("nld", "nl"),
-                            ("fre", "fr"),
-                            ("fra", "fr"),
-                            ("ger", "de"),
-                            ("deu", "de"),
-                            ("spa", "es"),
-                            ("ita", "it"),
-                            ("por", "pt"),
-                        ]
-                        .iter()
-                        .find(|x| x.0 == short)
-                        .map_or(short, |x| x.1.into());
-                        if short == language {
-                            String::new()
-                        } else if (2..=3).contains(&short.len()) {
-                            short
-                        } else {
-                            field(v)
-                        }
-                    }
+                    "language" => language_code(v, language),
                     _ => field(v),
                 },
             ),

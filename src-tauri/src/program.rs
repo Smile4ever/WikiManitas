@@ -75,6 +75,69 @@ fn unsafe_in(program: &str, args: &[String], title: &str) -> Option<char> {
     title.chars().find(|c| signs.contains(*c))
 }
 
+/// Only a new file: nobody else on this computer can have put something there.
+fn new_file(path: &std::path::Path, text: &str) -> Res<()> {
+    let mut new = std::fs::OpenOptions::new();
+    new.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600);
+    std::io::Write::write_all(
+        &mut new.open(path).map_err(|e| e.to_string())?,
+        text.as_bytes(),
+    )
+    .map_err(|e| e.to_string())
+}
+/// Runs the program, with `input` as its standard input.
+async fn output(mut c: tokio::process::Command, input: Option<&str>) -> Res<std::process::Output> {
+    let mut p = c
+        .spawn()
+        .map_err(|e| format!("The program cannot be started: {e}"))?;
+    let mut into = p.stdin.take();
+    let give = async {
+        // A program that does not read everything closes this early; that is its own choice.
+        if let (Some(i), Some(text)) = (into.as_mut(), input) {
+            let _ = i.write_all(text.as_bytes()).await;
+        }
+        drop(into.take());
+    };
+    let (_, out) = tokio::join!(give, p.wait_with_output());
+    out.map_err(|e| e.to_string())
+}
+/// The last line of the error output says what went wrong.
+fn failed(said: &str, code: Option<i32>) -> String {
+    let last = said
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim();
+    format!(
+        "The program gave an error: {}",
+        if last.is_empty() {
+            format!("code {}", code.unwrap_or(-1))
+        } else {
+            crate::rules::summary::short(last, 300)
+        }
+    )
+}
+/// The text a program gave back, with the line ends as they were.
+fn given_back(raw: Vec<u8>, text: &str) -> Res<String> {
+    let new = String::from_utf8(raw)
+        .map_err(|_| "The program did not give back UTF-8 text.")?
+        .trim_start_matches('\u{feff}')
+        .replace("\r\n", "\n");
+    // Many scripts print one line break too many or too few.
+    Ok(
+        if new.trim_end_matches('\n') == text.trim_end_matches('\n') {
+            text.to_string()
+        } else if text.ends_with('\n') {
+            new
+        } else {
+            new.trim_end_matches('\n').to_string()
+        },
+    )
+}
+
 pub async fn run(host: &str, program: &str, args: &str, title: &str, text: &str) -> Res<Ran> {
     let program = program.trim().trim_matches('"');
     let by_file = args.contains("%%file%%");
@@ -103,32 +166,10 @@ pub async fn run(host: &str, program: &str, args: &str, title: &str, text: &str)
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // no console window
     if by_file {
-        // Only a new file: nobody else on this computer can have put something there.
-        let mut new = std::fs::OpenOptions::new();
-        new.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600);
-        std::io::Write::write_all(
-            &mut new.open(&path).map_err(|e| e.to_string())?,
-            text.as_bytes(),
-        )
-        .map_err(|e| e.to_string())?;
+        new_file(&path, text)?;
     }
-    let work = async {
-        let mut p = c
-            .spawn()
-            .map_err(|e| format!("The program cannot be started: {e}"))?;
-        let mut into = p.stdin.take();
-        let give = async {
-            // A program that does not read everything closes this early; that is its own choice.
-            if let (Some(i), false) = (into.as_mut(), by_file) {
-                let _ = i.write_all(text.as_bytes()).await;
-            }
-            drop(into.take());
-        };
-        let (_, out) = tokio::join!(give, p.wait_with_output());
-        out.map_err(|e| e.to_string())
-    };
+    let input = if by_file { None } else { Some(text) };
+    let work = output(c, input);
     let out = tokio::time::timeout(Duration::from_secs(SECONDS), work).await;
     let back = by_file.then(|| std::fs::read(&path));
     let _ = std::fs::remove_file(&path);
@@ -136,20 +177,7 @@ pub async fn run(host: &str, program: &str, args: &str, title: &str, text: &str)
         out.map_err(|_| format!("The program did not finish within {SECONDS} seconds."))??;
     let said = String::from_utf8_lossy(&out.stderr).into_owned();
     if !out.status.success() {
-        let last = said
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("")
-            .trim();
-        return Err(format!(
-            "The program gave an error: {}",
-            if last.is_empty() {
-                format!("code {}", out.status.code().unwrap_or(-1))
-            } else {
-                crate::rules::summary::short(last, 300)
-            }
-        ));
+        return Err(failed(&said, out.status.code()));
     }
     let told = |k: &str| {
         said.lines()
@@ -159,18 +187,7 @@ pub async fn run(host: &str, program: &str, args: &str, title: &str, text: &str)
         Some(r) => r.map_err(|e| format!("The file with the text cannot be read any more: {e}"))?,
         None => out.stdout,
     };
-    let new = String::from_utf8(raw)
-        .map_err(|_| "The program did not give back UTF-8 text.")?
-        .trim_start_matches('\u{feff}')
-        .replace("\r\n", "\n");
-    // Many scripts print one line break too many or too few.
-    let new = if new.trim_end_matches('\n') == text.trim_end_matches('\n') {
-        text.to_string()
-    } else if text.ends_with('\n') {
-        new
-    } else {
-        new.trim_end_matches('\n').to_string()
-    };
+    let new = given_back(raw, text)?;
     let skip = told("skip:");
     if new.trim().is_empty() && !text.trim().is_empty() && skip.is_none() {
         return Err("The program gave back no text.".into());

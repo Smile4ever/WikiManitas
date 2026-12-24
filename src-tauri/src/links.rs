@@ -317,6 +317,55 @@ pub async fn missing(urls: Vec<String>, local: bool) -> Vec<String> {
     urls.into_iter().filter(|u| !found.contains(u)).collect()
 }
 
+/// What came out of checking one link.
+enum Found {
+    Good,
+    /// Address and date of the archived version, and whether the link redirects silently.
+    Repaired(String, String, bool),
+    NoneArchive,
+    NoAnswer,
+    ForSale,
+    Quiet,
+}
+async fn check(http: &reqwest::Client, l: &Sourcelink, local: bool) -> Found {
+    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d\b").unwrap());
+    // Other errors can be temporary or block bots; we only report those.
+    let (quiet, for_sale) = match source::condition(&l.url, local).await {
+        Ok(c) if c.for_sale => (false, true),
+        Ok(c) if matches!(c.status, 404 | 410) => (false, false),
+        Ok(c) if c.status == 200 && silently_gone(&l.url, &c.to) => (true, false),
+        Ok(_) => return Found::Good,
+        Err(_) => return Found::Quiet,
+    };
+    let year = YEAR.find(&l.accessed).map(|m| m.as_str().to_string());
+    // Same notation as the other date in the template; without an example the recommended YYYY-MM-DD.
+    let infull = l.accessed.chars().any(char::is_alphabetic);
+    if for_sale && year.is_none() {
+        return Found::ForSale;
+    }
+    match archive(http, &l.url, year.as_deref(), infull).await {
+        Ok(Some((_, d))) if for_sale && !from_then(&d, year.as_deref()) => Found::ForSale,
+        Ok(None) if for_sale => Found::ForSale,
+        Err(()) => Found::NoAnswer,
+        Ok(Some((a, d))) => Found::Repaired(a, d, quiet),
+        // Without an archive, a silent redirect is too uncertain to report as dead.
+        Ok(None) if quiet => Found::Good,
+        Ok(None) => Found::NoneArchive,
+    }
+}
+/// The link `old` with the archived version `a` of date `d`.
+fn archived(l: &Sourcelink, old: &str, a: &str, d: &str) -> String {
+    let safe = a
+        .replace('|', "%7C")
+        .replace('[', "%5B")
+        .replace(']', "%5D");
+    match l.kind {
+        Kind::Template => with_archive(old, a, d),
+        Kind::Brackets => format!("[{safe}{}", &old[1 + l.url.len()..]),
+        Kind::Address => format!("[{safe} {}]", l.url),
+    }
+}
+
 /// Returns the new text, the number of repaired links and notes.
 pub async fn repair(
     text: &str,
@@ -325,14 +374,6 @@ pub async fn repair(
     local: bool,
 ) -> (String, usize, Vec<String>) {
     const MAX: usize = 60;
-    enum Result {
-        Good,
-        Repaired(String, String, bool),
-        NoneArchive,
-        NoAnswer,
-        ForSale,
-        Quiet,
-    }
     let mut every = if templates { locate(text) } else { vec![] };
     if plain {
         every.extend(locate_plain(text));
@@ -356,37 +397,14 @@ pub async fn repair(
             vec!["The link check could not start.".into()],
         );
     };
-    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d\b").unwrap());
     let mut tasks = tokio::task::JoinSet::new();
     let slot = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
     for l in every.into_iter().take(MAX) {
         let (http, slot) = (http.clone(), slot.clone());
         tasks.spawn(async move {
             let _p = slot.acquire_owned().await;
-            // Other errors can be temporary or block bots; we only report those.
-            let (quiet, for_sale) = match source::condition(&l.url, local).await {
-                Ok(c) if c.for_sale => (false, true),
-                Ok(c) if matches!(c.status, 404 | 410) => (false, false),
-                Ok(c) if c.status == 200 && silently_gone(&l.url, &c.to) => (true, false),
-                Ok(_) => return (l, Result::Good),
-                Err(_) => return (l, Result::Quiet),
-            };
-            let year = YEAR.find(&l.accessed).map(|m| m.as_str().to_string());
-            // Same notation as the other date in the template; without an example the recommended YYYY-MM-DD.
-            let infull = l.accessed.chars().any(char::is_alphabetic);
-            if for_sale && year.is_none() {
-                return (l, Result::ForSale);
-            }
-            let u = match archive(&http, &l.url, year.as_deref(), infull).await {
-                Ok(Some((_, d))) if for_sale && !from_then(&d, year.as_deref()) => Result::ForSale,
-                Ok(None) if for_sale => Result::ForSale,
-                Err(()) => Result::NoAnswer,
-                Ok(Some((a, d))) => Result::Repaired(a, d, quiet),
-                // Without an archive, a silent redirect is too uncertain to report as dead.
-                Ok(None) if quiet => Result::Good,
-                Ok(None) => Result::NoneArchive,
-            };
-            (l, u)
+            let found = check(&http, &l, local).await;
+            (l, found)
         });
     }
     let mut ready = vec![];
@@ -397,25 +415,19 @@ pub async fn repair(
     let (mut out, mut n) = (text.to_string(), 0);
     for (l, r) in ready {
         match r {
-            Result::Repaired(a, d, quiet) => {
-                let old = &text[l.begin..l.end];
-                let safe = a.replace('|', "%7C").replace('[', "%5B").replace(']', "%5D");
-                let updated = match l.kind {
-                    Kind::Template => with_archive(old, &a, &d),
-                    Kind::Brackets => format!("[{safe}{}", &old[1 + l.url.len()..]),
-                    Kind::Address => format!("[{safe} {}]", l.url),
-                };
+            Found::Repaired(a, d, quiet) => {
+                let updated = archived(&l, &text[l.begin..l.end], &a, &d);
                 out.replace_range(l.begin..l.end, &updated);
                 n += 1;
                 if quiet {
                     notes.push(format!("Redirects to a home or error page; check whether the source is really gone: {}", l.url));
                 }
             }
-            Result::NoneArchive => notes.push(format!("Dead, without an archived version: {}", l.url)),
-            Result::NoAnswer => notes.push(format!("The Internet Archive did not respond. Try this link again later: {}", l.url)),
-            Result::ForSale => notes.push(format!("The domain is for sale. Look for an archived version from before that yourself: {}", l.url)),
-            Result::Quiet => notes.push(format!("Not responding, not changed: {}", l.url)),
-            Result::Good => {}
+            Found::NoneArchive => notes.push(format!("Dead, without an archived version: {}", l.url)),
+            Found::NoAnswer => notes.push(format!("The Internet Archive did not respond. Try this link again later: {}", l.url)),
+            Found::ForSale => notes.push(format!("The domain is for sale. Look for an archived version from before that yourself: {}", l.url)),
+            Found::Quiet => notes.push(format!("Not responding, not changed: {}", l.url)),
+            Found::Good => {}
         }
     }
     (out, n, notes)

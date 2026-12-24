@@ -449,21 +449,28 @@ lazy!(
     r"(?is)<references\b[^>]*[^/>]?>.*?</references\s*>"
 );
 
-pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
-    let _spaces = Temporary::set(t.spaces.as_ref(), &t.host);
-    let title = Title(title);
-    let mut u = Outcome {
-        text: text.into(),
-        ..Default::default()
-    };
-    replacing(t, &title, false, &mut u);
+impl Outcome {
+    /// One step of the work: counts only if the text changed.
+    fn step(&mut self, updated: String, action: String, cause: &str) {
+        if updated != self.text {
+            self.text = updated;
+            self.actions.push(action);
+            if !self.causes.iter().any(|o| o == cause) {
+                self.causes.push(cause.into());
+            }
+            self.substantive = true;
+        }
+    }
+}
+
+fn spelling(typos: &[Rule], title: &Title, u: &mut Outcome) {
     let mut spelling = vec![];
     for r in typos {
-        if let Ok((updated, n, first)) = apply_rule(&u.text, r, &title, true) {
+        if let Ok((updated, n, first)) = apply_rule(&u.text, r, title, true) {
             // If the "error" is in the title itself, it is probably a name.
             if n > 0
                 && updated != u.text
-                && !compile(r, &title).is_ok_and(|x| x.is_match(title.0).unwrap_or(true))
+                && !compile(r, title).is_ok_and(|x| x.is_match(title.0).unwrap_or(true))
             {
                 u.text = updated;
                 spelling.push(first);
@@ -475,6 +482,9 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
         u.causes.push("Spelling list".into());
         u.actions.push(format!("spelling: {}", spelling.join(", ")));
     }
+}
+/// The standard corrections of the task.
+fn corrections(t: &Task, title: &Title, u: &mut Outcome) {
     for f in FIXES.iter().filter(|f| t.fixes.iter().any(|x| x == f.id)) {
         let updated = apply_fix(f.id, &u.text, title.0);
         if updated != u.text {
@@ -484,16 +494,8 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
             u.text = updated;
         }
     }
-    let step = |u: &mut Outcome, updated: String, action: String, cause: &str| {
-        if updated != u.text {
-            u.text = updated;
-            u.actions.push(action);
-            if !u.causes.iter().any(|o| o == cause) {
-                u.causes.push(cause.into());
-            }
-            u.substantive = true;
-        }
-    };
+}
+fn template_actions(t: &Task, title: &Title, u: &mut Outcome) {
     for a in &t.templates {
         let a = &templates::Action {
             value: title.fill(&a.value),
@@ -513,8 +515,10 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
             "param_dropped" => format!("{s}: {p} verwijderd"),
             _ => format!("{s}: {p} ingevuld"),
         };
-        step(&mut u, t2, what, "Template actions");
+        u.step(t2, what, "Template actions");
     }
+}
+fn files(t: &Task, u: &mut Outcome) {
     for b in t.files.iter().filter(|b| !b.trim().is_empty()) {
         let Some((old, updated)) = b.split_once('>') else {
             u.notes.push(format!("File line without >: {b}"));
@@ -522,8 +526,7 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
         };
         let (old, updated) = (old.trim(), updated.trim());
         let t2 = templates::file(&u.text, old, updated);
-        step(
-            &mut u,
+        u.step(
             t2,
             if updated.is_empty() {
                 format!("bestand {old} verwijderd")
@@ -535,6 +538,9 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
             "Files",
         );
     }
+}
+/// Replaces, removes and adds categories.
+fn edit_categories(t: &Task, title: &Title, u: &mut Outcome) {
     for r in &t.cat_replace {
         let Some((old, updated)) = r.split_once('>') else {
             continue;
@@ -552,12 +558,7 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
                     .then(|| cat_link(&format!("{updated}{}", c.get(2).map_or("", |m| m.as_str()))))
             })
         };
-        step(
-            &mut u,
-            t2,
-            format!("categorie {old} → {updated}"),
-            "Categories",
-        );
+        u.step(t2, format!("categorie {old} → {updated}"), "Categories");
     }
     for c in t
         .category_removed
@@ -566,12 +567,7 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
         .filter(|c| !c.is_empty())
     {
         let t2 = category_removed(&u.text, &c);
-        step(
-            &mut u,
-            t2,
-            format!("categorie {c} verwijderd"),
-            "Categories",
-        );
+        u.step(t2, format!("categorie {c} verwijderd"), "Categories");
     }
     for c in t.category_added.iter() {
         // Behind | comes the sort key: Schrijver|%%key%%
@@ -581,18 +577,16 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
         };
         if !c.is_empty() && !categories(&u.text).contains(&c) {
             let t2 = category_added(&u.text, &format!("{c}{key}"));
-            step(
-                &mut u,
-                t2,
-                format!("categorie {c} toegevoegd"),
-                "Categories",
-            );
+            u.step(t2, format!("categorie {c} toegevoegd"), "Categories");
         }
     }
+}
+/// Text at the beginning and at the end.
+fn fixed_text(t: &Task, title: &Title, u: &mut Outcome) {
     let before = title.fill(t.prepend.trim());
     if !before.is_empty() && !u.text.contains(&before) {
         let t2 = format!("{before}\n{}", u.text);
-        step(&mut u, t2, "tekst vooraan toegevoegd".into(), "Fixed text");
+        u.step(t2, "tekst vooraan toegevoegd".into(), "Fixed text");
     }
     let behind = title.fill(t.append.trim());
     if !behind.is_empty() && !u.text.contains(&behind) {
@@ -607,13 +601,25 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
             if front.is_empty() { "" } else { "\n\n" },
             if rest.is_empty() { "" } else { "\n\n" }
         );
-        step(
-            &mut u,
-            t2,
-            "tekst achteraan toegevoegd".into(),
-            "Fixed text",
-        );
+        u.step(t2, "tekst achteraan toegevoegd".into(), "Fixed text");
     }
+}
+
+/// Does everything a task says, except what needs the internet. The order matters: each step gets the text of the one before.
+pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
+    let _spaces = Temporary::set(t.spaces.as_ref(), &t.host);
+    let title = Title(title);
+    let mut u = Outcome {
+        text: text.into(),
+        ..Default::default()
+    };
+    replacing(t, &title, false, &mut u);
+    spelling(typos, &title, &mut u);
+    corrections(t, &title, &mut u);
+    template_actions(t, &title, &mut u);
+    files(t, &mut u);
+    edit_categories(t, &title, &mut u);
+    fixed_text(t, &title, &mut u);
     replacing(t, &title, true, &mut u);
     u
 }

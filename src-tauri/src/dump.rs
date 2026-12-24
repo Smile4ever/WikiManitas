@@ -1,4 +1,5 @@
 //! Searches a database dump (pages-articles, .xml or .xml.bz2) without unpacking it.
+use crate::rules::pattern::Pattern;
 use crate::rules::{self, Rule, Task};
 use crate::scan::{self, Find};
 use quick_xml::events::Event;
@@ -98,7 +99,7 @@ impl<R: Read> Read for Counter<R> {
     }
 }
 
-fn pattern(p: &str, v: &Question) -> Result<Option<rules::pattern::Pattern>, String> {
+fn pattern(p: &str, v: &Question) -> Result<Option<Pattern>, String> {
     if p.is_empty() {
         return Ok(None);
     }
@@ -107,7 +108,7 @@ fn pattern(p: &str, v: &Question) -> Result<Option<rules::pattern::Pattern>, Str
     } else {
         fancy_regex::escape(p).into_owned()
     };
-    rules::pattern::Pattern::new(
+    Pattern::new(
         &format!("{}{source}", if v.casesensitive { "" } else { "(?i)" }),
         200_000,
     )
@@ -127,8 +128,182 @@ fn would_change(t: &Task, typos: &[Rule], p: &Page) -> bool {
         && matches!(rules::skip::skip_result(t, &p.title, &p.text, &u), Ok(None))
 }
 
+/// The conditions of a search, ready to use.
+struct Conditions<'a> {
+    question: &'a Question,
+    title: Option<Pattern>,
+    title_not: Option<Pattern>,
+    contains: Option<Pattern>,
+    not: Option<Pattern>,
+    /// Look for outdated sentences with these words.
+    words: Option<&'a [String]>,
+    year: i32,
+    /// Only pages that this task would change.
+    trial: Option<&'a (Task, Vec<Rule>)>,
+}
+impl<'a> Conditions<'a> {
+    fn new(
+        v: &'a Question,
+        words: Option<&'a [String]>,
+        year: i32,
+        trial: Option<&'a (Task, Vec<Rule>)>,
+    ) -> Result<Self, String> {
+        let c = Self {
+            title_not: pattern(&v.title_not, v)?,
+            contains: pattern(&v.contains, v)?,
+            not: pattern(&v.not, v)?,
+            title: pattern(&v.title, v)?,
+            question: v,
+            words,
+            year,
+            trial,
+        };
+        let patterns = [&c.title, &c.title_not, &c.contains, &c.not];
+        if patterns.iter().all(|p| p.is_none())
+            && words.is_none()
+            && !v.measured()
+            && trial.is_none()
+        {
+            return Err("Enter at least one search condition.".into());
+        }
+        Ok(c)
+    }
+    fn hit(&self, p: Page) -> Option<Hit> {
+        let v = self.question;
+        // Without a condition, `empty` is the answer.
+        let past = |r: &Option<Pattern>, t: &str, empty: bool| {
+            r.as_ref().map_or(empty, |r| r.is_match(t).unwrap_or(false))
+        };
+        if (!v.redirects && scan::is_redirect(&p.text))
+            || !past(&self.title, &p.title, true)
+            || past(&self.title_not, &p.title, false)
+        {
+            return None;
+        }
+        let bare = if v.no_comments {
+            COMMENT.replace_all(&p.text, "")
+        } else {
+            std::borrow::Cow::Borrowed(p.text.as_str())
+        };
+        if !past(&self.contains, &bare, true)
+            || past(&self.not, &bare, false)
+            || !v.fits(&bare, &p.time)
+            || !self
+                .trial
+                .is_none_or(|(t, typos)| would_change(t, typos, &p))
+        {
+            return None;
+        }
+        let find = |w| scan::find(&p.text, w, self.year);
+        let sentences = self.words.map_or(vec![], find);
+        if self.words.is_some() && sentences.is_empty() {
+            return None;
+        }
+        Some(Hit {
+            nr: p.nr,
+            id: p.id,
+            title: p.title,
+            sentences,
+        })
+    }
+}
+
+/// Reads the pages of a dump one by one.
+struct Pages {
+    xml: quick_xml::Reader<Box<dyn BufRead>>,
+    buf: Vec<u8>,
+    page: Page,
+    /// The part of the page that is being read, as a number.
+    field: u8,
+    in_rev: bool,
+}
+impl Pages {
+    /// Also returns the size of the file, and how much of it has been read.
+    fn open(path: &str, cores: usize) -> Result<(Self, u64, Arc<AtomicU64>), String> {
+        let f = std::fs::File::open(path).map_err(|e| format!("The dump cannot be opened: {e}"))?;
+        let total = f.metadata().map_or(0, |m| m.len());
+        let done = Arc::new(AtomicU64::new(0));
+        let raw = Counter(f, done.clone());
+        let source: Box<dyn BufRead> = if path.to_lowercase().ends_with(".bz2") {
+            Box::new(BufReader::with_capacity(
+                1 << 20,
+                crate::bz2::Unpacker::new(raw, cores),
+            ))
+        } else {
+            Box::new(BufReader::with_capacity(1 << 20, raw))
+        };
+        let pages = Self {
+            xml: quick_xml::Reader::from_reader(source),
+            buf: vec![],
+            page: Page::default(),
+            field: 0,
+            in_rev: false,
+        };
+        Ok((pages, total, done))
+    }
+    /// The next page, or nothing at the end of the file.
+    fn next(&mut self) -> Result<Option<Page>, String> {
+        loop {
+            self.buf.clear();
+            match self
+                .xml
+                .read_event_into(&mut self.buf)
+                .map_err(|e| format!("The dump is damaged or incomplete: {e}"))?
+            {
+                Event::Start(e) => {
+                    self.field = match e.local_name().as_ref() {
+                        "page" => {
+                            self.page = Page::default();
+                            self.in_rev = false;
+                            0
+                        }
+                        "revision" => {
+                            self.in_rev = true;
+                            0
+                        }
+                        "title" => 1,
+                        "ns" if !self.in_rev => 2,
+                        "id" if !self.in_rev => 3,
+                        "text" => 4,
+                        "timestamp" => 5,
+                        _ => 0,
+                    }
+                }
+                // The reader gives &lt; and the like apart from the text around them.
+                e @ (Event::Text(_) | Event::GeneralRef(_)) if self.field > 0 => {
+                    let t = match e {
+                        Event::GeneralRef(r) => quick_xml::escape::unescape(&format!("&{};", &*r))
+                            .map_err(|e| format!("The dump is damaged: {e}"))?
+                            .into_owned()
+                            .into(),
+                        Event::Text(ref t) => std::borrow::Cow::Borrowed(&**t),
+                        _ => continue,
+                    };
+                    match self.field {
+                        1 => self.page.title.push_str(&t),
+                        2 => self.page.space = t.trim().parse().unwrap_or(-1),
+                        5 => self.page.time.push_str(&t),
+                        3 => self.page.id = t.trim().parse().unwrap_or(0),
+                        _ => self.page.text.push_str(&t),
+                    }
+                }
+                Event::End(e) => {
+                    self.field = 0;
+                    if e.local_name().as_ref() == "page" {
+                        return Ok(Some(std::mem::take(&mut self.page)));
+                    }
+                }
+                Event::Eof => return Ok(None),
+                _ => {}
+            }
+        }
+    }
+}
+
 /// With `words` this looks for outdated sentences instead of pages.
 /// `progress` gets bytes read, total bytes, pages and hits, and returns false to stop.
+///
+/// This thread reads the file, and gives the pages in batches to the others, which look at them.
 pub fn search_dump(
     v: &Question,
     words: Option<&[String]>,
@@ -136,44 +311,15 @@ pub fn search_dump(
     trial: Option<&(Task, Vec<Rule>)>,
     progress: impl Fn(u64, u64, usize, usize) -> bool,
 ) -> Result<(Vec<Hit>, usize, bool), String> {
-    let title_not = pattern(&v.title_not, v)?;
-    let (contains, not, title) = (
-        pattern(&v.contains, v)?,
-        pattern(&v.not, v)?,
-        pattern(&v.title, v)?,
-    );
-    if words.is_none()
-        && contains.is_none()
-        && not.is_none()
-        && title.is_none()
-        && title_not.is_none()
-        && !v.measured()
-        && trial.is_none()
-    {
-        return Err("Enter at least one search condition.".into());
-    }
-    let f = std::fs::File::open(v.path.trim())
-        .map_err(|e| format!("The dump cannot be opened: {e}"))?;
-    let total = f.metadata().map_or(0, |m| m.len());
-    let done = Arc::new(AtomicU64::new(0));
-    let raw = Counter(f, done.clone());
+    let conditions = Conditions::new(v, words, year, trial)?;
     let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
-    let source: Box<dyn BufRead> = if v.path.trim().to_lowercase().ends_with(".bz2") {
-        Box::new(BufReader::with_capacity(
-            1 << 20,
-            crate::bz2::Unpacker::new(raw, cores),
-        ))
-    } else {
-        Box::new(BufReader::with_capacity(1 << 20, raw))
-    };
-    let mut xml = quick_xml::Reader::from_reader(source);
+    let (mut source, total, done) = Pages::open(v.path.trim(), cores)?;
     let max = v.max.max(1);
     let found = AtomicUsize::new(0);
     let hits = Mutex::new(vec![]);
     let (send, receive) = mpsc::sync_channel::<Vec<Page>>(16);
     let receive = Mutex::new(receive);
-    let mut pages = 0;
-    let mut stopped = false;
+    let (mut pages, mut stopped) = (0, false);
     let workers = cores.saturating_sub(1).clamp(1, 8);
 
     let reading = std::thread::scope(|sc| {
@@ -183,124 +329,44 @@ pub fn search_dump(
                     break;
                 };
                 for p in batch {
-                    if found.load(SeqCst) >= max || (!v.redirects && scan::is_redirect(&p.text)) {
+                    if found.load(SeqCst) >= max {
                         continue;
                     }
-                    let past = |r: &Option<rules::pattern::Pattern>, t: &str, empty: bool| {
-                        r.as_ref().map_or(empty, |r| r.is_match(t).unwrap_or(false))
-                    };
-                    if !past(&title, &p.title, true) || past(&title_not, &p.title, false) {
-                        continue;
+                    if let Some(hit) = conditions.hit(p) {
+                        found.fetch_add(1, SeqCst);
+                        hits.lock().unwrap().push(hit);
                     }
-                    let bare = if v.no_comments {
-                        COMMENT.replace_all(&p.text, "")
-                    } else {
-                        std::borrow::Cow::Borrowed(p.text.as_str())
-                    };
-                    if !past(&contains, &bare, true)
-                        || past(&not, &bare, false)
-                        || !v.fits(&bare, &p.time)
-                        || !trial.is_none_or(|(t, typos)| would_change(t, typos, &p))
-                    {
-                        continue;
-                    }
-                    let sentences = words.map_or(vec![], |w| scan::find(&p.text, w, year));
-                    if words.is_some() && sentences.is_empty() {
-                        continue;
-                    }
-                    found.fetch_add(1, SeqCst);
-                    hits.lock().unwrap().push(Hit {
-                        nr: p.nr,
-                        id: p.id,
-                        title: p.title,
-                        sentences,
-                    });
                 }
             });
         }
         let mut read = || -> Result<(), String> {
-            let mut begun = v.start.trim().is_empty();
-            let (mut buf, mut p, mut field, mut in_rev, mut batch) =
-                (vec![], Page::default(), 0u8, false, vec![]);
-            loop {
-                match xml
-                    .read_event_into(&mut buf)
-                    .map_err(|e| format!("The dump is damaged or incomplete: {e}"))?
-                {
-                    Event::Start(e) => {
-                        field = match e.local_name().as_ref() {
-                            "page" => {
-                                p = Page::default();
-                                in_rev = false;
-                                0
-                            }
-                            "revision" => {
-                                in_rev = true;
-                                0
-                            }
-                            "title" => 1,
-                            "ns" if !in_rev => 2,
-                            "id" if !in_rev => 3,
-                            "text" => 4,
-                            "timestamp" => 5,
-                            _ => 0,
-                        }
-                    }
-                    // The reader gives &lt; and the like apart from the text around them.
-                    e @ (Event::Text(_) | Event::GeneralRef(_)) if field > 0 => {
-                        let t = match e {
-                            Event::GeneralRef(r) => {
-                                quick_xml::escape::unescape(&format!("&{};", &*r))
-                                    .map_err(|e| format!("The dump is damaged: {e}"))?
-                                    .into_owned()
-                                    .into()
-                            }
-                            Event::Text(ref t) => std::borrow::Cow::Borrowed(&**t),
-                            _ => continue,
-                        };
-                        match field {
-                            1 => p.title.push_str(&t),
-                            2 => p.space = t.trim().parse().unwrap_or(-1),
-                            5 => p.time.push_str(&t),
-                            3 => p.id = t.trim().parse().unwrap_or(0),
-                            _ => p.text.push_str(&t),
-                        }
-                    }
-                    Event::End(e) => {
-                        field = 0;
-                        if e.local_name().as_ref() == "page" {
-                            pages += 1;
-                            begun = begun || p.title == v.start.trim();
-                            if begun && (v.spaces.is_empty() || v.spaces.contains(&p.space)) {
-                                p.nr = pages;
-                                batch.push(std::mem::take(&mut p));
-                            }
-                            if batch.len() >= 100 && send.send(std::mem::take(&mut batch)).is_err()
-                            {
-                                return Err("Searching stopped unexpectedly".into());
-                            }
-                            if pages % 500 == 0 {
-                                let n = found.load(SeqCst);
-                                if n >= max {
-                                    return Ok(());
-                                }
-                                if !progress(done.load(SeqCst), total, pages, n) {
-                                    stopped = true;
-                                    return Ok(());
-                                }
-                            }
-                        }
-                    }
-                    Event::Eof => {
-                        if !batch.is_empty() {
-                            let _ = send.send(batch);
-                        }
+            let start = v.start.trim();
+            let (mut begun, mut batch) = (start.is_empty(), vec![]);
+            while let Some(mut p) = source.next()? {
+                pages += 1;
+                begun = begun || p.title == start;
+                if begun && (v.spaces.is_empty() || v.spaces.contains(&p.space)) {
+                    p.nr = pages;
+                    batch.push(p);
+                }
+                if batch.len() >= 100 && send.send(std::mem::take(&mut batch)).is_err() {
+                    return Err("Searching stopped unexpectedly".into());
+                }
+                if pages % 500 == 0 {
+                    let n = found.load(SeqCst);
+                    if n >= max {
                         return Ok(());
                     }
-                    _ => {}
+                    if !progress(done.load(SeqCst), total, pages, n) {
+                        stopped = true;
+                        return Ok(());
+                    }
                 }
-                buf.clear();
             }
+            if !batch.is_empty() {
+                let _ = send.send(batch);
+            }
+            Ok(())
         };
         let r = read();
         drop(send);

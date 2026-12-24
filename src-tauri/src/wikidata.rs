@@ -381,22 +381,9 @@ pub fn raw(d: &Value) -> String {
     }
 }
 
-pub async fn fetch_item(w: &Wiki, id: &str, site: &str, language: &str) -> Res<Item> {
-    let v = w
-        .query(&[
-            ("action", "wbgetentities"),
-            ("ids", id),
-            ("props", "info|labels|descriptions|claims|sitelinks"),
-            ("languages", &format!("{language}|en")),
-        ])
-        .await?;
-    let e = &v["entities"][id];
-    if e.get("missing").is_some() || !e.is_object() {
-        return Err(format!("Item {id} does not exist on Wikidata."));
-    }
-    let mut ids: BTreeSet<String> = BTreeSet::new();
-    // There are often dozens of external identifiers and they rarely belong in a template.
-    let claims: BTreeMap<String, Vec<&Value>> = e["claims"]
+/// The claims to show, per property. There are often dozens of external identifiers and they rarely belong in a template.
+fn wanted(claims: &Value) -> BTreeMap<String, Vec<&Value>> {
+    claims
         .as_object()
         .into_iter()
         .flatten()
@@ -416,20 +403,72 @@ pub async fn fetch_item(w: &Wiki, id: &str, site: &str, language: &str) -> Res<I
             c.first()
                 .is_some_and(|c| c["mainsnak"]["datatype"] != "external-id")
         })
+        .collect()
+}
+/// The items in the values and sources of these claims, of which the names are needed.
+fn mentioned(c: &[&Value]) -> Vec<String> {
+    let shown = || c.iter().take(MAX_VALUES);
+    let values = shown().filter_map(|c| referred(&c["mainsnak"]["datavalue"]));
+    let sources = shown()
+        .flat_map(|c| c["references"].as_array().into_iter().flatten())
+        .filter_map(|r| first(&r["snaks"], "P248")?["id"].as_str().map(String::from));
+    values.chain(sources).collect()
+}
+fn statement(
+    p: String,
+    c: &[&Value],
+    names: &HashMap<String, (String, String)>,
+    language: &str,
+) -> Option<Statement> {
+    let kind = c
+        .first()
+        .and_then(|c| c["mainsnak"]["datavalue"]["type"].as_str())
+        .unwrap_or("")
+        .to_string();
+    let pairs: Vec<(Fact, String)> = c
+        .iter()
+        .take(MAX_VALUES)
+        .filter_map(|c| {
+            let d = &c["mainsnak"]["datavalue"];
+            let mut w = value(d, names, language)?;
+            w.raw = raw(d);
+            let when = circumstances(c, names, &mut w, language == "nl");
+            Some((w, when))
+        })
         .collect();
+    let choice = choose(&p, &kind, &pairs);
+    let values: Vec<Fact> = pairs.into_iter().map(|x| x.0).collect();
+    let name = names
+        .get(&p)
+        .map(|n| n.0.clone())
+        .filter(|n| !n.is_empty())
+        .unwrap_or(p.clone());
+    (!values.is_empty()).then_some(Statement {
+        p,
+        name,
+        values,
+        choice,
+    })
+}
+
+pub async fn fetch_item(w: &Wiki, id: &str, site: &str, language: &str) -> Res<Item> {
+    let v = w
+        .query(&[
+            ("action", "wbgetentities"),
+            ("ids", id),
+            ("props", "info|labels|descriptions|claims|sitelinks"),
+            ("languages", &format!("{language}|en")),
+        ])
+        .await?;
+    let e = &v["entities"][id];
+    if e.get("missing").is_some() || !e.is_object() {
+        return Err(format!("Item {id} does not exist on Wikidata."));
+    }
+    let mut ids: BTreeSet<String> = BTreeSet::new();
+    let claims = wanted(&e["claims"]);
     for (p, c) in &claims {
         ids.insert(p.clone());
-        ids.extend(
-            c.iter()
-                .take(MAX_VALUES)
-                .filter_map(|c| referred(&c["mainsnak"]["datavalue"])),
-        );
-        ids.extend(
-            c.iter()
-                .take(MAX_VALUES)
-                .flat_map(|c| c["references"].as_array().into_iter().flatten())
-                .filter_map(|r| first(&r["snaks"], "P248")?["id"].as_str().map(String::from)),
-        );
+        ids.extend(mentioned(c));
     }
     let list: Vec<String> = ids.into_iter().take(400).collect();
     let names: HashMap<String, (String, String)> =
@@ -449,37 +488,7 @@ pub async fn fetch_item(w: &Wiki, id: &str, site: &str, language: &str) -> Res<I
             .collect();
     let mut statements: Vec<Statement> = claims
         .into_iter()
-        .filter_map(|(p, c)| {
-            let kind = c
-                .first()
-                .and_then(|c| c["mainsnak"]["datavalue"]["type"].as_str())
-                .unwrap_or("")
-                .to_string();
-            let pairs: Vec<(Fact, String)> = c
-                .iter()
-                .take(MAX_VALUES)
-                .filter_map(|c| {
-                    let d = &c["mainsnak"]["datavalue"];
-                    let mut w = value(d, &names, language)?;
-                    w.raw = raw(d);
-                    let when = circumstances(c, &names, &mut w, language == "nl");
-                    Some((w, when))
-                })
-                .collect();
-            let choice = choose(&p, &kind, &pairs);
-            let values: Vec<Fact> = pairs.into_iter().map(|x| x.0).collect();
-            let name = names
-                .get(&p)
-                .map(|n| n.0.clone())
-                .filter(|n| !n.is_empty())
-                .unwrap_or(p.clone());
-            (!values.is_empty()).then_some(Statement {
-                p,
-                name,
-                values,
-                choice,
-            })
-        })
+        .filter_map(|(p, c)| statement(p, &c, &names, language))
         .collect();
     statements.sort_by_key(|u| u.p[1..].parse::<u32>().unwrap_or(u32::MAX));
     Ok(Item {

@@ -93,25 +93,35 @@ fn aside(heading: &str) -> bool {
     .any(|x| k.starts_with(x))
 }
 
-/// Everything that can be measured without AI. `wikidata`: is the article linked?
-pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool) -> Vec<Point> {
-    let m = scan::mask(t);
-    let mut v: Vec<Point> = vec![];
-    let point = |kind: &str, weight: u32, text: String| Point {
+fn point(kind: &str, weight: u32, text: String) -> Point {
+    Point {
         kind: kind.into(),
         text,
         weight,
         ..Default::default()
-    };
-    let has_footnote = |r: &str| {
-        let l = r.to_lowercase();
-        ["<ref", "{{sfn", "{{r|", "{{refn"]
-            .iter()
-            .any(|x| l.contains(x))
-    };
-    // Paragraphs, per section.
-    let (mut pos, mut heading, mut intro, mut total) = (0, String::new(), 0usize, 0usize);
-    let (mut without, mut lang) = (vec![], vec![]);
+    }
+}
+fn has_footnote(r: &str) -> bool {
+    let l = r.to_lowercase();
+    ["<ref", "{{sfn", "{{r|", "{{refn"]
+        .iter()
+        .any(|x| l.contains(x))
+}
+
+/// What the paragraphs of an article look like. Lengths are in characters.
+#[derive(Default)]
+struct Paragraphs {
+    intro: usize,
+    total: usize,
+    /// Beginnings of the paragraphs without a footnote.
+    without: Vec<String>,
+    /// Length and beginning.
+    long: Vec<(usize, String)>,
+}
+/// `m` marks the bytes that are not running text.
+fn paragraphs(t: &str, m: &[bool]) -> Paragraphs {
+    let mut p = Paragraphs::default();
+    let (mut pos, mut heading) = (0, String::new());
     for line in t.split_inclusive('\n') {
         let from = pos;
         pos += line.len();
@@ -129,33 +139,38 @@ pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool
         if r.is_empty() || r.starts_with(['*', '#', ':', ';', '|', '!']) {
             continue;
         }
-        let n = prose(r, &m, from).chars().count();
-        total += n;
+        let n = prose(r, m, from).chars().count();
+        p.total += n;
         if heading.is_empty() {
-            intro += n;
+            p.intro += n;
             continue;
         }
         if aside(&heading) {
             continue;
         }
         if n >= 200 && !has_footnote(r) {
-            without.push(begin(r, &m, from));
+            p.without.push(begin(r, m, from));
         }
         if n >= 1500 {
-            lang.push((n, begin(r, &m, from)));
+            p.long.push((n, begin(r, m, from)));
         }
     }
-    if total > 400 && !has_footnote(t) {
+    p
+}
+
+fn sources(t: &str, p: &Paragraphs) -> Vec<Point> {
+    let mut v = vec![];
+    if p.total > 400 && !has_footnote(t) {
         v.push(point(
             "sources",
             8,
             "There is not a single footnote in this article.".into(),
         ));
-    } else if !without.is_empty() {
-        let n = without.len();
-        for c in without.into_iter().take(5) {
+    } else if !p.without.is_empty() {
+        let n = p.without.len();
+        for c in p.without.iter().take(5) {
             v.push(Point {
-                quote: c,
+                quote: c.clone(),
                 ..point("sources", 3, "This paragraph has no footnote.".into())
             });
         }
@@ -167,13 +182,21 @@ pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool
             ));
         }
     }
+    v
+}
+fn outdated(t: &str, words: &[String], year: i32) -> Vec<Point> {
+    let mut v = vec![];
     let mut old = scan::find(t, words, year);
     old.sort_by_key(|x| -x.score);
     for z in old.into_iter().take(5) {
         v.push(Point { quote: z.sentence.clone(), instruction: "Rewrite this sentence so that it does not become outdated, without adding or removing facts. If that is not possible without a new source, change nothing and say so in comment.".into(),
             ..point("outdated", if z.score >= 75 { 4 } else { 2 }, format!("This sentence seems outdated, because of \"{}\".", z.signal)) });
     }
-    let sj = templates::every(t);
+    v
+}
+/// Other editors already asked for improvement.
+fn maintenance(sj: &[templates::Template]) -> Vec<Point> {
+    let mut v = vec![];
     let asks: Vec<&str> = sj
         .iter()
         .map(|s| s.name.as_str())
@@ -192,21 +215,31 @@ pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool
             ),
         ));
     }
-    if total > 2500 && intro < 250 {
+    v
+}
+/// The introduction, long paragraphs and headings.
+fn structure(title: &str, t: &str, p: &Paragraphs) -> Vec<Point> {
+    let mut v = vec![];
+    if p.total > 2500 && p.intro < 250 {
         v.push(Point { instruction: "Extend the introduction to a summary of two to four sentences. Only use what is already in this article and do not add facts.".into(),
-            ..point("intro", 3, format!("The introduction has {intro} characters, for an article of {total} characters.")) });
+            ..point("intro", 3, format!("The introduction has {} characters, for an article of {} characters.", p.intro, p.total)) });
     }
     let before = t.find("\n==").map_or(t, |i| &t[..i]);
-    if total > 0 && !before.contains("'''") {
+    if p.total > 0 && !before.contains("'''") {
         v.push(Point { instruction: "Make the topic bold where it first appears in the introduction.".into(), ..point("intro", 1, format!("The introduction does not yet name the subject in bold, such as '''{title}'''.")) });
     }
-    for (n, c) in lang.into_iter().take(3) {
-        v.push(Point { quote: c, instruction: "Divide this long paragraph into shorter paragraphs at logical places. Do not change the words themselves and keep each footnote with its sentence.".into(),
+    for (n, c) in p.long.iter().take(3) {
+        v.push(Point { quote: c.clone(), instruction: "Divide this long paragraph into shorter paragraphs at logical places. Do not change the words themselves and keep each footnote with its sentence.".into(),
             ..point("structure", 1, format!("This paragraph is long: {n} characters.")) });
     }
-    if total > 6000 && t.matches("\n==").count() < 2 {
+    if p.total > 6000 && t.matches("\n==").count() < 2 {
         v.push(Point { instruction: "Divide the text into sections with short, neutral headings in Dutch. Do not change the sentences themselves.".into(), ..point("structure", 2, "This long article has hardly any headings.".into()) });
     }
+    v
+}
+/// What the article does not have yet.
+fn additions(t: &str, sj: &[templates::Template], wikidata: bool) -> Vec<Point> {
+    let mut v = vec![];
     static SNAPSHOT: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"(?i)\[\[\s*(?:bestand|file|afbeelding|image)\s*:|<gallery|\|\s*(?:afbeelding|image|foto|logo|kaart)\w*\s*=\s*[^\s|}]").unwrap()
     });
@@ -245,6 +278,18 @@ pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool
             "This article is not linked to Wikidata yet.".into(),
         ));
     }
+    v
+}
+
+/// Everything that can be measured without AI. `wikidata`: is the article linked?
+pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool) -> Vec<Point> {
+    let p = paragraphs(t, &scan::mask(t));
+    let sj = templates::every(t);
+    let mut v = sources(t, &p);
+    v.extend(outdated(t, words, year));
+    v.extend(maintenance(&sj));
+    v.extend(structure(title, t, &p));
+    v.extend(additions(t, &sj, wikidata));
     v.extend(
         rules::summary::notes("", t)
             .into_iter()

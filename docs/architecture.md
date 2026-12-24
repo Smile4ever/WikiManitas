@@ -74,6 +74,8 @@ let page = wiki.pages(&[title]).await?;   // the internet may take a while
 
 The compiler refuses a command that keeps the lock in a variable over an `.await`, with a long message about `Send`. This is nearly always the reason.
 
+**Short functions.** Clippy complains about a function of more than 100 lines. Give each step its own function, with a name that says what it does.
+
 **One long task at a time.** Start it with `let _busy = state.start()?;`. That refuses when something else runs, and is undone by itself at the end of the function. Look at `state.stop` in the loop, so that the Stop button works, and call `progress::report`.
 
 **Nothing is published without the user.** Test mode, the emergency stop and the check for edit conflicts are in the path of every edit. Never make a second path around them.
@@ -116,6 +118,14 @@ The compiler refuses a command that keeps the lock in a variable over an `.await
 2. Add a branch with the same `id` to `apply_fix`.
 3. Add a test in `rules/tests.rs`: a text that must change, and one that looks like it but must stay the same. The second one matters most.
 4. Add the name to `i18n-core.txt` and to every file in `src/languages/`.
+
+### Add a list source
+
+A source is a question to the MediaWiki API that gives page titles.
+
+1. Add a line to `SOURCES` in `wiki/lists.rs`: a name, where the titles are in the answer, and the question. `{item}` is what the user typed.
+2. Does it also work without a value, or does the wiki take one namespace at a time? Then add the name to `WITHOUT_VALUE` or `ONE_SPACE`, just below.
+3. Add the source with the same name to the list in `src/List.svelte`, and translate its text.
 
 ### Add a setting
 

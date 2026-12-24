@@ -362,85 +362,13 @@ pub fn apply_fix(id: &str, t: &str, title: &str) -> String {
         "citations" => tidy::citations(t),
         "order" => tidy::order(t, &cat_re()),
         "cat_space" => cat_space(t),
-        "web_address" => {
-            let t = replace(t, &TWICE, false, |c| Some(c[1].to_string()));
-            let t = replace(&t, &COLON, false, |c| {
-                Some(format!("{}{}://{}", &c[1], &c[2], &c[3]))
-            });
-            replace(&t, &MISSPELT, false, |c| {
-                Some(format!("{}http{}://", &c[1], c[2].to_lowercase()))
-            })
-        }
-        // Not in templates and footnotes: there an address can be a source.
-        "wiki_address" => {
-            let m = scan::mask(t);
-            OWN.replace_all(t, |c: &Captures| {
-                let as_it_was = || c[0].to_string();
-                if m[c.get(0).unwrap().start()] {
-                    return as_it_was();
-                }
-                let (language, Some(target), label) =
-                    (c[1].to_lowercase(), readable(&c[2]), c[3].trim())
-                else {
-                    return as_it_was();
-                };
-                let prefix = if language == "nl" {
-                    if target.contains(':') {
-                        ":".to_string()
-                    } else {
-                        String::new()
-                    }
-                } else {
-                    format!(":{language}:")
-                };
-                if language == "www" {
-                    as_it_was()
-                } else if prefix.is_empty() && target == label {
-                    format!("[[{label}]]")
-                } else {
-                    format!("[[{prefix}{target}|{label}]]")
-                }
-            })
-            .into_owned()
-        }
+        "web_address" => web_address(t),
+        "wiki_address" => wiki_address(t),
         "isbn" => replace(t, &ISBN, false, |c| {
             Some(format!("{}ISBN {}", &c[1], &c[2]))
         }),
-        "html_marks" => {
-            let quote = |i: usize| t.as_bytes().get(i) == Some(&b'\'');
-            let m = scan::edit_mask(t, false);
-            BOLD.replace_all(t, |c: &Captures| {
-                let g = c.get(0).unwrap();
-                // Next to other quotes the marks would run together.
-                if m[g.start()]
-                    || !c[1].eq_ignore_ascii_case(&c[3])
-                    || c[2].trim().is_empty()
-                    || (g.start() > 0 && quote(g.start() - 1))
-                    || quote(g.end())
-                {
-                    return g.as_str().to_string();
-                }
-                let q = if c[1].eq_ignore_ascii_case("b") {
-                    "'''"
-                } else {
-                    "''"
-                };
-                format!("{q}{}{q}", &c[2])
-            })
-            .into_owned()
-        }
-        "entities" => {
-            let addresses: Vec<_> = ADDRESS.find_iter(t).map(|x| x.range()).collect();
-            let m = scan::edit_mask(t, false);
-            ENTITY.replace_all(t, |c: &Captures| {
-                let g = c.get(0).unwrap();
-                let plain = html_escape::decode_html_entities(g.as_str());
-                let mut l = plain.chars();
-                // Spaces and characters with a meaning in wikitext stay as they are.
-                let ok = matches!((l.next(), l.next()), (Some(x), None) if x.is_alphabetic() || "–—…“”‘’„«»€£°×½¼¾²³·•§†".contains(x));
-                if ok && !m[g.start()] && !addresses.get(addresses.partition_point(|a| a.end <= g.start())).is_some_and(|a| a.contains(&g.start())) { plain.into_owned() } else { g.as_str().to_string() }
-            }).into_owned()
-        }
+        "html_marks" => html_marks(t),
+        "entities" => entities(t),
         // Without a label the target is on the page as well, and a name such as mod_python is meant that way.
         "link_code" => replace(t, &CODED, false, |c| {
             if &c[2] != "]]" || c[1].contains("_(") || c[1].contains('%') {
@@ -485,19 +413,7 @@ pub fn apply_fix(id: &str, t: &str, title: &str) -> String {
             let t = replace(t, &END, false, |_| Some(String::new()));
             replace(&t, &WHITE, false, |_| Some("\n\n".into()))
         }
-        "duplicate_word" => {
-            let m = scan::edit_mask(t, true);
-            DUPLICATE
-                .replace_all(t, |c: &fancy_regex::Captures<str>| {
-                    let g = c.get(0).unwrap();
-                    if m[g.start()] {
-                        g.as_str().to_string()
-                    } else {
-                        c[1].to_string()
-                    }
-                })
-                .into_owned()
-        }
+        "duplicate_word" => duplicate_word(t),
         "duplicate_refs" => duplicate_refs(t),
         "sorting" => sorting(t),
         "dates" => replace(t, &DATE, true, |c| {
@@ -506,27 +422,127 @@ pub fn apply_fix(id: &str, t: &str, title: &str) -> String {
             Some(format!("{day} {month} {}", &c[3]))
         }),
         "citationdates" => citationdates(t),
-        "duplicate_cat" => {
-            let m = scan::edit_mask(t, false);
-            let mut seen = HashSet::new();
-            let mut out = String::new();
-            let mut l = 0;
-            for c in cat_re().captures_iter(t) {
-                let g = c.get(0).unwrap();
-                if m[g.start()] || seen.insert(first_upper(&c[1])) {
-                    continue;
-                }
-                out.push_str(&t[l..g.start()]);
-                l = g.end();
-                if out.ends_with('\n') && t[l..].starts_with('\n') {
-                    l += 1;
-                }
-            }
-            out.push_str(&t[l..]);
-            out
-        }
+        "duplicate_cat" => duplicate_cat(t),
         _ => t.into(),
     }
+}
+
+/// Repairs addresses such as `http//a.org` and `http://http://a.org`.
+fn web_address(t: &str) -> String {
+    let t = replace(t, &TWICE, false, |c| Some(c[1].to_string()));
+    let t = replace(&t, &COLON, false, |c| {
+        Some(format!("{}{}://{}", &c[1], &c[2], &c[3]))
+    });
+    replace(&t, &MISSPELT, false, |c| {
+        Some(format!("{}http{}://", &c[1], c[2].to_lowercase()))
+    })
+}
+
+/// Turns full addresses of Wikipedia into links. Not in templates and footnotes: there an address can be a source.
+fn wiki_address(t: &str) -> String {
+    let m = scan::mask(t);
+    OWN.replace_all(t, |c: &Captures| {
+        let as_it_was = || c[0].to_string();
+        if m[c.get(0).unwrap().start()] {
+            return as_it_was();
+        }
+        let (language, Some(target), label) = (c[1].to_lowercase(), readable(&c[2]), c[3].trim())
+        else {
+            return as_it_was();
+        };
+        let prefix = if language == "nl" {
+            if target.contains(':') {
+                ":".to_string()
+            } else {
+                String::new()
+            }
+        } else {
+            format!(":{language}:")
+        };
+        if language == "www" {
+            as_it_was()
+        } else if prefix.is_empty() && target == label {
+            format!("[[{label}]]")
+        } else {
+            format!("[[{prefix}{target}|{label}]]")
+        }
+    })
+    .into_owned()
+}
+
+/// `<b>` and `<i>` become quotes.
+fn html_marks(t: &str) -> String {
+    let quote = |i: usize| t.as_bytes().get(i) == Some(&b'\'');
+    let m = scan::edit_mask(t, false);
+    BOLD.replace_all(t, |c: &Captures| {
+        let g = c.get(0).unwrap();
+        // Next to other quotes the marks would run together.
+        if m[g.start()]
+            || !c[1].eq_ignore_ascii_case(&c[3])
+            || c[2].trim().is_empty()
+            || (g.start() > 0 && quote(g.start() - 1))
+            || quote(g.end())
+        {
+            return g.as_str().to_string();
+        }
+        let q = if c[1].eq_ignore_ascii_case("b") {
+            "'''"
+        } else {
+            "''"
+        };
+        format!("{q}{}{q}", &c[2])
+    })
+    .into_owned()
+}
+
+/// `&eacute;` becomes é, where that cannot change the meaning.
+fn entities(t: &str) -> String {
+    let addresses: Vec<_> = ADDRESS.find_iter(t).map(|x| x.range()).collect();
+    let m = scan::edit_mask(t, false);
+    ENTITY.replace_all(t, |c: &Captures| {
+                let g = c.get(0).unwrap();
+                let plain = html_escape::decode_html_entities(g.as_str());
+                let mut l = plain.chars();
+                // Spaces and characters with a meaning in wikitext stay as they are.
+                let ok = matches!((l.next(), l.next()), (Some(x), None) if x.is_alphabetic() || "–—…“”‘’„«»€£°×½¼¾²³·•§†".contains(x));
+                if ok && !m[g.start()] && !addresses.get(addresses.partition_point(|a| a.end <= g.start())).is_some_and(|a| a.contains(&g.start())) { plain.into_owned() } else { g.as_str().to_string() }
+            }).into_owned()
+}
+
+/// Removes the second of two equal words.
+fn duplicate_word(t: &str) -> String {
+    let m = scan::edit_mask(t, true);
+    DUPLICATE
+        .replace_all(t, |c: &fancy_regex::Captures<str>| {
+            let g = c.get(0).unwrap();
+            if m[g.start()] {
+                g.as_str().to_string()
+            } else {
+                c[1].to_string()
+            }
+        })
+        .into_owned()
+}
+
+/// Removes a category that is there already, with its line.
+fn duplicate_cat(t: &str) -> String {
+    let m = scan::edit_mask(t, false);
+    let mut seen = HashSet::new();
+    let mut out = String::new();
+    let mut l = 0;
+    for c in cat_re().captures_iter(t) {
+        let g = c.get(0).unwrap();
+        if m[g.start()] || seen.insert(first_upper(&c[1])) {
+            continue;
+        }
+        out.push_str(&t[l..g.start()]);
+        l = g.end();
+        if out.ends_with('\n') && t[l..].starts_with('\n') {
+            l += 1;
+        }
+    }
+    out.push_str(&t[l..]);
+    out
 }
 
 /// Merges footnotes with exactly the same content. Footnotes with a group are left alone.

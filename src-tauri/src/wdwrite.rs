@@ -520,6 +520,66 @@ pub async fn wd_property(state: State<'_, AppState>, p: String) -> Res<Property>
     property(&settings, &p).await
 }
 
+/// A source has to be a web address, and not a wiki of Wikimedia itself. Without an address there is nothing to check.
+fn check_source(url: &str) -> Res<()> {
+    if !url.is_empty() {
+        let u = url::Url::parse(url)
+            .ok()
+            .filter(|u| matches!(u.scheme(), "http" | "https"))
+            .ok_or("The source is not a web address.")?;
+        let h = u.host_str().unwrap_or("").to_lowercase();
+        if ["wikipedia.org", "wikidata.org"]
+            .iter()
+            .any(|x| h == *x || h.ends_with(&format!(".{x}")))
+        {
+            return Err(
+                "Wikipedia and Wikidata are not sources. Use the source given in the article."
+                    .into(),
+            );
+        }
+    }
+    Ok(())
+}
+/// The date that a statement on Wikidata holds for, or empty.
+fn day_from(c: &Value) -> String {
+    c["qualifiers"]["P585"][0]["datavalue"]
+        .get("value")
+        .map(wikidata::time_raw)
+        .unwrap_or_default()
+}
+/// The first values that are on Wikidata already, to show.
+async fn existing(settings: &Settings, er: &[&Value]) -> Res<Vec<String>> {
+    let ids: Vec<String> = er
+        .iter()
+        .map(|c| wikidata::raw(&c["mainsnak"]["datavalue"]))
+        .filter(|r| wikidata::is_item(r))
+        .take(50)
+        .collect();
+    let names = if ids.is_empty() {
+        HashMap::new()
+    } else {
+        wikidata::entities(&wikidata::client(settings)?, &ids, "labels", "", "nl").await?
+    };
+    Ok(er
+        .iter()
+        .take(5)
+        .map(|c| {
+            let r = wikidata::raw(&c["mainsnak"]["datavalue"]);
+            let n = names
+                .get(&r)
+                .map(|x| wikidata::text(x, "labels", "nl"))
+                .filter(|n| !n.is_empty())
+                .unwrap_or(r);
+            let d = day_from(c);
+            if d.is_empty() {
+                n
+            } else {
+                format!("{n} ({d})")
+            }
+        })
+        .collect())
+}
+
 const AL_EEN: &str = "There is already another value: ";
 /// Adds one statement, with a source. Existing statements stay.
 #[tauri::command]
@@ -550,22 +610,7 @@ pub async fn wd_add(
     if url.is_empty() && e.source_needed {
         return Err("Give a source. Without a source nobody can check this value.".into());
     }
-    if !url.is_empty() {
-        let u = url::Url::parse(url)
-            .ok()
-            .filter(|u| matches!(u.scheme(), "http" | "https"))
-            .ok_or("The source is not a web address.")?;
-        let h = u.host_str().unwrap_or("").to_lowercase();
-        if ["wikipedia.org", "wikidata.org"]
-            .iter()
-            .any(|x| h == *x || h.ends_with(&format!(".{x}")))
-        {
-            return Err(
-                "Wikipedia and Wikidata are not sources. Use the source given in the article."
-                    .into(),
-            );
-        }
-    }
+    check_source(url)?;
     if priority && point.is_none() {
         return Err("Enter from when the value applies before giving it priority.".into());
     }
@@ -584,12 +629,6 @@ pub async fn wd_add(
             .map(|d| wikidata::time_raw(&d["value"]))
             .unwrap_or_default(),
     );
-    let day_from = |c: &Value| {
-        c["qualifiers"]["P585"][0]["datavalue"]
-            .get("value")
-            .map(wikidata::time_raw)
-            .unwrap_or_default()
-    };
     if er.iter().any(|c| {
         equal(&updated, &wikidata::raw(&c["mainsnak"]["datavalue"]))
             && (day.is_empty() || day_from(c) == day)
@@ -597,35 +636,7 @@ pub async fn wd_add(
         return Err("This value is already on Wikidata.".into());
     }
     if !er.is_empty() && !also {
-        let ids: Vec<String> = er
-            .iter()
-            .map(|c| wikidata::raw(&c["mainsnak"]["datavalue"]))
-            .filter(|r| wikidata::is_item(r))
-            .take(50)
-            .collect();
-        let names = if ids.is_empty() {
-            HashMap::new()
-        } else {
-            wikidata::entities(&wikidata::client(&settings)?, &ids, "labels", "", "nl").await?
-        };
-        let show: Vec<String> = er
-            .iter()
-            .take(5)
-            .map(|c| {
-                let r = wikidata::raw(&c["mainsnak"]["datavalue"]);
-                let n = names
-                    .get(&r)
-                    .map(|x| wikidata::text(x, "labels", "nl"))
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or(r);
-                let d = day_from(c);
-                if d.is_empty() {
-                    n
-                } else {
-                    format!("{n} ({d})")
-                }
-            })
-            .collect();
+        let show = existing(&settings, &er).await?;
         return Err(format!(
             "{AL_EEN}{}. Only add one if both are correct.",
             show.join(", ")
@@ -849,33 +860,15 @@ fn matches(datatype: &str, wiki: &str, w: &[&Fact]) -> bool {
     }
 }
 
-/// Puts every recognised field of the infobox next to the item. Only reads.
-#[tauri::command]
-pub async fn wd_compare(
-    s: State<'_, AppState>,
-    title: String,
-    id: String,
-    text: String,
-) -> Res<Comparison> {
-    let settings = s.db().settings()?;
-    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
-    let id = if wikidata::is_item(&id) {
-        id
-    } else {
-        wiki.wikidata_ids(std::slice::from_ref(&title))
-            .await?
-            .remove(&title)
-            .ok_or("This article is not linked to Wikidata yet.")?
-    };
-    let every = templates::every(&text);
-    // An infobox is not always called that; then the first template with at least three recognised fields counts.
+/// An infobox is not always called that; then the first template with at least three recognised fields counts.
+fn infobox(every: &[templates::Template]) -> Option<&templates::Template> {
     let known = |s: &templates::Template| {
         s.params
             .iter()
             .filter(|p| !templatehelp::property(&p.name).is_empty())
             .count()
     };
-    let Some(sj) = every
+    every
         .iter()
         .find(|s| s.name.to_lowercase().contains("infobox"))
         .or_else(|| {
@@ -883,19 +876,13 @@ pub async fn wd_compare(
                 .iter()
                 .find(|s| !s.name.starts_with("Citeer") && known(s) >= 3)
         })
-    else {
-        return Ok(Comparison {
-            id,
-            begin: 0,
-            end: 0,
-            template: String::new(),
-            rows: vec![],
-            sources: sources(&text),
-        });
-    };
-    let c = wikidata::client(&settings)?;
-    let item = wikidata::fetch_item(&c, &id, &settings.site(), "nl").await?;
-    // Fields from the article, plus fields the template has but that are missing here.
+}
+/// Name, label and value of the fields in the article, plus fields the template has but that are missing here.
+async fn fields(
+    settings: &Settings,
+    sj: &templates::Template,
+    text: &str,
+) -> Vec<(String, String, String)> {
     let mut fields: Vec<(String, String, String)> = sj
         .params
         .iter()
@@ -907,7 +894,7 @@ pub async fn wd_compare(
             ))
         })
         .collect();
-    if let Ok(info) = templatehelp::fetch(&settings, &sj.name).await {
+    if let Ok(info) = templatehelp::fetch(settings, &sj.name).await {
         for v in &info.fields {
             if let Some(x) = fields
                 .iter_mut()
@@ -929,7 +916,11 @@ pub async fn wd_compare(
             }
         }
     }
-    let mut row: Vec<(String, String, String, &'static str)> = vec![];
+    fields
+}
+/// The fields that belong to a property on Wikidata, with that property.
+fn with_property(fields: Vec<(String, String, String)>, item: &wikidata::Item) -> Vec<Field> {
+    let mut row = vec![];
     for (n, l, v) in fields {
         let ps = templatehelp::property(&n);
         // If the field has several properties, take the one the item has.
@@ -941,9 +932,108 @@ pub async fn wd_compare(
             continue;
         };
         if *p != "P625" {
-            row.push((n, l, v, p));
+            row.push((n, l, v, *p));
         }
     }
+    row
+}
+/// Name, label and value of a field in the article, and its property on Wikidata.
+type Field = (String, String, String, &'static str);
+fn datatype(props: &HashMap<String, Value>, p: &str) -> String {
+    props
+        .get(p)
+        .and_then(|e| e["datatype"].as_str())
+        .unwrap_or("")
+        .to_string()
+}
+/// `qs` are the items of the articles that the fields link to.
+fn list_row(
+    (param, label, v, p): Field,
+    item: &wikidata::Item,
+    props: &HashMap<String, Value>,
+    qs: &HashMap<String, String>,
+) -> ListRow {
+    let u = item.statements.iter().find(|u| u.p == p);
+    let (values, choice) = u.map_or((vec![], vec![]), |u| (u.values.clone(), u.choice.clone()));
+    let now: Vec<&Fact> = if choice.is_empty() {
+        values.iter().collect()
+    } else {
+        choice.iter().filter_map(|k| values.get(*k)).collect()
+    };
+    let (dt, plain) = (datatype(props, p), readable(&v));
+    let outcome = outcome(&dt, &v, &plain, &now);
+    ListRow {
+        q: first_link(&v)
+            .and_then(|l| qs.get(&l).cloned())
+            .unwrap_or_default(),
+        sources: sources(&v),
+        article: if plain.is_empty() { v } else { plain },
+        name: props
+            .get(p)
+            .map(|e| wikidata::text(e, "labels", "nl"))
+            .filter(|n| !n.is_empty())
+            .unwrap_or(p.into()),
+        param,
+        label,
+        p: p.into(),
+        datatype: dt,
+        values,
+        choice,
+        outcome: outcome.into(),
+    }
+}
+/// `v` is the wikitext in the article and `plain` the same without markup; `now` is what Wikidata has.
+fn outcome(datatype: &str, v: &str, plain: &str, now: &[&Fact]) -> &'static str {
+    if v.is_empty() {
+        "only_wikidata"
+    } else if now.is_empty() {
+        if plain.is_empty() {
+            "unreadable"
+        } else {
+            "only_article"
+        }
+    } else if matches(datatype, v, now) {
+        "same"
+    } else if plain.is_empty() {
+        "unreadable"
+    } else {
+        "different"
+    }
+}
+
+/// Puts every recognised field of the infobox next to the item. Only reads.
+#[tauri::command]
+pub async fn wd_compare(
+    s: State<'_, AppState>,
+    title: String,
+    id: String,
+    text: String,
+) -> Res<Comparison> {
+    let settings = s.db().settings()?;
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+    let id = if wikidata::is_item(&id) {
+        id
+    } else {
+        wiki.wikidata_ids(std::slice::from_ref(&title))
+            .await?
+            .remove(&title)
+            .ok_or("This article is not linked to Wikidata yet.")?
+    };
+    let every = templates::every(&text);
+    let Some(sj) = infobox(&every) else {
+        return Ok(Comparison {
+            id,
+            begin: 0,
+            end: 0,
+            template: String::new(),
+            rows: vec![],
+            sources: sources(&text),
+        });
+    };
+    let c = wikidata::client(&settings)?;
+    let item = wikidata::fetch_item(&c, &id, &settings.site(), "nl").await?;
+    let fields = fields(&settings, sj, &text).await;
+    let row = with_property(fields, &item);
     let ps: Vec<String> = row
         .iter()
         .map(|r| r.3.to_string())
@@ -955,16 +1045,9 @@ pub async fn wd_compare(
     } else {
         wikidata::entities(&c, &ps, "labels|datatype", "", "nl").await?
     };
-    let datatype = |p: &str| {
-        props
-            .get(p)
-            .and_then(|e| e["datatype"].as_str())
-            .unwrap_or("")
-            .to_string()
-    };
     let targets: Vec<String> = row
         .iter()
-        .filter(|r| datatype(r.3) == "wikibase-item")
+        .filter(|r| datatype(&props, r.3) == "wikibase-item")
         .filter_map(|r| first_link(&r.2))
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -977,51 +1060,7 @@ pub async fn wd_compare(
     };
     let rows = row
         .into_iter()
-        .map(|(param, label, v, p)| {
-            let u = item.statements.iter().find(|u| u.p == p);
-            let (values, choice) =
-                u.map_or((vec![], vec![]), |u| (u.values.clone(), u.choice.clone()));
-            let now: Vec<&Fact> = if choice.is_empty() {
-                values.iter().collect()
-            } else {
-                choice.iter().filter_map(|k| values.get(*k)).collect()
-            };
-            let (dt, plain) = (datatype(p), readable(&v));
-            let outcome = if v.is_empty() {
-                "only_wikidata"
-            } else if now.is_empty() {
-                if plain.is_empty() {
-                    "unreadable"
-                } else {
-                    "only_article"
-                }
-            } else if matches(&dt, &v, &now) {
-                "same"
-            } else if plain.is_empty() {
-                "unreadable"
-            } else {
-                "different"
-            };
-            ListRow {
-                q: first_link(&v)
-                    .and_then(|l| qs.get(&l).cloned())
-                    .unwrap_or_default(),
-                sources: sources(&v),
-                article: if plain.is_empty() { v } else { plain },
-                name: props
-                    .get(p)
-                    .map(|e| wikidata::text(e, "labels", "nl"))
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or(p.into()),
-                param,
-                label,
-                p: p.into(),
-                datatype: dt,
-                values,
-                choice,
-                outcome: outcome.into(),
-            }
-        })
+        .map(|r| list_row(r, &item, &props, &qs))
         .collect();
     let u16 = |b: usize| text[..b].encode_utf16().count();
     Ok(Comparison {

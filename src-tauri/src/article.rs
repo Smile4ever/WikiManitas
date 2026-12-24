@@ -584,6 +584,75 @@ pub fn process(o: &Value, plain: &str) -> (Option<String>, Vec<String>) {
     ((!t.trim().is_empty() && t != plain).then_some(t), m)
 }
 
+/// The last messages about this article, for the AI.
+fn conversation(state: &AppState, id: i64) -> Res<Vec<Value>> {
+    let db = state.db();
+    let mut q = db.0.prepare("SELECT role,text,status FROM (SELECT * FROM message WHERE article=?1 ORDER BY id DESC LIMIT 12) ORDER BY id").map_err(db_error)?;
+    let r = q.query_map([id], |r| Ok(json!({"from": if r.get::<_, String>(0)? == "me" { "editor" } else { "you" }, "text": r.get::<_, String>(1)?, "proposal": r.get::<_, String>(2)?}))).map_err(db_error)?.collect::<Result<_, _>>().map_err(db_error);
+    r
+}
+/// Links the AI came up with only stay if the article exists. Adds to the notes `m` what was dropped.
+async fn existing_links(
+    settings: &crate::db::Settings,
+    plain: &str,
+    n: String,
+    m: &mut Vec<String>,
+) -> Res<String> {
+    let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+    let er = translate::link_targets(plain);
+    let extra: Vec<String> = translate::link_targets(&n)
+        .difference(&er)
+        .filter(|x| !x.starts_with("Bestand:") && !x.contains("ategorie:"))
+        .cloned()
+        .collect();
+    Ok(match wiki.revisions(&extra).await {
+        Ok(r) => {
+            let dropped: BTreeSet<String> =
+                extra.into_iter().filter(|t| !r.contains_key(t)).collect();
+            if !dropped.is_empty() {
+                m.push(format!(
+                    "No Dutch article yet, so no link: {}.",
+                    dropped.iter().cloned().collect::<Vec<_>>().join(", ")
+                ));
+            }
+            translate::without_links(&n, &dropped)
+        }
+        Err(_) => {
+            m.push("The links could not be checked.".into());
+            n
+        }
+    })
+}
+/// The new sources the AI suggests, and the addresses that turned out not to exist.
+async fn suggested<'a>(o: &'a Value, sources: &[Source]) -> (Vec<&'a Value>, Vec<String>) {
+    let found: Vec<&Value> = o["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| {
+            b["url"]
+                .as_str()
+                .is_some_and(|u| u.starts_with("http") && !sources.iter().any(|x| x.url == u))
+        })
+        .take(10)
+        .collect();
+    // A source the AI suggests has to exist.
+    let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+    let missing = crate::links::missing(
+        found
+            .iter()
+            .filter_map(|b| b["url"].as_str().map(String::from))
+            .collect(),
+        local,
+    )
+    .await;
+    let found = found
+        .into_iter()
+        .filter(|b| !missing.iter().any(|u| b["url"] == u.as_str()))
+        .collect();
+    (found, missing)
+}
+
 #[tauri::command]
 pub async fn article_chat(
     app: AppHandle,
@@ -606,12 +675,7 @@ pub async fn article_chat(
             Ok((r.get(0)?, r.get(1)?))
         })
         .map_err(db_error)?;
-    let conversation: Vec<Value> = {
-        let db = state.db();
-        let mut q = db.0.prepare("SELECT role,text,status FROM (SELECT * FROM message WHERE article=?1 ORDER BY id DESC LIMIT 12) ORDER BY id").map_err(db_error)?;
-        let r = q.query_map([id], |r| Ok(json!({"from": if r.get::<_, String>(0)? == "me" { "editor" } else { "you" }, "text": r.get::<_, String>(1)?, "proposal": r.get::<_, String>(2)?}))).map_err(db_error)?.collect::<Result<_, _>>().map_err(db_error)?;
-        r
-    };
+    let conversation = conversation(&state, id)?;
     let (plain, pieces) = to_marker(&text);
     if plain.len() > 120_000 {
         return Err("This text is too long for the AI.".into());
@@ -631,31 +695,7 @@ pub async fn article_chat(
     let (updated, mut m) = process(&o, &plain);
     let mut proposal = String::new();
     if let Some(n) = updated {
-        // Links the AI came up with only stay if the article exists.
-        let wiki = Wiki::new(&settings.api_url, &settings.user)?;
-        let er = translate::link_targets(&plain);
-        let extra: Vec<String> = translate::link_targets(&n)
-            .difference(&er)
-            .filter(|x| !x.starts_with("Bestand:") && !x.contains("ategorie:"))
-            .cloned()
-            .collect();
-        let n = match wiki.revisions(&extra).await {
-            Ok(r) => {
-                let dropped: BTreeSet<String> =
-                    extra.into_iter().filter(|t| !r.contains_key(t)).collect();
-                if !dropped.is_empty() {
-                    m.push(format!(
-                        "No Dutch article yet, so no link: {}.",
-                        dropped.iter().cloned().collect::<Vec<_>>().join(", ")
-                    ));
-                }
-                translate::without_links(&n, &dropped)
-            }
-            Err(_) => {
-                m.push("The links could not be checked.".into());
-                n
-            }
-        };
+        let n = existing_links(&settings, &plain, n, &mut m).await?;
         let all = sources
             .iter()
             .map(|b| b.text.as_str())
@@ -676,31 +716,7 @@ pub async fn article_chat(
             proposal.clear();
         }
     }
-    let found: Vec<&Value> = o["sources"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|b| {
-            b["url"]
-                .as_str()
-                .is_some_and(|u| u.starts_with("http") && !sources.iter().any(|x| x.url == u))
-        })
-        .take(10)
-        .collect();
-    // A source the AI suggests has to exist.
-    let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
-    let missing = crate::links::missing(
-        found
-            .iter()
-            .filter_map(|b| b["url"].as_str().map(String::from))
-            .collect(),
-        local,
-    )
-    .await;
-    let found: Vec<&Value> = found
-        .into_iter()
-        .filter(|b| !missing.iter().any(|u| b["url"] == u.as_str()))
-        .collect();
+    let (found, missing) = suggested(&o, &sources).await;
     let mut answer = o["answer"].as_str().unwrap_or("").trim().to_string();
     if !missing.is_empty() {
         answer = format!(

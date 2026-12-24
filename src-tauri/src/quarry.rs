@@ -366,6 +366,40 @@ pub struct Row {
     pub note: String,
     pub values: BTreeMap<String, String>,
 }
+
+fn cell(x: &Value) -> String {
+    x.as_str().map_or_else(
+        || {
+            if x.is_null() {
+                String::new()
+            } else {
+                x.to_string()
+            }
+        },
+        String::from,
+    )
+}
+/// The cells of a row by column. Titles are stored with underscores; other values stay as they are.
+fn values(headings: &[String], title: usize, r: &Value) -> BTreeMap<String, String> {
+    headings
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| !k.is_empty())
+        .map(|(i, k)| {
+            let w = cell(&r[i]);
+            (
+                k.clone(),
+                if i == title || k.contains("title") || k.contains("link") {
+                    w.replace('_', " ")
+                } else {
+                    w
+                }
+                .trim()
+                .to_string(),
+            )
+        })
+        .collect()
+}
 /// Rows about the same page are taken together. Also returns how many rows had no usable page.
 pub fn rows(v: &Value, page: &str, english: bool) -> Res<(Vec<Row>, usize)> {
     const SHOWN: usize = 10;
@@ -389,25 +423,13 @@ pub fn rows(v: &Value, page: &str, english: bool) -> Res<(Vec<Row>, usize)> {
     }
     .ok_or_else(wrong)?;
     let space = column(&headings, &SPACE);
-    let text = |x: &Value| {
-        x.as_str().map_or_else(
-            || {
-                if x.is_null() {
-                    String::new()
-                } else {
-                    x.to_string()
-                }
-            },
-            String::from,
-        )
-    };
     let (mut out, mut lost): (Vec<(Row, usize)>, usize) = (vec![], 0);
     let mut spot: HashMap<String, usize> = HashMap::new();
     for r in v["rows"].as_array().into_iter().flatten() {
         let ns = space.map_or(Some(0), |i| {
             r[i].as_i64().or_else(|| r[i].as_str()?.trim().parse().ok())
         });
-        let t = title_from(&text(&r[title]));
+        let t = title_from(&cell(&r[title]));
         let Some(t) = ns
             .and_then(|n| crate::problemlist::in_namespace(&t, n, english))
             .filter(|_| !t.is_empty())
@@ -415,25 +437,7 @@ pub fn rows(v: &Value, page: &str, english: bool) -> Res<(Vec<Row>, usize)> {
             lost += 1;
             continue;
         };
-        // Titles are stored with underscores; other values stay as they are.
-        let values: BTreeMap<String, String> = headings
-            .iter()
-            .enumerate()
-            .filter(|(_, k)| !k.is_empty())
-            .map(|(i, k)| {
-                let w = text(&r[i]);
-                (
-                    k.clone(),
-                    if i == title || k.contains("title") || k.contains("link") {
-                        w.replace('_', " ")
-                    } else {
-                        w
-                    }
-                    .trim()
-                    .to_string(),
-                )
-            })
-            .collect();
+        let values = values(&headings, title, r);
         let note = headings
             .iter()
             .enumerate()

@@ -330,24 +330,67 @@ fn valid_isbn(n: &str) -> bool {
     }
 }
 
+/// A mistake or a hint: where it begins in the text, how long it is, and what it is.
+type Found = (usize, usize, String);
+
+/// Rust counts bytes and the browser UTF-16 units. This looks up the place in the browser.
+struct Places(Vec<usize>);
+impl Places {
+    fn new(t: &str) -> Self {
+        let mut units = vec![0usize; t.len() + 1];
+        let mut n = 0;
+        for (i, c) in t.char_indices() {
+            units[i..i + c.len_utf8()].fill(n);
+            n += c.len_utf16();
+        }
+        units[t.len()] = n;
+        Self(units)
+    }
+    fn of(&self, at: usize, long: usize) -> (usize, usize) {
+        (self.0[at], self.0[at + long] - self.0[at])
+    }
+    fn remarks(&self, found: Vec<Found>) -> Vec<Remark> {
+        let remark = |(a, l, text)| {
+            let (at, long) = self.of(a, l);
+            Remark {
+                text,
+                at,
+                long,
+                instead: None,
+            }
+        };
+        found.into_iter().map(remark).collect()
+    }
+}
+
 /// Everything that can be seen without asking the wiki.
 pub fn check(t: &str) -> Checked {
     let code = scan::edit_mask(t, false);
     let aside = scan::mask(t);
-    // Positions in the browser, looked up in one pass.
-    let mut units = vec![0usize; t.len() + 1];
-    let mut n = 0;
-    for (i, c) in t.char_indices() {
-        units[i..i + c.len_utf8()].fill(n);
-        n += c.len_utf16();
-    }
-    units[t.len()] = n;
-    let place = |at: usize, long: usize| (units[at], units[at + long] - units[at]);
-
+    let places = Places::new(t);
+    let all = templates::every(t);
     let mut errors = brackets(t, &code);
     errors.extend(footnotes(t, &code));
     errors.extend(tags(t, &code));
     errors.extend(emphasis(t, &aside));
+    errors.extend(links_and_keys(t, &code));
+    errors.extend(headings(t, &code, &aside));
+    errors.extend(numbers(t, &code));
+    errors.extend(parameters(t, &all));
+    errors.sort_by_key(|e| e.0);
+    let (again, mut references) = links(t, &code, &aside, &places);
+    references.extend(all.iter().filter_map(|s| template_reference(s, &places)));
+    Checked {
+        errors: places.remarks(errors),
+        hints: places.remarks(hints(t, &code, &aside, &all)),
+        again,
+        references,
+    }
+}
+
+/// Sort keys, links with more than one |, and external links without an end.
+fn links_and_keys(t: &str, code: &[bool]) -> Vec<Found> {
+    let mut errors = vec![];
     for g in SORT.find_iter(t).filter(|g| !code[g.start()]).skip(1) {
         errors.push((
             g.start(),
@@ -358,6 +401,22 @@ pub fn check(t: &str) -> Checked {
     for g in PIPES.find_iter(t).filter(|g| !code[g.start()]) {
         errors.push((g.start(), g.len(), "This link has more than one |.".into()));
     }
+    for c in EXTERNAL.captures_iter(t) {
+        let g = c.get(1).unwrap();
+        if !code[g.start()] {
+            errors.push((
+                g.start(),
+                g.len(),
+                "This external link has no ] at the end.".into(),
+            ));
+        }
+    }
+    errors
+}
+
+/// Headings with a mistake in their level.
+fn headings(t: &str, code: &[bool], aside: &[bool]) -> Vec<Found> {
+    let mut errors = vec![];
     let mut last = 1;
     for c in HEADING.captures_iter(t) {
         let g = c.get(0).unwrap();
@@ -387,16 +446,12 @@ pub fn check(t: &str) -> Checked {
         }
         last = a.max(2).min(z.max(2));
     }
-    for c in EXTERNAL.captures_iter(t) {
-        let g = c.get(1).unwrap();
-        if !code[g.start()] {
-            errors.push((
-                g.start(),
-                g.len(),
-                "This external link has no ] at the end.".into(),
-            ));
-        }
-    }
+    errors
+}
+
+/// ISBNs of which the check digit is wrong.
+fn numbers(t: &str, code: &[bool]) -> Vec<Found> {
+    let mut errors = vec![];
     for c in ISBN.captures_iter(t) {
         let g = c.get(1).unwrap();
         if !code[g.start()] && !valid_isbn(g.as_str()) {
@@ -410,8 +465,13 @@ pub fn check(t: &str) -> Checked {
             ));
         }
     }
-    let all = templates::every(t);
-    for s in &all {
+    errors
+}
+
+/// Parameters that a template has twice.
+fn parameters(t: &str, all: &[templates::Template]) -> Vec<Found> {
+    let mut errors = vec![];
+    for s in all {
         let mut later = HashSet::new();
         for p in s.params.iter().rev() {
             // Only the last one counts; an earlier one without a value does no harm.
@@ -421,8 +481,11 @@ pub fn check(t: &str) -> Checked {
             }
         }
     }
-    errors.sort_by_key(|e| e.0);
+    errors
+}
 
+/// The links in the text: which target was linked before, and where they all lead to.
+fn links(t: &str, code: &[bool], aside: &[bool], places: &Places) -> (Vec<Remark>, Vec<Reference>) {
     let (mut again, mut references) = (vec![], vec![]);
     let mut earlier: HashSet<String> = HashSet::new();
     for c in OPENING.captures_iter(t) {
@@ -438,7 +501,7 @@ pub fn check(t: &str) -> Checked {
             .filter(|_| !aside[g.start()] || !title.contains(':'))
             .map(|l| l.get(2).map_or(c[1].trim(), |x| x.as_str()).to_string())
             .unwrap_or_default();
-        let (at, long) = place(g.start(), whole);
+        let (at, long) = places.of(g.start(), whole);
         // A link to a section is another place on that page.
         let section = link.as_ref().is_some_and(|l| {
             l.get(0)
@@ -469,52 +532,24 @@ pub fn check(t: &str) -> Checked {
             long,
         });
     }
-    for s in &all {
-        // Magic words and parser functions are not templates.
-        let magic = s.name.starts_with(['#', ':'])
-            || s.name.contains([':', '{', '<', '\n'])
-            || s.name.chars().all(|c| c.is_uppercase()) && s.name.len() > 4;
-        if s.name.is_empty() || magic {
-            continue;
-        }
-        let (at, long) = place(s.begin, s.name_end - s.begin);
-        references.push(Reference {
-            title: format!("Template:{}", s.name),
-            label: String::new(),
-            at,
-            long,
-        });
+    (again, references)
+}
+
+/// The page of a template. Magic words and parser functions are not templates.
+fn template_reference(s: &templates::Template, places: &Places) -> Option<Reference> {
+    let magic = s.name.starts_with(['#', ':'])
+        || s.name.contains([':', '{', '<', '\n'])
+        || s.name.chars().all(|c| c.is_uppercase()) && s.name.len() > 4;
+    if s.name.is_empty() || magic {
+        return None;
     }
-    let errors = errors
-        .into_iter()
-        .map(|(a, l, text)| {
-            let (at, long) = place(a, l);
-            Remark {
-                text,
-                at,
-                long,
-                instead: None,
-            }
-        })
-        .collect();
-    let hints = hints(t, &code, &aside, &all)
-        .into_iter()
-        .map(|(a, l, text)| {
-            let (at, long) = place(a, l);
-            Remark {
-                text,
-                at,
-                long,
-                instead: None,
-            }
-        })
-        .collect();
-    Checked {
-        errors,
-        hints,
-        again,
-        references,
-    }
+    let (at, long) = places.of(s.begin, s.name_end - s.begin);
+    Some(Reference {
+        title: format!("Template:{}", s.name),
+        label: String::new(),
+        at,
+        long,
+    })
 }
 
 /// What AutoWikiBrowser calls alerts, as far as it is no mistake in the markup.
@@ -534,9 +569,7 @@ fn hints(
         BARE,
         r"(?i)<ref\b[^<>/]*>\s*(?:\[\s*)?https?://[^\s<\]]+\s*\]?\s*</ref\s*>"
     );
-    lazy!(NOTES, r"(?i)<references\b[^>]*>");
     lazy!(CATEGORY, r"(?i)\[\[\s*(?:categor[a-zé]+|kategorie)\s*:");
-    lazy!(VAGUE, r"^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\s*$");
     let mut out = vec![];
     for (re, why) in [
         (&*USER, "This link leads to a user page."),
@@ -551,6 +584,28 @@ fn hints(
                 .map(|g| (g.start(), g.as_str().trim_end().len(), why.to_string())),
         );
     }
+    out.extend(template_hints(t, all));
+    out.extend(late_footnote(t, code, all));
+    if let Some(g) = HEADING.find(t).filter(|g| {
+        g.as_str().starts_with("==") && t[..g.start()].trim().is_empty() && !aside[g.start()]
+    }) {
+        out.push((
+            g.start(),
+            g.as_str().trim_end().len(),
+            "The text starts with a heading, without an introduction.".into(),
+        ));
+    }
+    if !t.trim().is_empty() && !scan::is_redirect(t) && !CATEGORY.is_match(t) {
+        out.push((t.len(), 0, "There is no category in the text.".into()));
+    }
+    out.sort_by_key(|h| h.0);
+    out
+}
+
+/// Links marked as dead, and dates in a template that can be read in two ways.
+fn template_hints(t: &str, all: &[templates::Template]) -> Vec<Found> {
+    lazy!(VAGUE, r"^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\s*$");
+    let mut out = vec![];
     for s in all {
         if ["dode link", "dead link", "verbroken link", "deadlink"]
             .contains(&s.name.to_lowercase().as_str())
@@ -580,6 +635,12 @@ fn hints(
             }
         }
     }
+    out
+}
+
+/// The first footnote after the list of footnotes: it does not show up in that list.
+fn late_footnote(t: &str, code: &[bool], all: &[templates::Template]) -> Option<Found> {
+    lazy!(NOTES, r"(?i)<references\b[^>]*>");
     let list = NOTES
         .find_iter(t)
         .filter(|g| !code[g.start()] && !g.as_str().contains("group"))
@@ -599,27 +660,14 @@ fn hints(
             .find(|g| g.start() >= from && !code[g.start()])
     }) {
         if !t[..g.start()].to_lowercase().ends_with("</references>") {
-            out.push((
+            return Some((
                 g.start(),
                 g.len(),
                 "This footnote stands after the list of footnotes.".into(),
             ));
         }
     }
-    if let Some(g) = HEADING.find(t).filter(|g| {
-        g.as_str().starts_with("==") && t[..g.start()].trim().is_empty() && !aside[g.start()]
-    }) {
-        out.push((
-            g.start(),
-            g.as_str().trim_end().len(),
-            "The text starts with a heading, without an introduction.".into(),
-        ));
-    }
-    if !t.trim().is_empty() && !scan::is_redirect(t) && !CATEGORY.is_match(t) {
-        out.push((t.len(), 0, "There is no category in the text.".into()));
-    }
-    out.sort_by_key(|h| h.0);
-    out
+    None
 }
 
 /// `old` is the text as it is on the wiki. A template can contain a footnote with a name; then it was already missing there.

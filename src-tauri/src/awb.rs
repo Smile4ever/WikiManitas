@@ -122,136 +122,144 @@ fn advanced(n: &Node) -> Vec<Rule> {
         .map(|c| c.children.iter().flat_map(advanced).collect())
         .unwrap_or_default();
     match n.attr("type") {
-        "Rule" => {
-            let (options, ifs) = (n.text("regexOptions_"), n.text("ifRegexOptions_"));
-            let regex = n.on("regex_");
-            let find = if regex {
-                flags(&n.text("replace_"), &options)
-            } else {
-                n.text("replace_")
-            };
-            let itself = Rule {
-                find,
-                door: n.text("with_"),
-                regex,
-                casesensitive: !options.contains("IgnoreCase"),
-                on: true,
-                repeat: 1,
-                ..Default::default()
-            };
-            let if_regex = n.on("ifIsRegex_");
-            let condition = |f: &str| {
-                if if_regex {
-                    flags(&n.text(f), &ifs)
-                } else {
-                    n.text(f)
-                }
-            };
-            let group = Rule {
-                asif_contains: condition("ifContains_"),
-                asif_not_contains: condition("ifNotContains_"),
-                in_template: if n.text("ruletype_").trim() == "InsideTemplate" {
-                    "*".into()
-                } else {
-                    String::new()
-                },
-                repeat: n
-                    .text("numoftimes_")
-                    .trim()
-                    .parse()
-                    .unwrap_or(1)
-                    .clamp(1, 50),
-                regex: if_regex,
-                casesensitive: !ifs.contains("IgnoreCase"),
-                ..base
-            };
-            let conditions = !group.asif_contains.is_empty() || !group.asif_not_contains.is_empty();
-            // One rule when it says the same.
-            if below.is_empty()
-                && !itself.find.is_empty()
-                && (!conditions
-                    || (group.regex == itself.regex && group.casesensitive == itself.casesensitive))
-            {
-                return vec![Rule {
-                    find: itself.find,
-                    door: itself.door,
-                    regex: itself.regex,
-                    casesensitive: itself.casesensitive,
-                    ..group
-                }];
-            }
-            let sub: Vec<Rule> = Some(itself)
-                .filter(|r| !r.find.is_empty())
-                .into_iter()
-                .chain(below)
-                .collect();
-            if sub.is_empty() {
-                vec![]
-            } else {
-                vec![Rule { sub, ..group }]
-            }
-        }
-        "InTemplateRule" => {
-            let names: Vec<String> = n
-                .child("TemplateNames_")
-                .map(|c| {
-                    c.children
-                        .iter()
-                        .map(|x| x.text.trim().to_string())
-                        .filter(|x| !x.is_empty())
-                        .collect()
-                })
-                .unwrap_or_default();
-            let new = n.text("ReplaceWith_");
-            names
-                .into_iter()
-                .filter_map(|name| {
-                    let mut sub = below.clone();
-                    if n.on("DoReplace_") && !new.trim().is_empty() {
-                        sub.push(Rule {
-                            find: format!(
-                                r"\A(\{{\{{\s*){}(?=\s*(?:<!--.*?-->\s*)?(?:\||\}}\}}))",
-                                first_loose(&name)
-                            ),
-                            door: format!("${{1}}{}", new.trim().replace('$', "$$")),
-                            regex: true,
-                            on: true,
-                            casesensitive: true,
-                            repeat: 1,
-                            ..Default::default()
-                        });
-                    }
-                    (!sub.is_empty()).then(|| Rule {
-                        in_template: name,
-                        sub,
-                        ..base.clone()
-                    })
-                })
-                .collect()
-        }
+        "Rule" => advanced_rule(n, base, below),
+        "InTemplateRule" => template_rule(n, base, below),
         "TemplateParamRule" if !n.text("ParamName").trim().is_empty() => {
-            let mut v = vec![Rule {
-                find: format!(
-                    r"(\|\s*){}(\s*=)",
-                    regex::escape(n.text("ParamName").trim())
-                ),
-                door: format!(
-                    "${{1}}{}${{2}}",
-                    n.text("NewParamName").trim().replace('$', "$$")
-                ),
-                regex: true,
-                on: true,
-                ..base.clone()
-            }];
-            v.extend(below);
-            if v.len() == 1 {
-                v[0].on = base.on;
-                v
-            } else {
-                vec![Rule { sub: v, ..base }]
-            }
+            parameter_rule(n, base, below)
         }
         _ => vec![],
+    }
+}
+/// An ordinary advanced rule, with conditions.
+fn advanced_rule(n: &Node, base: Rule, below: Vec<Rule>) -> Vec<Rule> {
+    let (options, ifs) = (n.text("regexOptions_"), n.text("ifRegexOptions_"));
+    let regex = n.on("regex_");
+    let find = if regex {
+        flags(&n.text("replace_"), &options)
+    } else {
+        n.text("replace_")
+    };
+    let itself = Rule {
+        find,
+        door: n.text("with_"),
+        regex,
+        casesensitive: !options.contains("IgnoreCase"),
+        on: true,
+        repeat: 1,
+        ..Default::default()
+    };
+    let if_regex = n.on("ifIsRegex_");
+    let condition = |f: &str| {
+        if if_regex {
+            flags(&n.text(f), &ifs)
+        } else {
+            n.text(f)
+        }
+    };
+    let group = Rule {
+        asif_contains: condition("ifContains_"),
+        asif_not_contains: condition("ifNotContains_"),
+        in_template: if n.text("ruletype_").trim() == "InsideTemplate" {
+            "*".into()
+        } else {
+            String::new()
+        },
+        repeat: n
+            .text("numoftimes_")
+            .trim()
+            .parse()
+            .unwrap_or(1)
+            .clamp(1, 50),
+        regex: if_regex,
+        casesensitive: !ifs.contains("IgnoreCase"),
+        ..base
+    };
+    let conditions = !group.asif_contains.is_empty() || !group.asif_not_contains.is_empty();
+    // One rule when it says the same.
+    if below.is_empty()
+        && !itself.find.is_empty()
+        && (!conditions
+            || (group.regex == itself.regex && group.casesensitive == itself.casesensitive))
+    {
+        return vec![Rule {
+            find: itself.find,
+            door: itself.door,
+            regex: itself.regex,
+            casesensitive: itself.casesensitive,
+            ..group
+        }];
+    }
+    let sub: Vec<Rule> = Some(itself)
+        .filter(|r| !r.find.is_empty())
+        .into_iter()
+        .chain(below)
+        .collect();
+    if sub.is_empty() {
+        vec![]
+    } else {
+        vec![Rule { sub, ..group }]
+    }
+}
+/// Rules that only work in some templates, and that can rename those.
+fn template_rule(n: &Node, base: Rule, below: Vec<Rule>) -> Vec<Rule> {
+    let names: Vec<String> = n
+        .child("TemplateNames_")
+        .map(|c| {
+            c.children
+                .iter()
+                .map(|x| x.text.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
+    let new = n.text("ReplaceWith_");
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let mut sub = below.clone();
+            if n.on("DoReplace_") && !new.trim().is_empty() {
+                sub.push(Rule {
+                    find: format!(
+                        r"\A(\{{\{{\s*){}(?=\s*(?:<!--.*?-->\s*)?(?:\||\}}\}}))",
+                        first_loose(&name)
+                    ),
+                    door: format!("${{1}}{}", new.trim().replace('$', "$$")),
+                    regex: true,
+                    on: true,
+                    casesensitive: true,
+                    repeat: 1,
+                    ..Default::default()
+                });
+            }
+            (!sub.is_empty()).then(|| Rule {
+                in_template: name,
+                sub,
+                ..base.clone()
+            })
+        })
+        .collect()
+}
+/// Renames a parameter of a template.
+fn parameter_rule(n: &Node, base: Rule, below: Vec<Rule>) -> Vec<Rule> {
+    let mut v = vec![Rule {
+        find: format!(
+            r"(\|\s*){}(\s*=)",
+            regex::escape(n.text("ParamName").trim())
+        ),
+        door: format!(
+            "${{1}}{}${{2}}",
+            n.text("NewParamName").trim().replace('$', "$$")
+        ),
+        regex: true,
+        on: true,
+        ..base.clone()
+    }];
+    v.extend(below);
+    if v.len() == 1 {
+        v[0].on = base.on;
+        v
+    } else {
+        vec![Rule { sub: v, ..base }]
     }
 }
 
@@ -269,13 +277,8 @@ pub struct Import {
     pub program: bool,
 }
 
-/// None if this is not a settings file.
-pub fn import(xml: &str) -> Option<Import> {
-    let p = parse(xml.trim_start_matches('\u{feff}'))?;
-    let empty = Node::default();
-    let part = |n: &str| p.child(n).unwrap_or(&empty);
-    let mut c = Task::default();
-    let far = part("FindAndReplace");
+/// Find and replace, the advanced rules and the templates to substitute.
+fn replacements(far: &Node, c: &mut Task) {
     for r in far
         .child("Replacements")
         .map(|r| r.children.as_slice())
@@ -321,7 +324,9 @@ pub fn import(xml: &str) -> Option<Import> {
             ..Default::default()
         });
     }
-    let e = part("Editprefs");
+}
+/// General fixes, categories, files, and text at the beginning or the end.
+fn edits(e: &Node, c: &mut Task) {
     if e.on("GeneralFixes") {
         c.fixes = crate::rules::EVERYWHERE
             .iter()
@@ -358,7 +363,9 @@ pub fn import(xml: &str) -> Option<Import> {
             c.append = e.text("Text")
         }
     }
-    let s = part("SkipOptions");
+}
+/// When AWB skips a page. `e` are the settings for the edits.
+fn skips(s: &Node, e: &Node, c: &mut Task) {
     let (a, b) = (s.on("SkipDoes"), s.on("SkipDoesNot"));
     let (ra, rb) = (a && s.on("SkipDoesRegex"), b && s.on("SkipDoesNotRegex"));
     // One switch for both here: a plain text becomes an expression that says the same.
@@ -397,6 +404,36 @@ pub fn import(xml: &str) -> Option<Import> {
         _ => "",
     }
     .into();
+}
+/// The list of pages that was saved with the settings.
+fn titles(list: &Node) -> Vec<String> {
+    list.child("ArticleList")
+        .map(|l| {
+            l.children
+                .iter()
+                .map(|a| {
+                    [a.attr("Name"), a.text("Name").trim(), a.text.trim()]
+                        .iter()
+                        .find(|x| !x.is_empty())
+                        .map(|x| x.to_string())
+                        .unwrap_or_default()
+                })
+                .filter(|t| !t.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// None if this is not a settings file.
+pub fn import(xml: &str) -> Option<Import> {
+    let p = parse(xml.trim_start_matches('\u{feff}'))?;
+    let empty = Node::default();
+    let part = |n: &str| p.child(n).unwrap_or(&empty);
+    let (far, e) = (part("FindAndReplace"), part("Editprefs"));
+    let mut c = Task::default();
+    replacements(far, &mut c);
+    edits(e, &mut c);
+    skips(part("SkipOptions"), e, &mut c);
     let g = part("General");
     c.minor_edit = g.on("Minor");
     let summary = g.text("SelectedSummary").trim().to_string();
@@ -412,25 +449,9 @@ pub fn import(xml: &str) -> Option<Import> {
     if part("Module").on("Enabled") {
         c.module = part("Module").text("Code").trim().to_string();
     }
-    let titles = part("List")
-        .child("ArticleList")
-        .map(|l| {
-            l.children
-                .iter()
-                .map(|a| {
-                    [a.attr("Name"), a.text("Name").trim(), a.text.trim()]
-                        .iter()
-                        .find(|x| !x.is_empty())
-                        .map(|x| x.to_string())
-                        .unwrap_or_default()
-                })
-                .filter(|t| !t.is_empty())
-                .collect()
-        })
-        .unwrap_or_default();
     Some(Import {
         config: c,
-        titles,
+        titles: titles(part("List")),
         everywhere: far.text("IgnoreMoreText").trim() == "false",
         module: part("Module").on("Enabled"),
         program: part("ExternalProgram").on("Enabled"),

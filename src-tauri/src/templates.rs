@@ -370,22 +370,32 @@ fn plain_name(s: &str) -> String {
         .to_string()
 }
 
-/// Replaces a file in images, galleries and template parameters; an empty `updated` removes it.
-pub fn file(t: &str, old: &str, updated: &str) -> String {
-    let aside = updated.trim() == "<!--";
-    let (old, updated) = (
-        plain_name(old),
-        if aside {
-            String::new()
-        } else {
-            plain_name(updated)
-        },
-    );
-    if old.is_empty() {
-        return t.into();
+/// Where the link that begins at `s` ends; it can hold other links.
+fn link_end(t: &str, s: usize) -> Option<usize> {
+    let (b, mut deep, mut i) = (t.as_bytes(), 0, s);
+    loop {
+        if i + 1 >= b.len() {
+            break None;
+        }
+        match &b[i..i + 2] {
+            b"[[" => {
+                deep += 1;
+                i += 2
+            }
+            b"]]" => {
+                deep -= 1;
+                i += 2;
+                if deep == 0 {
+                    break Some(i);
+                }
+            }
+            _ => i += 1,
+        }
     }
+}
+/// [[Bestand:...]]. An empty `updated` removes the link, or with `aside` puts it in a comment.
+fn file_links(t: &str, old: &str, updated: &str, aside: bool) -> String {
     let mut out = t.to_string();
-    // 1. [[Bestand:...]]
     let mut from = out.len();
     let odd = old.contains('[');
     while let Some(s) = out[..from].rfind("[[") {
@@ -399,7 +409,7 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
         if rest[n..].starts_with('[')
             || !heading.contains(':')
             || plain_name(heading) == heading.trim()
-            || !equal_file(heading, &old)
+            || !equal_file(heading, old)
         {
             continue;
         }
@@ -412,27 +422,7 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
             out.replace_range(s + 2..s + 2 + n, &format!("{r}:{updated}"));
             continue;
         }
-        let (b, mut deep, mut i) = (out.as_bytes(), 0, s);
-        let end = loop {
-            if i + 1 >= b.len() {
-                break None;
-            }
-            match &b[i..i + 2] {
-                b"[[" => {
-                    deep += 1;
-                    i += 2
-                }
-                b"]]" => {
-                    deep -= 1;
-                    i += 2;
-                    if deep == 0 {
-                        break Some(i);
-                    }
-                }
-                _ => i += 1,
-            }
-        };
-        if let Some(e) = end {
+        if let Some(e) = link_end(&out, s) {
             if aside {
                 // A comment in the description would end this one too early.
                 let hidden = format!(
@@ -446,47 +436,53 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
             out.replace_range(s..e + only as usize, "");
         }
     }
-    // 2. Lines in <gallery>
+    out
+}
+/// Lines in <gallery>.
+fn file_gallery(out: String, old: &str, updated: &str, aside: bool) -> String {
     let low = out.to_ascii_lowercase();
-    if low.contains("<gallery") {
-        let (mut r, mut in_g) = (String::new(), false);
-        for rule in out.split_inclusive('\n') {
-            let l = rule.to_ascii_lowercase();
-            if in_g && !l.contains("</gallery") {
-                let name = rule.trim_end_matches('\n').split('|').next().unwrap_or("");
-                if equal_file(name, &old) {
-                    if aside {
-                        r.push_str(&format!(
-                            "<!-- {} -->{}",
-                            rule.trim_end_matches('\n'),
-                            if rule.ends_with('\n') { "\n" } else { "" }
-                        ));
-                    }
-                    if !updated.is_empty() {
-                        let space = name
-                            .split_once(':')
-                            .map_or(String::new(), |x| format!("{}:", x.0));
-                        r.push_str(&format!("{space}{updated}{}", &rule[name.len()..]));
-                    }
-                    continue;
-                }
-            }
-            if l.contains("<gallery") {
-                in_g = true
-            }
-            if l.contains("</gallery") {
-                in_g = false
-            }
-            r.push_str(rule);
-        }
-        out = r;
+    if !low.contains("<gallery") {
+        return out;
     }
-    // 3. Parameters that consist of only the file name
+    let (mut r, mut in_g) = (String::new(), false);
+    for rule in out.split_inclusive('\n') {
+        let l = rule.to_ascii_lowercase();
+        if in_g && !l.contains("</gallery") {
+            let name = rule.trim_end_matches('\n').split('|').next().unwrap_or("");
+            if equal_file(name, old) {
+                if aside {
+                    r.push_str(&format!(
+                        "<!-- {} -->{}",
+                        rule.trim_end_matches('\n'),
+                        if rule.ends_with('\n') { "\n" } else { "" }
+                    ));
+                }
+                if !updated.is_empty() {
+                    let space = name
+                        .split_once(':')
+                        .map_or(String::new(), |x| format!("{}:", x.0));
+                    r.push_str(&format!("{space}{updated}{}", &rule[name.len()..]));
+                }
+                continue;
+            }
+        }
+        if l.contains("<gallery") {
+            in_g = true
+        }
+        if l.contains("</gallery") {
+            in_g = false
+        }
+        r.push_str(rule);
+    }
+    r
+}
+/// Parameters that consist of only the file name.
+fn file_parameters(mut out: String, old: &str, updated: &str) -> String {
     let mut spots: Vec<(usize, usize)> = every(&out)
         .iter()
         .flat_map(|s| s.params.iter())
         .map(|p| (p.after_is.unwrap_or(p.begin), p.end))
-        .filter(|(b, e)| equal_file(&out[*b..*e], &old))
+        .filter(|(b, e)| equal_file(&out[*b..*e], old))
         .collect();
     spots.sort();
     for (b, e) in spots.into_iter().rev() {
@@ -509,6 +505,25 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
         );
     }
     out
+}
+
+/// Replaces a file in images, galleries and template parameters; an empty `updated` removes it.
+pub fn file(t: &str, old: &str, updated: &str) -> String {
+    let aside = updated.trim() == "<!--";
+    let (old, updated) = (
+        plain_name(old),
+        if aside {
+            String::new()
+        } else {
+            plain_name(updated)
+        },
+    );
+    if old.is_empty() {
+        return t.into();
+    }
+    let out = file_links(t, &old, &updated, aside);
+    let out = file_gallery(out, &old, &updated, aside);
+    file_parameters(out, &old, &updated)
 }
 
 #[cfg(test)]

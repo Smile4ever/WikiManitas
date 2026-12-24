@@ -1,6 +1,9 @@
 //! The start of the app, and the list of commands the interface can call.
 //! How everything fits together is in `docs/architecture.md`.
 
+// A long test is a list of examples.
+#![cfg_attr(test, allow(clippy::too_many_lines))]
+
 // What the whole app shares
 #[macro_use]
 mod macros;
@@ -79,6 +82,7 @@ type Res<T> = Result<T, String>;
 
 /// Starts the app: opens the database, and says which functions the interface may call.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[allow(clippy::too_many_lines)] // mostly the list of commands
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(desktop)]

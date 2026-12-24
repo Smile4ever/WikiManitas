@@ -3,6 +3,128 @@ use super::{continuation, page, Page, Res, Wiki};
 use serde_json::Value;
 use std::collections::{HashSet, VecDeque};
 
+/// The sources of a list: the name, where the titles are in the answer, and the question for the wiki.
+/// `{item}` is the value or, for some sources, one category or namespace at a time. `fill` explains the others.
+/// To add a source: a line here, and one in `SOURCES` in `src/List.svelte`.
+#[rustfmt::skip]
+const SOURCES: &[(&str, &str, &str)] = &[
+    ("category", "categorymembers", "list=categorymembers&cmtitle={item}&cmnamespace={spaces}&cmtype=page|file&cmlimit=500"),
+    ("whatlinkshere", "backlinks", "list=backlinks&bltitle={item}&blnamespace={spaces}&bllimit=500"),
+    ("template", "embeddedin", "list=embeddedin&eititle={template}&einamespace={spaces}&eilimit=500"),
+    ("search", "search", "list=search&srsearch={item}&srnamespace={spaces}&srlimit=500&srprop=&srinfo="),
+    ("contributions", "usercontribs", "list=usercontribs&ucuser={item}&ucnamespace={spaces}&uclimit=500&ucprop=title"),
+    ("external_links", "exturlusage", "list=exturlusage&euquery={plain}&eunamespace={spaces}&eulimit=500&euprop=title"),
+    ("prefix", "allpages", "list=allpages&apprefix={value}&aplimit=500&apnamespace={item}"),
+    ("all", "allpages", "list=allpages&apfrom={value}&apfilterredir=nonredirects&aplimit=500&apnamespace={item}"),
+    ("all_redirects", "allpages", "list=allpages&apfrom={value}&apfilterredir=redirects&aplimit=500&apnamespace={item}"),
+    ("protected", "allpages", "list=allpages&apfrom={value}&apprtype=edit|move&aplimit=500&apnamespace={item}"),
+    ("without_langlinks", "allpages", "list=allpages&apfrom={value}&apfilterredir=nonredirects&apfilterlanglinks=withoutlanglinks&aplimit=500&apnamespace={item}"),
+    ("property", "pageswithprop", "list=pageswithprop&pwppropname={item}&pwpprop=title&pwplimit=500"),
+    ("disambiguation", "pageswithprop", "list=pageswithprop&pwppropname=disambiguation&pwpprop=title&pwplimit=500"),
+    ("new_files", "allimages", "list=allimages&aisort=timestamp&aidir=older&aiprop=&ailimit=500"),
+    ("users", "allusers", "list=allusers&auprefix={value}&auwitheditsonly=1&aulimit=500"),
+    ("random_redirects", "random", "list=random&rnnamespace={spaces}&rnfilterredir=redirects&rnlimit=500"),
+    ("title_search", "search", "list=search&srsearch={intitle}&srnamespace={spaces}&srlimit=500&srprop=&srinfo="),
+    ("here_redirects", "backlinks", "list=backlinks&bltitle={item}&blnamespace={spaces}&blredirect=1&bllimit=250"),
+    ("page_categories", "categories", "prop=categories&titles={item}&cllimit=500"),
+    ("page_visible", "categories", "prop=categories&titles={item}&clshow=!hidden&cllimit=500"),
+    ("page_hidden", "categories", "prop=categories&titles={item}&clshow=hidden&cllimit=500"),
+    ("page_files", "images", "prop=images&titles={item}&imlimit=500"),
+    ("page_templates", "templates", "prop=templates&titles={item}&tllimit=500"),
+    ("links_red", "pages", "generator=links&titles={item}&gplnamespace={spaces}&gpllimit=500&prop=info"),
+    ("links_blue", "pages", "generator=links&titles={item}&gplnamespace={spaces}&gpllimit=500&prop=info"),
+    ("updated", "recentchanges", "list=recentchanges&rctype=new&rcnamespace={spaces}&rclimit=500&rcprop=title"),
+    ("recent", "recentchanges", "list=recentchanges&rctype=edit|new&rcnamespace={spaces}&rclimit=500&rcprop=title"),
+    ("random", "random", "list=random&rnnamespace={spaces}&rnfilterredir=nonredirects&rnlimit=500"),
+    ("special", "querypage", "list=querypage&qppage={item}&qplimit=500"),
+    ("watchlist", "watchlistraw", "list=watchlistraw&wrnamespace={spaces}&wrlimit=500&assert=user"),
+    ("redirects", "backlinks", "list=backlinks&bltitle={item}&blnamespace={spaces}&blfilterredir=redirects&bllimit=500"),
+    ("fileusage", "imageusage", "list=imageusage&iutitle={file}&iunamespace={spaces}&iulimit=500"),
+    ("links", "links", "prop=links&titles={item}&plnamespace={spaces}&pllimit=500"),
+];
+/// Sources that also work without a value.
+#[rustfmt::skip]
+const WITHOUT_VALUE: &[&str] = &[
+    "updated", "recent", "watchlist", "random", "random_redirects", "all", "all_redirects", "protected",
+    "without_langlinks", "disambiguation", "new_files", "users",
+];
+/// Sources for which the wiki takes one namespace at a time.
+const ONE_SPACE: &[&str] = &[
+    "prefix",
+    "all",
+    "all_redirects",
+    "protected",
+    "without_langlinks",
+];
+
+/// Puts the values in a question from `SOURCES`, and takes it apart.
+fn fill(request: &str, value: &str, item: &str, spaces: &str) -> Vec<(String, String)> {
+    let with = |prefix: &str| {
+        if value.contains(':') {
+            value.to_string()
+        } else {
+            format!("{prefix}:{value}")
+        }
+    };
+    let filled = |v: &str| match v {
+        "{item}" => item.into(),
+        "{value}" => value.into(),
+        "{spaces}" => spaces.into(),
+        "{template}" => with("Sjabloon"),
+        "{file}" => with("File"),
+        "{intitle}" if !value.contains(':') => format!("intitle:\"{}\"", value.replace('"', "")),
+        "{intitle}" => value.into(),
+        // An address without https://
+        "{plain}" => value.split_once("://").map_or(value, |x| x.1).into(),
+        _ => v.into(),
+    };
+    let parts = request.split('&').filter_map(|p| p.split_once('='));
+    parts.map(|(k, v)| (k.into(), filled(v))).collect()
+}
+
+/// Where the titles are in the answer.
+fn rows<'a>(v: &'a Value, kind: &str, field: &str) -> &'a Value {
+    match kind {
+        "links" | "page_categories" | "page_visible" | "page_hidden" | "page_files"
+        | "page_templates" => &v["query"]["pages"][0][field],
+        "special" => &v["query"][field]["results"],
+        // In MediaWiki, this list is outside "query".
+        "watchlist" if v[field].is_array() => &v[field],
+        _ => &v["query"][field],
+    }
+}
+
+/// Does this row belong in the list? Some sources cannot choose by namespace themselves.
+fn fits(row: &Value, kind: &str, value: &str, spaces: &str) -> bool {
+    // A list of categories, templates or files has only one namespace.
+    let one = ["ategories", "emplates", "mages", "files"]
+        .iter()
+        .any(|x| value.ends_with(x))
+        && !matches!(value, "Mostcategories" | "Mostimages");
+    let in_space = || {
+        let space = row["ns"].as_i64().map(|n| n.to_string());
+        space.is_some_and(|n| spaces.split('|').any(|x| x == n))
+    };
+    match kind {
+        "links_red" => row["missing"] == true && row["known"] != true,
+        "links_blue" => row["missing"] != true,
+        "property" | "disambiguation" => in_space(),
+        "special" if !one => in_space(),
+        _ => true,
+    }
+}
+
+/// The title in a row, and the pages that link through that redirect, which stand below it.
+fn titles(row: &Value, kind: &str) -> Vec<String> {
+    let title = match row["name"].as_str() {
+        Some(name) if kind == "users" => Some(format!("User:{name}")),
+        _ => row["title"].as_str().map(String::from),
+    };
+    let through = row["redirlinks"].as_array().into_iter().flatten();
+    let through = through.filter_map(|x| x["title"].as_str().map(String::from));
+    title.into_iter().chain(through).collect()
+}
+
 impl Wiki {
     /// Which of these titles no article links to, apart from redirects. What stays unknown is left out.
     pub async fn orphans(&self, titles: &[String]) -> Res<Vec<String>> {
@@ -137,7 +259,7 @@ impl Wiki {
             .collect())
     }
 
-    /// Titles from an AWB-like source: `kind` decides what `value` means.
+    /// Titles from an AWB-like source: `kind` is a name from `SOURCES`, and decides what `value` means.
     pub async fn list(
         &self,
         kind: &str,
@@ -147,401 +269,35 @@ impl Wiki {
         depth: u32,
         stop: impl Fn() -> bool,
     ) -> Res<Vec<String>> {
-        let w = value.trim();
-        if w.is_empty()
-            && !matches!(
-                kind,
-                "updated"
-                    | "recent"
-                    | "watchlist"
-                    | "random"
-                    | "random_redirects"
-                    | "all"
-                    | "all_redirects"
-                    | "protected"
-                    | "without_langlinks"
-                    | "disambiguation"
-                    | "new_files"
-                    | "users"
-            )
-        {
+        let value = value.trim();
+        if value.is_empty() && !WITHOUT_VALUE.contains(&kind) {
             return Err("Enter a value first.".into());
         }
-        // These lists take one namespace at a time.
-        let per_space = matches!(
-            kind,
-            "prefix" | "all" | "all_redirects" | "protected" | "without_langlinks"
-        );
-        let sources = if kind == "category" {
-            self.categories(w, depth, 2000).await?
-        } else if per_space {
-            spaces.split('|').map(String::from).collect()
-        } else {
-            vec![w.to_string()]
+        let items = match kind {
+            "category" => self.categories(value, depth, 2000).await?,
+            _ if ONE_SPACE.contains(&kind) => spaces.split('|').map(String::from).collect(),
+            _ => vec![value.to_string()],
         };
-        let intitle = if w.contains(':') {
-            w.to_string()
-        } else {
-            format!("intitle:\"{}\"", w.replace('"', ""))
-        };
-        let template = if w.contains(':') {
-            w.to_string()
-        } else {
-            format!("Sjabloon:{w}")
-        };
-        let file = if w.contains(':') {
-            w.to_string()
-        } else {
-            format!("File:{w}")
-        };
-        let plain = w.split_once("://").map_or(w, |x| x.1);
+        let source = SOURCES.iter().find(|s| s.0 == kind);
+        let (_, field, request) = source.ok_or("Unknown source")?;
         let (mut seen, mut out) = (HashSet::new(), vec![]);
-        for b in &sources {
-            let (field, mut q): (&str, Vec<(&str, &str)>) = match kind {
-                "category" => (
-                    "categorymembers",
-                    vec![
-                        ("list", "categorymembers"),
-                        ("cmtitle", b),
-                        ("cmnamespace", spaces),
-                        ("cmtype", "page|file"),
-                        ("cmlimit", "500"),
-                    ],
-                ),
-                "whatlinkshere" => (
-                    "backlinks",
-                    vec![
-                        ("list", "backlinks"),
-                        ("bltitle", b),
-                        ("blnamespace", spaces),
-                        ("bllimit", "500"),
-                    ],
-                ),
-                "template" => (
-                    "embeddedin",
-                    vec![
-                        ("list", "embeddedin"),
-                        ("eititle", &template),
-                        ("einamespace", spaces),
-                        ("eilimit", "500"),
-                    ],
-                ),
-                "search" => (
-                    "search",
-                    vec![
-                        ("list", "search"),
-                        ("srsearch", b),
-                        ("srnamespace", spaces),
-                        ("srlimit", "500"),
-                        ("srprop", ""),
-                        ("srinfo", ""),
-                    ],
-                ),
-                "contributions" => (
-                    "usercontribs",
-                    vec![
-                        ("list", "usercontribs"),
-                        ("ucuser", b),
-                        ("ucnamespace", spaces),
-                        ("uclimit", "500"),
-                        ("ucprop", "title"),
-                    ],
-                ),
-                "external_links" => (
-                    "exturlusage",
-                    vec![
-                        ("list", "exturlusage"),
-                        ("euquery", plain),
-                        ("eunamespace", spaces),
-                        ("eulimit", "500"),
-                        ("euprop", "title"),
-                    ],
-                ),
-                "prefix" => (
-                    "allpages",
-                    vec![
-                        ("list", "allpages"),
-                        ("apprefix", w),
-                        ("aplimit", "500"),
-                        ("apnamespace", b),
-                    ],
-                ),
-                "all" => (
-                    "allpages",
-                    vec![
-                        ("list", "allpages"),
-                        ("apfrom", w),
-                        ("apfilterredir", "nonredirects"),
-                        ("aplimit", "500"),
-                        ("apnamespace", b),
-                    ],
-                ),
-                "all_redirects" => (
-                    "allpages",
-                    vec![
-                        ("list", "allpages"),
-                        ("apfrom", w),
-                        ("apfilterredir", "redirects"),
-                        ("aplimit", "500"),
-                        ("apnamespace", b),
-                    ],
-                ),
-                "protected" => (
-                    "allpages",
-                    vec![
-                        ("list", "allpages"),
-                        ("apfrom", w),
-                        ("apprtype", "edit|move"),
-                        ("aplimit", "500"),
-                        ("apnamespace", b),
-                    ],
-                ),
-                "without_langlinks" => (
-                    "allpages",
-                    vec![
-                        ("list", "allpages"),
-                        ("apfrom", w),
-                        ("apfilterredir", "nonredirects"),
-                        ("apfilterlanglinks", "withoutlanglinks"),
-                        ("aplimit", "500"),
-                        ("apnamespace", b),
-                    ],
-                ),
-                "property" => (
-                    "pageswithprop",
-                    vec![
-                        ("list", "pageswithprop"),
-                        ("pwppropname", b),
-                        ("pwpprop", "title"),
-                        ("pwplimit", "500"),
-                    ],
-                ),
-                "disambiguation" => (
-                    "pageswithprop",
-                    vec![
-                        ("list", "pageswithprop"),
-                        ("pwppropname", "disambiguation"),
-                        ("pwpprop", "title"),
-                        ("pwplimit", "500"),
-                    ],
-                ),
-                "new_files" => (
-                    "allimages",
-                    vec![
-                        ("list", "allimages"),
-                        ("aisort", "timestamp"),
-                        ("aidir", "older"),
-                        ("aiprop", ""),
-                        ("ailimit", "500"),
-                    ],
-                ),
-                "users" => (
-                    "allusers",
-                    vec![
-                        ("list", "allusers"),
-                        ("auprefix", w),
-                        ("auwitheditsonly", "1"),
-                        ("aulimit", "500"),
-                    ],
-                ),
-                "random_redirects" => (
-                    "random",
-                    vec![
-                        ("list", "random"),
-                        ("rnnamespace", spaces),
-                        ("rnfilterredir", "redirects"),
-                        ("rnlimit", "500"),
-                    ],
-                ),
-                "title_search" => (
-                    "search",
-                    vec![
-                        ("list", "search"),
-                        ("srsearch", &intitle),
-                        ("srnamespace", spaces),
-                        ("srlimit", "500"),
-                        ("srprop", ""),
-                        ("srinfo", ""),
-                    ],
-                ),
-                "here_redirects" => (
-                    "backlinks",
-                    vec![
-                        ("list", "backlinks"),
-                        ("bltitle", b),
-                        ("blnamespace", spaces),
-                        ("blredirect", "1"),
-                        ("bllimit", "250"),
-                    ],
-                ),
-                "page_categories" => (
-                    "categories",
-                    vec![("prop", "categories"), ("titles", b), ("cllimit", "500")],
-                ),
-                "page_visible" => (
-                    "categories",
-                    vec![
-                        ("prop", "categories"),
-                        ("titles", b),
-                        ("clshow", "!hidden"),
-                        ("cllimit", "500"),
-                    ],
-                ),
-                "page_hidden" => (
-                    "categories",
-                    vec![
-                        ("prop", "categories"),
-                        ("titles", b),
-                        ("clshow", "hidden"),
-                        ("cllimit", "500"),
-                    ],
-                ),
-                "page_files" => (
-                    "images",
-                    vec![("prop", "images"), ("titles", b), ("imlimit", "500")],
-                ),
-                "page_templates" => (
-                    "templates",
-                    vec![("prop", "templates"), ("titles", b), ("tllimit", "500")],
-                ),
-                "links_red" | "links_blue" => (
-                    "pages",
-                    vec![
-                        ("generator", "links"),
-                        ("titles", b),
-                        ("gplnamespace", spaces),
-                        ("gpllimit", "500"),
-                        ("prop", "info"),
-                    ],
-                ),
-                "updated" => (
-                    "recentchanges",
-                    vec![
-                        ("list", "recentchanges"),
-                        ("rctype", "new"),
-                        ("rcnamespace", spaces),
-                        ("rclimit", "500"),
-                        ("rcprop", "title"),
-                    ],
-                ),
-                "recent" => (
-                    "recentchanges",
-                    vec![
-                        ("list", "recentchanges"),
-                        ("rctype", "edit|new"),
-                        ("rcnamespace", spaces),
-                        ("rclimit", "500"),
-                        ("rcprop", "title"),
-                    ],
-                ),
-                "random" => (
-                    "random",
-                    vec![
-                        ("list", "random"),
-                        ("rnnamespace", spaces),
-                        ("rnfilterredir", "nonredirects"),
-                        ("rnlimit", "500"),
-                    ],
-                ),
-                "special" => (
-                    "querypage",
-                    vec![("list", "querypage"), ("qppage", b), ("qplimit", "500")],
-                ),
-                "watchlist" => (
-                    "watchlistraw",
-                    vec![
-                        ("list", "watchlistraw"),
-                        ("wrnamespace", spaces),
-                        ("wrlimit", "500"),
-                        ("assert", "user"),
-                    ],
-                ),
-                "redirects" => (
-                    "backlinks",
-                    vec![
-                        ("list", "backlinks"),
-                        ("bltitle", b),
-                        ("blnamespace", spaces),
-                        ("blfilterredir", "redirects"),
-                        ("bllimit", "500"),
-                    ],
-                ),
-                "fileusage" => (
-                    "imageusage",
-                    vec![
-                        ("list", "imageusage"),
-                        ("iutitle", &file),
-                        ("iunamespace", spaces),
-                        ("iulimit", "500"),
-                    ],
-                ),
-                "links" => (
-                    "links",
-                    vec![
-                        ("prop", "links"),
-                        ("titles", b),
-                        ("plnamespace", spaces),
-                        ("pllimit", "500"),
-                    ],
-                ),
-                _ => return Err("Unknown source".into()),
-            };
-            q.push(("action", "query"));
+        for item in &items {
+            let question = fill(request, value, item, spaces);
             let mut further: Vec<(String, String)> = vec![];
             loop {
                 if stop() {
                     return Ok(out);
                 }
-                let mut p = q.clone();
-                p.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
-                let v = self.read(&p).await?;
+                let all = question.iter().chain(&further);
+                let mut q: Vec<(&str, &str)> = all.map(|(a, b)| (&**a, &**b)).collect();
+                q.push(("action", "query"));
+                let v = self.read(&q).await?;
                 let before = out.len();
-                let rows = match kind {
-                    "links" | "page_categories" | "page_visible" | "page_hidden" | "page_files"
-                    | "page_templates" => &v["query"]["pages"][0][field],
-                    "special" => &v["query"][field]["results"],
-                    // In MediaWiki, this list is outside "query".
-                    "watchlist" if v[field].is_array() => &v[field],
-                    _ => &v["query"][field],
-                };
-                // A list of categories, templates or files has only one namespace.
-                let one = ["ategories", "emplates", "mages", "files"]
-                    .iter()
-                    .any(|x| w.ends_with(x))
-                    && !matches!(w, "Mostcategories" | "Mostimages");
-                let by_space =
-                    matches!(kind, "property" | "disambiguation") || (kind == "special" && !one);
-                let fits = |r: &Value| match kind {
-                    "links_red" => r["missing"] == true && r["known"] != true,
-                    "links_blue" => r["missing"] != true,
-                    _ => {
-                        !by_space
-                            || r["ns"]
-                                .as_i64()
-                                .is_some_and(|n| spaces.split('|').any(|x| x == n.to_string()))
-                    }
-                };
-                let found = rows
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|r| fits(r))
-                    .flat_map(|r| {
-                        let user = r["name"]
-                            .as_str()
-                            .filter(|_| kind == "users")
-                            .map(|n| format!("User:{n}"));
-                        // Pages that link through a redirect stand below that redirect.
-                        let through = r["redirlinks"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|x| x["title"].as_str().map(String::from));
-                        user.or_else(|| r["title"].as_str().map(String::from))
-                            .into_iter()
-                            .chain(through.collect::<Vec<_>>())
-                    });
-                for t in found {
+                let rows = rows(&v, kind, field).as_array().into_iter().flatten();
+                for t in rows
+                    .filter(|r| fits(r, kind, value, spaces))
+                    .flat_map(|r| titles(r, kind))
+                {
                     if seen.insert(t.clone()) {
                         out.push(t);
                         if out.len() >= max {

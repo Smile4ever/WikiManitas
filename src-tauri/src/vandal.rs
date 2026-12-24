@@ -131,6 +131,44 @@ pub fn core(old: &str, updated: &str) -> (String, String) {
     (choose(old, 1), choose(updated, -1))
 }
 
+/// Recent changes to the pages on the watchlist.
+async fn watched(state: &AppState, settings: &Settings) -> Res<Vec<Edit>> {
+    let h = settings.as_main_account();
+    let mut r = state.logged_in(&h).await?.recent_edits(500, true).await;
+    if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+        state.session.lock().await.clear();
+        r = state.logged_in(&h).await?.recent_edits(500, true).await;
+    }
+    r
+}
+/// The revisions that somebody already looked at.
+fn seen(state: &AppState, host: &str) -> Res<std::collections::HashSet<i64>> {
+    let db = state.db();
+    let mut q =
+        db.0.prepare("SELECT rev FROM vandal WHERE wiki=?1")
+            .map_err(db_error)?;
+    let r = q
+        .query_map([host], |r| r.get(0))
+        .map_err(db_error)?
+        .collect::<Result<_, _>>()
+        .map_err(db_error);
+    r
+}
+/// The risk of at most four revisions, asked at the same time.
+async fn risks(
+    w: &Wiki,
+    settings: &Settings,
+    language: &str,
+    revs: &[i64],
+) -> [Option<Res<Option<f64>>>; 4] {
+    let one = |n: usize| async move {
+        match revs.get(n) {
+            Some(r) => Some(w.risk(&settings.risk_url, language, *r).await),
+            None => None,
+        }
+    };
+    tokio::join!(one(0), one(1), one(2), one(3)).into()
+}
 #[tauri::command]
 pub async fn vandal_fetch(
     app: AppHandle,
@@ -153,28 +191,11 @@ pub async fn vandal_fetch(
     let w = Wiki::new(&settings.api_url, &settings.user)?;
     report("Fetching recent changes", 0, 0);
     let mut rows = if watchlist {
-        let h = settings.as_main_account();
-        let mut r = state.logged_in(&h).await?.recent_edits(500, true).await;
-        if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
-            state.session.lock().await.clear();
-            r = state.logged_in(&h).await?.recent_edits(500, true).await;
-        }
-        r?
+        watched(&state, &settings).await?
     } else {
         w.recent_edits(500, false).await?
     };
-    let seen: std::collections::HashSet<i64> = {
-        let db = state.db();
-        let mut q =
-            db.0.prepare("SELECT rev FROM vandal WHERE wiki=?1")
-                .map_err(db_error)?;
-        let r = q
-            .query_map([settings.host()], |r| r.get(0))
-            .map_err(db_error)?
-            .collect::<Result<_, _>>()
-            .map_err(db_error)?;
-        r
-    };
+    let seen = seen(&state, &settings.host())?;
     let own = [
         crate::preferences::account(&settings),
         crate::preferences::account(&settings.as_main_account()),
@@ -195,19 +216,10 @@ pub async fn vandal_fetch(
             break;
         }
         report("Asking Wikimedia for the risk", k, total);
-        let rev = |n: usize| rows.get(k + n).map(|r| r.rev);
-        let one = |r: Option<i64>| {
-            let (w, settings, t) = (&w, &settings, &language);
-            async move {
-                match r {
-                    Some(r) => Some(w.risk(&settings.risk_url, t, r).await),
-                    None => None,
-                }
-            }
-        };
-        let (a, b, c, d) = tokio::join!(one(rev(0)), one(rev(1)), one(rev(2)), one(rev(3)));
+        let four: Vec<i64> = rows[k..total.min(k + 4)].iter().map(|r| r.rev).collect();
+        let risks = risks(&w, &settings, &language, &four).await;
         let mut full = false;
-        for (n, r) in [a, b, c, d].into_iter().enumerate() {
+        for (n, r) in risks.into_iter().enumerate() {
             match r {
                 Some(Ok(x)) => rows[k + n].risk = x,
                 Some(Err(e)) => {

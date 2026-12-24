@@ -75,6 +75,40 @@ pub struct Edited {
     summary: String,
 }
 
+#[cfg(desktop)]
+fn window(app: &AppHandle, u: Url, base: String) -> Res<()> {
+    let (app2, base2) = (app.clone(), base.clone());
+    // This window is not in capabilities, so the website cannot run commands of the app.
+    WebviewWindowBuilder::new(app, "iabot", WebviewUrl::External(u)).title("IABot").inner_size(1000.0, 760.0)
+        .on_navigation(move |u| {
+            // Do not fill in again after submitting, or you would submit the same list twice by accident.
+            if asks(u, "action", "submitbotjob") {
+                app2.state::<AppState>().iabot.lock().unwrap_or_else(|e| e.into_inner()).clear();
+            }
+            if mag(u, &base) {
+                return true;
+            }
+            if matches!(u.scheme(), "http" | "https") {
+                use tauri_plugin_opener::OpenerExt;
+                let _ = app2.opener().open_url(u.as_str(), None::<&str>);
+            }
+            false
+        })
+        .on_page_load(move |v, p| {
+            // The address in the title bar shows where you log in.
+            let _ = v.set_title(&format!("IABot: {}", p.url().host_str().unwrap_or("")));
+            let own = Url::parse(&base2).is_ok_and(|b| b.origin() == p.url().origin());
+            if matches!(p.event(), PageLoadEvent::Finished) && own && asks(p.url(), "page", "runbotqueue") && !p.url().query_pairs().any(|(k, _)| k == "action") {
+                let t = v.state::<AppState>().iabot.lock().unwrap_or_else(|e| e.into_inner()).join("\n");
+                if !t.is_empty() {
+                    let _ = v.eval(format!("(()=>{{const t=document.querySelector('textarea[name=pagelist]');if(t&&!t.value.trim())t.value={}}})()", serde_json::json!(t)));
+                }
+            }
+        })
+        .build().map_err(|e| format!("IABot's window could not open: {e}"))?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn iabot_open(
     app: AppHandle,
@@ -151,35 +185,7 @@ pub async fn iabot_open(
     return Err("This does not work on this computer.".into());
     #[cfg(desktop)]
     {
-        let (app2, base2) = (app.clone(), base.clone());
-        // This window is not in capabilities, so the website cannot run commands of the app.
-        WebviewWindowBuilder::new(&app, "iabot", WebviewUrl::External(u)).title("IABot").inner_size(1000.0, 760.0)
-        .on_navigation(move |u| {
-            // Do not fill in again after submitting, or you would submit the same list twice by accident.
-            if asks(u, "action", "submitbotjob") {
-                app2.state::<AppState>().iabot.lock().unwrap_or_else(|e| e.into_inner()).clear();
-            }
-            if mag(u, &base) {
-                return true;
-            }
-            if matches!(u.scheme(), "http" | "https") {
-                use tauri_plugin_opener::OpenerExt;
-                let _ = app2.opener().open_url(u.as_str(), None::<&str>);
-            }
-            false
-        })
-        .on_page_load(move |v, p| {
-            // The address in the title bar shows where you log in.
-            let _ = v.set_title(&format!("IABot: {}", p.url().host_str().unwrap_or("")));
-            let own = Url::parse(&base2).is_ok_and(|b| b.origin() == p.url().origin());
-            if matches!(p.event(), PageLoadEvent::Finished) && own && asks(p.url(), "page", "runbotqueue") && !p.url().query_pairs().any(|(k, _)| k == "action") {
-                let t = v.state::<AppState>().iabot.lock().unwrap_or_else(|e| e.into_inner()).join("\n");
-                if !t.is_empty() {
-                    let _ = v.eval(format!("(()=>{{const t=document.querySelector('textarea[name=pagelist]');if(t&&!t.value.trim())t.value={}}})()", serde_json::json!(t)));
-                }
-            }
-        })
-        .build().map_err(|e| format!("IABot's window could not open: {e}"))?;
+        window(&app, u, base)?;
         Ok("IABot is open in a separate window.".into())
     }
 }
