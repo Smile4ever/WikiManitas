@@ -143,6 +143,9 @@ fn space(title: &str) -> String {
     let before = title.split_once(':').map_or("", |x| x.0);
     before.trim().replace('_', " ").to_lowercase()
 }
+pub fn is_category(title: &str) -> bool {
+    CATEGORIES.contains(&space(title).as_str())
+}
 /// A file or a category, on any wiki.
 pub fn is_media(title: &str) -> bool {
     let s = space(title);

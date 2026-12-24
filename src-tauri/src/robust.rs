@@ -292,9 +292,27 @@ fn corpus() {
     let file = std::env::var("CORPUS").expect("CORPUS");
     let all: Vec<(String, String)> = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
     let short = |s: &str| s.replace('\n', "⏎").chars().take(160).collect::<String>();
+    // WIKI=de or fr: the names and habits of that Wikipedia.
+    let host = std::env::var("WIKI").map_or(String::new(), |w| format!("{w}.wikipedia.org"));
+    let names = match host.get(..2) {
+        Some("de") => Some(rules::Spaces::new(&["Kategorie".into()], &["Datei".into()])),
+        Some("fr") => Some(rules::Spaces::new(
+            &["Catégorie".into()],
+            &["Fichier".into()],
+        )),
+        _ => None,
+    };
+    let _names = rules::Temporary::set(names.as_ref(), &host);
+    let fits = |id: &str| {
+        names.is_none() || rules::EVERYWHERE.contains(&id) && crate::customs::suits(id, &host)
+    };
     for (title, t) in &all {
         let units: Vec<u16> = t.encode_utf16().collect();
-        for e in check::check(t).errors {
+        let seen = check::check(t);
+        for h in &seen.hints {
+            println!("HINT\t{}\t{title}", h.text);
+        }
+        for e in seen.errors {
             let (from, to) = (
                 e.at.saturating_sub(30),
                 (e.at + e.long + 60).min(units.len()),
@@ -302,7 +320,7 @@ fn corpus() {
             let around = String::from_utf16_lossy(&units[from..to]);
             println!("CHECK\t{}\t{title}\t{}", e.text, short(&around));
         }
-        for id in FIXES {
+        for id in FIXES.iter().filter(|x| fits(x)) {
             let new = rules::fixes::apply_fix(id, t, title);
             if new == *t {
                 continue;

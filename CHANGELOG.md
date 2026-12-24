@@ -75,6 +75,8 @@ Found by running every correction and check on 500 real articles, and by reading
 - "Already marked with a dead link" also finds pages on the German and French Wikipedia.
 - `[[WP:…]]` opens in the app, instead of being taken for a link to another wiki.
 - After a revert on the English, German or French Wikipedia, the message to the author starts in that language.
+- Evening out spaces in templates keeps the `=` signs lined up when a few names are too long for the column.
+- "Check text" no longer reports footnotes inside `<references>…</references>`, or a missing category on a disambiguation page.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

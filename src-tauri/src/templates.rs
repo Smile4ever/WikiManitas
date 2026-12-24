@@ -148,7 +148,11 @@ pub fn even_spaces(t: &str) -> String {
     let mut edits: Vec<(usize, usize, String)> = vec![];
     for s in every(t) {
         // In {{#if:}} an = is ordinary text, and {{{name|}}} is not a template.
-        if s.name.contains(['#', ':', '{']) || t[..s.begin].ends_with('{') {
+        // The German Wikipedia writes {{Personendaten}} without spaces.
+        if s.name.contains(['#', ':', '{'])
+            || t[..s.begin].ends_with('{')
+            || s.name.eq_ignore_ascii_case("personendaten")
+        {
             continue;
         }
         // Per parameter: the spaces after the |, before the = and after it, as places in the text.
@@ -196,12 +200,17 @@ pub fn even_spaces(t: &str) -> String {
                     < 2
             };
         let lead = same(&|r| Some(t[r.0..r.1].into()));
-        let before = same(&|r| Some(t[r.2..r.3 - 1].into()));
-        let lined_up =
-            !before && rows.iter().all(|r| r.2 < r.3 - 1) && same(&|r| Some(r.5.to_string()));
+        // Most = signs stand below each other, with different numbers of spaces in front: then the others join them.
+        let mut columns: Vec<usize> = rows.iter().map(|r| r.5).collect();
+        columns.sort();
+        let column = columns.get(columns.len() / 2).copied().unwrap_or(0);
+        let inside: Vec<_> = rows.iter().filter(|r| r.5 == column).collect();
+        let gaps: std::collections::BTreeSet<usize> =
+            inside.iter().map(|r| r.3 - 1 - r.2).collect();
+        let lined_up = inside.len() * 3 > rows.len() * 2 && gaps.len() > 1;
         // From the name to the =. With another number of spaces in front, the = signs would no longer be lined up.
         let long = |a: usize, b: usize| t[a..b].chars().count();
-        let wide = rows.iter().map(|r| long(r.1, r.3 - 1)).max().unwrap_or(0);
+        let wide = inside.iter().map(|r| long(r.1, r.3 - 1)).max().unwrap_or(0);
         if rows.is_empty() {
             continue;
         }
@@ -211,8 +220,13 @@ pub fn even_spaces(t: &str) -> String {
             }
             if !lined_up || k >= rows.len() {
                 edits.push((r.2, r.3 - 1, " ".into()));
-            } else if !lead {
-                edits.push((r.2, r.3 - 1, " ".repeat(wide - long(r.1, r.2))));
+            } else {
+                // A name that is too long for the column stands out, with one space.
+                edits.push((
+                    r.2,
+                    r.3 - 1,
+                    " ".repeat(wide.saturating_sub(long(r.1, r.2)).max(1)),
+                ));
             }
             if let Some(e) = r.4 {
                 edits.push((r.3, e, " ".into()));
@@ -227,11 +241,27 @@ pub fn even_spaces(t: &str) -> String {
     out
 }
 
-/// A disambiguation page of the Dutch Wikipedia: {{dp}} or one of its redirects.
+/// A disambiguation page: {{dp}} or one of its redirects, or the usual template on another large wiki.
 pub fn is_disambiguation(t: &str) -> bool {
-    every(t)
-        .iter()
-        .any(|s| ["Dp", "DP", "Disambig", "Hndis"].contains(&s.name.as_str()))
+    every(t).iter().any(|s| {
+        [
+            "Dp",
+            "DP",
+            "Disambig",
+            "Disambiguation",
+            "Hndis",
+            "Begriffsklärung",
+            "Homonymie",
+            "Personnes homonymes",
+            "Patronymie",
+            "Desambiguación",
+            "Disambigua",
+            "Desambiguação",
+            "Ujednoznacznienie",
+            "Неоднозначность",
+        ]
+        .contains(&s.name.as_str())
+    })
 }
 pub fn with_name(t: &str, name: &str) -> Vec<Template> {
     let n = name_from(name);
@@ -659,6 +689,11 @@ mod tests {
         assert_eq!(
             even_spaces("{{A\n| a     = 1\n| lang  = 2\n|b      = 3\n}}"),
             "{{A\n| a      = 1\n| lang   = 2\n| b      = 3\n}}"
+        );
+        // A name that is longer than the column does not undo the column.
+        assert_eq!(
+            even_spaces("{{A\n| a    = 1\n| lang = 2\n| b    = \n| zeer lang = 3\n| c   = 4\n| de   = 5\n| f    = 6\n| g    = 7\n}}"),
+            "{{A\n| a    = 1\n| lang = 2\n| b    =\n| zeer lang = 3\n| c    = 4\n| de   = 5\n| f    = 6\n| g    = 7\n}}"
         );
     }
     #[test]

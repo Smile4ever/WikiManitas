@@ -1,6 +1,7 @@
 //! Looks over a text while somebody edits it: mistakes in the markup, and links that lead nowhere or to a disambiguation page.
 //! Nothing here changes the text.
 use crate::{
+    customs,
     disambig::{self, Choice, LINK},
     rules::fixes::first_upper,
     scan,
@@ -605,7 +606,6 @@ fn hints(
         BARE,
         r"(?i)<ref\b[^<>/]*>\s*(?:\[\s*)?https?://[^\s<\]]+\s*\]?\s*</ref\s*>"
     );
-    lazy!(CATEGORY, r"(?i)\[\[\s*(?:categor[a-zé]+|kategorie)\s*:");
     let mut out = vec![];
     for (re, why) in [
         (&*USER, "This link leads to a user page."),
@@ -631,7 +631,11 @@ fn hints(
             "The text starts with a heading, without an introduction.".into(),
         ));
     }
-    if !t.trim().is_empty() && !scan::is_redirect(t) && !CATEGORY.is_match(t) {
+    if !t.trim().is_empty() && !scan::is_redirect(t)
+        && !OPENING.captures_iter(t).any(|c| customs::is_category(&c[1]))
+        // The template of a disambiguation page adds the category.
+        && !templates::is_disambiguation(t)
+    {
         out.push((t.len(), 0, "There is no category in the text.".into()));
     }
     out.sort_by_key(|h| h.0);
@@ -685,10 +689,16 @@ fn template_hints(t: &str, all: &[templates::Template]) -> Vec<Found> {
 /// The first footnote after the list of footnotes: it does not show up in that list.
 fn late_footnote(t: &str, code: &[bool], all: &[templates::Template]) -> Option<Found> {
     lazy!(NOTES, r"(?i)<references\b[^>]*>");
+    lazy!(END, r"(?i)</references\s*>");
     let list = NOTES
         .find_iter(t)
         .filter(|g| !code[g.start()] && !g.as_str().contains("group"))
-        .map(|g| g.end())
+        .map(|g| {
+            // The list itself can contain the footnotes.
+            let inside = !g.as_str().ends_with("/>");
+            let end = inside.then(|| END.find_at(t, g.end())).flatten();
+            end.map_or(g.end(), |e| e.end())
+        })
         .chain(
             all.iter()
                 .filter(|s| {
@@ -710,13 +720,11 @@ fn late_footnote(t: &str, code: &[bool], all: &[templates::Template]) -> Option<
             .filter_map(|c| c.get(1).and(c.get(0)))
             .find(|g| g.start() >= from && !code[g.start()])
     }) {
-        if !t[..g.start()].to_lowercase().ends_with("</references>") {
-            return Some((
-                g.start(),
-                g.len(),
-                "This footnote stands after the list of footnotes.".into(),
-            ));
-        }
+        return Some((
+            g.start(),
+            g.len(),
+            "This footnote stands after the list of footnotes.".into(),
+        ));
     }
     None
 }
@@ -908,6 +916,12 @@ mod tests {
             "'''A''' is [[b]].<ref>[http://a.be B]</ref>\n\n== C ==\n{{Appendix}}\n[[Categorie:X]]"
         )
         .is_empty());
+        for t in [
+            "A.<ref name=\"b\" />\n<references>\n<ref name=\"b\">C D</ref>\n</references>\n[[Catégorie:X]]",
+            "A ist:\n* [[B]]\n{{Begriffsklärung}}",
+        ] {
+            assert_eq!(hints(t), Vec::<String>::new());
+        }
         assert_eq!(hints("== [[A]] ==\n[[|b]] [[Gebruiker:X|x]]<ref>http://a.be/c</ref> {{Dode link}} {{Citeer web|datum=03-04-2020|bezochtdatum=13-04-2020}}\n<references />\nx<ref>y</ref>"), [
             "There is a link in this heading.", "The text starts with a heading, without an introduction.", "This link has no target.", "This link leads to a user page.", "This footnote is only an address.",
             "This link is marked as dead.", "This date can be read in two ways.", "This footnote stands after the list of footnotes.", "There is no category in the text."]);
