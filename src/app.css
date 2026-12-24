@@ -36,3 +36,25 @@ ins { text-decoration: none; }
 [dir=rtl] :is(select, button) { unicode-bidi: isolate; }
 .checkrow { display: flex; gap: 9px; align-items: baseline; }
 .hidden { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+/* A narrow screen, such as a phone: the list above the page, and both scroll together. */
+@container screen (max-width: 600px) {
+  main.split.split { display: block; overflow-y: auto; scroll-padding-bottom: 70px; }
+  main.split.split > nav { max-height: 200px; overflow-y: auto; border-inline-end: 0; border-bottom: 1px solid var(--edge); }
+  main.split.split > nav label { display: flex; gap: 10px; align-items: center; }
+  main.split.split > nav ul { flex: none; }
+  main.split.split > section { display: block; overflow: visible; }
+  main.split.split > section > .content { overflow: visible; padding-inline: 16px; }
+  main.split.split > section > footer { position: sticky; bottom: 0; flex-wrap: nowrap; overflow-x: auto; padding: 8px 16px; background: var(--surface); }
+  main.split.split > section > footer > * { flex: none; }
+}
+/* Fingers need more room than a mouse, and have no keys. */
+@media (pointer: coarse) {
+  button:not(.link), select, input:not([type=checkbox], [type=radio]) { min-height: 40px; }
+  input:is([type=checkbox], [type=radio]) { flex: none; width: 20px; height: 20px; }
+  .checkrow { align-items: center; padding-block: 5px; }
+  .keys { display: none; }
+}
+/* Looks like a button: the field of the browser is in the language of the system. */
+label.file.file { position: relative; margin: 0; padding: 6px 13px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); cursor: pointer; }
+label.file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+label.file input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }

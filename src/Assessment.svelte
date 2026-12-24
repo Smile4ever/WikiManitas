@@ -1,11 +1,13 @@
 <script>
-  import { tm } from './i18n.js';
-  import { onMount, untrack } from 'svelte';
-  import { shared, say, call } from './shared.svelte.js';
+  import { asis, tm } from './i18n.js';
+  import { onMount, tick, untrack } from 'svelte';
+  import { shared, say, call, inField, letter } from './shared.svelte.js';
   import { open, tabs } from './tabs.svelte.js';
   import PageFinder from './PageFinder.svelte';
   import { invoke } from '@tauri-apps/api/core';
   import Points from './Points.svelte';
+  import { allRight, checkedAgain } from './assess.js';
+  import { followLinks, previewPage } from './preview.js';
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
   const tab = untrack(() => given);
@@ -16,7 +18,7 @@
   // Once there are results they get the room.
   let choosing = $state(untrack(() => !s.rows.length));
   const row = $derived(s.rows.find((r) => r.title === s.chosen));
-  onMount(async () => (tasks = (await call('tasks', { wiki: '' })) ?? []));
+  onMount(async () => (tasks = ((await call('tasks', { wiki: '' })) ?? []).filter((t) => t.counts.waiting)));
   const added = (t) => { tab.s.text = [...new Set([...s.text.split('\n').map((x) => x.trim()).filter(Boolean), ...t])].join('\n'); };
   async function copyTitles() { added(((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title)); }
   async function runLong(cmd, args) {
@@ -25,12 +27,11 @@
     try { return await invoke(cmd, args); } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
   }
   async function fromSource() { const r = await runLong('assess_source', { source: s.source }); if (r) { added(r); say(`${r.length} titles added.`); } }
-  /** Measured again, but the AI was not asked again: its points stay. */
-  const withAi = (x) => (x.reason ? x : { ...x, points: [...(s.rows.find((y) => y.title === x.title)?.points.filter((p) => p.ai) ?? []), ...x.points] });
+  const along = (x) => checkedAgain(s.rows.find((y) => y.title === x.title), x);
   async function check() {
     const r = await runLong('assess', { titles: s.text, deadLinks: s.links });
     if (!r) return;
-    tab.s.rows = r.map(withAi); tab.s.chosen = r[0]?.title ?? ''; choosing = !r.length;
+    tab.s.rows = r.map(along); tab.s.chosen = r[0]?.title ?? ''; choosing = !r.length;
     say(`${r.length} articles checked.`);
   }
   /** Checks one article again and keeps the points of the AI. */
@@ -38,7 +39,7 @@
     const t = row.title;
     const r = await runLong('assess', { titles: t, deadLinks: s.links });
     const n = tab.s.rows.findIndex((x) => x.title === t);
-    if (r?.[0] && n >= 0) tab.s.rows[n] = withAi(r[0]);
+    if (r?.[0] && n >= 0) tab.s.rows[n] = along(r[0]);
   }
   async function questionAi() {
     const t = row.title;
@@ -48,6 +49,29 @@
     x.points = [...r.points, ...x.points.filter((p) => !p.ai)];
     say(r.note);
   }
+  // The next article appears under the same button, so the second click of a double click would skip it unseen.
+  const fine = (e) => { if (e.detail < 2) allRight(tab.s, row.title); };
+  const MISSING = asis('Page does not exist');
+  /** Takes an article that cannot be assessed out of the results, and shows the one after it. */
+  function leave() {
+    const n = s.rows.indexOf(row), title = row.title;
+    tab.s.text = s.text.split('\n').filter((t) => t.trim() !== title).join('\n');
+    tab.s.rows.splice(n, 1);
+    tab.s.chosen = (s.rows[n] ?? s.rows[n - 1])?.title ?? '';
+  }
+  let list = $state();
+  $effect(() => { s.chosen; list?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' }); });
+  // The article below its points, to read before you call it all right. A moment later, so that stepping through the list doesn't ask for every page.
+  let preview = $state.raw({ html: '', error: '' });
+  const reading = $derived(row && !row.reason ? row.title : '');
+  $effect(() => {
+    preview = { html: '', error: '' };
+    const title = reading;
+    if (!title) return;
+    let old = false;
+    const h = setTimeout(() => invoke('page_preview', { title }).then((x) => { if (!old) preview = { html: previewPage(x), error: '' }; }, (e) => { if (!old) preview = { html: '', error: String(e) }; }), 400);
+    return () => { old = true; clearTimeout(h); };
+  });
   let opening = $state(false);
   async function improve() {
     opening = true;
@@ -61,7 +85,21 @@
   }
   /** How many points are left in the editor, when the article is open there. */
   const left = (title) => tabs.list.find((t) => t.kind === 'page' && !t.wiki && t.name === title && t.s.points?.length)?.s.points.filter((p) => !p.ready).length;
+  function onkey(e) {
+    if (!row || inField(e)) return;
+    const k = e.key.toLowerCase();
+    const step = { arrowdown: 1, arrowup: -1 }[k] ?? (letter(e, 'jk') ? (k === 'j' ? 1 : -1) : 0);
+    if (step) {
+      const n = s.rows.findIndex((r) => r.title === s.chosen) + step;
+      if (s.rows[n]) { tab.s.chosen = s.rows[n].title; tick().then(() => list?.querySelector('[aria-current=true]')?.focus()); }
+    } else if (letter(e, 'o') && !row.reason && !row.fine) allRight(tab.s, row.title);
+    else if (letter(e, 'b') && !row.reason && !opening && !shared.busy) improve();
+    else return;
+    e.preventDefault();
+  }
 </script>
+
+<svelte:window onkeydown={onkey} />
 
 {#snippet deadLinks()}<label class="checkrow"><input type="checkbox" bind:checked={tab.s.links} /> Also look for dead links (slower)</label>{/snippet}
 
@@ -72,28 +110,32 @@
   <div>
     <PageFinder bind:text={tab.s.text} category={false} />
     <form class="row" onsubmit={(e) => { e.preventDefault(); fromSource(); }}><label>Add from a category, or address on Quarry<input bind:value={tab.s.source} /></label><button disabled={shared.busy || !s.source.trim()}>Add</button></form>
-    {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
+    {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}><option value={null}>Choose a task</option>{#each tasks as t}<option value={t.id}>{`${t.name} (${t.counts.waiting})`}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
     <p class="row middle"><button class="main" disabled={shared.busy || !s.text.trim()} onclick={check}>Check</button>
       {@render deadLinks()}</p>
   </div>
 </div>{/if}
 {#if s.rows.length}
   <main>
-    <nav aria-label="Articles">
+    <nav aria-label="Articles" bind:this={list}>
       <p class="muted">Articles needing the most work first.</p>
-      <ul>{#each s.rows as r (r.title)}<li><button class="rowbutton" data-page={r.title} aria-current={r.title === s.chosen} onclick={() => (tab.s.chosen = r.title)}><strong>{r.title}</strong><span class="muted">{r.reason ? tm(r.reason) : left(r.title) !== undefined ? `Still open: ${left(r.title)}` : `Points: ${r.points.length}`}</span></button></li>{/each}</ul>
+      <ul>{#each s.rows as r (r.title)}<li class:fine={r.fine}><button class="rowbutton" data-page={r.title} aria-current={r.title === s.chosen} onclick={() => (tab.s.chosen = r.title)}><strong>{r.title}</strong><span class="muted">{r.reason ? tm(r.reason) : r.fine ? 'All right' : left(r.title) !== undefined ? `Still open: ${left(r.title)}` : `Points: ${r.points.length}`}</span></button></li>{/each}</ul>
     </nav>
     {#if row}
       <section aria-label={row.title}>
         <h2>{row.title}</h2>
         <p class="muted"><button class="link" onclick={() => call('open_wiki', { title: row.title })}>History</button></p>
         {#if row.reason}<p>{tm(row.reason)}</p>
+          <p class="row middle">{#if row.reason === MISSING}<button onclick={() => open('article', { title: row.title })}>Start new article</button>{/if}<button onclick={leave}>Remove from the list</button></p>
         {:else}
           <p class="row middle"><button class="main" disabled={opening || shared.busy} onclick={improve}>Improve</button>
+            {#if row.fine}<span class="muted">All right</span><button onclick={() => (row.fine = false)}>Undo</button>{:else}<button onclick={fine}>All right</button>{/if}
             <button disabled={shared.busy} onclick={questionAi}>Have the AI check it too</button>
             <button disabled={shared.busy} onclick={again}>Check again</button>{#if !choosing}{@render deadLinks()}{/if}</p>
           <Points points={row.points} />
           {#if !row.points.length}<p class="block">No measurable points found. That does not mean the article is fine: the app does not check facts.</p>{/if}
+          <h3>Article</h3>
+          {#if preview.html}<iframe title="Preview of {row.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={preview.html}></iframe>{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
         {/if}
       </section>
     {/if}
@@ -121,8 +163,12 @@
   .rowbutton[aria-current='true'] { background: var(--choose); border-color: var(--accent); }
   .rowbutton strong, .rowbutton span { display: block; overflow-wrap: anywhere; }
   .rowbutton span { font-size: 13px; }
+  /* Dimmed with a colour that stays readable. */
+  .fine strong { font-weight: 400; color: var(--muted); } .fine .muted::before { content: '✓ ' / ''; }
   section { overflow-y: auto; padding: 14px 20px 24px; min-width: 0; }
   h2 { font-size: 21px; }
+  h3 { font-size: 15px; margin-top: 18px; }
+  iframe { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 6px; }
   section > p { margin-top: 10px; font-size: 14px; max-width: 760px; }
   @container (max-width: 760px) { .heading { grid-template-columns: minmax(0, 1fr); } main { grid-template-columns: 200px minmax(0, 1fr); } }
   @container (max-width: 520px) { main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } nav { max-height: 180px; border-inline-end: 0; border-bottom: 1px solid var(--edge); } }

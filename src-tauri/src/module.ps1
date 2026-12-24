@@ -1,0 +1,30 @@
+# Compiles a module of AutoWikiBrowser and runs it on one page. Everything comes in and goes out in base64, one value per line.
+$ErrorActionPreference = 'Stop'
+$utf = New-Object Text.UTF8Encoding $false
+try { [Console]::OutputEncoding = $utf } catch {}
+function Read-Part { $utf.GetString([Convert]::FromBase64String([Console]::In.ReadLine())) }
+function Stop-With($why) { [Console]::Error.WriteLine($why); exit 1 }
+$code = Read-Part; $title = Read-Part; $space = [int](Read-Part); $text = Read-Part
+$vb = $code -match '(?im)^\s*Public\s+Function\s+ProcessArticle'
+$refs = @([regex]::Matches($code, "(?m)^\s*(?://|')\s*reference:\s*(\S[^\r\n]*?)\s*$") | ForEach-Object { $_.Groups[1].Value })
+$names = 'System', 'System.Collections.Generic', 'System.Linq', 'System.Text', 'System.Text.RegularExpressions'
+if ($refs -match 'WikiFunctions\.dll$') { $names += 'WikiFunctions' }
+# On one line, so that the line numbers in an error are those of the module.
+if ($vb) { $source = (($names | ForEach-Object { "Imports $_" }) -join "`n") + "`nPublic Class CustomModule`n" + $code + "`nEnd Class"; $before = $names.Count + 1 }
+else { $source = (($names | ForEach-Object { "using $_;" }) -join ' ') + ' public class CustomModule { ' + $code + "`n}"; $before = 0 }
+$more = @{}
+if ($PSVersionTable.PSVersion.Major -lt 6) { $more.ReferencedAssemblies = @('System.Core') + $refs } elseif ($refs) { $more.ReferencedAssemblies = $refs }
+$wrong = @()
+try {
+    foreach ($r in $refs) { if (Test-Path -LiteralPath $r) { [void][Reflection.Assembly]::LoadFrom($r) } }
+    Add-Type -TypeDefinition $source -Language $(if ($vb) { 'VisualBasic' } else { 'CSharp' }) -IgnoreWarnings -ErrorVariable wrong -ErrorAction SilentlyContinue @more
+} catch { if (-not $wrong) { $wrong = @($_) } }
+if (-not ('CustomModule' -as [type])) {
+    $first = "$($wrong | Where-Object { "$_" -match '\(\d+\)\s*:' } | Select-Object -First 1)"
+    if ($first -match '\((\d+)\)\s*:\s*([^\r\n]*)') { Stop-With "line $([int]$Matches[1] - $before): $($Matches[2])" }
+    Stop-With "$($wrong | Select-Object -First 1)"
+}
+$summary = ''; $skip = $false
+try { $new = (New-Object CustomModule).ProcessArticle($text, $title, $space, [ref]$summary, [ref]$skip) }
+catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; Stop-With $e.Message }
+foreach ($x in "$new", "$summary", "$skip") { [Console]::Out.WriteLine([Convert]::ToBase64String($utf.GetBytes($x))) }

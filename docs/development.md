@@ -39,7 +39,30 @@ The packages end up in `src-tauri/target/release/bundle/`:
 - macOS: `macos/WikiManitas.app` and `dmg/`;
 - Linux: `appimage/`, `deb/` and `rpm/`.
 
-A package only works on the kind of system it was built on. No computer to build on? Every push builds all of them on GitHub: they are under *Artifacts* with the run.
+A package for a computer only works on the kind of system it was built on. No computer to build on? Every push builds all of them on GitHub: they are under *Artifacts* with the run.
+
+### Android
+
+You need a JDK (21), and the Android SDK with the versions that the job `android` in `.github/workflows/ci.yml` installs; Android Studio brings both. Set `JAVA_HOME`, `ANDROID_HOME` and `NDK_HOME`, then:
+
+```
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+npm run tauri android build -- --debug --apk --target x86_64      # for the emulator, no key needed
+npm run tauri android build -- --apk --target aarch64 --target armv7
+```
+
+The package ends up in `src-tauri/gen/android/app/build/outputs/apk/universal/`. `src-tauri/gen/android/` was generated once by Tauri and is kept in git, because it has changes of our own: the room around the system bars and the keyboard, no copy to Google's cloud, and signing.
+
+Android only installs a signed package, and only updates an app with a package signed with **the same key**. Lose the key, and everyone has to remove the app, with its tasks and drafts, before they can install a newer version. So make one once, and keep a copy in a safe place outside the repository:
+
+```
+keytool -genkeypair -keystore wikimanitas.jks -alias wikimanitas -keyalg RSA -keysize 4096 -validity 10000
+```
+
+- **For CI:** in the repository on GitHub, under *Settings › Secrets and variables › Actions*, add `ANDROID_KEYSTORE` (the file as base64, from `base64 -w0 wikimanitas.jks`) and `ANDROID_KEY_PASSWORD` (letters and digits only). Without them CI makes a package with a key for once, under *Artifacts* as `Test-Android`. That one is good for a test and never becomes part of a release.
+- **On your own computer:** put `storeFile=`, `password=` and `keyAlias=wikimanitas`, each on a line, in `src-tauri/gen/android/keystore.properties`. Git ignores that file.
+
+On Android some parts are switched off: `PHONE` in `src/phone.js` hides them on the screen, `cfg(mobile)` or `cfg(target_os = "android")` leaves them out of the backend. The screen tests don't run on Android, so try a change to the layout in a narrow window as well.
 
 The icons in `src-tauri/icons/` are made from `brand/logo.svg`: turn it into a PNG of 1024 pixels and run `npx tauri icon picture.png`.
 
@@ -52,9 +75,11 @@ npm run i18n                                    # every text translated
 npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 ```
 
-The last one operates the real app against a simulated Wikipedia, Wikidata and AI (`test/mock_server.py`); nothing is sent to the real ones. It needs Linux with `tauri-driver`, `WebKitWebDriver` and `claude` in the PATH. Names after `e2e.py` run only those tests. `SHOTS=folder python3 test/e2e.py docshots` makes the screenshots in `docs/screenshots/`.
+The last one operates the real app against a simulated Wikipedia, Wikidata and AI (`test/mock_server.py`); nothing is sent to the real ones. On Linux it needs `tauri-driver`, `WebKitWebDriver` and `claude` in the PATH; on Windows only Node.js and `claude`: there `npm run quick`, then `python test/e2e.py`. macOS has no driver. Names after `e2e.py` run only those tests. `SHOTS=folder python3 test/e2e.py docshots` makes the screenshots in `docs/screenshots/`; `docshots_nl` makes the Dutch ones for the manual.
 
-CI (`.github/workflows/ci.yml`) runs all of these on every push, and builds the app on Windows, macOS and Linux. When a screen test fails, its screenshots are under *Artifacts* with the run.
+CI (`.github/workflows/ci.yml`) runs all of these on every push, and builds the app for Windows, macOS, Linux and Android. When a screen test fails, its screenshots are under *Artifacts* with the run.
+
+The job *Known vulnerabilities* in CI runs `npm audit` and `cargo audit`. It never blocks a build, so look at it before a release. The actions in the workflow are fixed to a commit; Dependabot proposes newer ones once a month (`.github/dependabot.yml`).
 
 ### Releasing
 
@@ -64,7 +89,7 @@ CI makes a GitHub release by itself. To release:
 2. In `CHANGELOG.md`, change the heading `## 0.12.0 (not released yet)` into `## 0.12.0 (2027-01-15)`.
 3. Get it onto `main` and push.
 
-When the version is higher than the newest release tag (such as `0.12.0`, without a `v`) and the changelog no longer says *not released yet*, a push to `main` builds on all three systems and creates the release with every package and that version's changelog section as its text. Any other push only builds.
+When the version is higher than the newest release tag (such as `0.12.0`, without a `v`) and the changelog no longer says *not released yet*, a push to `main` builds for every system and creates the release with every package, their checksums (`SHA256SUMS`) and that version's changelog section as its text. Any other push only builds.
 
 ## Translations
 
@@ -73,30 +98,68 @@ The English text in the code is the key; while building, `i18n-plugin.js` collec
 - `npm run i18n` says per language what is missing.
 - Messages from Rust that every language needs are listed in `i18n-core.txt`. Rarer ones only have a Dutch translation; other languages show them in English.
 - Text meant for the Dutch Wikipedia goes through `nl("…")` and is never translated; text for the AI goes through `asis("…")`.
+- `src/singular.js` turns "1 pagina's" into "1 pagina" in Dutch messages. Add a noun there when a new message counts something else.
 - To correct a translation, change only the text after the colon, and keep `{0}`, `{1}` and so on.
 - A new language: add its file in `src/languages/` and its code to `LANGUAGES` and `LOCALES` in `src/i18n.js`.
 
+## Logging in through the browser (OAuth)
+
+The app can log in with OAuth 2.0, but it has to be registered with Wikimedia once. Until then it only offers bot passwords. *Settings > Advanced > Register your own OAuth app* opens the form with the name, description, callback URL and "not confidential" filled in; the permissions you tick yourself. To register it:
+
+1. Log in on Meta-Wiki with the account that will own the app, with a confirmed email address, and open <https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose>. Choose an **OAuth 2.0** client.
+2. Fill in:
+   - **Callback URL:** `http://127.0.0.1/wikimanitas`. The app listens on a free port it picks each time; the server ignores the port for this address.
+   - **Owner-only:** off. An owner-only client cannot log in through the browser.
+   - **Client is confidential:** off. Anyone can read a secret in an installed app, so the app uses PKCE instead.
+   - **OAuth flow:** the one where users log in and give permission (*authorization code*), not client credentials. An older form asks for the grant types instead: choose *Authorization code* and *Refresh token*. Without refresh tokens, users have to log in again every few hours, so the app refuses.
+   - **Applicable project:** all projects.
+   - **Permissions:** high-volume (bot) access, edit existing pages, edit protected pages, create/edit/move pages, rollback changes to pages, and view and edit your watchlist. These are the same as for a bot password. Administrators who want to delete or protect pages in the app also need those two permissions.
+3. Copy the **client application key**. The secret is not needed.
+4. Try it: enter the key in *Settings*, under *Advanced*, and log in under *Accounts*. Before it is approved, only the owner can log in.
+5. Works? Put the key in `CLIENT_ID` in `src-tauri/src/oauth.rs`. It is not a secret. Release after an OAuth administrator has approved the app.
+
+This flow has been tested against a simulated wiki, not yet against Wikimedia itself. On wikis outside Wikimedia it uses `rest.php` next to `api.php`, and needs a client ID from that wiki.
+
+Each account keeps its client ID and refresh token in the keychain. Wikimedia replaces the refresh token every time it is used, so `accounts.rs` saves the new one at once.
+
 ## Code layout
 
-The interface is in `src/`, one Svelte file per screen. The backend is in `src-tauri/src/`:
+The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the text field for wikitext: an ordinary text field with a layer of colours under it, made by `highlight.js`. `phone.js` says whether the app runs on Android. The backend is in `src-tauri/src/`:
 
 | File | Contents |
 |---|---|
 | `lib.rs` | start, settings, keychain, and the list of commands the interface can call |
 | `accounts.rs` | Wikipedia accounts: logging in, switching, passwords in the keychain |
+| `oauth.rs` | logging in through the browser: asking for permission and renewing it |
 | `workbench.rs` | tasks, queue, calculating and approving proposals, log |
-| `rules.rs` | find and replace, corrections, categories, AutoWikiBrowser import |
+| `rules.rs` | find and replace, corrections, categories, skipping |
+| `tidy.rs` | more standard corrections, after the general fixes of AutoWikiBrowser |
+| `awb.rs` | reading an AutoWikiBrowser settings file |
+| `program.rs`, `module.ps1` | the user's own program or script on each page, and modules for AutoWikiBrowser, compiled by PowerShell. Never take a program from an imported file, and never switch on a module from one |
+| `listtools.rs` | keeping or removing waiting pages, Check Wikipedia, links on a web page |
+| `pageaction.rs` | move, delete, protect and watch |
+| `power.rs` | keeping the computer awake, sleep and shutdown, `--task` and `--start` |
+| `risk.rs` | what can go wrong with find and replace: tries the rules, asks the AI, and checks its answer |
 | `templates.rs`, `templatehelp.rs` | templates and their parameters; help from TemplateData |
 | `disambig.rs` | links to disambiguation pages |
 | `dump.rs`, `bz2.rs` | searching a database dump, unpacking on all cores |
 | `problemlist.rs` | reading and ticking off problem lists |
+| `quarry.rs` | Quarry: reading results, making queries, and its window |
 | `vandal.rs` | recent changes, risk score, AI view, reverting |
 | `links.rs`, `iabot.rs` | dead links and archived versions; InternetArchiveBot's window |
+| `check.rs` | looks over a text in the editor: markup, and what its links lead to |
+| `cite.rs` | a footnote from an address or number, with Citoid and the citation maps of the wiki |
+| `images.rs` | images on Wikimedia Commons |
+| `history.rs` | earlier versions of a page |
+| `merge.rs` | puts two edits of the same text together, if they are in different places |
+| `ideas.rs` | subjects for new articles: wish lists and other languages |
 | `article.rs`, `translate.rs`, `assessment.rs` | new article, translating, assessing |
 | `wikidata.rs`, `wdwrite.rs` | reading Wikidata; writing, reverting and comparing |
 | `scan.rs`, `source.rs`, `proposal.rs` | outdated sentences and protected parts; checking quotes, footnotes and warnings |
 | `wiki.rs` | the MediaWiki API: lists, reading, saving |
 | `ai.rs`, `claude_code.rs` | the two AI routes |
+| `archive.rs` | the AI's tool for archive links; Claude Code starts the app itself with `--archive-tool` to use it over MCP |
+| `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |
 | `db.rs` | SQLite; raise `SCHEMA` when a table changes, and convert older databases there |
 | `update.rs` | looks for a newer version on GitHub |
 

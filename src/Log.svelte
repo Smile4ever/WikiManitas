@@ -1,4 +1,5 @@
 <script>
+  import { invoke } from '@tauri-apps/api/core';
   import { LOCALE } from './i18n.js';
   import { call, shared, say } from './shared.svelte.js';
   import Confirm from './Confirm.svelte';
@@ -13,6 +14,20 @@
     // A slow answer to an earlier search comes too late.
     if (own === round) rows = r ?? rows ?? [];
   }
+  // What somebody else undid. The newest 200 are enough: each edit is asked about once.
+  const name = (r) => `${r.wiki}|${r.rev}`;
+  const asked = new Set();
+  let undone = $state.raw(new Set());
+  let only = $state(false);
+  $effect(() => {
+    const fresh = (rows ?? []).slice(0, 200).filter((r) => r.rev && !r.reverted && !isItem(r) && !asked.has(name(r)));
+    if (!fresh.length) return;
+    fresh.forEach((r) => asked.add(name(r)));
+    invoke('log_undone', { rows: fresh.map((r) => [r.wiki, r.rev]) }).then((x) => { undone = new Set([...undone, ...x.map((y) => y.join('|'))]); }, () => {});
+  });
+  const byOther = (r) => !r.reverted && undone.has(name(r));
+  const others = $derived((rows ?? []).filter(byOther).length);
+  const shown = $derived(only && others ? rows.filter(byOther) : rows);
   const isItem = (r) => /^Q\d+$/.test(r.title);
   $effect(() => { find; kind; const h = setTimeout(load, 150); return () => clearTimeout(h); });
   async function back(r) {
@@ -29,15 +44,16 @@
     <label>Search in title or summary<input type="search" bind:value={find} /></label>
     <label>Type<select bind:value={kind}><option value="">All types</option>{#each Object.entries(KIND) as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
   </div>
+  {#if others}<p class="block caution">Edits undone by somebody else: {others} <button class="link" onclick={() => (only = !only)}>{only ? 'Show everything' : 'Show only these'}</button></p>{/if}
   {#if shared.inst?.testmode && rows?.length}<p class="muted">In test mode you cannot revert.</p>{/if}
   {#if !rows}<p class="muted">Busy</p>
   {:else if rows.length}
     <table><thead><tr><th scope="col">Time</th><th scope="col">Page</th><th scope="col">Summary</th><th scope="col">Type</th><th scope="col"><span class="hidden">Actions</span></th></tr></thead><tbody>
-      {#each rows as r (r.kind + r.wiki + r.id)}<tr>
+      {#each shown as r (r.kind + r.wiki + r.id)}<tr>
         <td class="time">{new Date(r.time).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' })}</td>
         <td><button class="link" data-page={isItem(r) ? undefined : r.title} data-wiki={r.wiki} onclick={() => (isItem(r) ? call('open_source', { language: '', rev: 0, wikidata: r.title }) : call('open_wiki', { wiki: r.wiki, title: r.title, view: true }))}>{r.title}</button>{#if r.wiki} <span class="muted">{r.wiki}</span>{/if}</td><td>{r.summary}</td><td>{KIND[r.kind]}</td>
         <td class="actions">{#if r.rev && !isItem(r)}<button class="link" onclick={() => call('open_wiki', { wiki: r.wiki, title: r.title, diff: r.rev })}>View change</button>{/if}
-          {#if r.reverted}Reverted{:else if ['page', 'sentence', 'wikidata', 'vandalism'].includes(r.kind) && r.rev}<Confirm label="Revert" yes={'Yes, revert'} disabled={shared.inst?.testmode} action={() => back(r)} />{/if}</td>
+          {#if r.reverted}Reverted{:else if byOther(r)}<span class="error">Undone by somebody else</span> <button class="link" onclick={() => call('open_wiki', { wiki: r.wiki, title: r.title })}>History</button>{:else if ['page', 'sentence', 'wikidata', 'vandalism'].includes(r.kind) && r.rev}<Confirm label="Revert" yes={'Yes, revert'} disabled={shared.inst?.testmode} action={() => back(r)} />{/if}</td>
       </tr>{/each}
     </tbody></table>
     {#if rows.length === 500}<p class="muted">Only the latest 500. Search to find older ones.</p>{/if}

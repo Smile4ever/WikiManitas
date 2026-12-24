@@ -1,8 +1,36 @@
 import { diff } from './diff.js';
 const CONTEXT = 2;
 
-/** Compares lines; returns blocks of equal, changed, removed and new lines. */
-export function pagediff(old, updated) {
+const words = (t) => { const m = new Map(); for (const w of t.match(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) ?? []) m.set(w, (m.get(w) ?? 0) + 1); return m; };
+/** How much two lines have in common, from 0 to 1. */
+function alike(a, b) {
+  let [same, all] = [0, 0];
+  for (const [w, n] of a) { same += Math.min(n, b.get(w) ?? 0); all += n; }
+  for (const n of b.values()) all += n;
+  return all ? (2 * same) / all : 0;
+}
+/** Pairs the removed lines with the new lines they became, in order: [old or undefined, new or undefined]. */
+function pairs(x, y) {
+  const inOrder = (p, q) => p.length === q.length ? p.map((t, k) => [t, q[k]]) : [...p.map((t) => [t, undefined]), ...q.map((t) => [undefined, t])];
+  if (x.length === y.length && x.length === 1) return [[x[0], y[0]]];
+  if (!x.length || !y.length || x.length * y.length > 40000) return x.length && y.length ? Array.from({ length: Math.max(x.length, y.length) }, (_, k) => [x[k], y[k]]) : inOrder(x, y);
+  const [p, q] = [x.map(words), y.map(words)], w = y.length + 1;
+  const score = p.map((a) => q.map((b) => { const s = alike(a, b); return s >= 0.4 ? s : 0; }));
+  const L = new Float64Array((x.length + 1) * w);
+  for (let i = x.length - 1; i >= 0; i--)
+    for (let j = y.length - 1; j >= 0; j--) L[i * w + j] = Math.max(L[(i + 1) * w + j], L[i * w + j + 1], score[i][j] ? score[i][j] + L[(i + 1) * w + j + 1] : 0);
+  const out = [];
+  let i = 0, j = 0, fi = 0, fj = 0;
+  while (i < x.length && j < y.length) {
+    if (score[i][j] && L[i * w + j] === score[i][j] + L[(i + 1) * w + j + 1]) { out.push(...inOrder(x.slice(fi, i), y.slice(fj, j)), [x[i++], y[j++]]); fi = i; fj = j; }
+    else if (L[i * w + j] === L[(i + 1) * w + j]) i++;
+    else j++;
+  }
+  return [...out, ...inOrder(x.slice(fi), y.slice(fj))];
+}
+
+/** The lines of both texts in order: ['=', line], ['-', line] or ['+', line]. */
+export function lineOps(old, updated) {
   const a = old.split('\n'), b = updated.split('\n');
   let s = 0, ea = a.length, eb = b.length;
   while (s < ea && s < eb && a[s] === b[s]) s++;
@@ -20,17 +48,22 @@ export function pagediff(old, updated) {
       else ops.push(['+', y[j++]]);
     }
   }
-  const all = [...a.slice(0, s).map((t) => ['=', t]), ...ops, ...a.slice(ea).map((t) => ['=', t])];
+  return [...a.slice(0, s).map((t) => ['=', t]), ...ops, ...a.slice(ea).map((t) => ['=', t])];
+}
+/** Compares lines; returns blocks of equal, changed, removed and new lines. */
+export function pagediff(old, updated) {
+  const all = lineOps(old, updated);
   const rows = [];
-  let nr = 1;
+  // `nr` counts lines in the old text, `at` in the new one (from zero).
+  let nr = 1, at_ = 0;
   for (let i = 0; i < all.length; ) {
-    if (all[i][0] === '=') { rows.push({ kind: '=', nr: nr++, t: all[i++][1] }); continue; }
+    if (all[i][0] === '=') { rows.push({ kind: '=', nr: nr++, at: at_++, t: all[i++][1] }); continue; }
     const dropped = [], at = [];
     while (i < all.length && all[i][0] !== '=') { (all[i][0] === '-' ? dropped : at).push(all[i][1]); i++; }
-    for (let k = 0; k < Math.max(dropped.length, at.length); k++) {
-      if (dropped[k] !== undefined && at[k] !== undefined) rows.push({ kind: '~', nr: nr++, ...diff(dropped[k], at[k]) });
-      else if (dropped[k] !== undefined) rows.push({ kind: '-', nr: nr++, old: [{ t: dropped[k], w: true }], updated: [] });
-      else rows.push({ kind: '+', nr: null, old: [], updated: [{ t: at[k], w: true }] });
+    for (const [was, now] of pairs(dropped, at)) {
+      if (was !== undefined && now !== undefined) rows.push({ kind: '~', nr: nr++, at: at_++, ...diff(was, now) });
+      else if (was !== undefined) rows.push({ kind: '-', nr: nr++, at: at_, old: [{ t: was, w: true }], updated: [] });
+      else rows.push({ kind: '+', nr: null, at: at_++, old: [], updated: [{ t: now, w: true }] });
     }
   }
   // Only show the surroundings of changes.

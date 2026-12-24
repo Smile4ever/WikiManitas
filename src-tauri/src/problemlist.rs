@@ -21,6 +21,11 @@ pub fn in_namespace(t: &str, ns: i64, english: bool) -> Option<String> {
     Some(if before.is_empty() { t.to_string() } else { format!("{before}:{t}") })
 }
 
+/// Is this the name of a namespace, in Dutch or English? In lower case.
+pub fn is_namespace(name: &str) -> bool {
+    SPACES.iter().chain(&ENGLISH).any(|x| !x.1.is_empty() && x.1.to_lowercase() == name)
+}
+
 pub fn title_from(s: &str) -> String {
     let s = s.replace('_', " ");
     let s = s.trim().trim_start_matches(':').trim();

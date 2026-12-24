@@ -1,4 +1,5 @@
 <script>
+  import { meaning } from './diff.js';
   // Choose what is meant for each link to a disambiguation page. '' = leave it, '-' = remove the link.
   let { links, choice = $bindable(), fixed } = $props();
   let own = $state({});
@@ -16,7 +17,7 @@
             if (v === '+') { own[i] = ''; choice[i] = ''; } else { delete own[i]; choice[i] = v; }
           }}>
             <option value="">Leave as is: {l.target}</option>
-            {#each l.choices as k}<option value={k.title}>{k.title}{k.explanation && k.explanation !== k.title ? `: ${k.explanation}` : ''}</option>{/each}
+            {#each l.choices as k}<option value={k.title}>{meaning(k)}</option>{/each}
             <option value="-">Remove link</option>
             <option value="+">Other page</option>
           </select>

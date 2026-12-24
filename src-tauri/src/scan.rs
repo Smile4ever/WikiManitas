@@ -38,7 +38,7 @@ static YEAR: LazyLock<Regex> = LazyLock::new(|| re(r"\b(?:19|20)\d\d\b"));
 
 static CODE: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     let mut v = vec![re(r"(?s)<!--.*?-->")];
-    for t in ["nowiki", "math", "syntaxhighlight", "source", "timeline", "pre", "templatedata"] {
+    for t in ["nowiki", "math", "syntaxhighlight", "source", "timeline", "pre", "templatedata", "score", "chem", "ce", "hiero", "imagemap", "inputbox", "maplink", "mapframe", "graph"] {
         v.push(re(&format!(r"(?is)<{t}(?:\s[^>]*[^/>])?>.*?</{t}\s*>")));
     }
     v
@@ -72,12 +72,20 @@ pub fn extra_media(names: Vec<String>) {
 }
 
 pub fn is_redirect(t: &str) -> bool {
-    let l = t.trim_start().to_lowercase();
+    let l: String = t.trim_start().chars().take(15).flat_map(char::to_lowercase).collect();
     l.starts_with("#doorverwijzing") || l.starts_with("#redirect")
 }
 pub fn blocked(t: &str) -> bool {
+    no_bots(t) || in_use(t)
+}
+fn no_bots(t: &str) -> bool {
     let l = t.to_lowercase();
-    ["{{nobots", "{{meebezig", "{{mee bezig", "{{in use}}", "{{inuse}}", "{{bots|deny=", "{{bots |deny="].iter().any(|p| l.contains(p))
+    ["{{nobots", "{{bots|deny=", "{{bots |deny="].iter().any(|p| l.contains(p))
+}
+/// The same, for whoever may ignore {{nobots}}: a page somebody is working on is still left alone.
+pub fn in_use(t: &str) -> bool {
+    let l = t.to_lowercase();
+    ["{{meebezig", "{{mee bezig", "{{in use}}", "{{inuse}}"].iter().any(|p| l.contains(p))
 }
 
 pub fn mask(t: &str) -> Vec<bool> {
@@ -92,6 +100,12 @@ pub fn mask(t: &str) -> Vec<bool> {
     // Nested templates, tables and file links.
     let b = t.as_bytes();
     let mut batch: Vec<(u8, usize)> = vec![];
+    // Only the outermost ones, filled in at the end: filling every level of deep nesting takes long.
+    let mut outer: Vec<std::ops::Range<usize>> = vec![];
+    let mut hide = |s: usize, e: usize| {
+        while outer.last().is_some_and(|o| o.start > s) { outer.pop(); }
+        outer.push(s..e);
+    };
     let mut i = 0;
     while i + 1 < b.len() {
         if m[i] {
@@ -108,24 +122,25 @@ pub fn mask(t: &str) -> Vec<bool> {
                 i += 2;
             }
             (b'}', b'}') if matches!(batch.last(), Some((b'{', _))) => {
-                let (_, s) = batch.pop().unwrap();
-                m[s..i + 2].fill(true);
+                hide(batch.pop().unwrap().1, i + 2);
                 i += 2;
             }
             (b'|', b'}') if matches!(batch.last(), Some((b'|', _))) => {
-                let (_, s) = batch.pop().unwrap();
-                m[s..i + 2].fill(true);
+                hide(batch.pop().unwrap().1, i + 2);
                 i += 2;
             }
             (b']', b']') if matches!(batch.last(), Some((b'[' | b'F', _))) => {
                 let (k, s) = batch.pop().unwrap();
                 if k == b'F' {
-                    m[s..i + 2].fill(true);
+                    hide(s, i + 2);
                 }
                 i += 2;
             }
             _ => i += 1,
         }
+    }
+    for o in outer {
+        m[o].fill(true);
     }
     m
 }
@@ -137,7 +152,9 @@ const ABBREVIATIONS: &[&str] = &[
 ];
 
 fn is_abbreviation(before: &str) -> bool {
-    let w = before.rsplit(|c: char| c.is_whitespace() || "([|'".contains(c)).next().unwrap_or("").to_lowercase();
+    // Eight characters are too long for an abbreviation already.
+    let near = before.char_indices().nth_back(7).map_or(before, |(i, _)| &before[i..]);
+    let w = near.rsplit(|c: char| c.is_whitespace() || "([|'".contains(c)).next().unwrap_or("").to_lowercase();
     w.chars().count() == 1 && w.chars().all(char::is_alphabetic) || ABBREVIATIONS.contains(&w.as_str()) || (w.contains('.') && w.len() <= 7 && !w.chars().any(|c| c.is_ascii_digit()))
 }
 
@@ -207,7 +224,7 @@ fn anchor(sentence: &str, a: usize, b: usize) -> String {
 }
 
 pub fn skip(text: &str) -> bool {
-    blocked(text) || is_redirect(text)
+    blocked(text) || is_redirect(text) || crate::templates::is_disambiguation(text)
 }
 
 pub fn find(text: &str, words: &[String], year_now: i32) -> Vec<Find> {
@@ -216,7 +233,10 @@ pub fn find(text: &str, words: &[String], year_now: i32) -> Vec<Find> {
     }
     let mut m = mask(text);
     let alt: Vec<String> = words.iter().map(|w| w.trim()).filter(|w| !w.is_empty()).map(regex::escape).collect();
-    let word = (!alt.is_empty()).then(|| re(&format!(r"(?i)\b(?:{})\b", alt.join("|"))));
+    // The same words for every page of a dump: building this takes longer than reading a page.
+    thread_local! { static WORD: std::cell::RefCell<Option<Regex>> = const { std::cell::RefCell::new(None) }; }
+    let source = format!(r"(?i)\b(?:{})\b", alt.join("|"));
+    let word = (!alt.is_empty()).then(|| WORD.take().filter(|w| w.as_str() == source).unwrap_or_else(|| re(&source)));
     for x in QUOTES.find_iter(text) {
         // Only literal quotes; HTML attributes are already inside a block.
         m[x.range()].fill(true);
@@ -271,6 +291,7 @@ pub fn find(text: &str, words: &[String], year_now: i32) -> Vec<Find> {
             }
         }
     }
+    WORD.set(word);
     out
 }
 

@@ -1,10 +1,12 @@
 //! Optional link with an unmodified Claude Code CLI installed by the user.
 //! The app does not read, keep or change login data; logging in happens with `claude auth login`.
 use crate::ai::{Failure, Usage};
+use crate::archive;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
@@ -104,16 +106,37 @@ fn read(stdout: &[u8], stderr: &[u8]) -> Result<(Value, Usage), Failure> {
     Ok((o, u))
 }
 
+/// File in which the tool for archive links writes the addresses it gave. Disappears by itself.
+struct Log(PathBuf);
+impl Drop for Log {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 impl ClaudeCode {
-    pub async fn question(&self, system: &str, text: &str, schema: &Value) -> Result<(Value, Usage), Failure> {
+    /// With `archived` the AI also gets the tool for archive links; the addresses it was given are added to it.
+    pub async fn question(&self, system: &str, text: &str, schema: &Value, archived: Option<&Mutex<Vec<String>>>) -> Result<(Value, Usage), Failure> {
         let find = if self.searches > 0 { "WebSearch" } else { "" };
         let system = format!("{system}\n\nUse WebSearch at most {} times. Leave fields that do not apply empty.", self.searches);
         let mut c = instruction(&self.path, &self.workdir);
         c.args(["-p", "--output-format", "json", "--json-schema", &schema.to_string(), "--system-prompt", &system, "--model", &self.model]);
-        // Web search only: no files, commands, own settings, hooks or MCP servers.
+        // Web search, and the app's own tool if asked: no files, commands, own settings, hooks or MCP servers.
         c.args(["--restricted", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--permission-mode", "dontAsk", "--tools", find]);
-        if !find.is_empty() {
-            c.args(["--allowedTools", find]);
+        let mut allowed = vec![find.to_string()];
+        let mut log = None;
+        if archived.is_some() {
+            // Outside the folder of Claude Code itself.
+            let l = Log(crate::program::temporary()?);
+            let app = std::env::current_exe().map_err(|e| format!("Claude Code: {e}"))?;
+            let server = json!({"mcpServers": {"wikimanitas": {"type": "stdio", "command": app, "args": [archive::ARGUMENT, &l.0], "alwaysLoad": true}}});
+            c.args(["--mcp-config", &server.to_string()]).env("MCP_TOOL_TIMEOUT", (archive::PATIENCE.as_millis() + 120_000).to_string());
+            allowed.push(format!("mcp__wikimanitas__{}", archive::TOOL));
+            log = Some(l);
+        }
+        allowed.retain(|x| !x.is_empty());
+        if !allowed.is_empty() {
+            c.args(["--allowedTools", &allowed.join(",")]);
         }
         c.stdin(Stdio::piped());
         let mut kind = c.spawn().map_err(|e| format!("Claude Code does not start: {e}"))?;
@@ -121,9 +144,14 @@ impl ClaudeCode {
             // A failed write means the program already stopped; its output says why.
             let _ = i.write_all(text.as_bytes()).await;
         }
-        let out = tokio::time::timeout(Duration::from_secs(300), kind.wait_with_output()).await
-            .map_err(|_| "Claude Code took longer than five minutes".to_string())?
+        // Waiting for new captures takes time.
+        let (minutes, late) = if archived.is_some() { (15, "Claude Code took longer than fifteen minutes") } else { (5, "Claude Code took longer than five minutes") };
+        let out = tokio::time::timeout(Duration::from_secs(minutes * 60), kind.wait_with_output()).await
+            .map_err(|_| late.to_string())?
             .map_err(|e| format!("Claude Code: {e}"))?;
+        if let (Some(found), Some(l)) = (archived, &log) {
+            found.lock().unwrap_or_else(|e| e.into_inner()).extend(std::fs::read_to_string(&l.0).unwrap_or_default().lines().map(String::from));
+        }
         read(&out.stdout, &out.stderr)
     }
 }

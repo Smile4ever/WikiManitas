@@ -1,27 +1,32 @@
 <script module>
+  export const SECTIONS = [['general', 'General'], ['accounts', 'Accounts'], ['publish', 'Publish'], ['sentences', 'Outdated sentences'], ['ai', 'AI'], ['storage', 'Storage'], ['advanced', 'Advanced'], ['about', 'About WikiManitas']];
   // The open section; also set by a link that opens Settings at the right place.
   export const view = $state({ section: 'general' });
-  // Changes that were not saved yet when you left this screen. In memory only, because the API key can be among them.
+  // Changes that were not saved yet when you left this screen. In memory only, because keys can be among them.
   let kept = null;
 </script>
 
 <script>
-  import { LOCALE, LANGUAGES } from './i18n.js';
+  import { asis, LOCALE, LANGUAGES } from './i18n.js';
+  import { PHONE } from './phone.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Accounts from './Accounts.svelte';
+  import Confirm from './Confirm.svelte';
+  import Fold from './Fold.svelte';
   import AiChoice from './AiChoice.svelte';
   import { isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
   const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs'];
-  const start = () => ({ i: $state.snapshot(inst), cats: inst.categories.join('\n'), words: inst.words.join('\n'), key: '' });
+  const start = () => ({ i: $state.snapshot(inst), cats: inst.categories.join('\n'), words: inst.words.join('\n'), key: '', archive: { access: '', secret: '' } });
   // Only what you changed yourself is put back: the rest may have been changed elsewhere.
   const begin = untrack(() => { const b = start(); return kept ? { ...b, ...kept, i: { ...b.i, ...kept.i } } : b; });
   let i = $state(begin.i);
   let cats = $state(begin.cats);
   let words = $state(begin.words);
   let key = $state(begin.key);
+  let archive = $state(begin.archive);
   const changed = $derived.by(() => {
     const b = start(), out = {};
     const own = Object.fromEntries(Object.entries($state.snapshot(i)).filter(([k, v]) => !AT_ONCE.includes(k) && JSON.stringify(v) !== JSON.stringify(b.i[k])));
@@ -29,10 +34,11 @@
     if (cats !== b.cats) out.cats = cats;
     if (words !== b.words) out.words = words;
     if (key) out.key = key;
+    if (archive.access || archive.secret) out.archive = $state.snapshot(archive);
     return Object.keys(out).length ? out : null;
   });
   let round = $state(0);
-  function reset() { ({ i, cats, words, key } = start()); round++; }
+  function reset() { ({ i, cats, words, key, archive } = start()); round++; }
   onDestroy(() => (kept = changed));
   let status = $state({});
   let busy = $state(false);
@@ -41,10 +47,15 @@
   let usage = $state([]);
   let storage = $state(null);
   const fetchStorage = async () => (storage = await invoke('storage'));
+  let backups = $state([]), which = $state('');
+  const fetchBackups = async () => { backups = await invoke('backups'); which = backups[0]?.name ?? ''; };
+  /** Everything on the screen comes from the database, so the window starts again. */
+  const restore = (name, file) => call(async () => { sessionStorage.setItem('said', await invoke('backup_restore', { name, file })); location.reload(); return ''; });
+  let foreign = $state('');
+  const size = (n) => (n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
   const number = (n) => Number(n).toLocaleString(LOCALE);
-  onMount(() => { fetchStorage().catch((e) => say(e, true)); invoke('usage').then((r) => (usage = r)).catch((e) => say(e, true)); refresh().catch((e) => say(e, true)); });
+  onMount(() => { fetchBackups().catch((e) => say(e, true)); fetchStorage().catch((e) => say(e, true)); invoke('usage').then((r) => (usage = r)).catch((e) => say(e, true)); refresh().catch((e) => say(e, true)); });
 
-  const SECTIONS = [['general', 'General'], ['accounts', 'Accounts'], ['publish', 'Publish'], ['sentences', 'Outdated sentences'], ['ai', 'AI'], ['storage', 'Storage'], ['advanced', 'Advanced'], ['about', 'About WikiManitas']];
   let form = $state();
   let page = $state();
   function show(section) { view.section = section; page.scrollTop = 0; }
@@ -64,6 +75,7 @@
 
   async function save() {
     if (key) { await invoke('secret_set', { name: 'anthropic', value: key }); key = ''; }
+    for (const k of ['access', 'secret']) if (archive[k]) { await invoke('secret_set', { name: `archive_${k}`, value: archive[k] }); archive[k] = ''; }
     const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, ...rest } = $state.snapshot(i);
     await invoke('save_settings', { updated: { ...rest, categories: rules(cats), words: rules(words) } });
     if (i.language !== inst.language) return location.reload();
@@ -79,6 +91,7 @@
   }
   const change = (updated) => call(async () => { await invoke('save_settings', { updated }); await stored(); return 'Settings saved.'; });
   const wipe = () => call(async () => { await invoke('secret_set', { name: 'anthropic', value: '' }); await refresh(); return 'Deleted.'; });
+  const wipeArchive = () => call(async () => { for (const name of ['archive_access', 'archive_secret']) await invoke('secret_set', { name, value: '' }); await refresh(); return 'Deleted.'; });
   let newer = $state('');
   let version = $state('');
   invoke('app_version').then((v) => (version = v));
@@ -99,7 +112,9 @@
             <select bind:value={i.language}><option value="">System language</option>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select>
           </label>
           <label class="checkrow"><input type="checkbox" bind:checked={i.letters} /> Single letters as shortcuts (G approves, A rejects)</label>
+          <label class="checkrow"><input type="checkbox" bind:checked={i.colours} /> Colours in wikitext</label>
           <label class="checkrow"><input type="checkbox" checked={inst.vertical_tabs} onchange={(e) => change({ vertical_tabs: e.currentTarget.checked })} /> Show the tabs in a column at the side</label>
+          <label class="checkrow"><input type="checkbox" checked={localStorage.getItem('sound') === '1'} onchange={(e) => localStorage.setItem('sound', e.currentTarget.checked ? '1' : '')} /> Play a sound when a task has finished</label>
         </fieldset>
       </div>
       <div data-section="accounts" hidden={view.section !== 'accounts'}>
@@ -116,6 +131,7 @@
           <label class="checkrow"><input type="checkbox" bind:checked={i.botflag} /> Mark edits as bot edits</label>
           <p class="muted">Only turn this on if your bot approval also covers this kind of edit.</p>
           <label>Minimum number of seconds between two edits<input type="number" min="0" max="300" bind:value={i.pause} required /></label>
+          <label>Watchlist<select bind:value={i.watch}><option value="preferences">As in my preferences on Wikipedia</option><option value="nochange">Do not add pages I edit</option><option value="watch">Add every page I edit</option><option value="unwatch">Remove the pages I edit</option></select></label>
           <label class="checkrow"><input type="checkbox" bind:checked={i.stopswitch} /> Stop saving when there is a new message on my talk page</label>
         </fieldset>
         {#if i.wikis.length}
@@ -149,6 +165,13 @@
           <label class="checkrow"><input type="checkbox" bind:checked={i.ai_learn} /> For outdated sentences, learn from what I rejected or edited</label>
         </fieldset>
         <fieldset>
+          <legend>Internet Archive</legend>
+          <p class="muted">When you ask the AI for an archive link, it looks for an existing copy in the Wayback Machine. With your archive.org keys it can also save a page that has none. Such a new copy is public.</p>
+          <label>Access key<input type="password" autocomplete="off" bind:value={archive.access} placeholder={status.archive_access ? 'Saved; fill in to replace' : 'Not filled in yet'} /></label>
+          <label>Secret key<input type="password" autocomplete="off" bind:value={archive.secret} placeholder={status.archive_secret ? 'Saved; fill in to replace' : 'Not filled in yet'} /></label>
+          <p><button type="button" class="link" onclick={() => call(async () => { await invoke('open_web', { url: 'https://archive.org/account/s3.php' }); return ''; })}>Get your keys on archive.org</button>{#if status.archive_access || status.archive_secret} <button type="button" class="link" onclick={wipeArchive}>Delete saved keys</button>{/if}</p>
+        </fieldset>
+        <fieldset>
           <legend>AI usage</legend>
           {#if usage.length}
             <p>This month:</p>
@@ -173,11 +196,42 @@
           {#if storage?.[1]}<button type="button" disabled={busy} onclick={() => call(async () => { const r = await invoke('storage_cleanup'); await fetchStorage(); return r; })}>Delete old texts</button>
             <p class="muted">The log and reverting keep working. You just no longer see the difference in the app.</p>{/if}
         </fieldset>
+        <fieldset>
+          <legend>Backups</legend>
+          <p class="muted">WikiManitas makes a backup every day of your tasks, drafts, log and settings, and keeps the last seven. Passwords are not in it.</p>
+          {#if backups.length}<label>Backup<select bind:value={which}>{#each backups as b}<option value={b.name}>{asis(`${b.time} (${size(b.size)} MB)`)}</option>{/each}</select></label>
+            <p class="row"><Confirm label="Put this backup back" yes="Yes, replace what I have now" note="What you have now becomes a backup too, so you can go back." disabled={busy || !which} action={() => restore(which, false)} /></p>
+          {:else}<p class="muted">There is no backup yet. The first one is made shortly after the start.</p>{/if}
+          {#if !PHONE}<p class="row"><button type="button" disabled={busy} onclick={() => call(async () => await invoke('backup_save'))}>Save a backup elsewhere</button>
+            <button type="button" disabled={busy} onclick={() => call(async () => { foreign = (await invoke('backup_choose')) ?? ''; return ''; })}>Use a backup from a file</button></p>{/if}
+          {#if foreign}<p dir="auto">{foreign}</p><p class="row"><Confirm label="Put this backup back" yes="Yes, replace what I have now" note="Your settings stay as they are, and programs and modules in tasks are switched off." disabled={busy} action={() => restore(foreign, true)} /></p>{/if}
+        </fieldset>
       </div>
       <div data-section="advanced" hidden={view.section !== 'advanced'}>
         <fieldset>
           <legend>Advanced</legend>
           <label>API address<input bind:value={i.api_url} /></label>
+          <label>Client ID for logging in through the browser (OAuth)<input bind:value={i.oauth_client} spellcheck="false" autocomplete="off" /></label>
+          <p class="muted">Only needed for your own OAuth app on Meta-Wiki. With a client ID, a button to log in through the browser appears under Accounts. Leave it empty to use that of WikiManitas.</p>
+          <details>
+            <summary>Register your own OAuth app</summary>
+            <ol>
+              <li>Log in on Meta-Wiki in your browser, with a confirmed email address. <button type="button" class="link" onclick={() => invoke('open_address', { what: 'oauth' }).catch((e) => say(e, true))}>Open the registration form</button></li>
+              <li>The name, the description and the callback address are already filled in. Leave the project at all projects, and "confidential" off.</li>
+              <li>Tick these permissions:
+                <ul>
+                  <li>High-volume (bot) access</li>
+                  <li>Edit existing pages</li>
+                  <li>Edit protected pages</li>
+                  <li>Create, edit, and move pages</li>
+                  <li>Rollback changes to pages</li>
+                  <li>View and edit your watchlist</li>
+                </ul>
+              </li>
+              <li>Send the form and copy the client application key to the field above. You do not need the secret.</li>
+              <li>Save, and log in under Accounts. Until Wikimedia approves the app, only you can use it.</li>
+            </ol>
+          </details>
           <label>Address of the risk service (Lift Wing)<input bind:value={i.risk_url} required /></label>
           <label>Address of the Wikidata query service<input bind:value={i.wikidata_query} required /></label>
         </fieldset>
@@ -194,7 +248,7 @@
         </fieldset>
       </div>
     </div>
-    <footer><button class="main" disabled={busy}>Save</button>{#if changed}<span role="status">Not saved yet.</span><button type="button" class="link" disabled={busy} onclick={reset}>Discard</button>{/if}</footer>
+    <footer><button class="main" disabled={busy || !changed}>Save</button>{#if changed}<span role="status">Not saved yet.</span><button type="button" class="link" disabled={busy} onclick={reset}>Discard</button>{/if}</footer>
   </form>
 </div>
 
@@ -209,7 +263,7 @@
   .page > * { max-width: 640px; }
   footer { display: flex; gap: 14px; align-items: center; padding: 10px 26px; font-size: 14px; border-top: 1px solid var(--edge); }
   /* A narrow window: the sections in rows above the page. */
-  @media (max-width: 700px) {
+  @container screen (max-width: 700px) {
     .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
     nav { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 12px; border-inline-end: 0; border-bottom: 1px solid var(--edge); }
     nav button { width: auto; padding: 4px 10px; }

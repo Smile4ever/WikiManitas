@@ -6,7 +6,7 @@ use crate::{Assistant, Res};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 pub static LINK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[\[([^\[\]|#\n{}<>]+)(?:#[^\[\]|\n]*)?(?:\|([^\[\]\n]*))?\]\]").unwrap());
@@ -75,11 +75,12 @@ fn context(t: &str, begin: usize, length: usize) -> String {
 /// The first link of each bullet on a disambiguation page.
 pub fn choices(t: &str, itself: &str) -> Vec<Choice> {
     let mut v: Vec<Choice> = vec![];
+    let mut seen = HashSet::new();
     for r in t.lines().filter(|r| r.trim_start().starts_with(['*', '#', ':'])) {
         let Some(c) = LINK.captures(r) else { continue };
         let title = name_from(&c[1]);
         let space = title.split_once(':').is_some_and(|(n, _)| ["bestand", "file", "afbeelding", "image", "categorie", "category", "wikt", "sjabloon"].contains(&n.to_lowercase().as_str()));
-        if space || title == itself || v.iter().any(|k| k.title == title) {
+        if space || title == itself || !seen.insert(title.clone()) {
             continue;
         }
         v.push(Choice { title, explanation: plain(r.trim_start_matches(['*', '#', ':', ' '])).chars().take(160).collect() });

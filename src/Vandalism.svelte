@@ -1,11 +1,13 @@
 <script>
-  import { nl, LOCALE, tm } from './i18n.js';
+  import { asis, nl, LOCALE, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
   import { tick, untrack } from 'svelte';
   import { shared, say, runCommand, call, inField, letter } from './shared.svelte.js';
   import { open, refreshed } from './tabs.svelte.js';
   import { pagediff } from './pagediff.js';
-  import { previewPage } from './preview.js';
+  import { followLinks, previewPage } from './preview.js';
+  import { plain } from './summary.js';
   import Diff from './Diff.svelte';
   import Confirm from './Confirm.svelte';
   let { tab: given } = $props();
@@ -42,14 +44,27 @@
     // The answer belongs to this tab, also if you have switched to another one by then.
     const own = tab;
     shared.busy = true; shared.progress = null;
+    // The changes appear while the scores come in, so that you can start with the first ones.
+    const came = new Set();
+    const order = (a, b) => (b.risk ?? -1) - (a.risk ?? -1);
+    const listening = await listen('vandal', ({ payload }) => {
+      if (!came.size) { own.s.rows = []; own.s.chosen = null; }
+      payload.forEach((x) => came.add(x.rev));
+      own.s.rows = [...own.s.rows, ...payload].sort(order);
+      own.s.chosen ??= own.s.rows[0]?.rev ?? null;
+    });
     try {
       const r = await invoke('vandal_fetch', { wiki: own.wiki, count: own.s.count, withoutAccount: own.s.without, known: [], quiet: false, watchlist: own.s.watchlist });
-      own.s.rows = r.rows; own.s.passed = null;
+      if (!came.size) own.s.passed = null;
+      const there = new Map(own.s.rows.map((x) => [x.rev, x]));
+      // What you handled in the meantime stays away, and the change you are looking at stays the same one.
+      own.s.rows = r.rows.filter((x) => !came.has(x.rev) || there.has(x.rev)).map((x) => (came.has(x.rev) ? Object.assign(there.get(x.rev), x) : x));
       // What the AI already judged stays with the changes that are still in the list.
       own.s.verdicts = Object.fromEntries(r.rows.filter((x) => own.s.verdicts[x.rev]).map((x) => [x.rev, $state.snapshot(own.s.verdicts[x.rev])]));
-      own.s.chosen = r.rows[0]?.rev ?? null; own.s.fetched = true;
+      if (!own.s.rows.some((x) => x.rev === own.s.chosen)) own.s.chosen = own.s.rows[0]?.rev ?? null;
+      own.s.fetched = true;
       say(r.note);
-    } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
+    } catch (e) { say(e, true); } finally { listening(); shared.busy = false; shared.progress = null; }
   }
   // Fetches by itself when the tab opens or is refreshed; if another task is running, right after it.
   // Once per visit, so an error does not repeat itself. A list that is already there stays.
@@ -103,6 +118,21 @@
     });
     return () => { old = true; };
   });
+  // Who made the change. What you already looked up is kept while this tab is open.
+  const people = new Map();
+  let about = $state.raw(null);
+  const who = $derived(row?.user);
+  $effect(() => {
+    round;
+    const user = who;
+    about = people.get(user) ?? null;
+    if (!user || about) return;
+    let old = false;
+    const h = setTimeout(() => invoke('vandal_user', { wiki: tab.wiki, user }).then((x) => { people.set(user, x); if (!old) about = x; }, () => {}), 300);
+    return () => { old = true; clearTimeout(h); };
+  });
+  // Less than a month old: worth a closer look.
+  const fresh = $derived(!!about?.since && Date.now() - new Date(about.since) < 30 * 864e5);
   // The page below the difference. A moment later, so that stepping through the list doesn't ask for every page.
   $effect(() => {
     preview = { html: '', error: '' };
@@ -150,7 +180,8 @@
     tick().then(() => document.querySelector('.row[aria-current=true]')?.focus());
   }
   /** Opens the page in the editor, with the AI's judgement next to it. With `apply` the AI puts its suggestion in the text right away. */
-  async function edit(apply = false) {
+  /** `apply` works out the proposal of the AI, `undo` takes this one change out of the newest text. */
+  async function edit(apply = false, undo = false) {
     if (!row || busy) return;
     const [r, v, wiki] = [row, $state.snapshot(verdict), tab.wiki];
     busy = true;
@@ -158,7 +189,7 @@
     busy = false;
     if (!id) return;
     const points = v ? [{ kind: 'judgement', ai: true, text: v.explanation, quote: '', instruction: v.fix ?? '', help: '' }] : undefined;
-    open('page', { id, ...(points && { points }), ...(apply && { help: 'ai' }) }, r.title, wiki);
+    open('page', { id, ...(points && { points }), ...(apply && { help: 'ai' }), ...(undo && { undo: r.rev }) }, r.title, wiki);
   }
   async function thank() {
     if (!row || busy) return;
@@ -253,7 +284,7 @@
   </div>
 {/if}
 
-<main>
+<main class="split">
   <nav aria-label="Recent changes">
     <ul>{#each s.rows as r (r.rev)}
       <li><button class="row" data-page={r.title} aria-current={r.rev === s.chosen} onclick={() => (tab.s.chosen = r.rev)}>
@@ -271,8 +302,15 @@
           <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: row.title })}>History</button>
           <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: row.title, diff: row.rev })}>On Wikipedia</button>
           <button class="link" aria-expanded={!!different} onclick={showDifferent}>Other changes by {row.user}</button></p>
-        {#if different}<ul class="block different">{#each different.filter((a) => a.rev !== row.rev) as a}<li><button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: a.title, diff: a.rev })}>{a.title}</button> <span class="muted">{a.diff > 0 ? '+' : ''}{a.diff} characters{a.reverted ? ', reverted' : ''}{a.summary ? `. ${a.summary}` : ''}</span></li>{:else}<li>No other changes in articles.</li>{/each}</ul>{/if}
-        <p>Summary: {row.summary || 'none'}</p>
+        {#if different}<ul class="block different">{#each different.filter((a) => a.rev !== row.rev) as a}<li><button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: a.title, diff: a.rev })}>{a.title}</button> <span class="muted">{a.diff > 0 ? '+' : ''}{a.diff} characters{a.reverted ? ', reverted' : ''}{plain(a.summary) ? `. ${plain(a.summary)}` : ''}</span></li>{:else}<li>No other changes in articles.</li>{/each}</ul>{/if}
+        {#if about}<p class="about">
+          {#if about.blocked}<strong class="error">Blocked</strong>{/if}
+          {#if about.since}<span class:mark={fresh}>Account since {new Date(about.since).toLocaleDateString(LOCALE, { dateStyle: 'medium' })}</span>{/if}
+          {#if about.reverted}<span class:mark={about.reverted * 4 >= about.recent}>Reverted: {about.reverted} of the last {about.recent} edits</span>{/if}
+          {#if !tab.wiki && !about.blocked && about.reverted > 1}<button class="link" title="Opens the page for requests to administrators in your browser" onclick={() => call('open_wiki', { wiki: '', title: nl(`Wikipedia:Verzoekpagina voor moderatoren/${row.without_account ? 'TABlok' : 'RegBlok'}`), view: true })}>Ask for a block</button>{/if}
+          {#if about.talk}<span>Talk page: <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: asis(`User talk:${row.user}`), view: true })} dir="auto">{about.talk.length ? about.talk.join(' · ') : 'no subjects'}</button></span>{:else}<span class="muted">No talk page yet</span>{/if}
+        </p>{/if}
+        <p>Summary: {plain(row.summary) || 'none'}</p>
         {#if verdict}<p class="block ai"><strong>{VERDICT[verdict.verdict]} according to the AI.</strong> {verdict.explanation}</p>
           {#if verdict.fix && newer?.state !== 'gone'}<div class="block ai"><p><strong>Suggestion:</strong> {verdict.fix}</p><p><button disabled={busy} onclick={() => edit(true)}>Work out in the editor</button></p></div>{/if}{/if}
         {#if newer}
@@ -280,7 +318,7 @@
             {#if newer.state === 'gone'}<p>This page no longer exists. You don't need to do anything.</p>
             {:else if newer.state === 'undone'}<p>This change is already gone: {newer.newest.user} put the page back as it was. You don't need to do anything.</p>
             {:else}{#if newer.mine}<p>You edited this page yourself after this change. Is the change all right, or did you already fix it? Then mark it as all right.</p>{:else}<p>{newer.newest.user} edited this page after this change, so you can no longer revert it here. Check whether it is still in the text.</p>{/if}
-              <p class="steps">{#if !newer.mine}<button class="main" onclick={toNewest}>View newest change</button>{/if}{#if newer.base}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: row.title, diff: newer.newest.rev, old: newer.base })}>Compare with before, on Wikipedia</button>{/if}</p>{/if}
+              <p class="steps">{#if !newer.mine}<button class="main" onclick={toNewest}>View newest change</button><button disabled={busy} onclick={() => edit(false, true)}>Undo it in the editor</button>{/if}{#if newer.base}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: row.title, diff: newer.newest.rev, old: newer.base })}>Compare with before, on Wikipedia</button>{/if}</p>{/if}
           </div>
         {:else if missed}<p class="block caution">{tm(missed)}</p>
         {:else if d}
@@ -291,7 +329,7 @@
           <Diff rows={diff} headings={['Before', 'After the change']} />
           {#if !d.alone}<label class="sam">Summary when reverting<input bind:value={summary} maxlength="480" /></label>{/if}
           <h3>Page after the change</h3>
-          {#if preview.html}<iframe title="Preview of {row.title}" sandbox="" srcdoc={preview.html}></iframe>{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
+          {#if preview.html}<iframe title="Preview of {row.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={preview.html}></iframe>{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
         {:else}<p class="muted">Loading difference</p>{/if}
       </div>
       <footer>
@@ -300,7 +338,7 @@
         {#if newer?.state !== 'gone'}<button disabled={busy} onclick={() => edit()}>Edit</button>{/if}
         {#if !missed}{#key row.rev}<Confirm label="Thank" yes={'Yes, thank publicly'} disabled={!d || busy} action={thank} />{/key}{/if}
         {#if !missed}<button disabled={shared.busy || !d || !!verdict} onclick={() => questionAi([row])}>AI judgement</button>{/if}
-        <span class="muted">F1 shows shortcuts</span>
+        <span class="muted keys">F1 shows shortcuts</span>
       </footer>
     </section>
   {:else}
@@ -321,6 +359,9 @@
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(210px, 290px) 1fr; border-top: 1px solid var(--edge); }
   nav { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--edge); }
   nav ul { flex: 1; min-height: 0; overflow-y: auto; padding: 6px; }
+  .about { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
+  .mark { padding: 0 7px; border-radius: 5px; background: var(--warning); }
+  .about .link { text-align: start; }
   .passed { padding: 6px; border-top: 1px solid var(--edge); }
   .passed button { width: 100%; text-align: start; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   ul { list-style: none; margin: 0; padding: 0; }
@@ -341,6 +382,6 @@
   iframe { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 4px; }
   .sam { display: block; margin-top: 16px; font-weight: 600; font-size: 14px; } .sam input { font-weight: 400; margin-top: 4px; }
   footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; border-top: 1px solid var(--edge); font-size: 14px; }
-  @media (max-width: 900px) { main { grid-template-columns: 210px minmax(0, 1fr); } }
+  @container screen (max-width: 900px) { main { grid-template-columns: 210px minmax(0, 1fr); } }
   .empty { padding: 30px 26px; } .empty p { max-width: 520px; margin-top: 8px; }
 </style>

@@ -3,6 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onMount, untrack } from 'svelte';
   import { MODELS } from './models.js';
+  import { PHONE } from './phone.js';
   // `i` are the settings of the screen, `key` a new API key; `stored` tells whether there already is one.
   let { i = $bindable(), key = $bindable(''), stored = false, wipe } = $props();
   const ABOUT = { 'claude-sonnet-5-6': 'Good balance, recommended', 'claude-opus-5-6': 'More thorough, uses more', 'claude-haiku-5-5': 'Fastest and cheapest', 'claude-fable-5-2': 'Most capable, uses the most' };
@@ -20,11 +21,11 @@
     try { claude = { busy: false, error: '', s: await invoke('claude_status', { path: i.claude_path }) }; }
     catch (e) { claude = { busy: false, error: String(e), s: null }; }
   }
-  onMount(findClaude);
+  onMount(() => { if (PHONE) { i.ai_route = 'api'; i.fallback_api = false; } else findClaude(); });
 </script>
 
-<label class="checkrow"><input type="radio" value="claude_code" bind:group={i.ai_route} /> Claude Code on this computer, with your own login</label>
-<label class="checkrow"><input type="radio" value="api" bind:group={i.ai_route} /> Anthropic API, with your own key or API credit</label>
+{#if !PHONE}<label class="checkrow"><input type="radio" value="claude_code" bind:group={i.ai_route} /> Claude Code on this computer, with your own login</label>
+<label class="checkrow"><input type="radio" value="api" bind:group={i.ai_route} /> Anthropic API, with your own key or API credit</label>{/if}
 {#if i.ai_route === 'claude_code'}
   <p role="status">
     {#if claude.busy}<span class="muted">Looking for Claude Code</span>

@@ -1,5 +1,6 @@
 <script>
   import { tabWiki } from './tabs.svelte.js';
+  import { PHONE } from './phone.js';
   import { shared, runCommand, call, say } from './shared.svelte.js';
   import { LOCALE } from './i18n.js';
   // Reads a result on Quarry. Running a query happens on Quarry itself, in the browser.
@@ -32,6 +33,7 @@
   async function make(e) { e.preventDefault(); made = await call('quarry_sql', { wiki: tabWiki(), kind: q.kind, category: q.category, value: String(q.value ?? '') }); }
   // Quarry runs in its own window; you click there. The task that opened it gets the result.
   async function run(source) {
+    if (PHONE) { if (!source) await copy(); return open(source); }
     const r = await call('quarry_run', { source, sql: source ? '' : made[1], database: source ? '' : made[0] });
     if (r) { say(r); shared.quarry = { task: task.id, what: '', source: '' }; }
   }

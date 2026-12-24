@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
-// The ten most spoken languages (Ethnologue 2026) and Dutch. The English text is the key.
-export const LANGUAGES = [['en', 'English'], ['nl', 'Nederlands'], ['zh', '中文'], ['hi', 'हिन्दी'], ['es', 'Español'], ['ar', 'العربية'], ['fr', 'Français'], ['bn', 'বাংলা'], ['pt', 'Português'], ['id', 'Bahasa Indonesia'], ['ur', 'اردو']];
-const LOCALES = { en: 'en-GB', nl: 'nl-BE', zh: 'zh-CN', hi: 'hi-IN', es: 'es-ES', ar: 'ar', fr: 'fr-FR', bn: 'bn-BD', pt: 'pt-PT', id: 'id-ID', ur: 'ur-PK' };
+import { singular } from './singular.js';
+// The ten most spoken languages (Ethnologue 2026), Dutch and German. The English text is the key.
+export const LANGUAGES = [['en', 'English'], ['nl', 'Nederlands'], ['de', 'Deutsch'], ['zh', '中文'], ['hi', 'हिन्दी'], ['es', 'Español'], ['ar', 'العربية'], ['fr', 'Français'], ['bn', 'বাংলা'], ['pt', 'Português'], ['id', 'Bahasa Indonesia'], ['ur', 'اردو']];
+const LOCALES = { en: 'en-GB', nl: 'nl-BE', de: 'de-DE', zh: 'zh-CN', hi: 'hi-IN', es: 'es-ES', ar: 'ar', fr: 'fr-FR', bn: 'bn-BD', pt: 'pt-PT', id: 'id-ID', ur: 'ur-PK' };
 // Only the chosen language is loaded.
 const FILES = import.meta.glob('./languages/*.json', { import: 'default' });
 export let language = 'en';
@@ -9,7 +10,7 @@ export let LOCALE = 'en-GB';
 let words = {};
 let patterns = [];
 
-const fill = (s, a) => s.replace(/\{(\d+)\}/g, (_, i) => a[i] ?? '');
+const fill = (s, a) => (language === 'nl' ? singular(s, a) : s).replace(/\{(\d+)\}/g, (_, i) => a[i] ?? '');
 /** Translates a text of the screens. Without a translation it stays English. */
 export const t = (k, ...a) => fill(words[k] || k, a);
 /** Text that ends up on Wikipedia and therefore stays Dutch. */

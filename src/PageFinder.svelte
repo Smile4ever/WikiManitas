@@ -3,6 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { untrack } from 'svelte';
   import { shared, say } from './shared.svelte.js';
+  import TitleInput from './TitleInput.svelte';
   // Suggests pages for someone who has no titles at hand, and adds them to `text`, one per line.
   let { wiki = '', text = $bindable(''), deadLinks = false, category = true } = $props();
   const DEAD = { 'nl.wikipedia.org': nl('Template:Dode link'), 'en.wikipedia.org': nl('Template:Dead link') };
@@ -42,7 +43,7 @@
 
 <form onsubmit={suggest}>
   <label class="wide">How do you want to choose?<select bind:value={kind}>{#each WAYS as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
-  {#if way[2]}<label class="wide">{way[2]}<input bind:value placeholder={way[3]} required /></label>{/if}
+  {#if way[2]}<label class="wide">{way[2]}{#if kind === 'category'}<TitleInput bind:value {wiki} space={14} required />{:else}<input bind:value placeholder={way[3]} required />{/if}</label>{/if}
   <label class="number">How many pages?<input type="number" min="1" max="200" bind:value={count} required /></label>
   <button disabled={shared.busy}>Suggest pages</button>
 </form>

@@ -1,20 +1,40 @@
 <script>
   import { tm } from './i18n.js';
+  import { PHONE } from './phone.js';
+  import { untrack } from 'svelte';
   import { call, runCommand, shared, say } from './shared.svelte.js';
   import Dump from './Dump.svelte';
   import Quarry from './Quarry.svelte';
-  let { task, tasks, reload, edits, next } = $props();
+  import Fold from './Fold.svelte';
+  import TitleInput from './TitleInput.svelte';
+  import { tabWiki } from './tabs.svelte.js';
+  let { task, tasks, reload, edits, next, view, stored, search = '' } = $props();
   const SOURCES = [
     ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['wikidata', 'Query on Wikidata', ''], ['random', 'Random articles', ''], ['search', 'Search', 'For example insource:"momenteel"'],
     ['template', 'Pages with a template', 'Name of the template'], ['whatlinkshere', 'Links to a page', 'Page title'],
-    ['links', 'Links on a page', 'Page title'], ['external_links', 'External link', 'For example *.example.org'],
+    ['links', 'Links on a page', 'Page title'], ['redirects', 'Redirects to a page', 'Page title'], ['fileusage', 'Pages with a file', 'Name of the file'], ['external_links', 'External link', 'For example *.example.org'],
     ['contributions', 'Contributions of a user', 'Username'], ['prefix', 'Titles starting with', 'Start of the title'],
-    ['special', 'Wikipedia maintenance list', ''], ['watchlist', 'My watchlist', ''], ['updated', 'New pages', ''], ['recent', 'Recent changes', ''], ['dump', 'Database dump', ''],
+    ['special', 'Wikipedia maintenance list', ''], ['watchlist', 'My watchlist', ''], ['updated', 'New pages', ''],
+    ['title_search', 'Titles containing', 'Word in the title'], ['all', 'All pages', ''], ['all_redirects', 'All redirects', ''], ['protected', 'Protected pages', ''], ['disambiguation', 'Disambiguation pages', ''], ['without_langlinks', 'Pages without links to other languages', ''],
+    ['property', 'Pages with a property', 'For example noindex'], ['here_redirects', 'Links to a page, also through redirects', 'Page title'], ['links_red', 'Red links on a page', 'Page title'], ['links_blue', 'Links on a page that exist', 'Page title'],
+    ['page_categories', 'Categories of a page', 'Page title'], ['page_visible', 'Categories of a page, without hidden ones', 'Page title'], ['page_hidden', 'Hidden categories of a page', 'Page title'], ['page_files', 'Files on a page', 'Page title'], ['page_templates', 'Templates on a page', 'Page title'],
+    ['users', 'Users', ''], ['new_files', 'New files', ''], ['random_redirects', 'Random redirects', ''], ['checkwiki', 'Errors from Check Wikipedia', ''], ['web', 'Links on any web page', ''], ['recent', 'Recent changes', ''], ['dump', 'Database dump', ''],
   ];
-  const SPACES = [[0, 'Articles'], [1, 'Talk'], [4, 'Wikipedia'], [6, 'Files'], [10, 'Templates'], [14, 'Categories'], [100, 'Portals']];
-  const SPECIAL = [['Lonelypages', 'Orphaned pages'], ['Uncategorizedpages', 'Pages without category'], ['Deadendpages', 'Pages without links'], ['DoubleRedirects', 'Double redirects'], ['BrokenRedirects', 'Broken redirects'], ['Shortpages', 'Short pages'], ['Ancientpages', 'Pages not edited for a long time']];
+  const GROUPS = [['By subject or title', ['category', 'search', 'title_search', 'prefix', 'random', 'all', 'without_langlinks', 'disambiguation', 'property']], ['By links and use', ['template', 'whatlinkshere', 'here_redirects', 'redirects', 'fileusage', 'external_links']], ['What is on a page', ['links', 'links_red', 'links_blue', 'page_categories', 'page_visible', 'page_hidden', 'page_files', 'page_templates']],
+    ['Lists and edits', ['problemlist', 'special', 'watchlist', 'contributions', 'updated', 'recent', 'protected', 'all_redirects', 'random_redirects', 'new_files', 'users', 'checkwiki']], ['Queries and files', ['wikidata', 'quarry', 'dump', 'web']]];
+  const SPACES = [[0, 'Articles'], [1, 'Talk'], [2, 'Users'], [4, 'Wikipedia'], [6, 'Files'], [10, 'Templates'], [12, 'Help'], [14, 'Categories'], [100, 'Portals'], [828, 'Modules']];
+  const SPECIAL = [['Lonelypages', 'Orphaned pages'], ['Uncategorizedpages', 'Pages without category'], ['Deadendpages', 'Pages without links'], ['DoubleRedirects', 'Double redirects'], ['BrokenRedirects', 'Broken redirects'], ['Shortpages', 'Short pages'], ['Ancientpages', 'Pages not edited for a long time'], ['Longpages', 'Long pages'], ['Fewestrevisions', 'Pages with few edits'], ['Withoutinterwiki', 'Pages without links to other languages'],
+    ['Wantedcategories', 'Wanted categories'], ['Wantedtemplates', 'Wanted templates'], ['Wantedfiles', 'Wanted files'], ['Unusedcategories', 'Unused categories'], ['Unusedtemplates', 'Unused templates'], ['Unusedimages', 'Unused files'],
+    ['Uncategorizedcategories', 'Categories without category'], ['Uncategorizedtemplates', 'Templates without category'], ['Uncategorizedimages', 'Files without category']];
   const STATUS = { waiting: 'Waiting', ready: 'To review', trial: 'Approved (test)', published: 'Published', reverted: 'Reverted', rejected: 'Rejected', skipped: 'Skipped', error: 'Error' };
-  let v = $state({ kind: 'category', value: '', spaces: [0], max: 1000, depth: 0, mode: 'add' });
+  const wiki = tabWiki();
+  // Sources that ask for a page, and the namespace of that page.
+  const TITLES = { category: 14, template: 10, whatlinkshere: 0, links: 0, redirects: 0, fileusage: 6, here_redirects: 0, links_red: 0, links_blue: 0, page_categories: 0, page_visible: 0, page_hidden: 0, page_files: 0, page_templates: 0 };
+  // These lists can begin further on.
+  const FROM = ['all', 'all_redirects', 'protected', 'without_langlinks'];
+  let talkToo = $state(false), pattern = $state('');
+  const spacesNow = $derived([...new Set((v.spaces.length ? v.spaces : [0]).flatMap((n) => (talkToo ? [n, n | 1] : [n])))]);
+  let v = $state({ kind: untrack(() => search) ? 'search' : 'category', value: untrack(() => search), spaces: [0], max: 1000, depth: 0, mode: 'add' });
   let combo = $state({ others: null, mode: 'keep' });
   let per = $state(500);
   const others = $derived(tasks.filter((t) => t.id !== task.id));
@@ -31,12 +51,17 @@
   $effect(() => { task.counts; call('list_removed', { id: task.id }).then((r) => (removed = r ?? 0)); });
   async function make(e) {
     e.preventDefault();
-    await runCommand('list_build', { id: task.id, kind: v.kind, value: v.kind === 'special' ? special : v.value, spaces: (v.spaces.length ? v.spaces : [0]).join('|'), max: v.max, depth: v.depth, mode: v.mode });
+    await runCommand('list_build', { id: task.id, kind: v.kind, value: v.kind === 'special' ? special : v.kind === 'web' ? `${v.value.trim()}\n${pattern}` : v.value, spaces: spacesNow.join('|'), max: v.max, depth: v.depth, mode: total ? v.mode : 'add' });
     // What the list was made from; for a new task this becomes the name.
-    const what = v.kind === 'special' ? SPECIAL.find((x) => x[0] === special)[1] : source[1] && v.kind !== 'wikidata' ? `${source[1]}: ${v.value.trim()}` : source[1];
+    const what = v.kind === 'special' ? SPECIAL.find((x) => x[0] === special)[1] : asks && v.kind !== 'wikidata' && v.value.trim() ? `${source[1]}: ${v.value.trim()}` : source[1];
     reload(what);
   }
-  async function pasteList() { const r = await call('list_paste', { id: task.id, text: paste }); if (r) { say(r); paste = ''; reload('titles'); } }
+  async function pasteList(mode = 'add') { const r = await call('list_paste', { id: task.id, text: paste, mode }); if (r) { say(r); paste = ''; reload('titles'); } }
+  /** The titles come in the field first, so you see what you add. */
+  async function readFile(e) {
+    const f = e.target.files[0]; e.target.value = '';
+    if (f) paste = [paste.trimEnd(), (await f.text()).replace(/^\uFEFF/, '').trim()].filter(Boolean).join('\n');
+  }
   async function instruction(cmd, args = {}) { const r = await call(cmd, { id: task.id, ...args }); if (r) { say(r); reload(); } }
   let pl = $state({ title: '', heading: '' });
   // An address on Quarry pasted as a problem list goes to the right form.
@@ -45,15 +70,28 @@
   let previousTask = null;
   $effect(() => { if (task.id !== previousTask) { previousTask = task.id; const q = task.problemlist.startsWith('quarry:'); start = ''; pl = q ? { title: '', heading: '' } : { title: task.problemlist, heading: task.problem_heading }; if (task.problemlist) v.kind = q ? 'quarry' : 'problemlist'; } });
   async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading, mode: 'add' }); reload('problemlist'); }
+  // These sources accept several names at once.
+  const SEVERAL = ['category', 'template', 'whatlinkshere', 'links', 'redirects', 'fileusage', 'contributions', 'prefix', 'title_search', 'here_redirects', 'links_red', 'links_blue', 'page_categories', 'page_visible', 'page_hidden', 'page_files', 'page_templates'];
+  async function one(cmd, t) { if ((await call(cmd, { id: t.id })) !== undefined) reload(); }
+  async function talk(to) { if (await runCommand('list_talk', { id: task.id, talk: to })) reload(); }
+  const spaced = $derived(!['problemlist', 'wikidata', 'quarry'].includes(v.kind));
+  let which = $state('spaces');
+  const choosing = async (preserve) => { if (await runCommand('list_choose', { id: task.id, what: which, spaces: spacesNow, preserve })) reload(); };
+  let format = $state('list');
+  // Kinds with a field for the value; the others can still hold what you typed for another source.
+  const asks = $derived(!!source[2] || FROM.includes(v.kind) || ['users', 'checkwiki', 'web'].includes(v.kind));
+  let find = $state('');
+  const seen = $derived(titles.filter((t) => `${t.title} ${t.problem_note}`.toLowerCase().includes(find.trim().toLowerCase())));
   async function filtering(preserve, pattern = filter) { const r = await call('list_filter', { id: task.id, pattern, preserve }); if (r) { say(r); reload(); } }
 </script>
 
 <div class="columns">
   <div>
     <h2>Get pages</h2>
-      <label>Source<select bind:value={v.kind}>{#each SOURCES as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
-      {#if !['problemlist', 'wikidata', 'quarry'].includes(v.kind)}<fieldset><legend>Namespaces</legend>
+      <label>Source<select bind:value={v.kind}>{#each GROUPS as [group, kinds]}<optgroup label={group}>{#each kinds.filter((k) => !PHONE || k !== 'dump') as k}<option value={k}>{SOURCES.find((x) => x[0] === k)[1]}</option>{/each}</optgroup>{/each}</select></label>
+      {#if spaced}<fieldset><legend>Namespaces</legend>
         {#each SPACES as [n, name]}<label class="checkrow"><input type="checkbox" value={n} bind:group={v.spaces} /> {name}</label>{/each}
+        <label class="checkrow"><input type="checkbox" bind:checked={talkToo} /> Also their talk pages</label>
       </fieldset>{/if}
     {#if v.kind === 'problemlist'}
       <form onsubmit={loadProblemlist}>
@@ -68,44 +106,66 @@
         <p class="muted">Applies to pages you published in this task. You get a proposal that you still approve yourself.</p>
       {/if}
     {:else if v.kind === 'quarry'}<Quarry {task} {start} ready={() => reload(source[1])} />
-    {:else if v.kind === 'dump'}<Dump task={task.id} spaces={v.spaces} ready={() => reload(source[1])} />{:else}
+    {:else if v.kind === 'dump'}<Dump task={task.id} spaces={spacesNow} {edits} {stored} ready={() => reload(source[1])} />{:else}
     <form onsubmit={make}>
       {#if v.kind === 'special'}<label>List<select bind:value={special}>{#each SPECIAL as [k, n]}<option value={k}>{n}</option>{/each}</select></label>{/if}
       {#if v.kind === 'wikidata'}<label>Conditions or SPARQL<textarea rows="3" class="mono" bind:value={v.value} placeholder="P31=Q5; P27=Q31; P18=" required></textarea></label>
         <p class="muted">P27=Q31 finds that value, P31*=Q5 also subclasses, P18= finds articles without that property. This example gives Belgians without an image.</p>{/if}
-      {#if source[2]}<label>{source[1]}<input bind:value={v.value} placeholder={source[2]} required /></label>{/if}
+      {#if source[2]}<label>{source[1]}{#if v.kind in TITLES}{#key v.kind}<TitleInput bind:value={v.value} {wiki} space={TITLES[v.kind]} several placeholder={source[2]} required />{/key}{:else}<input bind:value={v.value} placeholder={source[2]} required />{/if}</label>{/if}
+      {#if FROM.includes(v.kind)}<label>Start at this title (optional)<input bind:value={v.value} /></label>{/if}
+      {#if v.kind === 'users'}<label>Name starts with (optional)<input bind:value={v.value} /></label>{/if}
+      {#if v.kind === 'checkwiki'}<label>Number of the error<input inputmode="numeric" bind:value={v.value} placeholder="16" required /></label>
+        <p class="muted">The numbers are on checkwiki.toolforge.org.</p>{/if}
+      {#if v.kind === 'web'}<label>Address<input type="url" bind:value={v.value} placeholder="https://" required /></label>
+        <label>Pattern (regex, optional)<input class="mono" bind:value={pattern} spellcheck="false" /></label>
+        <p class="muted">Without a pattern the app takes the links to this wiki. With a pattern it takes the first group, for example &lt;td&gt;(.*?)&lt;/td&gt;.</p>{/if}
+      {#if SEVERAL.includes(v.kind)}<p class="muted">Several at once? Put | between them.</p>{/if}
       <div class="two">
         <label>At most<input type="number" min="1" max="100000" bind:value={v.max} required /></label>
         {#if v.kind === 'category'}<label>Subcategory levels<input type="number" min="0" max="10" bind:value={v.depth} required /></label>{/if}
       </div>
-      <label>What to do with the results?<select bind:value={v.mode}><option value="add">Add to the list</option><option value="keep">Keep only these in the list</option><option value="drop">Remove from the list</option></select></label>
+      {#if total}<label>What to do with the results?<select bind:value={v.mode}><option value="add">Add to the list</option><option value="keep">Keep only these in the list</option><option value="drop">Remove from the list</option></select></label>{/if}
       <p><button class="main" disabled={shared.busy}>Get</button></p>
     </form>{/if}
     <h2>Paste titles</h2>
     <label>One per line, also as [[link]] or URL<textarea rows="4" bind:value={paste}></textarea></label>
-    <p><button disabled={!paste.trim()} onclick={pasteList}>Add</button></p>
-    <h2>Filter list</h2>
+    <p class="row"><button disabled={!paste.trim()} onclick={() => pasteList()}>Add</button>{#if total}<button disabled={!paste.trim() || shared.busy} onclick={() => pasteList('keep')}>Keep only these</button><button disabled={!paste.trim() || shared.busy} onclick={() => pasteList('drop')}>Remove these</button>{/if}<label class="file">Open a text file<input type="file" accept=".txt,.csv,.tsv,.list" onchange={readFile} /></label></p>
+    <Fold heading="Filter list" open={removed > 0}>
     <label>Title contains (regex)<input bind:value={filter} /></label>
     <p class="row"><button disabled={!filter || shared.busy} onclick={() => filtering(true)}>Keep only these</button><button disabled={!filter || shared.busy} onclick={() => filtering(false)}>Remove these</button><button disabled={!total || shared.busy} onclick={() => filtering(false, '')}>Empty the list</button></p>
+    <label>Waiting pages<select bind:value={which}><option value="spaces" disabled={!spaced}>In the namespaces ticked above</option><option value="missing">That do not exist</option><option value="redirects">That are redirects</option></select></label>
+    <p class="row"><button disabled={!task.counts.waiting || shared.busy || (which === 'spaces' && !spaced)} onclick={() => choosing(true)}>Keep only these</button><button disabled={!task.counts.waiting || shared.busy || (which === 'spaces' && !spaced)} onclick={() => choosing(false)}>Remove these</button></p>
     {#if removed}<p><button disabled={shared.busy} onclick={() => instruction('list_restore')}>Put back removed pages ({removed})</button></p>{/if}
     <p class="muted">Pages already reviewed stay in the log.</p>
-    <h2>Sort list</h2>
-    <p class="row"><button disabled={!total || shared.busy} onclick={() => instruction('list_sort')}>Sort alphabetically</button><button disabled={!total} onclick={() => instruction('exportfile', { what: 'list' })}>Export list</button></p>
-    <p class="row below"><label>Pages per part<input type="number" min="1" bind:value={per} /></label><button disabled={(task.counts.waiting ?? 0) <= per || shared.busy} onclick={() => instruction('list_split', { per })}>Split into tasks</button></p>
+    </Fold>
+    <Fold heading="Talk pages and redirects">
+    <p class="row"><button disabled={!task.counts.waiting || shared.busy} onclick={() => talk(true)}>Replace by their talk pages</button><button disabled={!task.counts.waiting || shared.busy} onclick={() => talk(false)}>Replace talk pages by their pages</button><button disabled={!task.counts.waiting || shared.busy} onclick={async () => { if (await runCommand('list_targets', { id: task.id })) reload(); }}>Replace redirects by their targets</button></p>
+    </Fold>
+    <Fold heading="Sort, split and export">
+    <p class="row"><button disabled={!total || shared.busy} onclick={() => instruction('list_sort')}>Sort alphabetically</button><button disabled={!total || shared.busy} onclick={() => instruction('list_reverse')}>Reverse order</button></p>
+    {#if !PHONE}<p class="row below"><label>File format<select bind:value={format}><option value="list">Wiki links</option><option value="titles">Plain titles</option><option value="csv">Table (CSV)</option></select></label><button disabled={!total} onclick={() => instruction('exportfile', { what: format })}>Export list</button></p>{/if}
+    <p class="row below"><label>Pages per part<input type="number" min="1" bind:value={per} /></label><button disabled={(task.counts.waiting ?? 0) <= per || shared.busy} onclick={async () => { if (await stored()) instruction('list_split', { per: per || 500 }); }}>Split into tasks</button></p>
+    <p><button disabled={!task.counts.waiting || shared.busy} onclick={() => runCommand('list_purge', { id: task.id })}>Refresh these pages on the wiki</button></p>
+    <p class="muted">The wiki then builds the pages again, for instance after a change in a template. Their text stays the same.</p>
+    </Fold>
     {#if others.length}
-      <h2>Compare with another task</h2>
+      <Fold heading="Compare with another task">
       <label>Other task<select bind:value={combo.others}>{#each others as t}<option value={t.id}>{t.name}</option>{/each}</select></label>
       <label>What to do?<select bind:value={combo.mode}><option value="keep">Keep only pages that are also in it</option><option value="drop">Remove pages that are in it</option><option value="add">Add all its pages</option></select></label>
       <p><button disabled={!combo.others || shared.busy} onclick={() => instruction('list_combine', { others: combo.others, mode: combo.mode })}>Compare</button></p>
+      </Fold>
     {/if}
   </div>
   <div>
     <h2>{total} pages in this task</h2>
-    <dl>{#each Object.entries(STATUS) as [k, n]}{#if task.counts[k]}<dt>{n}</dt><dd>{task.counts[k]}</dd>{/if}{/each}</dl>
+    <dl>{#each Object.entries(STATUS) as [k, n]}{#if task.counts[k]}<dt>{#if k === 'waiting'}{n}{:else}<button class="link" onclick={() => view(k)}>{n}</button>{/if}</dt><dd>{task.counts[k]}</dd>{/if}{/each}</dl>
+    {#if !total}<p class="muted">The list is still empty. Get pages from a source, or paste titles.</p>{/if}
     {#if total}<p><button class="main" onclick={next}>{edits ? 'Continue to reviewing' : 'Choose edits'}</button></p>{/if}
     {#if titles.length}
       <h2>Next in the list</h2>
-      <ul>{#each titles as t (t.id)}<li>{t.title}{t.problem_note ? `: ${t.problem_note}` : ''}{t.reason ? ` (${tm(t.reason)})` : ''}</li>{/each}</ul>
+      {#if titles.length > 12}<input class="find" aria-label="Search in the list" placeholder="Search in the list" bind:value={find} />{/if}
+      <ul class="titles">{#each seen as t (t.id)}<li data-page={t.title}><span dir="auto">{t.title}{t.problem_note ? `: ${t.problem_note}` : ''}{t.reason ? ` (${tm(t.reason)})` : ''}</span>
+        <button class="minor" disabled={shared.busy || t.id === titles[0].id} title="Move to the front" aria-label="Move {t.title} to the front" onclick={() => one('list_first', t)}>↑</button><button class="minor" disabled={shared.busy || t.id === titles.at(-1).id} title="Move to the end" aria-label="Move {t.title} to the end" onclick={() => one('list_last', t)}>↓</button><button class="minor" disabled={shared.busy} title="Remove from the list" aria-label="Remove {t.title} from the list" onclick={() => one('list_remove', t)}>×</button></li>{/each}</ul>
       {#if (task.counts.waiting ?? 0) > titles.length}<p class="muted">And {task.counts.waiting - titles.length} more.</p>{/if}
     {/if}
   </div>
@@ -124,6 +184,12 @@
   .below { align-items: end; }
   dl { display: grid; grid-template-columns: max-content auto; gap: 2px 18px; margin: 6px 0; }
   dd { margin: 0; font-variant-numeric: tabular-nums; }
-  ul { margin: 6px 0; padding-inline-start: 20px; }
-  @media (max-width: 860px) { .columns { grid-template-columns: 1fr; } }
+  .titles { list-style: none; margin: 6px 0; padding: 0; max-width: 620px; font-size: 14px; }
+  .titles li { display: flex; gap: 4px; align-items: center; padding-inline-start: 8px; border-radius: 5px; }
+  .titles li:hover { background: var(--calm); }
+  .titles span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .minor { padding: 0 8px; border-color: transparent; background: none; color: var(--muted); }
+  .minor:is(:hover, :focus-visible):not(:disabled) { border-color: var(--edge); color: inherit; }
+  .find { max-width: 320px; margin-top: 6px; }
+  @container screen (max-width: 860px) { .columns { grid-template-columns: 1fr; } }
 </style>

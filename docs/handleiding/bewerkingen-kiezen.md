@@ -1,0 +1,276 @@
+# Bewerkingen kiezen
+
+**Waarvoor?** In stap 2 van een taak kies je wat er op elke pagina moet gebeuren. Je kunt alles combineren.
+
+- [Hoe het scherm werkt](#hoe-het-scherm-werkt)
+- [Spellinglijst](#spellinglijst)
+- [Doorverwijspagina's](#doorverwijspaginas)
+- [Vaste correcties](#vaste-correcties)
+- [Dode links](#dode-links)
+- [AI-opdracht](#ai-opdracht)
+- [Sjablonen en bestanden](#sjablonen-en-bestanden)
+- [Categorieën en vaste tekst](#categorieën-en-vaste-tekst)
+- [Codewoorden](#codewoorden)
+- [Een eigen programma of module](#een-eigen-programma-of-module)
+- [Pagina's overslaan of aanmaken](#paginas-overslaan-of-aanmaken)
+- [Samenvatting](#samenvatting)
+- [Regels uitproberen](#regels-uitproberen)
+- [De volgorde](#de-volgorde)
+
+## Hoe het scherm werkt
+
+Elk onderdeel kun je open- en dichtklappen. Bij wat je gebruikt, staat dat erbij. Wijzig je iets, dan staat bij stap 2 "(niet opgeslagen)". Klik op "Opslaan" of druk op Ctrl+S.
+
+Zoeken en vervangen heeft een [eigen hoofdstuk](zoeken-en-vervangen.md).
+
+## Spellinglijst
+
+Sommige wiki's houden een pagina bij met veelgemaakte fouten, in regels die met `<Typo` beginnen.
+
+1. Vul de titel van die pagina in.
+2. Klik op "Laden". Je ziet hoeveel regels er zijn. Regels die hier niet werken, worden overgeslagen en geteld. Heb je de regels in een tekstbestand, neem ze dan over met "Regels of taak importeren".
+3. Later haal je met "Bijwerken" de nieuwste versie op.
+
+De spellinglijst raakt sjablonen, voetnoten, linkdoelen en citaten nooit aan. Staat een "fout" in de titel van de pagina zelf, dan is het waarschijnlijk een naam, en slaat de app die regel daar over.
+
+## Doorverwijspagina's
+
+Een link naar een doorverwijspagina brengt de lezer niet waar hij wil zijn. Vink "Links naar doorverwijspagina's laten oplossen" aan. Bij het beoordelen zie je dan elke link met zijn zin en de mogelijke pagina's. Je kiest er een, haalt de link weg, vult een andere pagina in, of laat hem staan.
+
+- "Laat de AI per link een keuze voorstellen": alleen titels die op de doorverwijspagina staan, tellen.
+- "Alleen deze doorverwijspagina's, één per regel": om er één af te werken. Haal bij stap 1 de pagina's op met "Links naar een pagina".
+
+## Vaste correcties
+
+Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wikitekst verandert, niet wat de lezer ziet. Een taak slaat pagina's met alleen cosmetische wijzigingen standaard over, want veel wiki's willen zulke bewerkingen niet.
+
+**Links en webadressen**
+
+- "Dubbele haken rond externe links herstellen"
+- "Webadressen zoals http//a.org en http://http://a.org herstellen"
+- "Volledige Wikipedia-adressen in de tekst omzetten in gewone links" ¹
+- "Leesbare links: [[Gent_(stad)]] wordt [[Gent (stad)]]" (cosmetisch)
+- "Links vereenvoudigen: [[Gent|Gent]] wordt [[Gent]]" (cosmetisch)
+- "Links van een pagina naar zichzelf verwijderen"
+- "Links en tags herstellen: [[Gent||stad]], [[ Gent ]], lege links en sjablonen, <strike>"
+- "Externe links als lijst"
+
+**Voetnoten en bronnen**
+
+- "Spatie tussen leesteken en voetnoot weghalen"
+- "Voetnoten na de punt of komma"
+- "Identieke voetnoten samenvoegen"
+- "{{Appendix}} toevoegen als er voetnoten zijn zonder lijst" ¹ ²
+- "Bronsjablonen: lege dubbele parameters weg, www.-adressen aanvullen"
+- "Engelse datums in Citeer-sjablonen: 3 May 2009 wordt 2009-05-03" ¹
+- "ISBN zo schrijven dat het een link wordt: ISBN-13: 978… wordt ISBN 978…" ¹
+
+**Tekst**
+
+- "Datums: 03 Mei 2009 wordt 3 mei 2009" ¹
+- "Engelse datums: 3rd of March 2009 wordt 3 March 2009" ²
+- "Dubbele woorden zoals 'de de' weghalen" ¹
+- "Titel vet in de eerste zin" ²
+- "Gradentekens: 20 ºC wordt 20 °C"
+- "Perioden met een liggend streepje: 1990-1995 wordt 1990–1995" ²
+- "Geen regeleinde tussen getal en eenheid: 5&nbsp;km" (cosmetisch) ²
+
+**Categorieën**
+
+- "Dubbele categorieën weghalen"
+- "Gelijke sorteersleutels in alle categorieën vervangen door DEFAULTSORT" (cosmetisch) ¹
+- "Categorieën opschonen: spaties, hoofdletters en sorteersleutels die DEFAULTSORT al geeft" (cosmetisch) ²
+- "Sorteersleutel en categorieën onderaan de pagina" (cosmetisch) ²
+
+**Opmaak**
+
+- "Foute regeleinden zoals </br> herstellen"
+- "Vet en cursief in wikitekst in plaats van <b> en <i>" (cosmetisch)
+- "Gewone tekens in plaats van codes: &eacute; wordt é" (cosmetisch)
+- "Engelse naamruimten vertalen (File, Image, Category)" (cosmetisch) ¹
+- "Spaties rond kopjes gelijkmaken" (cosmetisch)
+- "Spaties gelijktrekken in sjablonen met één parameter per regel" (cosmetisch)
+- "Overtollige witregels en spaties op regeleinden weghalen" (cosmetisch)
+
+¹ Alleen op de standaardwiki.
+² Zit niet in de knop "Opmaak opruimen" van [Eén pagina bewerken](een-pagina-bewerken.md), omdat niet elke wiki dit wil. Je kiest het per taak.
+
+## Dode links
+
+Onder "Vaste correcties" staan ook twee vinkjes voor dode links. Ze maken het berekenen trager en werken alleen op de standaardwiki.
+
+- **In `{{Citeer web}}`:** het sjabloon krijgt een archieflink, een archiefdatum en `dodeurl=ja`.
+- **Gewone externe links:** links tussen vierkante haken en voetnoten met alleen een adres worden vervangen door een archieflink.
+
+Wat telt als dood?
+
+| Wat de app ziet | Wat ze doet |
+|---|---|
+| de site zegt dat de pagina niet bestaat (HTTP 404 of 410) | archieflink zoeken en invullen |
+| een diep adres stuurt door naar een start- of foutpagina | archieflink invullen, met een waarschuwing om het na te kijken |
+| het domein staat te koop | alleen een archiefversie van rond de bezochtdatum; anders een melding |
+| de site reageert niet | een melding, geen wijziging |
+| er is geen archiefversie | een melding, geen wijziging |
+
+Bij een domein te koop is de app streng, omdat het intussen van iemand anders kan zijn geweest. Per pagina controleert ze de eerste zestig links. De archiefversies komen van de Wayback Machine.
+
+## AI-opdracht
+
+Schrijf in gewone taal wat de AI op elke pagina moet doen. Bijvoorbeeld: "Verander woorden als 'recent' in een jaartal als de voetnoot dat jaartal noemt. Wijzig anders niets."
+
+- De AI geeft losse vervangingen terug. Je ziet elke wijziging voor ze wordt opgeslagen.
+- Een wijziging telt alleen als de oude tekst precies één keer in de pagina staat.
+- "Laat de AI leren uit wat ik in deze taak afkeurde of aanpaste": de zes recentste gaan als voorbeeld mee.
+- Heel lange pagina's zijn te lang voor de AI. Je krijgt dan een melding.
+- Automatisch opslaan kan niet met een AI-opdracht.
+
+Hoe je AI instelt en wat het kost, staat in [AI gebruiken](ai-gebruiken.md).
+
+## Sjablonen en bestanden
+
+Klik op "Sjabloonactie toevoegen" en kies een actie:
+
+| Actie | Gevolg |
+|---|---|
+| "Parameter invullen als die leeg is" | bestaande waarden blijven staan |
+| "Parameter altijd instellen" | overschrijft wat er stond |
+| "Parameter hernoemen" | de waarde blijft. Bestaat de nieuwe naam al, dan gebeurt er niets |
+| "Parameter verwijderen" | |
+| "Sjabloon hernoemen" | alleen de naam in de tekst |
+| "Sjabloon verwijderen" | met alles erin |
+| "Sjabloon substitueren" | zet er `subst:` voor |
+
+De app leest sjablonen met hun haken. Ook geneste sjablonen gaan dus goed. Dat is veiliger dan een reguliere expressie.
+
+**Bestanden:** schrijf per regel `Oud.jpg > Nieuw.jpg`. Dat werkt in afbeeldingen, galerijen en sjabloonparameters. Laat het deel na `>` leeg om het bestand te verwijderen. Schrijf daar `<!--` om het in commentaar te zetten.
+
+## Categorieën en vaste tekst
+
+- **"Toevoegen, één per regel"**: na `|` komt de sorteersleutel, zoals `Schrijvers|%%key%%`.
+- **"Verwijderen, één per regel"**.
+- **Vervangen:** per regel `Oud > Nieuw`.
+- **"Tekst vooraan"** en **"Tekst achteraan"**: komt op elke pagina. Met "De tekst achteraan voor de categorieën zetten" komt ze op de juiste plaats in een artikel.
+
+## Codewoorden
+
+Codewoorden vervangt de app per pagina door een waarde. Ze werken in regels, categorieën, sjabloonwaarden en vaste tekst.
+
+| Codewoord | Wordt | Bij `Overleg:Gent/Archief` |
+|---|---|---|
+| `%%title%%`, `%%titel%%`, `%%fullpagename%%` | de volledige titel | Overleg:Gent/Archief |
+| `%%pagename%%` | zonder naamruimte | Gent/Archief |
+| `%%basepagename%%` | zonder laatste deel | Gent |
+| `%%subpagename%%` | alleen het laatste deel | Archief |
+| `%%namespace%%` | de naamruimte | Overleg |
+| `%%key%%` | sorteersleutel, zoals "Einstein, Albert" | |
+| `%%server%%`, `%%servername%%`, `%%scriptpath%%` | adres van de wiki | |
+| `%%datum%%` | vandaag, zoals 3 mei 2026 | |
+| `%%wikidata:P569%%` | waarde van Wikidata, met link | |
+| `%%wikidata:P569:text%%` | waarde van Wikidata, zonder link | |
+| `%%quarry:kolom%%` | waarde uit een resultaat van [Quarry](lijsten-maken.md#quarry) | |
+
+Heeft Wikidata meerdere waarden, dan telt de recentste of wat niet voorbij is. Weet Wikidata niets of kan de app niet kiezen, dan vervalt de actie voor die pagina.
+
+## Een eigen programma of module
+
+Kan iets niet met regels, dan kan een programma op je computer het doen.
+
+> Een programma of module draait met jouw rechten en kan dus alles wat jij ook kunt. Gebruik alleen iets dat je begrijpt en vertrouwt.
+
+### Programma
+
+Vul onder "Programma" het programma en de "Argumenten" in. Voor elke pagina krijgt het de wikitekst als invoer en geeft het de nieuwe wikitekst terug, in UTF-8. Een voorbeeld in Python:
+
+```python
+import sys
+sys.stdin.reconfigure(encoding="utf-8")
+sys.stdout.reconfigure(encoding="utf-8")
+text = sys.stdin.read()
+new = text.replace("definitif", "definitief")
+if new == text:
+    print("skip: niets te doen", file=sys.stderr)
+else:
+    print("summary: spelling", file=sys.stderr)
+sys.stdout.write(new)
+```
+
+Programma: `python`. Argumenten: `"C:\scripts\bewerk.py" "%%title%%"`.
+
+- Een regel `skip: reden` in de foutuitvoer slaat de pagina over. `summary: tekst` beschrijft de bewerking.
+- Staat `%%file%%` in de argumenten, dan zet de app de tekst in een bestand op die plaats en leest ze het daarna weer.
+- Een programma krijgt 60 seconden per pagina.
+- Bevat een titel een teken dat een opdrachtregel (zoals cmd of PowerShell) als opdracht kan uitvoeren, dan start de app het programma niet.
+- Uit een bestand dat je importeert, neemt de app nooit een programma over.
+
+### Module voor AutoWikiBrowser
+
+Heb je een module in C# of Visual Basic, plak de code dan in "Module voor AutoWikiBrowser (C# of Visual Basic)" en vink "Deze module op elke pagina uitvoeren" aan.
+
+- Een fout in de code zie je met "Uitproberen", met het regelnummer.
+- Gebruikt de module functies van AWB zelf (WikiFunctions), zet dan bovenaan een regel met de plaats van dat bestand, zoals `// reference: C:\AWB\WikiFunctions.dll`.
+- Reken op ongeveer een seconde extra per pagina.
+- Op Windows werkt dit meteen. Op macOS en Linux moet PowerShell geïnstalleerd zijn.
+
+## Pagina's overslaan of aanmaken
+
+Onder "Pagina's overslaan" bepaal je welke pagina's niet aan de beurt komen.
+
+**Op tekst:** "Alleen als de pagina dit bevat" en "Niet als de pagina dit bevat". Daarbij horen drie vinkjes: of het reguliere expressies zijn, of hoofdletters tellen, en of de app in het resultaat zoekt in plaats van in de oude tekst.
+
+**Op sjabloon:** onder "Met een van deze sjablonen, één per regel" staan bij een nieuwe taak al Meebezig, In gebruik, Wiu, Wiu2 en Nuweg.
+
+**Op grootte en tijd:** "Door iemand anders bewerkt in de laatste uren", "Korter dan (tekens)" en "Langer dan (tekens)". Nul betekent geen grens.
+
+**Op soort pagina:** doorverwijzingen, doorverwijspagina's en "Pagina's zonder links overslaan". De eerste twee staan standaard aan.
+
+**Op resultaat:**
+
+| Vinkje | Wanneer nuttig |
+|---|---|
+| "Overslaan als er alleen kleine of cosmetische wijzigingen zijn" | staat standaard aan |
+| "Overslaan als er alleen vaste correcties zijn" | als die maar bijzaak zijn |
+| "Overslaan als zoeken en vervangen niets wijzigde" | als je regels het doel zijn |
+| "Overslaan als de spellinglijst niets wijzigde" | |
+| "Overslaan als alleen spaties en regeleinden veranderen" | |
+| "Overslaan als alleen hoofdletters veranderen" | |
+| "Pagina's overslaan waarin Tekst nakijken geen fouten vindt" | om alleen pagina's met opmaakfouten te zien |
+
+**Pagina's met `{{nobots}}`** slaat de app over. Zet dat alleen uit als je dat mag. Pagina's met `{{meebezig}}` slaat ze altijd over.
+
+**Pagina's aanmaken:** kies bij "Pagina's die niet bestaan" "Ook aanmaken" of "Alleen pagina's aanmaken, bestaande overslaan". De tekst komt uit "Tekst vooraan" en "Tekst achteraan".
+
+## Samenvatting
+
+Bij "Bewerkingssamenvatting" schrijf je wat er op Wikipedia bij de bewerking komt. `%%actions%%` wordt de lijst met uitgevoerde wijzigingen. Laat je het veld zo, dan staat er bijvoorbeeld "definitif → definitief". Je kunt combineren: `Spelling: %%actions%%`. Met "Als kleine wijziging markeren" is elke bewerking klein.
+
+## Regels uitproberen
+
+Onderaan probeer je de taak zonder iets op te slaan.
+
+1. Vul een "Paginatitel" in en klik op "Tekst van deze pagina ophalen". Of klik op een van de titels bij "Uit je lijst:". Je kunt ook zelf tekst typen bij "Voorbeeldtekst".
+2. Klik op "Uitproberen".
+3. Je ziet het verschil, de samenvatting en waarschuwingen, of de reden waarom de pagina overgeslagen zou worden.
+
+Dode links, doorverwijspagina's en de AI-opdracht doen hier niet mee.
+
+## De volgorde
+
+De app voert alles uit in deze volgorde. Elke stap werkt op het resultaat van de vorige:
+
+1. programma, dan module
+2. regels van "Zoeken en vervangen"
+3. spellinglijst
+4. vaste correcties
+5. sjabloonacties, dan bestanden
+6. categorieën: vervangen, verwijderen, toevoegen
+7. tekst vooraan, dan tekst achteraan
+8. regels met "Pas na alle andere stappen van de taak"
+9. dode links
+10. AI-opdracht
+11. links naar doorverwijspagina's
+
+## Wat kan er misgaan?
+
+- **Elke pagina wordt overgeslagen.** Vaak staat er een vinkje aan dat niet past, zoals "Overslaan als zoeken en vervangen niets wijzigde" zonder regels. De app waarschuwt daarvoor in het rood.
+- **"Het programma was niet klaar binnen 60 seconden."** Het programma wacht misschien op invoer. Laat het de tekst van standaardinvoer lezen.
+- **"Het programma gaf geen UTF-8-tekst terug."** Stel in je script de uitvoer in op UTF-8.

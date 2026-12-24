@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import OpenUrl from './OpenUrl.svelte';
   import { call } from './shared.svelte.js';
   import { tabWiki } from './tabs.svelte.js';
   import Statement from './Statement.svelte';
@@ -27,6 +28,8 @@
   const ORDER = ['different', 'only_wikidata', 'only_article', 'unreadable', 'same'];
   const diffs = $derived((v?.rows ?? []).filter((r) => all || r.outcome !== 'same').toSorted((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome)));
   const same = $derived((v?.rows ?? []).filter((r) => r.outcome === 'same').length);
+  /** The address in the footnote of a value from Wikidata. */
+  const urlOf = (w) => /\|\s*url=([^\s|}]+)/.exec(w.footnote ?? '')?.[1];
   const now = (r) => (r.choice.length ? r.choice.map((k) => r.values[k]) : r.values);
   /** Puts one or more values from Wikidata in the infobox, with their footnote. */
   async function over(r, ws) {
@@ -73,8 +76,8 @@
         {#if diffs.length}<table><thead><tr><th scope="col">Field</th><th scope="col">Article</th><th scope="col">Wikidata</th></tr></thead><tbody>
           {#each diffs as r (r.param)}<tr data-outcome={r.outcome}>
             <th scope="row">{r.label}<br /><span class="muted minor">{OUTCOME[r.outcome]}</span></th>
-            <td>{r.article}{#if r.article}<br /><span class="muted minor">{r.sources.length ? `Source: ${r.sources[0].title || r.sources[0].url}` : 'No source'}</span>{#if ['different', 'only_article', 'unreadable'].includes(r.outcome)}<br /><button class="minor" disabled={loading} onclick={() => add(r)}>Add to Wikidata</button>{/if}{/if}</td>
-            <td>{#each now(r) as w}<div>{w.text} {@render origin(w)}{#if !r.choice.length && r.outcome !== 'same'} <button class="minor" disabled={loading} onclick={() => over(r, [w])}>Put into the article</button>{/if}</div>{/each}
+            <td>{r.article}{#if r.article}<br /><span class="muted minor">{r.sources.length ? `Source: ${r.sources[0].title || r.sources[0].url}` : 'No source'}</span>{#each r.sources as b} <OpenUrl url={b.url} />{/each}{#if ['different', 'only_article', 'unreadable'].includes(r.outcome)}<br /><button class="minor" disabled={loading} onclick={() => add(r)}>Add to Wikidata</button>{/if}{/if}</td>
+            <td>{#each now(r) as w}<div>{w.text} {@render origin(w)} <OpenUrl url={urlOf(w)} />{#if !r.choice.length && r.outcome !== 'same'} <button class="minor" disabled={loading} onclick={() => over(r, [w])}>Put into the article</button>{/if}</div>{/each}
               {#if r.choice.length && r.outcome !== 'same'}<button class="minor" disabled={loading} onclick={() => over(r, now(r))}>Put into the article</button>{/if}</td>
           </tr>{/each}
         </tbody></table>{:else}<p>No differences found.</p>{/if}

@@ -4,26 +4,27 @@
 
 **handy tools for Wikipedia editors**
 
-Edit many Wikipedia pages in a row, fight vandalism, repair links and fill in Wikidata, in one desktop app. An alternative to AutoWikiBrowser in which you see and approve every change before it is saved.
-Runs on Windows, macOS and Linux.
+Edit many Wikipedia pages in a row, fight vandalism, repair links and fill in Wikidata, in one app. An alternative to AutoWikiBrowser in which you see and approve every change before it is saved, unless you choose to save automatically.
+Runs on Windows, macOS, Linux and Android.
 
 ![Reviewing a proposed edit in WikiManitas](docs/screenshots/review.png)
 
 Everything WikiManitas can do is listed in [docs/features.md](docs/features.md); what changed per version is in the [changelog](CHANGELOG.md).
-There is a detailed manual in Dutch: [docs/handleiding.md](docs/handleiding.md).
+There is a detailed manual in Dutch: [docs/handleiding](docs/handleiding/index.md).
 Want to work on WikiManitas itself? See [docs/development.md](docs/development.md).
 
 > **Early version:** so far WikiManitas has only been tested against a simulated Wikipedia and Wikidata. Start in test mode, then publish one small edit and check it.
 
 ## Installing
 
-Download the newest version from [Releases](https://github.com/Smile4ever/WikiManitas/releases): an installer for Windows (`.exe`), an app for macOS (`.dmg`) or a package for Linux (`.deb`, `.rpm` or `.AppImage`). No release there yet? Then [build it yourself](docs/development.md#building).
+Download the newest version from [Releases](https://github.com/Smile4ever/WikiManitas/releases): an installer for Windows (`.exe`), an app for macOS (`.dmg`) a package for Linux (`.deb`, `.rpm` or `.AppImage`) or an app for Android (`.apk`). No release there yet? Then [build it yourself](docs/development.md#building).
 
 The packages aren't signed. On Windows, SmartScreen may ask once (*More info › Run anyway*); on macOS, allow the app in *System Settings › Privacy & Security*.
 
 - **Windows 10 and 11** normally already have the WebView2 runtime that WikiManitas uses for its window.
 - **macOS** uses its own WebKit.
 - **Linux** needs WebKitGTK 4.1 (`libwebkit2gtk-4.1-0` on Debian and Ubuntu; it comes with the `.deb`).
+- **Android:** open the `.apk` on your phone or tablet, and allow your browser or file manager to install apps when Android asks. [Some parts](docs/features.md#on-android) only work on a computer.
 
 ## The first time
 
@@ -42,7 +43,7 @@ Passwords and keys are kept in your system's own keychain, not in WikiManitas's 
 
 ## Using it
 
-F1 shows the shortcuts of the screen you are in. Ctrl+T opens a new tab. Drag tabs to reorder them; right-click one to refresh, duplicate or close it, or to put all tabs in a column at the side.
+F1 shows the shortcuts of the screen you are in. Ctrl+T opens a new tab. Ctrl+P goes to any tab, task, setting or page. Drag tabs to reorder them; right-click one to refresh, duplicate or close it, or to put all tabs in a column at the side.
 
 ### Bot edits
 
@@ -54,7 +55,7 @@ You work in tasks: a list of pages with the edits you want to make to them. *Bot
 
 Everything you published is in the *Log*, with a button to revert it.
 
-**Coming from AutoWikiBrowser?** Import your settings file or your list of typo rules. Normal find-and-replace rules are taken over; advanced rules and C# modules are not. Saving without looking, and moving, deleting or protecting pages, are left out on purpose.
+**Coming from AutoWikiBrowser?** Import your settings file or your list of typo rules. Rules, advanced rules, categories, files, skips, the summary and the list of pages are taken over. Modules in C# or Visual Basic run too, once you have read them and turned them on. Plug-ins do not. [Compare the two](docs/features.md#compared-with-autowikibrowser).
 
 ### Fighting vandalism
 
@@ -100,9 +101,11 @@ Your tasks, drafts and log are in one database, `wikimanitas.db`, in the folder 
 - **macOS:** `~/Library/Application Support`
 - **Linux:** `~/.local/share`
 
+On Android they are in the private storage of the app; removing the app removes them.
+
 ## Language
 
-The interface is in Dutch, English, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian or Urdu, and follows your system at first. Except for the Dutch, the texts were translated by AI and not yet checked by native speakers. Corrections are welcome: see [Translations](docs/development.md#translations).
+The interface is in Dutch, English, German, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian or Urdu, and follows your system at first. Except for the Dutch, the texts were translated by AI and not yet checked by native speakers. Corrections are welcome: see [Translations](docs/development.md#translations).
 
 ## Licence
 

@@ -1,0 +1,50 @@
+# Verouderde zinnen
+
+**Waarvoor?** "Momenteel telt de club 300 leden" klopte misschien in 2009. Dit onderdeel zoekt zulke zinnen en laat de AI een betere versie voorstellen: bijgewerkt met een bron, of tijdvast gemaakt. Het werkt alleen op de standaardwiki.
+
+## Voor je begint
+
+Bij "Instellingen", onder "Verouderde zinnen", kies je in welke categorieën de app zoekt. Standaard staan daar Informatica en Mobiliteit. Met "Wijzigen" in dit scherm ga je er meteen heen.
+
+De **signaalwoorden** staan daar ook, zoals "momenteel", "onlangs" en "tot op heden". Zinnen zoals "zal in 2009" en "anno 2010" vindt de app altijd.
+
+## Stap voor stap
+
+1. Klik op **"Artikelen doorzoeken"**. De app zoekt zonder AI en maakt een lijst "Kandidaten". Je kunt ook zoeken in een [databasedump](lijsten-maken.md#databasedump).
+2. Klik op **"Voorstellen maken"**. De AI bekijkt een aantal zinnen per ronde, standaard tien.
+3. Beoordeel elk voorstel: "Goedkeuren en publiceren", "Bewerken" of "Afkeuren".
+
+Per zin zie je:
+
+- "Nu in het artikel" en "Voorstel"
+- ongeveer wanneer de zin toegevoegd is
+- de uitleg van de AI
+- de bron met het citaat, als de AI er een vond
+
+Bij een bijgewerkte zin zoekt de app het citaat zelf op de bronpagina. Staat het er letterlijk, dan komt er een voetnoot bij. Staat het er niet, dan komt de zin bij "Twijfel", zonder voetnoot.
+
+## De lijsten
+
+| Lijst | Betekenis |
+|---|---|
+| "Te beoordelen" | klaar voor jou |
+| "Twijfel" | de AI was niet zeker, of de bron klopte niet |
+| "Kandidaten" | gevonden, nog niet door de AI bekeken |
+| "Conflict" | de zin staat niet meer zo in het artikel |
+| "Goedgekeurd (proef)" | in proefmodus |
+| "Gepubliceerd", "Teruggedraaid", "Afgekeurd" | |
+| "Niet verouderd" | volgens de AI klopt de zin nog |
+
+Met "Terug in de wachtrij" bied je een zin opnieuw aan. "Inzicht" toont per signaalwoord hoe vaak een voorstel goed was. Levert een woord vooral afkeuringen op, haal het dan weg bij de instellingen.
+
+## Tips
+
+- Lees de bron, ook als het citaat klopt. Een citaat kan uit zijn verband gerukt zijn.
+- Geef een reden bij afkeuren. De AI leert daaruit, als dat aanstaat bij de instellingen.
+- Een zin tijdvast maken ("In 2009 telde de club 300 leden") is vaak beter dan een nieuw cijfer dat volgend jaar weer verouderd is.
+
+## Wat kan er misgaan?
+
+- **"Er zijn geen kandidaten. Zoek eerst in de categorieën."** Begin met stap 1.
+- **Een categorie bestaat niet of is leeg.** Verbeter de naam bij de instellingen.
+- **"Je grens per ronde is bereikt".** Zie [AI gebruiken](ai-gebruiken.md#verbruik-en-kosten).

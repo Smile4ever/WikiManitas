@@ -24,7 +24,7 @@ pub struct Template {
 #[serde(default)]
 pub struct Action {
     pub template: String,
-    /// rename, remove, param_rename, param_set, param_fill or param_remove
+    /// rename, remove, subst, param_rename, param_set, param_fill or param_remove
     pub action: String,
     pub param: String,
     pub value: String,
@@ -83,7 +83,10 @@ fn parse(t: &str, begin: usize, end: usize) -> Template {
         let name = is.map_or_else(|| { nr += 1; nr.to_string() }, |x| t[p..p + x].trim().to_string());
         Param { begin: p, end: e, name, after_is: is.map(|x| p + x + 1) }
     }).collect();
-    Template { begin, end, name_end, name: name_from(&t[begin + 2..name_end]), params }
+    // No page has a name this long. Without a limit, {{{{…}}}} nested thousands deep would fill the memory.
+    let name = &t[begin + 2..name_end];
+    let name = name.char_indices().nth(1000).map_or(name, |(i, _)| &name[..i]);
+    Template { begin, end, name_end, name: name_from(name), params }
 }
 
 /// Writes `name = value` in templates with one parameter per line, and `name =` without a value.
@@ -101,7 +104,8 @@ pub fn even_spaces(t: &str) -> String {
         let (mut rows, mut others) = (vec![], vec![]);
         for p in &s.params {
             let Some(v) = p.after_is else { continue };
-            let line = t[..p.begin - 1].rfind('\n').map_or(0, |x| x + 1);
+            let front = t[..p.begin - 1].trim_end_matches(|c: char| c != '\n' && c.is_whitespace());
+            let line = front.len();
             let name = &t[p.begin..v - 1];
             if m[p.begin - 1] || name.trim().is_empty() || name.contains('\n') {
                 continue;
@@ -116,9 +120,10 @@ pub fn even_spaces(t: &str) -> String {
             } else if !text && raw.contains('\n') {
                 edits.push((v, v + gap, ""));
             }
-            let row = (p.begin, p.begin + blank(name), p.begin + name.trim_end_matches([' ', '\t']).len(), v, (text && gap < raw.len()).then_some(v + gap), t[line..v].chars().count());
             // Not at the start of a line: only the = counts.
-            if line > s.begin && t[line..p.begin - 1].trim().is_empty() { rows.push(row) } else { others.push(row) }
+            let own = line > s.begin && front.ends_with('\n');
+            let row = (p.begin, p.begin + blank(name), p.begin + name.trim_end_matches([' ', '\t']).len(), v, (text && gap < raw.len()).then_some(v + gap), if own { t[line..v].chars().count() } else { 0 });
+            if own { rows.push(row) } else { others.push(row) }
         }
         let same = |f: &dyn Fn(&(usize, usize, usize, usize, Option<usize>, usize)) -> Option<String>| rows.iter().filter_map(f).collect::<std::collections::BTreeSet<_>>().len() < 2;
         let lead = same(&|r| Some(t[r.0..r.1].into()));
@@ -147,6 +152,10 @@ pub fn even_spaces(t: &str) -> String {
     out
 }
 
+/// A disambiguation page of the Dutch Wikipedia: {{dp}} or one of its redirects.
+pub fn is_disambiguation(t: &str) -> bool {
+    every(t).iter().any(|s| ["Dp", "DP", "Disambig", "Hndis"].contains(&s.name.as_str()))
+}
 pub fn with_name(t: &str, name: &str) -> Vec<Template> {
     let n = name_from(name);
     every(t).into_iter().filter(|s| s.name == n).collect()
@@ -160,63 +169,85 @@ fn value(raw: &str, w: &str) -> String {
     format!("{heading}{w}{tail}")
 }
 
+/// Whether the text before `r` keeps the same templates when `new` takes the place of `r`. When in doubt: no.
+/// `whole` is for a complete template, in which the brackets are balanced.
+fn quiet(t: &str, r: &std::ops::Range<usize>, new: &str, whole: bool) -> bool {
+    let marks = |s: &str| s.contains(['{', '}', '<', '>']);
+    let (left, right) = (&t[..r.start], &t[r.end..]);
+    // Not in the middle of a tag, and what comes together may not form a bracket or the end of a comment.
+    let joined = if new.is_empty() { left } else { new }.ends_with(['{', '}', '-']) && right.starts_with(['{', '}', '-', '>']);
+    !marks(new) && (whole || !marks(&t[r.clone()])) && !joined && !left.rfind('<').is_some_and(|i| !left[i..].contains('>'))
+}
+
 pub fn apply(t: &str, a: &Action) -> String {
     let mut out = t.to_string();
-    let n = with_name(t, &a.template).len();
     if a.template.trim().is_empty() {
         return out;
     }
-    for k in (0..n).rev() {
-        // Parse again, because earlier steps shifted the positions.
-        let Some(s) = with_name(&out, &a.template).into_iter().nth(k) else { continue };
+    // Per template also how far it and those before it reach.
+    let look = |t: &str| {
+        let mut far = 0;
+        with_name(t, &a.template).into_iter().map(|s| { far = s.end.max(far); (s, far) }).collect::<Vec<_>>()
+    };
+    let mut every = look(t);
+    let mut parse_again = false;
+    for k in (0..every.len()).rev() {
+        // From back to front, so usually a step does not shift what is still to come.
+        if std::mem::take(&mut parse_again) {
+            every = look(&out);
+        }
+        let Some((s, _)) = every.get(k) else { continue };
         let p = s.params.iter().find(|p| p.name == a.param.trim());
         let w = a.value.trim();
-        match a.action.as_str() {
+        let edit: Option<(std::ops::Range<usize>, String)> = match a.action.as_str() {
             "rename" if !w.is_empty() => {
                 let raw = &out[s.begin + 2..s.name_end];
-                let updated = format!("{w}{}", &raw[raw.trim_end().len()..]);
-                out.replace_range(s.begin + 2..s.name_end, &updated);
+                Some((s.begin + 2..s.name_end, format!("{w}{}", &raw[raw.trim_end().len()..])))
+            }
+            "subst" => {
+                let name = out[s.begin + 2..s.name_end].trim_start().to_lowercase();
+                (!name.starts_with("subst:") && !name.starts_with("safesubst:")).then(|| (s.begin + 2..s.begin + 2, "subst:".into()))
             }
             "remove" => {
                 let only = (s.begin == 0 || out[..s.begin].ends_with('\n')) && out[s.end..].starts_with('\n');
-                out.replace_range(s.begin..s.end + only as usize, "");
+                Some((s.begin..s.end + only as usize, String::new()))
             }
             "param_rename" if !w.is_empty() => {
                 // If the new name already exists, renaming would hide data.
-                if let (Some(p), false) = (p.filter(|p| p.after_is.is_some()), s.params.iter().any(|p| p.name == w)) {
+                p.filter(|p| p.after_is.is_some() && !s.params.iter().any(|p| p.name == w)).map(|p| {
                     let raw = &out[p.begin..p.after_is.unwrap() - 1];
                     let heading = raw.len() - raw.trim_start().len();
                     let (b, e) = (p.begin + heading, p.begin + raw.trim_end().len());
-                    out.replace_range(b..e, w);
-                }
+                    (b..e, w.into())
+                })
             }
             "param_dropped" => {
-                if let Some(p) = p {
+                p.map(|p| {
                     // With the last parameter, the line break before }} stays.
                     let last = p.end == s.end - 2;
                     let raw = &out[p.begin..p.end];
                     let tail = if last && raw.ends_with('\n') && !out[..p.begin - 1].ends_with('\n') { "\n" } else { "" };
-                    let r = p.begin - 1..p.end;
-                    out.replace_range(r, tail);
-                }
+                    (p.begin - 1..p.end, tail.into())
+                })
             }
             "param_set" | "param_fill" if !a.param.trim().is_empty() => match p {
                 Some(p) => {
                     let b = p.after_is.unwrap_or(p.begin);
-                    let raw = out[b..p.end].to_string();
-                    if a.action == "param_set" || raw.trim().is_empty() {
-                        out.replace_range(b..p.end, &value(&raw, w));
-                    }
+                    let raw = &out[b..p.end];
+                    (a.action == "param_set" || raw.trim().is_empty()).then(|| (b..p.end, value(raw, w)))
                 }
                 None => {
                     let slot = s.end - 2;
                     let more = out[s.begin..slot].contains('\n');
                     let inside = out[s.begin..slot].trim_end().len() + s.begin;
-                    let updated = if more { format!("\n| {} = {w}\n", a.param.trim()) } else { format!(" |{}={w}", a.param.trim()) };
-                    out.replace_range(inside..slot, &updated);
+                    Some((inside..slot, if more { format!("\n| {} = {w}\n", a.param.trim()) } else { format!(" |{}={w}", a.param.trim()) }))
                 }
             },
-            _ => {}
+            _ => None,
+        };
+        if let Some((r, new)) = edit {
+            parse_again = k > 0 && (every[k - 1].1 > r.start || !quiet(&out, &r, &new, a.action == "remove"));
+            out.replace_range(r, &new);
         }
     }
     out
@@ -238,22 +269,26 @@ fn plain_name(s: &str) -> String {
 
 /// Replaces a file in images, galleries and template parameters; an empty `updated` removes it.
 pub fn file(t: &str, old: &str, updated: &str) -> String {
-    let (old, updated) = (plain_name(old), plain_name(updated));
+    let aside = updated.trim() == "<!--";
+    let (old, updated) = (plain_name(old), if aside { String::new() } else { plain_name(updated) });
     if old.is_empty() {
         return t.into();
     }
     let mut out = t.to_string();
     // 1. [[Bestand:...]]
     let mut from = out.len();
+    let odd = old.contains('[');
     while let Some(s) = out[..from].rfind("[[") {
         from = s;
-        if scan::edit_mask(&out, false)[s] {
+        let rest = &out[s + 2..];
+        // At the next [ it cannot become the name any more, so no need to search the whole text for an end.
+        let Some(n) = rest.find(|c| matches!(c, '|' | ']' | '\n') || (c == '[' && !odd)) else { continue };
+        let heading = &rest[..n];
+        if rest[n..].starts_with('[') || !heading.contains(':') || plain_name(heading) == heading.trim() || !equal_file(heading, &old) {
             continue;
         }
-        let rest = &out[s + 2..];
-        let Some(n) = rest.find(['|', ']', '\n']) else { continue };
-        let heading = &rest[..n];
-        if !heading.contains(':') || plain_name(heading) == heading.trim() || !equal_file(heading, &old) {
+        // Last, because this goes through the whole text.
+        if scan::edit_mask(&out, false)[s] {
             continue;
         }
         if !updated.is_empty() {
@@ -271,6 +306,12 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
             }
         };
         if let Some(e) = end {
+            if aside {
+                // A comment in the description would end this one too early.
+                let hidden = format!("<!-- {} -->", out[s..e].replace("<!--", "").replace("-->", ""));
+                out.replace_range(s..e, &hidden);
+                continue;
+            }
             let only = (s == 0 || out[..s].ends_with('\n')) && out[e..].starts_with('\n');
             out.replace_range(s..e + only as usize, "");
         }
@@ -284,6 +325,9 @@ pub fn file(t: &str, old: &str, updated: &str) -> String {
             if in_g && !l.contains("</gallery") {
                 let name = rule.trim_end_matches('\n').split('|').next().unwrap_or("");
                 if equal_file(name, &old) {
+                    if aside {
+                        r.push_str(&format!("<!-- {} -->{}", rule.trim_end_matches('\n'), if rule.ends_with('\n') { "\n" } else { "" }));
+                    }
                     if !updated.is_empty() {
                         let space = name.split_once(':').map_or(String::new(), |x| format!("{}:", x.0));
                         r.push_str(&format!("{space}{updated}{}", &rule[name.len()..]));

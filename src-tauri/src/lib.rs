@@ -1,27 +1,46 @@
 pub mod accounts;
 pub mod assessment;
 pub mod ai;
+pub mod archive;
 pub mod article;
+pub mod awb;
 pub mod source;
+pub mod backup;
+pub mod check;
+pub mod cite;
 pub mod claude_code;
 pub mod bz2;
 pub mod db;
 pub mod iabot;
+pub mod history;
+pub mod ideas;
+pub mod images;
 pub mod links;
+pub mod listtools;
+pub mod merge;
+pub mod oauth;
 pub mod disambig;
 pub mod dump;
+pub mod pageaction;
+pub mod power;
 pub mod problemlist;
 pub mod quarry;
+pub mod risk;
 pub mod rules;
 pub mod templatehelp;
 pub mod templates;
+pub mod tidy;
 pub mod scan;
 pub mod vandal;
 pub mod translate;
+pub mod program;
 pub mod proposal;
 pub mod workbench;
 pub mod wiki;
 pub mod update;
+// The store of Android itself, encrypted with a key that never leaves the device. The functions have the same names.
+#[cfg(target_os = "android")]
+use keyring_core as keyring;
 pub mod wdwrite;
 pub mod wikidata;
 
@@ -42,7 +61,9 @@ pub struct AppState {
     saving: tokio::sync::Mutex<()>,
     workdir: std::path::PathBuf,
     /// Logged-in session, with the details it applies to. In memory only.
-    session: tokio::sync::Mutex<HashMap<String, Arc<Wiki>>>,
+    session: tokio::sync::Mutex<Sessions>,
+    /// Stops the attempt to log in that is waiting for the browser.
+    login: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     /// Titles that still have to be filled in in IABot's window.
     iabot: Mutex<Vec<String>>,
     /// Query that still has to be filled in in Quarry's window: the SQL and the database.
@@ -50,27 +71,73 @@ pub struct AppState {
     last: Mutex<Option<std::time::Instant>>,
     stopswitch: Mutex<Option<Stopswitch>>,
 }
+#[derive(Default)]
+struct Sessions {
+    wikis: HashMap<String, Arc<Wiki>>,
+    /// Access token per account that logged in through the browser; it works on every wiki.
+    tokens: HashMap<String, oauth::Token>,
+}
+impl Sessions {
+    fn clear(&mut self) {
+        self.wikis.clear();
+        self.tokens.clear();
+    }
+}
 impl AppState {
     fn db(&self) -> MutexGuard<'_, Db> {
         self.db.lock().unwrap_or_else(|e| e.into_inner())
     }
     async fn logged_in(&self, i: &Settings) -> Res<Arc<Wiki>> {
+        if oauth::is(&i.user) {
+            return self.with_permission(i).await;
+        }
         let ww = accounts::password(i);
-        let key = format!("{}\n{}\n{ww}", i.api_url, i.user);
+        let key = format!("{}\n{}\n{}\n{ww}", i.api_url, i.watch, i.user);
         let mut s = self.session.lock().await;
-        if let Some(w) = s.get(&key) {
+        if let Some(w) = s.wikis.get(&key) {
             return Ok(w.clone());
         }
-        let w = Arc::new(Wiki::new(&i.api_url, &i.user)?);
+        let w = Arc::new(Wiki::new(&i.api_url, &i.user)?.watching(&i.watch));
         w.login(&i.user, &ww).await?;
-        s.insert(key, w.clone());
+        s.wikis.insert(key, w.clone());
         Ok(w)
+    }
+    /// For an account that logged in through the browser. The lock on the sessions makes sure that only one renews.
+    async fn with_permission(&self, i: &Settings) -> Res<Arc<Wiki>> {
+        let login = i.user.trim();
+        let key = format!("{}\n{}\n{login}", i.api_url, i.watch);
+        let mut s = self.session.lock().await;
+        let token = match s.tokens.get(login).filter(|t| t.valid()) {
+            Some(t) => {
+                if let Some(w) = s.wikis.get(&key) {
+                    return Ok(w.clone());
+                }
+                t.clone()
+            }
+            None => {
+                let suffix = format!("\n{login}");
+                s.wikis.retain(|k, _| !k.ends_with(&suffix));
+                let t = accounts::renew(login).await?;
+                s.tokens.insert(login.into(), t.clone());
+                t
+            }
+        };
+        // The token never goes to a wiki that did not give it.
+        if accounts::permission(login)?.base != oauth::base(&i.api_url)? {
+            return Err("This account belongs to another wiki. Log in again for this one.".into());
+        }
+        let w = Arc::new(Wiki::allowed(&i.api_url, login, token.access)?.watching(&i.watch));
+        s.wikis.insert(key, w.clone());
+        Ok(w)
+    }
+    /// How long until the pause between two edits is over.
+    fn turn_in(&self, i: &Settings) -> std::time::Duration {
+        let last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        last.map_or(Default::default(), |t| std::time::Duration::from_secs(i.pause).saturating_sub(t.elapsed()))
     }
     /// Keeps the configured pause between two edits.
     async fn wait_turn(&self, i: &Settings) {
-        let pause = std::time::Duration::from_secs(i.pause);
-        let over = { let l = self.last.lock().unwrap_or_else(|e| e.into_inner()); l.map_or(Default::default(), |t| pause.saturating_sub(t.elapsed())) };
-        tokio::time::sleep(over).await;
+        tokio::time::sleep(self.turn_in(i)).await;
         *self.last.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
     }
     /// Refuses to save while there is an unread message on the talk page.
@@ -93,7 +160,7 @@ impl AppState {
         if seen == Some(rev) {
             return Ok(());
         }
-        let text = format!("Stopped: {} wrote on your talk page{}{}.", if who.is_empty() { "someone" } else { &who }, i.other.as_ref().map_or(String::new(), |a| format!(" on {}", a.host)), if what.is_empty() { String::new() } else { format!(" ({what})") });
+        let text = format!("Stopped: {} wrote on your talk page{}{}.", if who.is_empty() { "?" } else { &who }, i.other.as_ref().map_or(String::new(), |a| format!(" ({})", a.host)), if what.is_empty() { String::new() } else { format!(" ({what})") });
         *self.stopswitch.lock().unwrap_or_else(|e| e.into_inner()) = Some(Stopswitch { key, revision: rev, text: text.clone(), wiki: i.host() });
         Err(text)
     }
@@ -125,6 +192,15 @@ struct Progress {
     ready: usize,
     total: usize,
 }
+/// Something that took a while is finished: the button in the taskbar asks for attention if you are in another program.
+fn finished(app: &AppHandle) {
+    #[cfg(mobile)]
+    let _ = app;
+    #[cfg(desktop)]
+    if let Some(w) = app.get_webview_window("main").filter(|w| !w.is_focused().unwrap_or(true)) {
+        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+    }
+}
 fn report(app: &AppHandle, text: String, ready: usize, total: usize) {
     let _ = app.emit("progress", Progress { text, ready, total });
 }
@@ -154,6 +230,32 @@ fn stopswitch_reset(s: State<AppState>) -> Res<()> {
     }
     Ok(())
 }
+#[derive(Serialize)]
+struct Message {
+    title: String,
+    who: String,
+    what: String,
+}
+/// A new message on the talk page of the account for edits by hand, on the home wiki.
+#[tauri::command]
+async fn message(s: State<'_, AppState>) -> Res<Option<Message>> {
+    let i = s.db().settings()?.as_main_account();
+    if i.user.trim().is_empty() {
+        return Ok(None);
+    }
+    let w = s.logged_in(&i).await?;
+    if !w.has_message().await? {
+        return Ok(None);
+    }
+    let title = format!("User talk:{}", account(&i));
+    let (_, who, what) = w.last_revision(&title).await?;
+    Ok(Some(Message { title, who, what }))
+}
+#[tauri::command]
+async fn message_read(s: State<'_, AppState>) -> Res<()> {
+    let i = s.db().settings()?.as_main_account();
+    s.logged_in(&i).await?.message_read().await
+}
 pub const QUARRY: &str = "https://quarry.wmcloud.org";
 
 #[tauri::command]
@@ -165,6 +267,7 @@ fn open_address(app: AppHandle, s: State<AppState>, what: String, wiki: Option<S
     match what.as_str() {
         "talk" => { u.query_pairs_mut().append_pair("title", &format!("User talk:{}", account(&i))); }
         "botpasswords" => { u.query_pairs_mut().append_pair("title", "Special:BotPasswords"); }
+        "oauth" => u = oauth::register(&i.api_url)?,
         "dumps" => u = url::Url::parse(&format!("https://dumps.wikimedia.org/{}/", i.site())).map_err(|_| "Unknown address")?,
         "release" => u = url::Url::parse(&format!("{}/latest", update::RELEASES)).map_err(|_| "Unknown address")?,
         "quarry" => u = url::Url::parse(&quarry::Source::parse(source.as_deref().unwrap_or("")).map_or(format!("{QUARRY}/query/new"), |b| b.address())).map_err(|_| "Unknown address")?,
@@ -224,11 +327,13 @@ async fn dump_search(app: AppHandle, s: State<'_, AppState>, task: Option<i64>, 
     }
     report(&app, "Opening dump".into(), 0, 0);
     let year = chrono::Datelike::year(&chrono::Local::now());
+    // The task as it is saved now, to find only pages that it would change.
+    let trial = match task.filter(|_| question.changed) { Some(id) => Some(workbench::dry(&s, id)?), None => None };
     let (words, app2) = (i.words.clone(), app.clone());
     let (hits, n, stopped) = tauri::async_runtime::spawn_blocking(move || {
         let s = app2.state::<AppState>();
         let last = std::cell::Cell::new(std::time::Instant::now());
-        dump::search_dump(&question, task.is_none().then_some(&words[..]), year, |done, total, n, t| {
+        dump::search_dump(&question, task.is_none().then_some(&words[..]), year, trial.as_ref(), |done, total, n, t| {
             if last.get().elapsed().as_millis() > 300 {
                 last.set(std::time::Instant::now());
                 report(&app2, format!("{n} pagina's gelezen, {t} gevonden, {}%", done * 100 / total.max(1)), (done * 100 / total.max(1)) as usize, 100);
@@ -253,7 +358,7 @@ async fn dump_search(app: AppHandle, s: State<'_, AppState>, task: Option<i64>, 
 
 // Secrets are in the keychain of the operating system, never in the database.
 // Those of the Wikipedia accounts are in accounts.rs.
-const SECRETS: [(&str, &str); 1] = [("anthropic", "WIKIMANITAS_API_KEY")];
+const SECRETS: [(&str, &str); 3] = [("anthropic", "WIKIMANITAS_API_KEY"), ("archive_access", "WIKIMANITAS_ARCHIVE_ACCESS"), ("archive_secret", "WIKIMANITAS_ARCHIVE_SECRET")];
 fn secret(name: &str) -> String {
     let env = SECRETS.iter().find(|g| g.0 == name).and_then(|g| std::env::var(g.1).ok());
     env.or_else(|| keyring::Entry::new("wikimanitas", name).ok()?.get_password().ok()).unwrap_or_default()
@@ -298,7 +403,10 @@ fn save_settings(s: State<AppState>, updated: serde_json::Map<String, serde_json
     }
     updated.categories.retain(|c| !c.trim().is_empty());
     updated.words.retain(|c| !c.trim().is_empty());
-    if updated.ai_route != "api" {
+    // Claude Code does not exist for Android.
+    if cfg!(mobile) {
+        updated.ai_route = "api".into();
+    } else if updated.ai_route != "api" {
         updated.ai_route = "claude_code".into();
     }
     let fallback = updated.host();
@@ -404,7 +512,7 @@ fn uilanguage(language: String) {
 fn langrule(language: &str, other: Option<&db::WikiChoice>) -> String {
     let name = match language {
         "en" => "English", "zh" => "Chinese (simplified)", "hi" => "Hindi", "es" => "Spanish", "ar" => "Arabic", "fr" => "French",
-        "bn" => "Bengali", "pt" => "Portuguese", "id" => "Indonesian", "ur" => "Urdu", _ => "Dutch",
+        "bn" => "Bengali", "pt" => "Portuguese", "id" => "Indonesian", "ur" => "Urdu", "de" => "German", _ => "Dutch",
     };
     if let Some(a) = other {
         return format!("\n\nThis instruction is about {}, not about the Dutch Wikipedia. Follow the layout and customs of that wiki. The editor reads {name}: write answer, explanation, comment, doubts and why in {name}. Write everything that can end up on the wiki, such as wikitext, new sentences, reason and message, in the language of that wiki (language code {}).", a.host, a.language);
@@ -450,7 +558,7 @@ impl Assistant {
         None
     }
     fn new(i: &Settings, workdir: &std::path::Path) -> Res<Self> {
-        let via_claude = i.ai_route != "api";
+        let via_claude = i.ai_route != "api" && !cfg!(mobile);
         if i.max_cost > 0.0 && (!via_claude || i.fallback_api) && (i.price_in <= 0.0 || i.price_out <= 0.0) {
             return Err("Enter the price per million tokens in Settings; without a price the cost limit cannot work.".into());
         }
@@ -464,9 +572,16 @@ impl Assistant {
         Ok(Self { other: i.other.clone(), claude, api, quota: false.into(), model: i.model.clone(), max_tokens: i.max_tokens, max_cost: i.max_cost, round: Default::default(), open: Default::default() })
     }
     async fn question(&self, system: &str, text: &str, schema: &serde_json::Value) -> Res<(serde_json::Value, &'static str)> {
+        self.ask(system, text, schema, None).await
+    }
+    /// Like question, but the AI can also look up and make archive links. Those it was given are added to `archived`.
+    async fn question_archive(&self, system: &str, text: &str, schema: &serde_json::Value, archived: &Mutex<Vec<String>>) -> Res<serde_json::Value> {
+        Ok(self.ask(system, text, schema, Some(archived)).await?.0)
+    }
+    async fn ask(&self, system: &str, text: &str, schema: &serde_json::Value, archived: Option<&Mutex<Vec<String>>>) -> Res<(serde_json::Value, &'static str)> {
         let system = &format!("{system}{}", langrule(&UILANGUAGE.lock().unwrap_or_else(|e| e.into_inner()), self.other.as_ref()));
         if let (Some(c), false) = (&self.claude, self.quota.load(SeqCst)) {
-            match c.question(system, text, schema).await {
+            match c.question(system, text, schema, archived).await {
                 Ok((o, t)) => {
                     self.tally("Claude Code", t);
                     return Ok((o, "Claude Code"));
@@ -476,7 +591,7 @@ impl Assistant {
             }
         }
         let mut t = ai::Usage::default();
-        let o = self.api.as_ref().ok_or("No AI route set up")?.question(system, text, schema, &mut t).await;
+        let o = self.api.as_ref().ok_or("No AI route set up")?.question(system, text, schema, &mut t, archived).await;
         self.tally("Anthropic API", t);
         Ok((o?, "Anthropic API"))
     }
@@ -512,7 +627,7 @@ async fn make_proposal(w: &Wiki, ai: &Assistant, mut it: Item, earlier: &[serde_
     it.source_title = o.source_title.clone();
     it.source_quote = o.source_quote.clone();
     it.source_error = None;
-    it.summary = if o.kind == "date" { "Verouderde formulering tijdvast gemaakt" } else { "Verouderde informatie bijgewerkt" }.to_string() + " (AI-voorstel, nagekeken door mens)";
+    it.summary = if o.kind == "date" { "Verouderde formulering tijdvast gemaakt" } else { "Verouderde informatie bijgewerkt" }.into();
     let usable = !it.updated.is_empty() && it.updated != it.sentence;
     it.status = match o.verdict.as_str() {
         "timeless" => "timeless",
@@ -745,39 +860,61 @@ fn open_link(app: AppHandle, s: State<AppState>, id: i64, what: String) -> Res<(
     app.opener().open_url(u, None::<&str>).map_err(|e| e.to_string())
 }
 
+fn stays(u: &url::Url) -> bool {
+    match (u.scheme(), u.host_str()) {
+        ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost")) => true,
+        // The previews, that have no scripts.
+        ("about", _) => matches!(u.path(), "blank" | "srcdoc"),
+        ("http", Some("localhost")) => cfg!(debug_assertions),
+        _ => false,
+    }
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // The main window only ever shows the app itself; a website opens in the browser. IABot and Quarry have a window of their own.
+        .plugin(tauri::plugin::Builder::<_, ()>::new("stay").on_navigation(|w, u| w.label() != "main" || stays(u)).build())
         .setup(|app| {
             let map = match std::env::var_os("WIKIMANITAS_DATA") {
                 Some(p) => p.into(),
                 None => app.path().app_data_dir()?,
             };
             std::fs::create_dir_all(&map)?;
+            // Drafts and settings are for this user only.
+            #[cfg(unix)]
+            let _ = std::fs::set_permissions(&map, std::os::unix::fs::PermissionsExt::from_mode(0o700));
             let workdir = map.join("claude-workdir");
             std::fs::create_dir_all(&workdir)?;
-            let db = Db::open(&map.join("wikimanitas.db"))?;
+            #[cfg(target_os = "android")]
+            keyring::set_default_store(android_native_keyring_store::Store::new()?);
+            let (db, place) = backup::open(&map);
+            app.manage(place);
             accounts::take_over(&db);
-            app.manage(AppState { db: Mutex::new(db), busy: false.into(), stop: false.into(), saving: Default::default(), workdir, session: Default::default(), last: Default::default(), stopswitch: Default::default(), iabot: Default::default(), quarry: Default::default() });
+            app.manage(AppState { db: Mutex::new(db), busy: false.into(), stop: false.into(), saving: Default::default(), workdir, session: Default::default(), login: Default::default(), last: Default::default(), stopswitch: Default::default(), iabot: Default::default(), quarry: Default::default() });
+            power::watch(app.handle().clone());
+            backup::watch(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             secret_status, secret_set, claude_status, uilanguage, assessment::assess, assessment::assess_source, assessment::assess_ai, wiki_add, vandal::vandal_summary, settings, save_settings, list, counts, stop, find, make_proposals,
             verify, approve, reject_sentence, requeue, open_link, open_web,
             sentence_revert, sentence_draft, sentences_insight, usage, workbench::page_revert, workbench::page_draft, workbench::task_insight,
-            update::update_check, update::app_version, stopswitch, stopswitch_reset, open_address, choose_dump, dump_search,
+            backup::trouble, backup::backups, backup::backup_save, backup::backup_choose, backup::backup_restore,
+            update::update_check, update::app_version, stopswitch, stopswitch_reset, message, message_read, open_address, choose_dump, dump_search,
             quarry::quarry_look, quarry::quarry_run, quarry::quarry_sql, workbench::problemlist_load, workbench::problemlist_finish,
-            vandal::vandal_fetch, vandal::vandal_view, vandal::vandal_newer, vandal::vandal_preview, vandal::vandal_contributions, wikidata::wd_item, wikidata::wd_find, wikidata::wd_check, wdwrite::wd_set, wdwrite::wd_new, wdwrite::wd_add, wdwrite::wd_revert, wdwrite::wd_candidates, wdwrite::wd_property, wdwrite::wd_compare, wikidata::wd_ai,
+            vandal::vandal_fetch, vandal::vandal_view, vandal::vandal_newer, vandal::vandal_preview, vandal::page_preview, vandal::vandal_contributions, vandal::vandal_user, wikidata::wd_item, wikidata::wd_find, wikidata::wd_check, wdwrite::wd_set, wdwrite::wd_new, wdwrite::wd_add, wdwrite::wd_revert, wdwrite::wd_candidates, wdwrite::wd_property, wdwrite::wd_compare, wikidata::wd_ai,
             templatehelp::template_find, templatehelp::template_info, templatehelp::template_spot, templatehelp::template_build,
             article::articles, article::article_new, article::article, article::article_save, article::article_delete, article::article_check, article::article_outline, article::article_source, article::article_source_set, article::article_source_delete, article::article_footnote,
             article::article_chat, article::article_proposal, article::article_translation, article::article_example, article::article_publish,
             translate::translate_new, translate::translations, translate::translation, translate::translate_save, translate::translate_title, translate::translate_delete, translate::translate_check, translate::translate_ai, translate::translate_example, translate::translate_publish, open_source,
-            workbench::single_help, workbench::summaries, workbench::task_revert, workbench::storage, workbench::storage_cleanup, workbench::log, vandal::vandal_ai, vandal::vandal_seen, vandal::vandal_revert, vandal::vandal_undo, vandal::vandal_thank, vandal::vandal_message, accounts::accounts, accounts::account_login, accounts::account_check, accounts::account_use, accounts::account_remove,
+            workbench::single_help, workbench::summaries, workbench::task_revert, workbench::storage, workbench::storage_cleanup, workbench::log, workbench::log_undone, vandal::vandal_ai, vandal::vandal_seen, vandal::vandal_revert, vandal::vandal_undo, vandal::vandal_thank, vandal::vandal_message, accounts::accounts, accounts::account_login, accounts::account_browser, templatehelp::title_find, check::check_text, check::check_titles, cite::cite, cite::cite_known, images::images_find, history::page_history, history::revision_text, ideas::idea_places, ideas::ideas_page, ideas::ideas_abroad, ideas::ideas_linked, workbench::list_remove, workbench::list_first, workbench::list_reverse, workbench::list_talk, listtools::list_choose, listtools::list_targets, listtools::list_last, listtools::list_purge, pageaction::page_action, power::computer_off, power::startup, workbench::page_rules, workbench::pages_again, workbench::page_text, workbench::rule_check, accounts::account_oauth, accounts::account_oauth_stop, accounts::account_check, accounts::account_use, accounts::account_remove,
             iabot::iabot_open, iabot::iabot_check, workbench::single_open, workbench::overview, open_wiki, tabs, tabs_save,
             workbench::typo_load, workbench::typo_info, workbench::list_combine, workbench::list_sort, workbench::list_split,
             workbench::tasks, workbench::task_new, workbench::task_save, workbench::task_delete, workbench::fixes, workbench::importfile,
-            workbench::list_build, workbench::list_suggest, workbench::list_paste, workbench::list_filter, workbench::list_removed, workbench::list_restore, workbench::preparing, workbench::trial,
+            workbench::list_build, workbench::list_suggest, workbench::list_paste, workbench::list_filter, workbench::list_removed, workbench::list_restore, workbench::preparing, workbench::autosave, risk::rule_risk, workbench::trial,
             workbench::pages, workbench::page, workbench::page_notes, workbench::page_approve, workbench::page_status,
             workbench::example, workbench::open_page, workbench::exportfile
         ])

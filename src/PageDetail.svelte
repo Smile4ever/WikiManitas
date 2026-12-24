@@ -1,19 +1,31 @@
 <script>
-  import { nl, tm } from './i18n.js';
+  import { asis, nl, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, tick, untrack } from 'svelte';
   import { shared, say, call, isSaveKey } from './shared.svelte.js';
   import { pagediff } from './pagediff.js';
-  import { previewPage } from './preview.js';
+  import { sectionOf } from './summary.js';
+  import { undoRow } from './diff.js';
+  import { followLinks, previewPage } from './preview.js';
+  import { open as openTab } from './tabs.svelte.js';
+  import { linksTo } from './newtask.js';
   import Dplinks from './Dplinks.svelte';
   import Diff from './Diff.svelte';
+  import Note from './Note.svelte';
   import Toolbar from './Toolbar.svelte';
+  import History from './History.svelte';
+  import LivePreview from './LivePreview.svelte';
+  import WikiText from './WikiText.svelte';
   import Confirm from './Confirm.svelte';
-  let { p, approve, modify, reverting, single = false, againOpen } = $props();
+  import PageActions from './PageActions.svelte';
+  let { p, approve, modify, reverting, single = false, againOpen, differs } = $props();
   const oldDraft = untrack(() => { try { return p.drafttext ? JSON.parse(p.drafttext) : null; } catch { return null; } });
   let reason = $state('');
   let earlier = $state([]);
-  if (untrack(() => single)) invoke('summaries', { wiki: p.wiki }).then((r) => (earlier = r), () => {});
+  // Your last reasons for rejecting: the same mistake often comes back.
+  const reasons = (localStorage.getItem('reasons') ?? '').split('\n').filter(Boolean);
+  const keepReason = () => { const r = reason.trim(); if (r) localStorage.setItem('reasons', [r, ...reasons.filter((x) => x !== r)].slice(0, 10).join('\n')); };
+  if (untrack(() => single)) invoke('summaries', { wiki: p.wiki }).then((r) => (earlier = [...new Set(r.map((e) => e.replace(/^\/\*.*?\*\/\s*/, '')).filter(Boolean))]), () => {});
 
   const beginChoice = untrack(() => p.dp.map((l) => l.chosen ?? ''));
   let minor = $state(untrack(() => oldDraft?.minor ?? p.minor));
@@ -32,10 +44,7 @@
   }
   function summaryAlong(ks) {
     const d = [...new Set(p.dp.map((l, i) => (!ks[i] ? null : ks[i] === '-' ? nl(p.wiki ? `unlinked ${l.target}` : `link ${l.target} weg`) : `[[${l.target}]] → [[${ks[i]}]]`)).filter(Boolean))];
-    const marker = p.wiki ? nl('(AI-assisted, reviewed by a human)') : nl('(AI-voorstel, nagekeken door mens)');
-    const ai = p.summary.includes(marker) || p.dp.some((l, i) => l.chosen && l.chosen === ks[i]);
-    const s = [p.summary.replace(marker, '').trim(), d.length ? nl(p.wiki ? `disambiguated: ${d.join(', ')}` : `doorverwijslinks: ${d.join(', ')}`) : ''].filter(Boolean).join('; ').slice(0, 450);
-    return ai && s ? `${s} ${marker}` : s;
+    return [p.summary, d.length ? nl(p.wiki ? `disambiguated: ${d.join(', ')}` : `doorverwijslinks: ${d.join(', ')}`) : ''].filter(Boolean).join('; ').slice(0, 480);
   }
   let computed = $state(untrack(() => alongChoices(choice)));
   let ownSummary = untrack(() => summaryAlong(choice));
@@ -57,6 +66,10 @@
   // Once a single page is published, you see the article itself.
   let view = $state(untrack(() => (!single ? 'diff' : p.status === 'ready' ? 'editing' : p.status === 'published' && p.updated ? 'example' : 'diff')));
   let rows = $state.raw([]);
+  // Proposals from an older version have this message without the address.
+  const OLD_NOTE = asis('The AI added a URL. Open and check it.');
+  const URLS = /https?:\/\/[^\s[\]<>"{}|]+/g;
+  const addedUrls = () => { const was = new Set(p.old.match(URLS)); return [...new Set(p.updated.match(URLS))].filter((u) => !was.has(u)); };
   let extra = $state([]);
   let html = $state('');
   let field = $state();
@@ -67,30 +80,56 @@
 
   $effect(() => {
     const t = text;
+    const h = setTimeout(() => { rows = hasText ? pagediff(p.old, t) : []; shown = t; }, untrack(() => rows.length) ? 250 : 0);
+    return () => clearTimeout(h);
+  });
+  $effect(() => {
+    const t = text;
     let old = false;
     const h = setTimeout(() => {
-      rows = hasText ? pagediff(p.old, t) : [];
       if (t !== p.updated) invoke('page_notes', { id: p.id, text: t }).then((r) => { if (!old) extra = r; });
       else extra = [];
-    }, untrack(() => rows.length) ? 250 : 0);
+      // While you type, a link is half finished all the time; the notes would jump in and out above the text.
+    }, untrack(() => view) === 'editing' ? 1500 : 0);
     return () => { old = true; clearTimeout(h); };
   });
   async function choose(w) {
-    view = view === w ? 'diff' : w;
+    start = 0;
+    // The same button again: back to where you were working.
+    view = view === w ? (single && open && w !== 'editing' ? 'editing' : 'diff') : w;
     if (view === 'editing') { await tick(); field?.focus(); }
     if (view === 'example') await loadExample();
   }
   /** `own`: the app opens the preview by itself, for instance after publishing; a failure must not hide the message of that. */
+  let asked = 0;
   async function loadExample(own = false) {
     html = '';
+    const nr = ++asked;
     const r = await (own ? invoke('example', { id: p.id, text }).catch(() => undefined) : call('example', { id: p.id, text }));
+    // You went on in the meantime, or asked for a newer one.
+    if (nr !== asked || view !== 'example') return;
     if (r === undefined) { view = 'diff'; return; }
     html = previewPage(r);
   }
   if (untrack(() => view) === 'example') loadExample(true);
+  // The preview next to the text, on a screen that is wide enough. The choice is remembered.
+  let width = $state(0);
+  let beside = $state(localStorage.getItem('beside') === '1');
+  const together = $derived(single && beside && view === 'editing' && width >= 900);
+  let live = $state('');
+  let previewed = null;
+  $effect(() => {
+    if (!together) return;
+    const t = text;
+    if (t === previewed) return;
+    let late = false;
+    const h = setTimeout(() => invoke('example', { id: p.id, text: t }).then((r) => { if (!late) { live = previewPage(r); previewed = t; } }, () => {}), untrack(() => live) ? 1200 : 0);
+    return () => { late = true; clearTimeout(h); };
+  });
   // Unfinished work is kept, also when you switch pages or close the app.
   let last = untrack(() => p.drafttext);
-  let dropped = false;
+  // On its way to the wiki, or given up: nothing here may change any more.
+  let dropped = $state(false);
   function draft() {
     const different = text !== computed || summary !== ownSummary || minor !== p.minor || choice.some((k, i) => k !== beginChoice[i]);
     return different ? JSON.stringify({ text: text === computed ? undefined : text, summary: summary === ownSummary ? undefined : summary, minor, choice }) : '';
@@ -102,7 +141,18 @@
   }
   $effect(() => { const c = draft(); const h = setTimeout(() => save(c), 400); return () => clearTimeout(h); });
   onDestroy(() => save(draft()));
-  const ok = () => { if (can && !dropped) { dropped = true; approve(p, text, summary, minor, computed); } };
+  // The section in front of the summary, as on Wikipedia itself. The choice is remembered.
+  let named = $state(localStorage.getItem('section') === '1');
+  let section = $state('');
+  $effect(() => { const t = text; if (!single) return; const h = setTimeout(() => (section = sectionOf(p.old, t)), 300); return () => clearTimeout(h); });
+  const ok = () => {
+    if (!can || dropped) return;
+    // If publishing is refused, the last letters you typed are there as well.
+    save(draft());
+    dropped = true;
+    const k = single && named && !summary.startsWith('/*') ? sectionOf(p.old, text) : '';
+    approve(p, text, k ? asis(`/* ${k} */ ${summary}`).slice(0, 500) : summary, minor, computed);
+  };
   async function saveKey(e) {
     if (!isSaveKey(e) || !open || dropped) return;
     e.preventDefault();
@@ -114,11 +164,49 @@
     e.preventDefault();
     ok();
   }
-  const reject = () => { dropped = true; modify(p, 'rejected', reason); };
+  const reject = () => { keepReason(); dropped = true; modify(p, 'rejected', reason); };
   const again = () => { dropped = true; modify(p, 'waiting'); };
-  function begin() { choice = [...beginChoice]; minor = p.minor; computed = alongChoices(beginChoice); text = computed; ownSummary = summaryAlong(beginChoice); summary = ownSummary; }
+  let restored = $state(!!oldDraft);
+  function begin() { restored = false; choice = [...beginChoice]; minor = p.minor; computed = alongChoices(beginChoice); text = computed; ownSummary = summaryAlong(beginChoice); summary = ownSummary; }
+  // The tab shows that there is something you did not publish.
+  $effect(() => { const x = !!(open && text !== p.old); untrack(() => differs?.(x)); });
+  let start = $state(0);
+  /** Opens the history at one edit and undoes it, if that is possible. */
+  export function undoEdit(rev) { start = rev; view = 'history'; }
+  /** An older version, or the text without one edit. */
+  async function fromHistory(t, why, along = false) {
+    if (t === text) { say('Your text is already the same.'); return false; }
+    summary = along && manual && summary.trim() ? `${summary}; ${why}`.slice(0, 480) : why;
+    text = t; start = 0;
+    await tick();
+    view = 'diff';
+  }
+  let acting = $state(false), watched = $state(false);
+  async function watch() { const r = await call('page_action', { wiki: p.wiki, title: p.title, action: { what: watched ? 'unwatch' : 'watch' } }); if (r) { watched = !watched; say(r); } }
+  /** The rules once more, on what you made of the text. */
+  async function rules() {
+    const before = text;
+    const r = await call('page_rules', { id: p.id, text });
+    if (r === undefined || text !== before) return;
+    if (r === text) say('No change needed.'); else { text = r; say('The rules changed your text. Check the difference.'); }
+  }
   const link = (what) => call('open_page', { id: p.id, what });
   let bar = $state();
+  let marks = $state.raw();
+  /** Takes back one change. The rows follow after a moment, so a second click in between must not hit another line. */
+  let shown = '';
+  function undoChange(r, n) {
+    if (text !== shown) return;
+    text = undoRow(text, r, n);
+    say(text === p.old ? 'Every change is undone.' : 'Change undone. Check whether the edit summary still fits.');
+  }
+  async function editLine(r) {
+    view = 'editing';
+    await tick();
+    const lines = text.split('\n');
+    const from = lines.slice(0, r.at).reduce((n, l) => n + l.length + 1, 0);
+    bar?.show(Math.min(from, text.length), lines[r.at]?.length ?? 0);
+  }
   /** Carries out a point in the editor. */
   export async function point(x, what) {
     if (view !== 'editing') { view = 'editing'; await tick(); }
@@ -130,6 +218,7 @@
     else if (k === 'b' && open) choose('editing');
     else if (k === 'd' && single && open && text !== p.old) view = 'diff';
     else if (k === 'v' && hasText) choose('example');
+    else if (k === 'h' && p.old) choose('history');
   }
 </script>
 
@@ -137,24 +226,28 @@
 
 {#snippet finish()}
   <label class="checkrow"><input type="checkbox" bind:checked={minor} /> Minor edit</label>
+  {#if section}<label class="checkrow"><input type="checkbox" bind:checked={named} onchange={() => localStorage.setItem('section', named ? '1' : '0')} /> Name the section: {section}</label>{/if}
   <label class="sam">Edit summary<input bind:value={summary} maxlength="500" list={earlier.length ? 'earlier' : undefined} onkeydown={summaryKey} /></label>
   {#if earlier.length}<datalist id="earlier">{#each earlier as e}<option value={e}></option>{/each}</datalist>{/if}
 {/snippet}
 
-<section aria-label={p.title}>
-  <div class="content" class:full={single && view !== 'diff'}>
-    <h2>{p.title}</h2>
+<section aria-label={p.title} bind:clientWidth={width}>
+  <div class="content" class:full={single && view !== 'diff'} inert={dropped}>
+    <h2 dir="auto">{p.title}</h2>
     <p class="muted">
       {p.actions.join('; ')}{p.actions.length ? '.' : ''}
       <button class="link" onclick={() => link('page')}>Page</button>
-      <button class="link" onclick={() => link('history')}>History</button>
+      {#if single && !p.title.includes(':')}<button class="link" onclick={() => openTab('page', { title: asis(`Talk:${p.title}`) }, asis(`Talk:${p.title}`))}>Talk</button>{#if p.old}{' '}<button class="link" title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo(p.wiki, p.title)}>Link from other articles</button>{/if}{/if}
+      {#if p.old}<button class="link" onclick={() => link('logs')}>Logs</button> <button class="link" onclick={() => link('links')}>What links here</button> <button class="link" onclick={watch}>{watched ? 'Unwatch' : 'Watch'}</button>
+        <button class="link" aria-expanded={acting} onclick={() => (acting = !acting)}>Move, delete or protect</button>{/if}
       {#if p.new_revision}<button class="link" onclick={() => link('edit')}>View change</button>{/if}
     </p>
+    {#if acting}<PageActions title={p.title} wiki={p.wiki} close={() => (acting = false)} />{/if}
     {#if p.problem_note}<p class="block problem"><strong>Problem:</strong> {p.problem_note}</p>{/if}
-    {#if oldDraft && open}<p class="block">Your earlier edits have been restored. <button class="link" onclick={begin}>Discard</button></p>{/if}
+    {#if restored && open}<p class="block">Your earlier edits have been restored. <button class="link" onclick={begin}>Discard</button></p>{/if}
     {#if p.reject_reason}<p class="block">Rejected: {p.reject_reason}</p>{/if}
     {#if p.reason}<p class="block">{tm(p.reason)}</p>{/if}
-    {#if p.notes.length || extra.length}<ul class="block caution">{#each [...new Set([...p.notes, ...extra])] as m}<li>{tm(m)}</li>{/each}</ul>{/if}
+    {#if p.notes.length || extra.length}<ul class="block caution">{#each [...new Set([...p.notes, ...extra])] as m}<li><Note text={m} urls={m === OLD_NOTE ? addedUrls() : []} />{#if open && m.endsWith('no longer balanced.')}<button class="link" onclick={() => point({}, 'check')}>Check text</button>{/if}</li>{/each}</ul>{/if}
 
     {#if p.dp.length && open}
       <Dplinks links={p.dp} bind:choice fixed={manual} />
@@ -162,34 +255,42 @@
     {/if}
 
     {#if view === 'editing'}
-      <Toolbar bind:this={bar} {field} bind:text bind:summary title={p.title} original={single ? p.old : undefined} help={single} />
-      <textarea class="mono" rows={single ? 24 : 18} bind:this={field} bind:value={text} aria-label="New text of the page" lang={p.wiki ? undefined : 'nl'} dir={p.wiki ? 'auto' : undefined} spellcheck="true"></textarea>
+      {#if !single && text !== p.old}<p><button onclick={rules}>Apply the rules again</button></p>{/if}
+      <Toolbar bind:this={bar} {field} bind:text bind:summary bind:marks title={p.title} original={single ? p.old : undefined} old={p.old} help={single} />
+      <div class="pair" class:together>
+      <WikiText rows={single ? 24 : 18} grow={single} {marks} bind:field bind:value={text} aria-label="New text of the page" lang={p.wiki ? undefined : 'nl'} dir={p.wiki ? 'auto' : undefined} spellcheck="true" />
+      {#if together}<LivePreview html={live} title={p.title} />{/if}
+      </div>
     {:else if view === 'example'}
-      {#if html}<iframe title="Preview of {p.title}" sandbox="" srcdoc={html}></iframe>{:else}<p class="muted">Loading preview</p>{/if}
+      {#if html}<iframe title="Preview of {p.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={html}></iframe>{:else}<p class="muted">Loading preview</p>{/if}
     {/if}
-    {#if view !== 'example' && hasText && !(single && view === 'editing')}
-      <Diff {rows} />
+    {#if view === 'history'}<History title={p.title} {text} {start} use={open ? fromHistory : null} mine={text !== p.old} />{/if}
+    {#if !['example', 'history'].includes(view) && hasText && !(single && view === 'editing')}
+      <Diff {rows} undo={open && p.old ? undoChange : null} go={open ? editLine : null} />
+      {#if open && !single && manual && !p.dp.length}<p class="muted">You edited the text yourself. <button class="link" onclick={() => (text = computed)}>Back to the calculated text</button></p>{/if}
     {/if}
     {#if open}
       {#if !single}{@render finish()}{/if}
-      {#if !single}<label class="sam">Reason for rejecting (optional)<input bind:value={reason} maxlength="300" onkeydown={(e) => { if (e.key === 'Enter' && reason.trim()) reject(); }} /></label>{/if}
+      {#if !single}<label class="sam">Reason for rejecting (optional)<input bind:value={reason} maxlength="300" list="reasons" onkeydown={(e) => { if (e.key === 'Enter' && reason.trim()) reject(); }} /></label><datalist id="reasons">{#each reasons as r}<option value={r}></option>{/each}</datalist>{/if}
     {/if}
   </div>
-  {#if single && open}<div class="single">{@render finish()}</div>{/if}
-  <footer>
+  {#if single && open}<div class="single" inert={dropped}>{@render finish()}</div>{/if}
+  <footer inert={dropped}>
     {#if open}
-      <button class="main" disabled={!can} onclick={ok}>{single ? (trial ? 'Save (test)' : 'Publish') : trial ? 'Approve (test)' : 'Approve and publish'}</button>
+      <button class="main" disabled={!can || dropped} onclick={ok}>{dropped && single ? 'Publishing' : single ? (trial ? 'Save (test)' : 'Publish') : trial ? 'Approve (test)' : 'Approve and publish'}</button>
       <button aria-pressed={view === 'editing'} onclick={() => { if (!single || view !== 'editing') choose('editing'); }}>Edit</button>
       {#if single}<button aria-pressed={view === 'diff'} disabled={text === p.old} onclick={() => (view = 'diff')}>Difference</button>{/if}
-      {#if !single}<button onclick={reject}>Reject</button>{:else if text !== p.old || p.updated !== p.old}<Confirm label="Start over" yes={'Yes, discard my changes'} action={() => { dropped = true; againOpen(); }} />{/if}
+      {#if !single}<button onclick={reject}>Reject</button>{:else if text !== p.old || p.updated !== p.old}<Confirm label="Start over" yes={'Yes, discard my changes'} action={async () => { dropped = true; if (!(await againOpen())) dropped = false; }} />{/if}
     {/if}
     {#if hasText}<button aria-pressed={view === 'example'} onclick={() => choose('example')}>Preview</button>{/if}
+    {#if p.old}<button aria-pressed={view === 'history'} onclick={() => choose('history')}>History</button>{/if}
+    {#if single && open && view === 'editing' && width >= 900}<button aria-pressed={beside} onclick={() => { beside = !beside; localStorage.setItem('beside', beside ? '1' : ''); }}>Preview beside the text</button>{/if}
     {#if single && !open}<button onclick={againOpen}>Edit latest version</button>{/if}
     {#if !single && !['waiting', 'published', 'saving', 'reverted'].includes(p.status)}<button onclick={again}>{p.is_list ? 'Discard proposal' : 'Recalculate'}</button>{/if}
     {#if p.status === 'published' && p.new_revision}
       <Confirm label="Revert" yes={'Yes, revert on Wikipedia'} action={() => reverting(p)} />
     {/if}
-    {#if open}<span class="muted">F1 shows shortcuts</span>{/if}
+    {#if open}<span class="muted" class:keys={can && text !== p.old}>{text === p.old ? 'Nothing has changed yet.' : !summary.trim() ? 'Fill in an edit summary first.' : can || !text.trim() ? 'F1 shows shortcuts' : 'Already approved in test mode.'}</span>{/if}
   </footer>
 </section>
 
@@ -197,7 +298,8 @@
   section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
   .content { flex: 1; overflow-y: auto; padding: 14px 20px 22px; }
   .full { display: flex; flex-direction: column; }
-  .full textarea { flex: 1; min-height: 220px; resize: none; }
+  .full .pair { flex: 1 1 0; min-height: 232px; display: flex; gap: 14px; }
+  .together > :global(*) { flex: 1 1 0; min-width: 0; }
   .full iframe { flex: 1; height: auto; min-height: 300px; }
   .single { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: end; padding: 8px 20px 10px; border-top: 1px solid var(--edge); }
   .single .sam { flex: 1 1 340px; margin: 0; }
@@ -207,11 +309,15 @@
   .problem { background: var(--choose); }
   .block { margin: 10px 0 0; font-size: 14px; }
   ul.block { padding-inline-start: 30px; }
-  textarea { margin-top: 12px; padding: 10px 13px; resize: vertical; }
   iframe { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 12px; }
   .sam { display: block; margin: 16px 0 8px; font-weight: 600; font-size: 14px; }
   .sam input { font-weight: 400; margin-top: 4px; }
   footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; border-top: 1px solid var(--edge); background: var(--surface); }
   footer span { font-size: 13px; margin-inline-start: 6px; }
+  /* The keyboard of a phone leaves little room: then everything scrolls together. */
+  @container screen (max-width: 600px) {
+    .single, .content, footer { padding-inline: 16px; }
+    @media (max-height: 640px) { section { overflow-y: auto; } .content { flex: none; overflow: visible; } }
+  }
   button[aria-pressed='true'] { border-color: var(--accent); font-weight: 600; }
 </style>

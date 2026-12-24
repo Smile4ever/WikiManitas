@@ -3,8 +3,11 @@
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
   import Detail from './Detail.svelte';
+  import { PHONE } from './phone.js';
   import Dump from './Dump.svelte';
   import Insight from './Insight.svelte';
+  import { view } from './Settings.svelte';
+  import { open } from './tabs.svelte.js';
   import { shared, say, runCommand, loadInst, inField, letter, isApproveKey } from './shared.svelte.js';
 
   let { tab: given } = $props();
@@ -79,13 +82,13 @@
   <button disabled={busy || !tally.candidate} onclick={() => task('make_proposals', 'proposal')}>
     Make proposals{tally.candidate ? ` (${Math.min(tally.candidate, inst?.per_round ?? 10)})` : ''}
   </button>
-  <button aria-expanded={dump} onclick={() => (dump = !dump)}>Database dump</button>
+  {#if !PHONE}<button aria-expanded={dump} onclick={() => (dump = !dump)}>Database dump</button>{/if}
   <button aria-expanded={!!insight} onclick={showInsight}>Insight</button>
-  <span class="muted">Searches {inst?.categories.join(', ')} for sentences that seem outdated.</span>
+  <span class="muted">Searches {inst?.categories.join(', ')} for sentences that seem outdated.</span> <button class="link" onclick={() => { view.section = 'sentences'; open('settings'); }}>Change</button>
 </div>
 {#if insight}<div class="insight"><Insight data={insight} heading="Signal" /></div>{/if}
 {#if dump}<div class="dump"><Dump ready={async () => { dump = false; filter = 'candidate'; chosen = null; await load(); }} /></div>{/if}
-  <main>
+  <main class="split">
     <nav aria-label="Sentences">
       <label><span class="muted">Show</span>
         <select bind:value={filter} onchange={() => { chosen = null; load(); }}>
@@ -123,7 +126,7 @@
   .row { width: 100%; text-align: start; border-color: transparent; background: none; display: flex; flex-direction: column; padding: 7px 10px; }
   .row span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row[aria-current='true'] { background: var(--choose); border-color: var(--accent); }
-  @media (max-width: 900px) { main { grid-template-columns: 210px minmax(0, 1fr); } }
+  @container screen (max-width: 900px) { main { grid-template-columns: 210px minmax(0, 1fr); } }
   .empty { padding: 48px; max-width: 520px; }
   .next { margin-top: 14px; }
   .empty h2 { font-size: 20px; margin-bottom: 6px; }

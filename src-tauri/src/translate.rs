@@ -437,7 +437,7 @@ pub struct Translation {
     parts: Vec<Part>,
 }
 
-fn source_url(i: &Settings, language: &str) -> String {
+pub fn source_url(i: &Settings, language: &str) -> String {
     if i.api_url.contains(".wikipedia.org") { format!("https://{language}.wikipedia.org/w/api.php") } else { i.api_url.clone() }
 }
 /// Language and title from an address or from separate fields.
@@ -646,7 +646,7 @@ pub async fn place(s: &AppState, i: &Settings, title: &str, sandbox: bool, text:
     let er = map.get(&target).copied();
     let one = |w: std::sync::Arc<Wiki>| { let target = &target; async move { match er {
         Some((pid, rev)) => w.edit_page(pid, rev, text, sam, false, false).await.map(|o| (pid, o)),
-        None => w.make_page(target, text, sam).await,
+        None => w.make_page(target, text, sam, false).await,
     } } };
     let mut r = one(s.logged_in(i).await?).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {

@@ -1,0 +1,86 @@
+<script>
+  import { invoke } from '@tauri-apps/api/core';
+  import { tabs, NAMES, choose, closetab, open, short, tabWiki } from './tabs.svelte.js';
+  import { CHOICES } from './Start.svelte';
+  import { SECTIONS, view } from './Settings.svelte';
+  // Goes anywhere: open tabs, parts of the app, unfinished work, settings and pages of the wiki. `done` closes the list.
+  let { done } = $props();
+  let text = $state('');
+  let at = $state(0);
+  let list = $state();
+  const simple = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const found = $derived(tabs.list.filter((t) => simple(`${t.name} ${NAMES[t.kind]} ${t.wiki}`).includes(simple(text.trim()))));
+  const title = $derived(text.trim());
+  // Where you were, to go back there with Escape.
+  const from = document.activeElement;
+  const wiki = tabWiki();
+  let work = $state.raw([]);
+  invoke('tasks', { wiki }).then((r) => (work = [...work, ...r.map((t) => ({ name: t.name, what: NAMES.workbench, kind: 'workbench', s: { task: t.id } }))]), () => {});
+  invoke('overview', { wiki }).then((r) => (work = [...work, ...r.single.map((title) => ({ name: title, what: 'Unfinished', kind: 'page', s: { title } }))]), () => {});
+  if (!wiki) {
+    invoke('articles').then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title, what: NAMES.article, kind: 'article', s: { id: x.id } }))]), () => {});
+    invoke('translations').then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title || x.source, what: NAMES.translation, kind: 'translation', s: { id: x.id } }))]), () => {});
+  }
+  const places = [
+    ...CHOICES.map(([kind, name, what]) => ({ name, what, kind })),
+    ...SECTIONS.map(([section, name]) => ({ name, what: NAMES.settings, kind: 'settings', section })),
+  ];
+  // Pages of the wiki, while you type.
+  let pages = $state.raw([]);
+  $effect(() => {
+    if (title.length < 2 || /^https?:/.test(title)) { pages = []; return; }
+    let old = false;
+    const h = setTimeout(() => invoke('title_find', { wiki, text: title, space: 0 }).then((r) => { if (!old) pages = r; }, () => {}), 220);
+    return () => { old = true; clearTimeout(h); };
+  });
+  const isOpen = (x) => tabs.list.some((t) => t.kind === x.kind && (x.s ? (x.s.task ? t.s.task === x.s.task : x.s.id ? t.s.id === x.s.id : t.name === x.name) : !x.section && t.name === NAMES[t.kind]));
+  const rest = $derived.by(() => {
+    if (!title) return [];
+    const q = simple(title), begins = (x) => (simple(x.name).startsWith(q) ? 0 : 1);
+    const known = [...places, ...work].filter((x) => simple(`${x.name} ${x.what}`).includes(q) && !isOpen(x)).sort((a, b) => begins(a) - begins(b)).slice(0, 8);
+    const seen = [...found.map((t) => t.name), ...known.map((x) => x.name), title];
+    return [...known, { name: `Open page: ${title}`, what: '', kind: 'page', s: { title } }, ...pages.filter((p) => !seen.includes(p)).slice(0, 8).map((p) => ({ name: p, what: NAMES.page, kind: 'page', s: { title: p } }))];
+  });
+  const count = $derived(found.length + rest.length);
+  const now = $derived(Math.min(at, count - 1));
+  function pick(n) {
+    const x = rest[n - found.length];
+    if (!found[n] && !x) return;
+    done();
+    if (found[n]) { choose(found[n].id); return; }
+    if (x.section) view.section = x.section;
+    // Only a page and your own work have a name of their own.
+    if (x.s) open(x.kind, x.s, x.s.title ?? x.name); else open(x.kind);
+  }
+  function key(e) {
+    if (!count && e.key !== 'Escape') return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { at = (now + (e.key === 'ArrowDown' ? 1 : -1) + count) % count; list.children[at]?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') pick(now);
+    else if (e.key === 'Escape') { done(); from?.focus?.(); }
+    else return;
+    e.preventDefault(); e.stopPropagation();
+  }
+</script>
+
+<!-- svelte-ignore a11y_autofocus -->
+<input type="search" autofocus aria-label="Go to a tab, a task, a setting or a page" placeholder="Go to a tab, a task, a setting or a page" bind:value={text} oninput={() => (at = 0)} onkeydown={key} />
+<ul bind:this={list}>
+  {#each found as t, n (t.id)}
+    <li class:now={n === now}><button class="tabname" aria-current={t.id === tabs.active ? 'page' : undefined} onclick={() => pick(n)}><span dir="auto">{t.name}</span>{#if t.name !== NAMES[t.kind]}<span class="muted">{NAMES[t.kind]}</span>{/if}{#if t.wiki}<span class="muted">{short(t.wiki)}</span>{/if}</button><button class="close" aria-label="Close {t.name}" onclick={() => closetab(t.id)}>×</button></li>
+  {/each}
+  {#each rest as x, n}
+    <li class:now={n + found.length === now}><button class="tabname" onclick={() => pick(n + found.length)}><span dir="auto">{x.name}</span><span class="muted">{x.what}</span></button></li>
+  {/each}
+</ul>
+<!-- The arrow keys move through the list while the field keeps the keyboard. -->
+<span class="hidden" role="status">{title || at ? (found[now]?.name ?? rest[now - found.length]?.name ?? '') : ''}</span>
+
+<style>
+  input { width: 100%; }
+  ul { margin: 6px 0 0; padding: 0; list-style: none; max-height: 44vh; overflow-y: auto; }
+  li { display: flex; border-radius: 6px; } li:hover, .now { background: var(--choose); }
+  li button { border: 0; background: none; }
+  .tabname { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: baseline; text-align: start; }
+  .tabname[aria-current] span:first-child { font-weight: 600; }
+  .tabname .muted { font-size: 13px; }
+</style>

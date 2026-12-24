@@ -12,7 +12,7 @@ const KEYNAME = /^(Enter|Escape|Tab|F\d+|Arrow\w+|INPUT.*|Ctrl\+.*|Alt\+.*|[A-Z]
 const WORD = new Set(['pages', 'page', 'section', 'sections', 'none', ' (test)', ' (trial)', ' (cosmetic)', ', check', ', reverted', 'no summary', 'disambiguation link', 'disambiguation links']);
 export const isLanguage = (s) => {
   const k = s.trim();
-  if (!/\p{L}{2}/u.test(k) || KEYNAME.test(k) || /^[A-Z][a-z]+(pages|Redirects)$|\{\{|^nlwiki-/.test(k) || /^(https?:|<|\.|#|%%|P\d+)/.test(k) || /[{};]\s*\w+\s*[:{]/.test(k)) return false;
+  if (!/\p{L}{2}/u.test(k) || KEYNAME.test(k) || /^[A-Z][a-z]+(pages|Redirects)$|^(Wanted|Unused|Uncategorized)[a-z]+$|^(Fewestrevisions|Withoutinterwiki)$|\{\{|^nlwiki-/.test(k) || /^(https?:|<|\.|#|%%|P\d+)/.test(k) || /[{};]\s*\w+\s*[:{]/.test(k)) return false;
   return /^\p{Lu}\p{Ll}+|^AI-\p{Ll}/u.test(k) || (/\p{L}{2,}\s+\S*\p{L}/u.test(k) && !/^[a-z-]+(\s[a-z-]+)*$/.test(k)) || / (of|the|a|an|and|to|with|if|are|is|in|for|ready|that) /.test(k);
 };
 export const keys = new Map();

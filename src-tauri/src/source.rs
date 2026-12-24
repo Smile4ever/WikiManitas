@@ -10,17 +10,38 @@ static DROPPED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<script\b.*
 static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)</?(?:a|b|i|em|strong|span|abbr|sup|sub|mark|u)(?:\s[^>]*)?>").unwrap());
 static BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").unwrap());
 
-fn public_ip(ip: IpAddr) -> bool {
+pub(crate) fn public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(a) => {
             let o = a.octets();
-            !(a.is_private() || a.is_loopback() || a.is_link_local() || a.is_unspecified() || a.is_broadcast() || a.is_multicast() || o[0] == 0 || (o[0] == 100 && (64..128).contains(&o[1])))
+            !(a.is_private() || a.is_loopback() || a.is_link_local() || a.is_unspecified() || a.is_broadcast() || a.is_multicast() || o[0] == 0 || (o[0] == 100 && (64..128).contains(&o[1])) || o[0] >= 240 || (o[0] == 198 && matches!(o[1], 18 | 19)) || o[..3] == [192, 0, 0])
         }
         IpAddr::V6(a) => match a.to_ipv4_mapped() {
             Some(v4) => public_ip(v4.into()),
-            None => !(a.is_loopback() || a.is_unspecified() || a.is_multicast() || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80),
+            // An IPv4 address inside an IPv6 address, by NAT64 or 6to4.
+            None if a.octets()[..12] == [0, 0x64, 0xff, 0x9b, 0, 0, 0, 0, 0, 0, 0, 0] => { let o = a.octets(); public_ip(IpAddr::from([o[12], o[13], o[14], o[15]])) }
+            None if a.segments()[0] == 0x2002 => { let o = a.octets(); public_ip(IpAddr::from([o[2], o[3], o[4], o[5]])) }
+            None => !((a.segments()[0] & 0xffc0) == 0xfec0 || a.is_loopback() || a.is_unspecified() || a.is_multicast() || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80),
         },
     }
+}
+
+/// Looks up names, and refuses those in the local network. The check in `allowed` alone is not enough:
+/// a name can lead somewhere else a moment later, when the page itself is fetched.
+struct Public;
+impl reqwest::dns::Resolve for Public {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async move {
+            let v: Vec<std::net::SocketAddr> = tokio::net::lookup_host((name.as_str(), 0)).await?.collect();
+            if v.is_empty() || !v.iter().all(|a| public_ip(a.ip())) { return Err("not a public address".into()); }
+            Ok(Box::new(v.into_iter()) as reqwest::dns::Addrs)
+        })
+    }
+}
+fn client(local: bool, seconds: u64, name: &str) -> Result<reqwest::Client, String> {
+    let b = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(seconds)).user_agent(name);
+    let b = if local { b } else { b.dns_resolver(std::sync::Arc::new(Public)) };
+    b.build().map_err(|e| e.to_string())
 }
 
 /// The AI chooses the URL, so addresses in the local network are forbidden.
@@ -83,8 +104,8 @@ pub struct Condition {
 pub async fn condition(url: &str, local: bool) -> Result<Condition, String> {
     const START: usize = 64_000;
     let mut u = Url::parse(url).map_err(|_| "Invalid URL".to_string())?;
-    let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(20))
-        .user_agent("Mozilla/5.0 (compatible; WikiManitas link check)").build().map_err(|e| e.to_string())?;
+    // Some hosts drop the connection when the name contains "(compatible; ...)".
+    let http = client(local, 20, "Mozilla/5.0 WikiManitas link check")?;
     let from = u.clone();
     for _ in 0..8 {
         // These sites often block bots, so the address is enough.
@@ -137,12 +158,7 @@ pub async fn fetch(url: &str, local: bool) -> Result<String, String> {
     if u.host_str().is_some_and(|h| h == "wikipedia.org" || h.ends_with(".wikipedia.org")) {
         return Err(NONE_SOURCE.into());
     }
-    let http = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(25))
-        .user_agent("Mozilla/5.0 (compatible; WikiManitas source check)")
-        .build()
-        .map_err(|e| e.to_string())?;
+    let http = client(local, 25, "Mozilla/5.0 WikiManitas source check")?;
     for _ in 0..6 {
         if !allowed(&u, local).await {
             return Err("The source cannot be reached at a public address".into());
@@ -176,6 +192,13 @@ pub async fn fetch(url: &str, local: bool) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn nothing_from_the_local_network() {
+        for a in ["127.0.0.1", "10.1.2.3", "192.168.1.1", "198.18.0.1", "255.255.255.255", "::1", "fd00::1", "::ffff:10.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::1"] { assert!(!public_ip(a.parse().unwrap()), "{a}"); }
+        for a in ["91.198.174.192", "2a02:ec80:300:ed1a::1", "64:ff9b::5bc6:aec0"] { assert!(public_ip(a.parse().unwrap()), "{a}"); }
+        // Also when the name is only looked up at the last moment.
+        assert!(client(false, 5, "t").unwrap().get("http://localhost:9/").send().await.is_err_and(|e| format!("{e:?}").contains("not a public address")));
+    }
     #[test]
     fn quote() {
         let h = "<p>De lijn telt <b>12</b>&nbsp;haltes sinds 2024.</p><script>de lijn telt 99 haltes sinds</script>";

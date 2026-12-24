@@ -1,14 +1,17 @@
 <script>
-  import { nl, tm } from './i18n.js';
+  import { asis, nl, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
-  import { previewPage } from './preview.js';
+  import { followLinks, previewPage } from './preview.js';
+  import OpenUrl from './OpenUrl.svelte';
   import { open, alreadyOpen } from './tabs.svelte.js';
   import { pagediff } from './pagediff.js';
   import Toolbar from './Toolbar.svelte';
+  import WikiText from './WikiText.svelte';
   import Diff from './Diff.svelte';
   import Confirm from './Confirm.svelte';
+  import Ideas from './Ideas.svelte';
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
   const tab = untrack(() => given);
@@ -30,6 +33,7 @@
   let ownSummary = $state(untrack(() => tab.s.summary !== undefined));
   let busy = $state(false);
   let field = $state();
+  let marks = $state.raw();
   let bar = $state();
   let conversation = $state();
   $effect(() => { const place = { part, question, sandbox, summary: ownSummary ? summary : undefined }; untrack(() => { if (tab.s.id) tab.s = { id: tab.s.id, ...place }; }); });
@@ -41,13 +45,16 @@
     await tick(); conversation?.scrollTo(0, conversation.scrollHeight);
   }
   onMount(() => { load(); });
-  async function begin(t, d = 'chat') {
+  async function begin(t, d = 'chat', idea = null) {
     loading = true;
     const id = await call('article_new', { title: t });
     loading = false;
     if (!id || alreadyOpen(id, tab.id)) return;
     part = d; tab.s = { id, part: d, question: '' };
     await load();
+    // An idea with an article in another language: that one is filled in.
+    if (idea?.source) vert = { input: LANGUAGES.some((x) => x[0] === idea.language) ? idea.source : asis(`https://${idea.language}.wikipedia.org/wiki/${encodeURIComponent(idea.source)}`), language: idea.language };
+    if (d === 'translation' && idea?.source && !a?.translations.length) await translation();
     if (d === 'itself') { part = 'sources'; await tick(); field?.focus(); }
   }
   async function dropped(id) {
@@ -122,7 +129,7 @@
     if (r) bar.addIn(r);
   }
   async function translation(e) {
-    e.preventDefault();
+    e?.preventDefault();
     if (shared.busy) return;
     shared.busy = true; shared.progress = null;
     let id;
@@ -179,10 +186,10 @@
           {#if viewed.notes.length}<ul class="block caution">{#each viewed.notes as m}<li>{tm(m)}</li>{/each}</ul>{/if}
           <Diff {rows} />
         </div>
-      {:else if example}<iframe title="Preview of {a.title}" sandbox="" srcdoc={example}></iframe>
+      {:else if example}<iframe title="Preview of {a.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={example}></iframe>
       {:else}
-        <Toolbar bind:this={bar} {field} bind:text={a.text} bind:summary title={a.title} help ai={false} />
-        <textarea class="mono" bind:this={field} bind:value={a.text} aria-label="Article text" lang="nl" spellcheck="true" placeholder="Write wikitext here, or ask for a proposal on the right."></textarea>
+        <Toolbar bind:this={bar} {field} bind:text={a.text} bind:summary bind:marks title={a.title} help ai={false} />
+        <WikiText grow {marks} bind:field bind:value={a.text} aria-label="Article text" lang="nl" spellcheck="true" placeholder="Write wikitext here, or ask for a proposal on the right." />
       {/if}
       {#if !viewed && check.length}<ul class="attention">{#each check as m}<li>{tm(m)}</li>{/each}</ul>{/if}
     </div>
@@ -197,7 +204,7 @@
           {#each a.messages as b (b.id)}
             <div class="message" class:me={b.role === 'me'}>
               <p class="text">{b.text}</p>
-              {#if b.sources.length}<ul>{#each b.sources as x}<li><strong>{x.title || x.url}</strong> {x.why}<br /><span class="muted address">{x.url}</span><br />{#if has(x.url)}<span class="muted">Added</span>{:else}<button class="minor" disabled={busy} onclick={() => source(x.url)}>Add as source</button>{/if}</li>{/each}</ul>{/if}
+              {#if b.sources.length}<ul>{#each b.sources as x}<li><strong>{x.title || x.url}</strong> {x.why}<br /><span class="muted address">{x.url}</span><br /><OpenUrl url={x.url} /> {#if has(x.url)}<span class="muted">Added</span>{:else}<button class="minor" disabled={busy} onclick={() => source(x.url)}>Add as source</button>{/if}</li>{/each}</ul>{/if}
               {#if b.proposal}<p><button class="minor" aria-pressed={viewed?.id === b.id} onclick={() => look(b)}>View proposal</button></p>
               {:else if b.status}<p class="muted">{b.status === 'accepted' ? 'Accepted' : 'Not accepted'}</p>{/if}
             </div>
@@ -215,13 +222,13 @@
             <label>Address of a source<input bind:value={sourceUrl} required placeholder="https://" /></label>
             <p><button disabled={busy || !sourceUrl.trim()}>{busy ? 'Reading source' : 'Add'}</button></p>
           </form>
-          <p class="muted">The app reads the page so the AI can work with it. Put the cursor in your text and click Footnote to refer to it.</p>
+          <p class="muted">The app reads the page so the AI can work with it. Put the cursor in your text and choose "Refer to this".</p>
           {#each a.sources as b (b.nr)}
             <div class="source">
               <label>Source {b.nr}<input aria-label="Title of source {b.nr}" bind:value={b.title} onchange={() => call('article_source_set', { id: a.id, nr: b.nr, title: b.title, publisher: b.publisher })} /></label>
               <label>Publisher<input aria-label="Publisher of source {b.nr}" bind:value={b.publisher} onchange={() => call('article_source_set', { id: a.id, nr: b.nr, title: b.title, publisher: b.publisher })} /></label>
               <p class="muted address">{b.url}{#if !b.text}<br />Not readable for the AI.{/if}</p>
-              <p class="row"><button class="minor" onclick={() => footnote(b.nr)}>Footnote</button><button class="minor" onclick={() => deleteSource(b.nr)}>Remove</button></p>
+              <p class="row"><OpenUrl url={b.url} /><button class="minor" onclick={() => footnote(b.nr)}>Refer to this</button><button class="minor" onclick={() => deleteSource(b.nr)}>Remove</button></p>
             </div>
           {/each}
         </div>
@@ -248,8 +255,8 @@
     <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
     <button class="main" disabled={busy || !a.text.trim() || !summary.trim() || (!sandbox && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
     {#if a.placed[target]}<button onclick={() => call('open_wiki', { title: target, view: true })}>View</button>{/if}
-    {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button>{/if}
-    <span class="muted">Becomes {target}</span>
+    {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button><button title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo('', a.title)}>Link from other articles</button>{/if}
+    <span class="muted">{#if sandbox && !a.account}Log in to publish this in your sandbox.{:else}Becomes {target}{/if}</span>
   </footer>
   </div>
 {:else if !tab.s.id}
@@ -263,19 +270,24 @@
     <p class="muted">You can combine everything afterwards: it comes together in one text.</p>
     {#if list.length}
       <h3>Your drafts</h3>
-      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button> {#if x.placed}<span class="muted">published</span>{/if} <Confirm label="Remove" yes={'Yes, delete'} action={() => dropped(x.id)} /></li>{/each}</ul>
+      <ul class="drafts">{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button><span class="space"></span>{#if x.placed}<span class="muted">published</span>{/if} <Confirm label="Remove" yes={'Yes, delete'} action={() => dropped(x.id)} /></li>{/each}</ul>
     {/if}
+    <Ideas languages={LANGUAGES} drafts={list} disabled={loading} start={begin} />
     <p><button class="link" onclick={() => open('translation')}>Separate translations</button></p>
   </section>
 {/if}
 
 <style>
+  .drafts { list-style: none; margin: 6px 0 0; padding: 0; max-width: 620px; border: 1px solid var(--edge); border-radius: 8px; }
+  .drafts li { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 5px 8px 5px 14px; }
+  .drafts li + li { border-top: 1px solid var(--edge); }
+  .drafts .link { font-weight: 600; overflow-wrap: anywhere; }
+  .drafts .space { flex: 1; }
   .frame { flex: 1; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 380px); border-top: 1px solid var(--edge); }
   .links { display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; overflow-y: auto; }
   .heading { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
   .title { flex: 1 1 240px; font-size: 18px; font-weight: 650; min-width: 0; }
-  .links > textarea { flex: 1; min-height: 240px; margin-top: 10px; padding: 10px 13px; resize: none; }
   iframe { flex: 1; min-height: 300px; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 10px; }
   .proposal { margin-top: 10px; }
   .attention { margin: 8px 0 0; padding-inline-start: 20px; font-size: 13px; color: var(--muted); }

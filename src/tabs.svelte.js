@@ -20,12 +20,15 @@ export function choose(id) { if (id !== tabs.active) { tabs.active = id; say('')
 /** Opens a screen on the wiki of this tab. A new tab always starts on the home wiki. */
 export function open(kind, s = {}, name = NAMES[kind], wiki = kind === 'start' ? '' : tabWiki()) {
   if (HOME_ONLY.includes(kind)) wiki = '';
-  const er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'start') || (kind === 'workbench' && s?.task && t.s.task === s.task) || (['page', 'translation', 'article'].includes(kind) && s?.id && t.s.id === s.id)));
+  let er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'start') || (kind === 'workbench' && s?.task && t.s.task === s.task) || (['page', 'translation', 'article'].includes(kind) && s?.id && t.s.id === s.id)));
+  // A second empty tab of the same kind has no use.
+  if (!er && !Object.keys(s).length) er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && !t.s.id && !t.s.task && !t.s.title);
   if (er) {
     const now = active();
     // New points replace the old ones in a tab that was already open.
     if (s.points) er.s = { ...er.s, points: s.points };
     if (s.help) er.s.help = s.help;
+    if (s.undo) er.s.undo = s.undo;
     choose(er.id);
     if (now?.kind === 'start' && now.id !== er.id) tabs.list = tabs.list.filter((t) => t.id !== now.id);
     return;

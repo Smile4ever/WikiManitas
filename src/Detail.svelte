@@ -1,5 +1,6 @@
 <script>
   import { LOCALE, nl } from './i18n.js';
+  import OpenUrl from './OpenUrl.svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, tick, untrack } from 'svelte';
   import { diff } from './diff.js';
@@ -107,7 +108,7 @@
 
     {#if item.source_url}
       <h3>Source</h3>
-      <p><button class="link" onclick={() => link('source')}>{item.source_title || item.source_url}</button> <span class="muted url">{item.source_url}</span></p>
+      <p><button class="link" onclick={() => link('source')}>{item.source_title || item.source_url}</button> <span class="muted url">{item.source_url}</span> <OpenUrl url={item.source_url} /></p>
       {#if item.source_quote}<blockquote>{item.source_quote}</blockquote>{/if}
       {#if item.source_error}<p class="block caution">Quote not confirmed: {item.source_error}. No footnote was added.</p>
       {:else if item.kind === 'refresh'}<p class="muted">The quote appears literally on this page.</p>{/if}
@@ -129,7 +130,7 @@
     {/if}
     {#if !['published', 'rejected', 'reverted'].includes(item.status)}<button disabled={busy} onclick={reject}>Reject</button>{/if}
     {#if ['rejected', 'trial', 'conflict', 'timeless'].includes(item.status)}<button disabled={busy} onclick={back}>Back to the queue</button>{/if}
-    {#if open}<span class="muted">F1 shows shortcuts</span>{/if}
+    {#if open}<span class="muted keys">F1 shows shortcuts</span>{/if}
   </footer>
 </section>
 

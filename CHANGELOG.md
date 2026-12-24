@@ -3,10 +3,33 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
-## 0.13.0 (not released yet)
+## 0.13.0 (2026-12-24)
 
 ### Added
 
+- An app for Android phones and tablets (`.apk`), with the same parts as on a computer. AI works there with your own Anthropic API key. [What is different on Android](docs/features.md#on-android).
+- The interface in German.
+- A detailed manual in Dutch: [docs/handleiding](docs/handleiding/index.md).
+- Colours in the editor: templates, links, footnotes, headings and comments each have their own. Everything you search for is marked, and so are mistakes in the markup. Turn it off in *Settings*, under General.
+- Read the titles for a list from a text file.
+- Colours and suggestions also in the texts you translate.
+- *History* of a page inside the app (letter H): see what each edit changed, compare a version with your text, undo one edit even when others came after it, or put an older version back in the editor. Nothing is published until you do so.
+- *Edit a single page* lists the pages you published last.
+- An article that can't be assessed can be taken off the list, or started if it doesn't exist yet.
+- *On other pages too*, next to *Replace all*: makes a task for bot edits from what you replaced in one page, with a search for the other pages.
+- Special characters above the text, and in *Check text* the number of words, links, footnotes, images and categories.
+- Six new standard corrections, also in *Clean up markup*: broken web addresses, full Wikipedia addresses, ISBN, `<b>` and `<i>`, character codes such as `&eacute;`, and links with `_` or `%C3%A9`.
+- *Vandalism*: a change that somebody else edited after can be taken out of the newest text in the editor.
+- A dot on the tab of a page with changes you did not publish yet, and a link to the talk page.
+- *Image*, above the text you edit: search Wikimedia Commons, look at the results with author and licence, and insert an image with its caption, or only the file name for an infobox.
+- Buttons for bold, italics and a link above the text.
+- Type `[[` or `{{` and the start of a title in the editor, and the app suggests existing pages, categories or templates. Choose with the arrow keys and Enter or Tab; it also closes the link.
+- *Preview beside the text*, for a single page on a wide screen: it follows while you type.
+- *Find and replace* in the editor can use a regular expression, with $1 for a group, and can be case sensitive.
+- *Log*: see which of your edits somebody else undid, so that you notice when a rule or a bot task does not go down well.
+- *Check text*, above the text you edit: mistakes in the markup while you type (brackets, footnotes, headings, ISBNs, parameters that are given twice), categories, files and templates that do not exist, links to disambiguation pages with the possible meanings, links to missing pages, and pages that are linked more than once. One click shows the place.
+- Bot edits: get the redirects to a page, or the pages that use a file.
+- *Footnote*, above the text you edit: give only the web address, DOI, ISBN or PMID of a source, and the app looks up title, author and date and fills in the citation template of your wiki. A source that is already in the text gets a short reference. Footnotes that are only an address can be completed all at once. Also with Ctrl+Shift+K.
 - The start screen shows what you can continue with: tasks and outdated sentences with proposals to review, and pages, articles and translations you did not publish yet.
 - Welcome screens for language, logging in, AI and test mode.
 - The top of the window shows which account you are logged in with. Add accounts, and switch or log out there.
@@ -22,15 +45,76 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - *Fighting vandalism*: put back a change you marked as all right by mistake.
 - *Fighting vandalism*: see the page as readers see it below the difference.
 - *Fighting vandalism*: edit the page yourself, or let the AI work out its suggestion in the editor. You choose what to apply and publish.
-- *Fighting vandalism*: thank a user for a good edit.
+- *Fighting vandalism*: thank a user for a good edit, or go to the page to ask for a block when more of the user's edits were reverted.
 - *Fighting vandalism*: undo your last revert with one click, or an older one from the *Log*.
 - *Log*: filter by type.
 - Ctrl+S saves your changes in the app, everywhere you edit something: settings, tasks, pages, sentences, articles and translations. It never publishes.
 - Clean-up: even out the spaces in templates with one parameter per line.
+- Wherever the app asks you to check an address, there is a button to open it: messages about dead links, addresses the AI added, and sources in *New article*, *Outdated sentences* and *Wikidata*. For a dead link without an archived version, a second button searches the Internet Archive.
+- An address the AI adds has to exist: the app opens it, and leaves out the edit or the suggested source if there is no page.
+- Points about missing footnotes have a button *Find sources with AI*. The AI searches the web and proposes footnotes; the app checks whether the quote it gives is really on the page, and you decide per footnote.
+- Previews: click a link to open that page in a new tab of the app. Other websites, files and special pages open in your browser.
+- *Ask AI* and the AI instruction in *Bot edits*: ask for an archive link for a source. The AI looks for a copy in the Wayback Machine, and saves the page there if there is none (with your archive.org keys in *Settings*, under *AI*). An archive link that did not come from the Internet Archive is left out.
+- *Assess articles*: mark an article that needs no change as *All right*, in the list or in the editor, and go to the next one. *Undo* puts it back.
 - *New article* and *Translation*: a *View* button opens the page you published.
+- Logging in through the browser (OAuth), on Wikipedia itself, without a bot password. The button appears once WikiManitas is registered with Wikimedia, or when you enter the client ID of your own OAuth app in *Settings*, under *Advanced*. That screen also opens the registration form on Meta-Wiki with most of it filled in.
+- *New article*: look for a subject. See which articles do not exist yet on a wish list, such as your own, search another language for articles that have no Dutch version, or list the missing articles with the most links to them.
+- Differences: click a change to undo only that one, or ↶ to undo a whole line. Click a line number to edit that line.
+- Bot edits: search in the list, remove a title or move it to the front, reverse the order, and replace pages by their talk pages or the other way round.
+- Bot edits: get several categories, templates or users at once with `|` between them.
+- Bot edits: try your rules on a real page before you start, search in the pages to review, and recalculate all proposals at once.
+- Bot edits: put back a proposal you rejected by mistake (Ctrl+Z), and choose from your last reasons for rejecting.
+- Bot edits: *Save automatically* publishes proposals without review, up to the number you set. Pages with a warning, a draft or a choice stay for you. It is not available with the AI or for links to disambiguation pages, and in test mode it publishes nothing.
+- Find and replace: *Estimate risks with AI*, when you ask for it. The rules are tried on up to 20 pages from your list; the AI says per rule what can go wrong, and can propose a safer rule. The app tries its examples and its proposal before it shows them.
+- Bot edits: a mistake in a regular expression is shown while you type.
+- Bot edits: what AutoWikiBrowser could do and WikiManitas could not yet. [Compare the two](docs/features.md#compared-with-autowikibrowser).
+  - Lists from many more sources: all pages, all redirects, protected pages, pages without links to other languages, pages with a page property, disambiguation pages, new files, users, random redirects, titles, the red or blue links on a page, its categories, files and templates, Check Wikipedia, and the links on any web page. More maintenance lists, and lists in several namespaces at once.
+  - Keep or remove the pages in some namespaces, that do not exist or that are redirects; export plain titles or a table; refresh the pages on the wiki.
+  - Thirteen new standard corrections, such as broken links and tags, links of a page to itself, footnotes after the full stop, and categories at the end of the page. The ones that not every wiki wants are not part of *Clean up markup*.
+  - Rules that work after all other steps, `{{subst:}}` for templates, files in a comment, and more words with `%%`, such as `%%key%%` for the sort key.
+  - More reasons to skip a page: only capitals or spaces would change, find and replace did nothing, the page has no links. Conditions can also look at the result.
+  - Create pages that do not exist yet from the text of the task.
+  - *Program*: your own program or script edits each page. WikiManitas never takes a program from a file you import.
+  - Modules for AutoWikiBrowser, in C# or Visual Basic. From an imported file they come in switched off, so that you can read them first.
+  - *Save automatically* waits when Wikipedia cannot be reached, and goes on by itself.
+  - *Database dump*: search by date, size, number of links and words, or find the pages that your task would change.
+  - While reviewing: history, logs, what links here, watch, move, delete and protect, and apply the rules again to your own text.
+  - After saving automatically, the computer can go to sleep or shut down; it stays awake while a task runs (Windows). A sound when a task has finished, if you turn that on.
+  - Start the app with `--task Name`, and `--start` to calculate its proposals.
+  - A task that would skip every page, for example because it has no rules yet, says so before you start.
+- *Discard changes* in a task puts back what you saved last. Changes you did not save are still there when you come back to the task.
+- Protecting a page: choose how long from a list.
+- Backups: every day a copy of your tasks, drafts, log and settings. Put one back, or save one elsewhere, in *Settings*, under *Storage*. When the database is damaged, the app now puts back the last good copy instead of not starting.
+- *Check text* points out what is worth a look in an article: links to user pages, links in headings, footnotes that are only an address, and more.
+- Buttons for strikethrough and lists above the text, and your own saved pieces of text.
+- Titles are suggested while you type.
+- *Fighting vandalism*: see who made the change: the age of the account, a block, how many recent edits were reverted, and the last subjects on the talk page.
+- *Assess articles*: go through the list with the keyboard: arrows, O for all right and B to improve.
+- *Outdated sentences*: a link to change the categories it searches.
+- *Wikidata*: Enter saves the line and goes to the next one.
+- Editors: jump to a section of the text.
+- *Link from other articles*, on a page or after publishing a new article: finds articles that mention the title without a link, and makes a task that links the first mention. You check each edit.
+- Somebody edited the page while you were working on it? If that was in another place, both edits are put together and you check the result. That also happens when you open an unfinished page again.
+- A button in the header when there is a new message on your own talk page.
+- Editing one page: put the name of the section you changed in front of the summary, as Wikipedia does.
+- *Assess articles*: read the article itself below its points.
+- *Assess articles*: a point for articles that no other article links to, with a button to do something about it.
+- *Continue to reviewing* calculates the first proposals right away, and the next round starts by itself after your last proposal, unless the task uses the AI.
+- Rules: *Only the first hit*, and `*` for any template.
+- Import of a whole AWB settings file: also advanced rules with their conditions, categories, files, text to add, skips, the summary and the list of pages. *Import* above the list of tasks makes a new task from it, or from a text file with titles.
+- *Go to* (Ctrl+P): type a few letters to jump to a tab, a part of the app, a task, unfinished work, a setting or a page of the wiki.
+- Tabs: with many tabs, a list of all of them that you can search. The mouse wheel moves the row of tabs.
+- The start screen opens a page directly when you type its title.
+- Ctrl+B, Ctrl+I and Ctrl+K make the selected text bold, italic or a link.
+- *Settings*, under *Publish*: choose whether pages you edit are added to your watchlist.
+- When a long job is done while you work in another program, the button in the taskbar asks for attention.
 
 ### Changed
 
+- Find and replace, spelling lists and database dumps are many times faster with a lot of rules or long pages.
+- A narrow window shows the list above the page instead of next to it.
+- Bot edits: the sources for a list are grouped, and a click on a status such as *Skipped* shows those pages.
+- Edit summaries no longer end with "(AI-voorstel, nagekeken door mens)" or "(AI-assisted, reviewed by a human)", also for proposals that were still open.
 - Bot edits: removing a task keeps what you published with it in the *Log*, where you can still revert it. It used to disappear with the task.
 - F5 or Ctrl+R refreshes the tab. In *Bot edits*, F5 still calculates proposals.
 - Messages and progress are now at the bottom of the window, so there is no empty line at the top any more. Errors get a coloured background.
@@ -48,9 +132,27 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - *Assess articles*: once there are results, the form to choose articles folds away, and the list shows how many points are still open.
 - Article links in *Wikidata* open the article instead of its history.
 - *Outdated sentences*: an empty list has a button for the next step.
+- *Fighting vandalism* shows changes as soon as their risk scores arrive, instead of waiting for all of them.
+- Where you choose the pages of a bot task, only tasks with pages waiting are listed, with their number.
+- Bot edits: in the steps *List* and *Edits*, parts you don't use are folded, and you see at a glance which ones are in use.
+- *Settings*: *Save* only works when something changed.
+- Opening a part for which you already have an empty tab goes to that tab.
 
 ### Fixed
 
+- Bot edits react faster with lists of thousands of pages.
+- `%%title%%` in a regular expression is taken literally, also for a title such as *C++ (language)*, and works in the conditions of a task too.
+- Standard corrections leave `<code>`, music scores, maps and chemical formulas alone.
+- A laptop that sleeps as soon as its screen goes off stays awake while a task runs (Windows).
+- Security: what you send to a wiki, such as a password, no longer follows a redirect to another site; a web address from an article or the AI can no longer lead to your own network by a trick with its name; the window never opens a website by itself. A program is not started with a page title that a command line could run as a command. How to report a problem: [SECURITY.md](SECURITY.md).
+- What you typed in the editor is saved in the app before it is published, so nothing is lost when publishing fails.
+- In Dutch, messages about one thing no longer use the plural, as in "1 pagina's bekeken".
+- Without an internet connection the app says so in plain words, and a bot task stops instead of marking its pages as failed.
+- Differences compare a changed paragraph with its earlier version, also when a line was added above it.
+- *Show* and searching in a long text now scroll to the right place, also with long paragraphs.
+- No more warning about a missing footnote when you removed it yourself. You still get it when the app or the AI removed one.
+- On the Dutch Wikipedia, disambiguation pages (with `{{dp}}`) are skipped in *Bot edits*, *Find dead links*, *Assess articles* and *Outdated sentences*. For a bot task you can turn this off under the pages to skip.
+- Dead links: sites that refused the connection because of the name the app used are now checked. They were reported as "Not responding" while they worked.
 - Previews look like the article on Wikipedia, with its images, infoboxes and colours. Most images were missing.
 - Settings you changed but didn't save are still there when you come back from another tab, until you close the app.
 - A double click no longer confirms reverting, deleting a task, starting over, logging out, deleting a draft or translation, clearing a section, accepting an AI proposal over your later changes, or making a new Wikidata item.

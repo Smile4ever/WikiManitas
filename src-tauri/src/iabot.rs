@@ -2,7 +2,9 @@
 //! with a Wikimedia login; so the app fills in the titles and the user clicks.
 use crate::{wiki::Wiki, Res, AppState};
 use serde::{Deserialize, Serialize};
-use tauri::{webview::PageLoadEvent, AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State};
+#[cfg(desktop)]
+use tauri::{webview::PageLoadEvent, WebviewUrl, WebviewWindowBuilder};
 use url::Url;
 
 const KEY: &str = "iabot_base";
@@ -74,7 +76,8 @@ pub async fn iabot_open(app: AppHandle, s: State<'_, AppState>, wiki: String, te
     }
     let start: Vec<Base> = titles.iter().map(|t| Base { title: t.clone(), rev: revs[t].0 }).collect();
     s.db().set_value(&key(&i), &serde_json::to_string(&start).map_err(|e| e.to_string())?)?;
-    if browser {
+    // Android has one window.
+    if browser || cfg!(mobile) {
         use tauri_plugin_opener::OpenerExt;
         app.opener().open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())?;
         return Ok(if titles.len() > 1 { "IABot is open in your browser. Paste the titles in the text field there.".into() } else { "IABot is open in your browser. Start the analysis there.".into() });
@@ -85,6 +88,10 @@ pub async fn iabot_open(app: AppHandle, s: State<'_, AppState>, wiki: String, te
         let _ = v.set_focus();
         return Ok("IABot is open in a separate window.".into());
     }
+    #[cfg(mobile)]
+    return Err("This does not work on this computer.".into());
+    #[cfg(desktop)]
+    {
     let (app2, base2) = (app.clone(), base.clone());
     // This window is not in capabilities, so the website cannot run commands of the app.
     WebviewWindowBuilder::new(&app, "iabot", WebviewUrl::External(u)).title("IABot").inner_size(1000.0, 760.0)
@@ -115,6 +122,7 @@ pub async fn iabot_open(app: AppHandle, s: State<'_, AppState>, wiki: String, te
         })
         .build().map_err(|e| format!("IABot's window could not open: {e}"))?;
     Ok("IABot is open in a separate window.".into())
+    }
 }
 
 /// Which pages changed since IABot was started?

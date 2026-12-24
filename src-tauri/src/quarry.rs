@@ -10,7 +10,9 @@ use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
-use tauri::{webview::PageLoadEvent, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, State};
+#[cfg(desktop)]
+use tauri::{webview::PageLoadEvent, Emitter, WebviewUrl, WebviewWindowBuilder};
 use url::Url;
 
 /// A result: the latest of a query, or one particular run, and which of its tables.
@@ -148,6 +150,10 @@ pub async fn quarry_run(app: AppHandle, s: State<'_, AppState>, source: String, 
         let _ = v.set_focus();
         return Ok(OPEN.into());
     }
+    #[cfg(mobile)]
+    return Err("This does not work on this computer.".into());
+    #[cfg(desktop)]
+    {
     let (app2, base2) = (app.clone(), base.clone());
     // Asking the window for its address inside the title event would block it, so remember it while loading.
     let here = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -188,6 +194,7 @@ pub async fn quarry_run(app: AppHandle, s: State<'_, AppState>, source: String, 
         })
         .build().map_err(|e| format!("Quarry's window could not open: {e}"))?;
     Ok(OPEN.into())
+    }
 }
 
 const PAGE: [&str; 6] = ["page_title", "titel", "title", "pagina", "page", "artikel"];

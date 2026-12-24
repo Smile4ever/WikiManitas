@@ -393,12 +393,19 @@ pub async fn article_chat(app: AppHandle, s: State<'_, AppState>, id: i64, quest
         }
     }
     let found: Vec<&Value> = o["sources"].as_array().into_iter().flatten().filter(|b| b["url"].as_str().is_some_and(|u| u.starts_with("http") && !sources.iter().any(|x| x.url == u))).take(10).collect();
-    let answer = o["answer"].as_str().unwrap_or("").trim();
+    // A source the AI suggests has to exist.
+    let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+    let missing = crate::links::missing(found.iter().filter_map(|b| b["url"].as_str().map(String::from)).collect(), local).await;
+    let found: Vec<&Value> = found.into_iter().filter(|b| !missing.iter().any(|u| b["url"] == u.as_str())).collect();
+    let mut answer = o["answer"].as_str().unwrap_or("").trim().to_string();
+    if !missing.is_empty() {
+        answer = format!("{answer}\n\nWeggelaten, want de app vond er geen pagina: {}", missing.join(", ")).trim().to_string();
+    }
     let mut db = s.db();
     let tx = db.0.transaction().map_err(f)?;
     tx.execute("INSERT INTO message(article,role,text) VALUES(?1,'me',?2)", params![id, question]).map_err(f)?;
     tx.execute("INSERT INTO message(article,role,text,proposal,base,status,notes,sources) VALUES(?1,'ai',?2,?3,?4,?5,?6,?7)",
-        params![id, if answer.is_empty() { "I have made a proposal." } else { answer }, proposal, if proposal.is_empty() { "" } else { &text }, if proposal.is_empty() { "" } else { "open" }, json!(m).to_string(), json!(found).to_string()]).map_err(f)?;
+        params![id, if answer.is_empty() { "I have made a proposal." } else { &answer }, proposal, if proposal.is_empty() { "" } else { &text }, if proposal.is_empty() { "" } else { "open" }, json!(m).to_string(), json!(found).to_string()]).map_err(f)?;
     tx.commit().map_err(f)
 }
 /// Accepts a proposal or puts it aside. Only a click by the user changes the text.

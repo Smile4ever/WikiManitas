@@ -1,5 +1,6 @@
 <script>
   import { untrack } from 'svelte';
+  import OpenUrl from './OpenUrl.svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { call, shared, say } from './shared.svelte.js';
   import { tm } from './i18n.js';
@@ -44,7 +45,7 @@
     <label>Source<select bind:value={choice}><option value="">{e.source_needed ? 'Choose a source' : 'No source'}</option>{#each list as b}<option value={b.url}>{b.title || b.url}</option>{/each}<option value="+">Other address</option></select></label>
     {#if choice === '+'}<label>Address of a source<input type="url" bind:value={own.url} required /></label><label>Title<input bind:value={own.title} /></label>
     {:else if choice}<p class="muted address">{choice}</p>{/if}
-    <p class="muted">Check for yourself that the source states this value. Wikidata will then show it in every language.</p>
+    <p class="muted">Check for yourself that the source states this value. Wikidata will then show it in every language.{#if choice} <OpenUrl url={choice === '+' ? own.url.trim() : choice} />{/if}</p>
     {#if clash}<p class="block caution" role="alert" {@attach (n) => n.closest('form').scrollIntoView({ block: 'end' })}>{tm(clash)}</p>{#if e.datatype === 'quantity' && when.trim()}<label class="checkrow"><input type="checkbox" bind:checked={priority} /> This is the current value: give it priority</label>{/if}{/if}
     <p class="row">
       {#if clash}<button type="button" class="main" disabled={busy} onclick={() => addNew(true)}>Add anyway</button>

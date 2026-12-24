@@ -4,6 +4,7 @@ use crate::scan;
 use crate::proposal::date_nl;
 use regex::Regex;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::LazyLock;
 use std::time::Duration;
 use url::Url;
@@ -12,6 +13,12 @@ static PLAIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[(https?://[^\s\[
 static REFURL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(<ref[^>/]*>\s*)(https?://[^\s\[\]<>|{}]+)(\s*</ref\s*>)").unwrap());
 
 static START: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\{\{\s*(?:citeer|cite)[ _]web\s*\|").unwrap());
+
+const ARCHIVES: [&str; 4] = ["web.archive.org", "archive.is", "archive.today", "archive.ph"];
+/// Whether an address itself is at a web archive.
+pub fn is_archive(url: &str) -> bool {
+    Url::parse(url).is_ok_and(|u| u.host_str().is_some_and(|h| ARCHIVES.contains(&h.trim_start_matches("www."))))
+}
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct Sourcelink {
@@ -34,20 +41,25 @@ pub enum Kind {
 /// Links outside templates: between square brackets, or as the only content of a footnote.
 pub fn locate_plain(text: &str) -> Vec<Sourcelink> {
     let m = scan::edit_mask(text, false);
-    let templates: Vec<_> = crate::templates::every(text).into_iter().map(|s| s.begin..s.end).collect();
+    let mut templates: Vec<std::ops::Range<usize>> = vec![];
+    // Only the outermost ones, so that they can be searched by position.
+    for s in crate::templates::every(text) {
+        if templates.last().is_none_or(|o| s.begin >= o.end) { templates.push(s.begin..s.end) }
+    }
+    let within = |at: usize| templates.get(templates.partition_point(|s| s.end <= at)).is_some_and(|s| s.contains(&at));
     let mut v: Vec<Sourcelink> = PLAIN.captures_iter(text).map(|c| {
         let g = c.get(0).unwrap();
         Sourcelink { begin: g.start(), end: g.end(), url: c[1].into(), accessed: c.get(2).map_or("", |x| x.as_str()).into(), kind: Kind::Brackets }
     }).chain(REFURL.captures_iter(text).map(|c| {
         let g = c.get(2).unwrap();
         Sourcelink { begin: g.start(), end: g.end(), url: g.as_str().into(), accessed: String::new(), kind: Kind::Address }
-    })).filter(|l| !m[l.begin] && !templates.iter().any(|s| s.contains(&l.begin)) && !["web.archive.org", "archive.is", "archive.today", "archive.ph"].iter().any(|a| l.url.contains(a))).collect();
+    })).filter(|l| !m[l.begin] && !within(l.begin) && !ARCHIVES.iter().any(|a| l.url.contains(a))).collect();
     v.sort_by_key(|l| l.begin);
     v
 }
 
 /// A deep address that ends at the home page or an error page has usually disappeared.
-fn silently_gone(from: &str, to: &str) -> bool {
+pub(crate) fn silently_gone(from: &str, to: &str) -> bool {
     let (Ok(a), Ok(b)) = (Url::parse(from), Url::parse(to)) else { return false };
     let deep = |u: &Url| u.path().trim_matches('/').split('/').filter(|s| !s.is_empty()).count();
     // /nl or /home/ count as a home page too.
@@ -89,19 +101,18 @@ fn parameters(s: &str) -> Vec<(String, String)> {
 pub fn locate(text: &str) -> Vec<Sourcelink> {
     let m = scan::edit_mask(text, false);
     let mut out = vec![];
+    // Where each {{ is closed, in one pass: otherwise every one that is not closed costs the whole text.
+    let (b, mut open, mut ends, mut i) = (text.as_bytes(), vec![], HashMap::new(), 0);
+    while i + 1 < b.len() {
+        match &b[i..i + 2] {
+            b"{{" => { open.push(i); i += 2 }
+            b"}}" => { i += 2; if let Some(s) = open.pop() { ends.insert(s, i); } }
+            _ => i += 1,
+        }
+    }
     for g in START.find_iter(text).filter(|g| !m[g.start()]) {
-        let (b, mut deep, mut i) = (text.as_bytes(), 0, g.start());
-        let end = loop {
-            if i + 1 >= b.len() {
-                break None;
-            }
-            match &b[i..i + 2] {
-                b"{{" => { deep += 1; i += 2 }
-                b"}}" => { deep -= 1; i += 2; if deep == 0 { break Some(i) } }
-                _ => i += 1,
-            }
-        };
-        let Some(end) = end else { continue };
+        // With {{{ the first two count as the brackets.
+        let Some(end) = ends.get(&g.start()).or_else(|| ends.get(&g.start().checked_sub(1)?)).copied() else { continue };
         let p = parameters(&text[g.end()..end - 2]);
         let fetch = |names: &[&str]| p.iter().find(|(k, w)| names.contains(&k.as_str()) && !w.is_empty()).map(|x| x.1.clone());
         let Some(url) = fetch(&["url"]).filter(|u| u.starts_with("http")) else { continue };
@@ -123,7 +134,7 @@ pub fn with_archive(template: &str, archive: &str, date: &str) -> String {
 }
 
 /// Ok(None) if there is no archived version, Err if the Internet Archive could not tell.
-async fn archive(http: &reqwest::Client, url: &str, year: Option<&str>, infull: bool) -> Result<Option<(String, String)>, ()> {
+pub(crate) async fn archive(http: &reqwest::Client, url: &str, year: Option<&str>, infull: bool) -> Result<Option<(String, String)>, ()> {
     let base = if cfg!(debug_assertions) { std::env::var("WIKIMANITAS_ARCHIVE").ok() } else { None }.unwrap_or("https://archive.org/wayback/available".into());
     let mut q = vec![("url", url)];
     q.extend(year.map(|j| ("timestamp", j)));
@@ -144,6 +155,35 @@ fn closest(s: &Value, infull: bool) -> Option<(String, String)> {
     }
     let d = chrono::NaiveDate::parse_from_str(&ts[..8], "%Y%m%d").ok()?;
     Some((s["url"].as_str()?.replacen("http://", "https://", 1), if infull { date_nl(d) } else { d.to_string() }))
+}
+
+/// Whether there really is a page at an address the AI gave. If the site refuses or does not answer, an archived copy is the proof.
+async fn exists(http: &reqwest::Client, url: &str, local: bool) -> bool {
+    match source::condition(url, local).await {
+        Ok(c) if c.for_sale => false,
+        Ok(c) if (200..300).contains(&c.status) => !silently_gone(url, &c.to),
+        // These say something about the visitor or the moment, not about the page.
+        Ok(c) if !matches!(c.status, 401 | 403 | 405 | 406 | 408 | 429 | 500..=599) => false,
+        _ => matches!(archive(http, url, None, false).await, Ok(Some(_))),
+    }
+}
+/// The addresses for which the app found no page.
+pub async fn missing(urls: Vec<String>, local: bool) -> Vec<String> {
+    let Ok(http) = reqwest::Client::builder().timeout(Duration::from_secs(25)).user_agent("WikiManitas link maintenance (nlwiki)").build() else { return urls };
+    let slot = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
+    let mut tasks = tokio::task::JoinSet::new();
+    for url in urls.iter().cloned() {
+        let (http, slot) = (http.clone(), slot.clone());
+        tasks.spawn(async move {
+            let _p = slot.acquire_owned().await;
+            exists(&http, &url, local).await.then_some(url)
+        });
+    }
+    let mut found = std::collections::HashSet::new();
+    while let Some(r) = tasks.join_next().await {
+        found.extend(r.ok().flatten());
+    }
+    urls.into_iter().filter(|u| !found.contains(u)).collect()
 }
 
 /// Returns the new text, the number of repaired links and notes.
@@ -251,6 +291,23 @@ mod tests {
         assert_eq!(snapshot(&json!({"message": "busy"}), false), Err(()));
         let v = json!({"archived_snapshots": {"closest": {"available": true, "status": "200", "timestamp": "20090601120000", "url": "http://w/1"}}});
         assert_eq!(snapshot(&v, false), Ok(Some(("https://w/1".into(), "2009-06-01".into()))));
+    }
+    #[tokio::test]
+    async fn finds_addresses_without_a_page() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let s = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", s.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut c, _)) = s.accept().await {
+                let mut b = [0; 2048];
+                let n = c.read(&mut b).await.unwrap_or(0);
+                let path = String::from_utf8_lossy(&b[..n]).split(' ').nth(1).unwrap_or("").to_string();
+                let head = match path.as_str() { "/nieuws/echt" | "/" => "200 OK", "/nieuws/weg" => "302 Found\r\nlocation: /", _ => "404 Not Found" };
+                let _ = c.write_all(format!("HTTP/1.1 {head}\r\ncontent-type: text/html\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok").as_bytes()).await;
+            }
+        });
+        let u = |p: &str| format!("{base}{p}");
+        assert_eq!(missing(vec![u("/nieuws/echt"), u("/nieuws/verzonnen"), u("/nieuws/weg")], true).await, [u("/nieuws/verzonnen"), u("/nieuws/weg")]);
     }
     #[test]
     fn version_from_then() {

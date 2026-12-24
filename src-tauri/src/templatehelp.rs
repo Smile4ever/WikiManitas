@@ -186,6 +186,14 @@ pub async fn template_find(s: State<'_, AppState>, wiki: String, text: String) -
     let v = Wiki::new(&i.api_url, &i.user)?.query(&[("action", "query"), ("list", "prefixsearch"), ("pssearch", text.trim()), ("psnamespace", "10"), ("pslimit", "12")]).await?;
     Ok(v["query"]["prefixsearch"].as_array().into_iter().flatten().filter_map(|r| r["title"].as_str()?.split_once(':').map(|x| x.1.to_string())).filter(|t| !t.ends_with("/doc")).collect())
 }
+/// Titles that start with what somebody types. In a namespace other than articles, without its name.
+#[tauri::command]
+pub async fn title_find(s: State<'_, AppState>, wiki: String, text: String, space: u32) -> Res<Vec<String>> {
+    let i = s.db().settings()?.for_wiki(&wiki)?;
+    let v = Wiki::new(&i.api_url, &i.user)?.query(&[("action", "query"), ("list", "prefixsearch"), ("pssearch", text.trim()), ("psnamespace", &space.to_string()), ("pslimit", "12")]).await?;
+    Ok(v["query"]["prefixsearch"].as_array().into_iter().flatten().filter_map(|r| r["title"].as_str())
+        .map(|t| if space == 0 { t } else { t.split_once(':').map_or(t, |x| x.1) }.to_string()).filter(|t| space != 10 || !t.ends_with("/doc")).collect())
+}
 #[tauri::command]
 pub async fn template_info(s: State<'_, AppState>, wiki: String, name: String) -> Res<Info> {
     let i = s.db().settings()?.for_wiki(&wiki)?;

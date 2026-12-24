@@ -25,6 +25,8 @@ pub struct Settings {
     pub mainuser: String,
     /// Login names of all accounts you logged in with. The passwords are in the keychain.
     pub accounts: Vec<String>,
+    /// Client ID of your own OAuth app on Meta-Wiki; empty uses that of WikiManitas.
+    pub oauth_client: String,
     /// The welcome screens have been completed.
     pub welcomed: bool,
     /// In memory only: these settings apply to the main account.
@@ -46,10 +48,14 @@ pub struct Settings {
     pub testmode: bool,
     /// Minimum number of seconds between two saved edits.
     pub pause: u64,
+    /// What happens to your watchlist when you save: "preferences", "nochange" or "watch".
+    pub watch: String,
     /// Stop saving when there is a new message on the account's talk page.
     pub stopswitch: bool,
     /// Single letters as shortcuts while reviewing.
     pub letters: bool,
+    /// Colours for templates, links and footnotes in wikitext.
+    pub colours: bool,
     /// Show the tabs in a column at the side instead of in a row at the top.
     pub vertical_tabs: bool,
     pub dump_path: String,
@@ -81,6 +87,8 @@ impl Default for Settings {
             botflag: false,
             mainuser: String::new(),
             accounts: vec![],
+            oauth_client: String::new(),
+            watch: "preferences".into(),
             welcomed: false,
             main: false,
             wikidata_query: "https://query.wikidata.org/sparql".into(),
@@ -93,6 +101,7 @@ impl Default for Settings {
             pause: 5,
             stopswitch: true,
             letters: true,
+            colours: true,
             vertical_tabs: false,
             dump_path: String::new(),
             price_in: 0.0,
@@ -255,7 +264,7 @@ impl Db {
             return Err("This database was made by a newer version of WikiManitas. Install that version again.".into());
         }
         c.execute_batch(
-            "PRAGMA journal_mode=WAL;
+            "PRAGMA trusted_schema=OFF; PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS item(
                id INTEGER PRIMARY KEY, page_id INTEGER NOT NULL, title TEXT NOT NULL, category TEXT NOT NULL,
                sentence TEXT NOT NULL, paragraph TEXT NOT NULL, signal TEXT NOT NULL, anchor TEXT NOT NULL, score INTEGER NOT NULL,
@@ -274,6 +283,7 @@ impl Db {
                new_revision INTEGER, changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                dp TEXT NOT NULL DEFAULT '[]', sequence INTEGER NOT NULL DEFAULT 0, causes TEXT NOT NULL DEFAULT '[]', adjusted INTEGER NOT NULL DEFAULT 0, computed TEXT NOT NULL DEFAULT '', reject_reason TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '', source_row TEXT NOT NULL DEFAULT '', problem_note TEXT NOT NULL DEFAULT '', from_list INTEGER NOT NULL DEFAULT 0, is_list INTEGER NOT NULL DEFAULT 0, UNIQUE(task_id, title));
              CREATE INDEX IF NOT EXISTS page_status ON page(task_id, status, id);
+             CREATE INDEX IF NOT EXISTS page_order ON page(task_id, sequence, id);
              CREATE TABLE IF NOT EXISTS usage(day TEXT NOT NULL DEFAULT (date('now','localtime')), route TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, find INTEGER NOT NULL, cost REAL NOT NULL);
              CREATE TABLE IF NOT EXISTS typolist(title TEXT PRIMARY KEY, rules TEXT NOT NULL, count INTEGER NOT NULL, refreshed TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS translation(id INTEGER PRIMARY KEY, language TEXT NOT NULL, source TEXT NOT NULL, rev INTEGER NOT NULL, title TEXT NOT NULL, existing TEXT NOT NULL DEFAULT '', wikidata TEXT NOT NULL DEFAULT '', losses TEXT NOT NULL DEFAULT '{}', categories TEXT NOT NULL DEFAULT '[]', placed TEXT NOT NULL DEFAULT '{}',
@@ -293,6 +303,12 @@ impl Db {
         // 2: the values of a Quarry result per page.
         if v == 1 {
             c.execute_batch("ALTER TABLE page ADD COLUMN source_row TEXT NOT NULL DEFAULT ''").map_err(f)?;
+        }
+        // Older versions ended summaries with a mention of the AI; proposals that are still open lose it.
+        for (table, open) in [("page", "'ready','trial','saving'"), ("item", "'proposal','doubt','trial','conflict'")] {
+            for m in [" (AI-voorstel, nagekeken door mens)", " (AI-assisted, reviewed by a human)"] {
+                c.execute(&format!("UPDATE {table} SET summary=replace(summary,?1,''),draft=replace(draft,?1,'') WHERE status IN ({open}) AND (instr(summary,?1)>0 OR instr(draft,?1)>0)"), [m]).map_err(f)?;
+            }
         }
         c.pragma_update(None, "user_version", SCHEMA).map_err(f)?;
         Ok(Self(c))
@@ -382,10 +398,10 @@ mod wikitests {
         let d = Db::open(&path).unwrap();
         assert_eq!(d.value("a").unwrap().as_deref(), Some("b"));
         // A database of version 1 gets the new column and keeps its pages.
-        d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; INSERT INTO page(task_id,title) VALUES(1,'Gent'); PRAGMA user_version=1").unwrap();
+        d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
         drop(d);
         let d = Db::open(&path).unwrap();
-        assert_eq!(d.0.query_row("SELECT title||source_row FROM page", [], |r| r.get::<_, String>(0)).unwrap(), "Gent");
+        assert_eq!(d.0.query_row("SELECT title||source_row||summary FROM page", [], |r| r.get::<_, String>(0)).unwrap(), "Gentx");
         d.0.pragma_update(None, "user_version", SCHEMA + 1).unwrap();
         drop(d);
         assert!(Db::open(&path).err().unwrap().contains("newer version"));

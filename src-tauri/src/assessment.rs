@@ -129,7 +129,7 @@ pub fn measure(title: &str, t: &str, words: &[String], year: i32, wikidata: bool
     }
     static SNAPSHOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\[\[\s*(?:bestand|file|afbeelding|image)\s*:|<gallery|\|\s*(?:afbeelding|image|foto|logo|kaart)\w*\s*=\s*[^\s|}]").unwrap());
     if !SNAPSHOT.is_match(t) {
-        v.push(Point { help: "wikidata".into(), ..point("addition", 1, "There is no image in it.".into()) });
+        v.push(Point { help: "image".into(), ..point("addition", 1, "There is no image in it.".into()) });
     }
     if !sj.iter().any(|s| { let n = s.name.to_lowercase(); n.contains("infobox") || n.starts_with("taxobox") }) {
         v.push(Point { help: "template".into(), ..point("addition", 1, "There is no infobox in it. Not every subject needs one.".into()) });
@@ -164,6 +164,7 @@ pub async fn assess(app: AppHandle, s: State<'_, AppState>, titles: String, dead
     use chrono::Datelike;
     let _busy = s.start()?;
     let i = s.db().settings()?;
+    let nlwiki = i.real_host() == "nl.wikipedia.org";
     let mut seen = std::collections::HashSet::new();
     let titles: Vec<String> = workbench::titles_from(&titles).into_iter().filter(|t| seen.insert(t.clone())).take(MAX).collect();
     if titles.is_empty() {
@@ -177,12 +178,18 @@ pub async fn assess(app: AppHandle, s: State<'_, AppState>, titles: String, dead
         report(&app, "Checking articles".into(), k * 50, titles.len());
         let p: std::collections::HashMap<String, _> = w.pages(part).await?.into_iter().collect();
         let ids = w.wikidata_ids(part).await?;
+        let orphans = w.orphans(&p.values().map(|p| p.title.clone()).collect::<Vec<_>>()).await.unwrap_or_default();
         for (n, t) in part.iter().enumerate() {
             if s.stop.load(SeqCst) { break; }
             let empty = |reason: &str| Reviewed { title: t.clone(), points: vec![], reason: reason.into() };
             let Some(p) = p.get(t) else { out.push(empty("Page does not exist")); continue };
             if scan::is_redirect(&p.text) { out.push(empty("Redirect")); continue }
+            if nlwiki && templates::is_disambiguation(&p.text) { out.push(empty("Disambiguation page")); continue }
             let mut points = measure(&p.title, &p.text, &i.words, year, ids.contains_key(t));
+            if orphans.contains(&p.title) {
+                points.push(Point { kind: "addition".into(), text: "No other article links to this one.".into(), help: "incoming".into(), weight: 2, ..Default::default() });
+                points.sort_by_key(|p| std::cmp::Reverse(p.weight));
+            }
             if dead_links {
                 report(&app, format!("Checking links: {t}"), k * 50 + n, titles.len());
                 let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();

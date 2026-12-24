@@ -1,0 +1,88 @@
+//! Keeps the computer awake while a task runs, and can put it to sleep or shut it down afterwards.
+use crate::{AppState, Res};
+use std::sync::atomic::Ordering::SeqCst;
+use std::time::Duration;
+use tauri::{AppHandle, Manager};
+
+#[cfg(windows)]
+fn awake(on: bool) {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetThreadExecutionState(flags: u32) -> u32;
+    }
+    // ES_CONTINUOUS, with ES_SYSTEM_REQUIRED as long as it runs. Without the first, a laptop with modern standby
+    // sleeps as soon as the screen goes off. The screen itself may go off. This belongs to the thread that asks it.
+    unsafe { SetThreadExecutionState(if on { 0x8000_0001 } else { 0x8000_0000 }) };
+}
+#[cfg(not(windows))]
+fn awake(_: bool) {}
+
+pub fn watch(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut before = false;
+        loop {
+            let now = app.state::<AppState>().busy.load(SeqCst);
+            if now != before { awake(now); }
+            before = now;
+            std::thread::sleep(Duration::from_secs(5));
+        }
+    });
+}
+
+fn program(what: &str, system: &str) -> Option<(&'static str, &'static [&'static str])> {
+    Some(match (what, system) {
+        ("sleep", "windows") => ("rundll32.exe", &["powrprof.dll,SetSuspendState", "0,1,0"]),
+        ("shutdown", "windows") => ("shutdown.exe", &["/s", "/t", "5"]),
+        ("sleep", "macos") => ("pmset", &["sleepnow"]),
+        ("shutdown", "macos") => ("osascript", &["-e", "tell application \"System Events\" to shut down"]),
+        ("sleep", "linux") => ("systemctl", &["suspend"]),
+        ("shutdown", "linux") => ("systemctl", &["poweroff"]),
+        _ => return None,
+    })
+}
+/// The screen counts down first, so that you can still cancel.
+#[tauri::command(async)]
+pub fn computer_off(what: String) -> Res<String> {
+    let (p, args) = program(&what, std::env::consts::OS).ok_or("This does not work on this computer.")?;
+    // A test must never switch off the computer it runs on.
+    if cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some() {
+        return Ok(format!("Test: {p}"));
+    }
+    // The one of Windows itself, and not a file with the same name somewhere else.
+    let own = std::env::var_os("SystemRoot").map(|r| std::path::Path::new(&r).join("System32").join(p)).filter(|x| cfg!(windows) && x.is_file());
+    std::process::Command::new(own.unwrap_or_else(|| p.into())).args(args).spawn().map_err(|e| e.to_string())?;
+    Ok(String::new())
+}
+
+/// "--task Name" opens that task, "--start" also calculates proposals. For a shortcut or a planned start.
+fn asked(args: &[String]) -> Option<(String, bool)> {
+    let n = args.iter().position(|a| a == "--task")?;
+    Some((args.get(n + 1)?.trim().to_string(), args.iter().any(|a| a == "--start")))
+}
+#[tauri::command]
+pub fn startup(s: tauri::State<AppState>) -> Res<Option<(i64, String, String, bool)>> {
+    // The window can load again, for instance in another language.
+    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if DONE.swap(true, SeqCst) { return Ok(None); }
+    let Some((name, start)) = asked(&std::env::args().skip(1).collect::<Vec<_>>()) else { return Ok(None) };
+    let db = s.db();
+    let here = db.settings()?.host();
+    let mut q = db.0.prepare("SELECT id,name,wiki FROM task WHERE single=0 AND lower(name)=lower(?1) ORDER BY id DESC").map_err(|e| e.to_string())?;
+    let found = q.query_map([&name], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?))).map_err(|e| e.to_string())?.next();
+    match found {
+        Some(Ok((id, name, wiki))) => Ok(Some((id, name, if wiki == here { String::new() } else { wiki }, start))),
+        _ => Err(format!("There is no task called {name}.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn arguments_and_programs() {
+        let a = |x: &[&str]| asked(&x.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        assert_eq!(a(&["--start", "--task", "Mijn taak"]), Some(("Mijn taak".into(), true)));
+        assert_eq!((a(&["--task"]), a(&["x"])), (None, None));
+        for os in ["windows", "macos", "linux"] { assert!(program("sleep", os).is_some() && program("shutdown", os).is_some() && program("x", os).is_none()); }
+    }
+}

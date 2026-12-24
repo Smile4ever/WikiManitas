@@ -2,6 +2,7 @@
 use crate::ai::Verdict;
 use chrono::{Datelike, NaiveDate};
 use regex::Regex;
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+(?:[.,]\d+)*").unwrap());
@@ -27,7 +28,8 @@ pub fn footnote(o: &Verdict, today: NaiveDate) -> String {
 pub fn checks(old: &str, updated: &str, quote: &str, added: Option<&str>, refresh: bool) -> Vec<String> {
     let mut w = vec![];
     let refs: Vec<&str> = REF.find_iter(old).map(|m| m.as_str()).collect();
-    if refs.iter().any(|r| !updated.contains(r)) {
+    let same: HashSet<&str> = REF.find_iter(updated).map(|m| m.as_str()).collect();
+    if refs.iter().any(|r| !same.contains(r) && !updated.contains(r)) {
         w.push("An existing footnote disappeared or changed.".into());
     } else if refresh && !refs.is_empty() {
         w.push("The old footnote is still there. Check whether it supports the new sentence.".into());
@@ -35,7 +37,7 @@ pub fn checks(old: &str, updated: &str, quote: &str, added: Option<&str>, refres
     let plain = |s: &str| REF.replace_all(s, "").into_owned();
     let (o, n) = (plain(old), plain(updated));
     let known = format!("{o} {quote} {}", added.map_or("", |t| t.get(..4).unwrap_or("")));
-    let known: Vec<&str> = NUMBER.find_iter(&known).map(|m| m.as_str()).collect();
+    let known: HashSet<&str> = NUMBER.find_iter(&known).map(|m| m.as_str()).collect();
     let mut foreign: Vec<&str> = NUMBER.find_iter(&n).map(|m| m.as_str()).filter(|g| !known.contains(g)).collect();
     foreign.dedup();
     if !foreign.is_empty() {

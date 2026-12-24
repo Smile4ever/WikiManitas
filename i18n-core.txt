@@ -59,6 +59,7 @@ Numbers that are not in the source: {0}.
 The source has {0} footnotes, your translation {1}.
 There is still a note about a missing template in the text.
 Opening and closing brackets of {0} are no longer balanced.
+A footnote has disappeared.
 {0} footnotes have disappeared.
 The page becomes more than 20% shorter.
 No change needed
@@ -79,6 +80,8 @@ Logged in as {0}.
 Login failed: {0}
 Stopped: {0} wrote on your talk page ({1}).
 Wikipedia cannot be reached: {0}
+Wikipedia does not answer. Try again in a moment.
+No connection to Wikipedia. Check your internet connection.
 Wikipedia: {0}
 Wikimedia: {0}
 Not saved: {0}
@@ -110,6 +113,12 @@ Dates: 03 Mei 2009 becomes 3 mei 2009
 English dates in Citeer templates: 3 May 2009 becomes 2009-05-03
 Replace identical sort keys in all categories with DEFAULTSORT
 Repair faulty line breaks such as </br>
+Repair web addresses such as http//a.org and http://http://a.org
+Turn full Wikipedia addresses in the text into ordinary links
+Write ISBN so that it becomes a link: ISBN-13: 978… becomes ISBN 978…
+Bold and italics in wikitext instead of <b> and <i>
+Ordinary characters instead of codes: &eacute; becomes é
+Readable links: [[Gent_(stad)]] becomes [[Gent (stad)]]
 Remove double words such as 'de de'
 Simplify links: [[Gent|Gent]] becomes [[Gent]]
 Translate English namespaces (File, Image, Category)
@@ -141,6 +150,7 @@ The AI gave {0} points. Check them yourself.
 Checking articles
 Checking links: {0}
 Redirect
+Disambiguation page
 This is already on Wikidata: {0}
 Wikidata now shows something else: {0}. Nothing was overwritten; check the article again.
 First choose what kind of subject this is, for example human or municipality.
@@ -174,3 +184,95 @@ Enter a category first.
 Quarry is open in a separate window. Log in there if it asks you to.
 Use a bot password: the username then looks like Name@app.
 Log in with your account in Settings first.
+You did not give permission in the browser.
+You did not give permission in the browser in time. Try again.
+Your permission has expired or was withdrawn. Log in again.
+List reversed.
+{0} pages replaced in the list.
+{0} pages will be recalculated in the next round.
+No source was found for this. Check the number, or use the web address.
+Give a web address, DOI, ISBN or PMID.
+{0} is not closed with {1}.
+{0} has no {1} before it.
+This footnote is not closed.
+This footnote is closed, but was never opened.
+This footnote is empty.
+Two different footnotes are called "{0}".
+There is no footnote called "{0}".
+This heading does not have the same number of = on both sides.
+A heading with one = is only for the title of the page.
+This heading skips a level.
+This external link has no ] at the end.
+ISBN {0} is not correct: the check digit or the length is wrong.
+Template {0} has the parameter "{1}" more than once; only the last one counts.
+{0} was already linked.
+Bold text is not closed on this line.
+Italic text is not closed on this line.
+The sort key is given more than once.
+This link has more than one |.
+Searching on Wikimedia Commons is too busy at the moment. Try again in a minute.
+{0} edited this page in the meantime, in another place. Both edits are in your text now. Check it before you publish.
+{0}: {1} Nothing was saved yet. Both edits are in your text now: check it and publish again.
+No other article links to this one.
+They get no bot flag. Most wikis only allow automatic edits by approved bot accounts.
+{0} pages saved automatically.
+{0} pages approved in test mode, not published.
+{0} pages are waiting for your review.
+Saving automatically does not work with an AI instruction or disambiguation pages.
+Add a rule first.
+Saving automatically: {0}
+Repair links and tags: [[Gent||stad]], [[ Gent ]], empty links and templates, <strike>
+Remove links of a page to itself
+Title in bold in the first sentence
+Footnotes after the full stop or comma
+Add {{Appendix}} if there are footnotes without a list
+Citation templates: remove empty double parameters, complete www. addresses
+Degree signs: 20 ºC becomes 20 °C
+External links as a list
+Periods with a dash: 1990-1995 becomes 1990–1995
+No line break between a number and its unit: 5&nbsp;km
+English dates: 3rd of March 2009 becomes 3 March 2009
+Tidy categories: spaces, capitals, and sort keys that DEFAULTSORT already gives
+Sort key and categories at the end of the page
+Contains no links
+Check text finds no mistakes
+Find and replace changed nothing
+The spelling list changed nothing
+Only standard corrections
+Only spaces and line breaks would change
+Only capitals would change
+This page already exists
+The program skips this page: {0}
+The program gave an error: {0}
+The program cannot be started: {0}
+{0} pages refreshed.
+Looking up pages
+Refreshing pages
+{0}: test mode is on, so nothing was changed on the wiki.
+{0}: moved to {1}.
+{0}: deleted.
+{0}: protection changed.
+{0}: added to your watchlist.
+{0}: removed from your watchlist.
+This link leads to a user page.
+There is a link in this heading.
+This link has no target.
+This footnote is only an address.
+This link is marked as dead.
+This date can be read in two ways.
+This footnote stands after the list of footnotes.
+The text starts with a heading, without an introduction.
+There is no category in the text.
+Wikipedia cannot be reached. Trying again in a minute.
+Backup saved: {0}
+The backup of {0} is back. What you had before is in the list of backups.
+This is not a backup of WikiManitas, or it is damaged.
+The file with your tasks and drafts was damaged. WikiManitas put back the backup of {0}. The damaged file is kept: {1}
+The file with your tasks and drafts was damaged, and there is no backup. WikiManitas starts empty. The damaged file is kept: {0}
+This database was made by a newer version of WikiManitas. Install that version again.
+Choose another place: this is the file that the app works with.
+The daily backup failed: {0}
+The backup of {0} is back. The damaged file is kept: {1}
+Test mode was changed during the work.
+Check Wikipedia only has lists for Wikipedia.
+Another program is using the database, for example a second window of WikiManitas. Close it and try again.

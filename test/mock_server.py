@@ -9,7 +9,7 @@ Z3 = "Het pakket wordt momenteel door 300 bedrijven gebruikt."
 PAG = {1: ["Voorbeeldtram", "'''Voorbeeldtram''' is een tramnet. " + Z1 + "\n\n== Geschiedenis ==\nHet net opende in 1950."],
        2: ["Voorbeeldsoftware", "'''Voorbeeldsoftware''' is een programma. " + Z2 + " " + Z3]}
 CATS = {"Categorie:Informatica": ([2], []), "Categorie:Mobiliteit": ([], ["Categorie:Tram"]), "Categorie:Tram": ([1], ["Categorie:Mobiliteit"])}
-EDITS = []; QUOTA = []; ROUTES = []
+EDITS = []; AWAY = [0]; QUOTA = []; ROUTES = []
 WORK = {
     11: ["Gent", "'''Gent''' is een stad. Het is definitif de de mooiste [[Stad|stad]].\n\n==Kop==\nTekst.<ref>{{Citeer web |url=http://127.0.0.1:%d/dood |titel=Oud |bezochtdatum=3 mei 2009}}</ref>\n\n[[Categorie:Oud]]" % P],
     12: ["Brugge", "Brugge is netjes.\n\n==Kop==\n[[Categorie:Oud]]"],
@@ -58,11 +58,12 @@ EN = "The '''Voorbeeldtram''' is a [[tram]] in [[Ghent]], opened in 1950.<ref>{{
 NLNAAM = {"Tram": "Tram", "Ghent": "Gent", "Category:Trams": "Categorie:Tram"}
 PREVIOUS = {}; PROMPTS = []
 TALK = [700, "TestBot", ""]
-PAG.update(WORK); REV = {i: i * 100 + 9 for i in PAG}
+PAG.update(WORK); PAG[790] = ["Wikipedia:Wensen", "== Vervoer ==\n* [[Gent]]\n* [[Zweefbrug van X]] ([[:en:Example bridge]])\n* [[Oude tram]]"]; REV = {i: i * 100 + 9 for i in PAG}
 CATS["Categorie:Werk"] = ([11, 12, 13, 14, 15], [])
 # Other wikis, deliberately with the same titles, page numbers and revisions as above: only the address differs.
 OTHER = {"en.wikipedia.org": {11: ["Gent", "'''Ghent''' is teh city. [[File:teh.jpg|thumb|x]]\n\n[[Category:Old]]"]}, "fr.wikipedia.org": {11: ["Gent", "'''Gand''' est une ville."]}}
 SPACE = {"en.wikipedia.org": ("en", "Category", "File"), "fr.wikipedia.org": ("fr", "Catégorie", "Fichier")}
+HIST = {7001: "Een\nTwee\nDrie", 7002: "Een\nTwee fout\nDrie", 7003: "Een\nTwee fout\nDrie\nVier"}
 AREV = {h: 1109 for h in OTHER}
 def other(host, p):
     g = lambda k: p.get(k, ""); pag = OTHER[host]; language, cat, best = SPACE[host]
@@ -78,7 +79,7 @@ def other(host, p):
         return {"edit": {"result": "Success", "newrevid": 1110}}
     if g("prop") == "categoryinfo": assert g("titles") == "Category:Work", p; return {"query": {"pages": [{"title": "Category:Work", "categoryinfo": {"size": 1}}]}}
     if g("list") == "categorymembers": assert g("cmtitle") == "Category:Work", p; return {"query": {"categorymembers": [{"title": "Gent"}] if g("cmtype") == "page|file" else []}}
-    if g("titles") in VAND or (g("revids") and int(g("revids")) > 3000): return q(p)
+    if g("titles") in VAND or (g("revids") and int(g("revids").split("|")[0]) > 3000): return q(p)
     if g("prop") == "revisions" and "content" in g("rvprop"):
         return {"query": {"pages": [{"pageid": 11, "title": t, "revisions": [{"revid": AREV[host], "slots": {"main": {"content": pag[11][1]}}}]} if t == "Gent" else {"title": t, "missing": True} for t in g("titles").split("|")]}}
     if g("pageids"): return {"curtimestamp": "2026-12-23T00:00:00Z", "query": {"pages": [{"pageid": 11, "title": "Gent", "revisions": [{"revid": AREV[host], "slots": {"main": {"content": pag[11][1]}}}]}]}}
@@ -107,14 +108,24 @@ def wd(p):
         if c.get("id"): er = WD[i]["claims"][c["mainsnak"]["property"]]; er[[x.get("id") for x in er].index(c["id"])] = c; continue
         WD[i].setdefault("claims", {}).setdefault(c["mainsnak"]["property"], []).append(c)
     return {"success": 1, "entity": {"id": i, "lastrevid": WDREV[i]}}
+MESSAGE = []
 def q(p):
     g = lambda k: p.get(k, "")
+    if g("rvprop") == "ids|tags": return {"query": {"pages": [{"revisions": [{"revid": int(r), "tags": ["mw-reverted"] if any(e.get("text", "").endswith("ongewenst") for e in EDITS) else []}]} for r in g("revids").split("|")]}}
+    if g("action") == "templatedata" and g("titles") == "Template:Citeer web": return {"pages": {"2": {"paramOrder": ["url", "titel", "werk", "bezochtdatum"], "params": {"url": {}}, "maps": {"citoid": {"title": "titel", "url": "url", "websiteTitle": "werk", "accessDate": "bezochtdatum"}}}}}
     if g("action") == "templatedata": return {"pages": {"1": TD}} if g("titles") == "Template:Infobox plaats" else {"pages": {"-1": {"title": g("titles"), "missing": True}}}
+    if g("titles") == "MediaWiki:Citoid-template-type-map.json": return {"query": {"pages": [{"title": g("titles"), "revisions": [{"slots": {"main": {"content": '{"_default": "Citeer web"}'}}}]}]}}
+    if g("generator") == "search" and g("gsrnamespace") == "6": return {"query": {"pages": [{"title": "File:Toren.jpg", "index": 1, "imageinfo": [{"thumburl": "https://upload.wikimedia.org/x.jpg", "descriptionurl": "https://commons.wikimedia.org/wiki/File:Toren.jpg", "width": 9, "height": 9, "extmetadata": {"ImageDescription": {"value": "<b>Een</b> toren"}, "LicenseShortName": {"value": "CC0"}}}]}]}}
+    if g("list") == "prefixsearch" and g("psnamespace") == "0": return {"query": {"prefixsearch": [{"title": v[0]} for v in WORK.values() if v[0].lower().startswith(g("pssearch").lower())][:8]}}
     if g("list") == "prefixsearch": return {"query": {"prefixsearch": [{"title": "Sjabloon:Infobox plaats"}, {"title": "Sjabloon:Infobox plaats/doc"}]}}
+    if g("prop") == "linkshere": return {"query": {"pages": [{"title": x, **({} if x == "Brugge" else {"linkshere": [{"title": "Een ander"}]})} for x in g("titles").split("|")]}}
     if g("ppprop") == "wikibase_item" and g("prop") == "pageprops": return {"query": {"pages": [{"title": x, **({"pageprops": {"wikibase_item": WDID[x]}} if x in WDID else {})} for x in g("titles").split("|")]}}
     if g("action") == "login":
         ok = g("lgpassword") == "secret" and g("lgtoken") == "T+\\"
         return {"login": {"result": "Success", "lgusername": "TestBot"} if ok else {"result": "Failed", "reason": "Onjuist wachtwoord"}}
+    if g("uiprop") == "hasmsg": return {"query": {"userinfo": {"name": "TestBot", "messages": bool(MESSAGE)}}}
+    if g("action") == "clearhasmsg":
+        assert g("token") == "C+\\" and g("assert") == "user"; MESSAGE.clear(); return {"clearhasmsg": "success"}
     if g("action") == "thank":
         assert g("token") == "C+\\" and g("assert") == "user"; EDITS.append({"thank": g("rev")}); return {"result": {"success": 1, "recipient": "X"}}
     if g("action") == "edit":
@@ -122,7 +133,7 @@ def q(p):
             assert g("title").startswith("User talk:") and g("token") and g("assert") == "user"
             EDITS.append({k: g(k) for k in ("title", "sectiontitle", "text")}); return {"edit": {"result": "Success", "newrevid": 991}}
         if g("createonly"):
-            assert g("assert") == "user" and "bot" not in p and "nocreate" not in p
+            assert g("assert") == "user" and "nocreate" not in p and ("bot" not in p or g("title").startswith("Nieuw"))
             if g("title") in FRESH: return {"error": {"code": "articleexists", "info": "present"}}
             FRESH[g("title")] = g("text"); n = 500 + len(FRESH); PAG[n] = [g("title"), g("text")]; REV[n] = 5000 + len(FRESH)
             EDITS.append({k: g(k) for k in ("title", "text", "summary")}); return {"edit": {"result": "Success", "pageid": n, "newrevid": REV[n]}}
@@ -143,8 +154,21 @@ def q(p):
         PREVIOUS[str(900 + len(EDITS))] = PAG[pid][1]; nr = 900 + len(EDITS)
         PAG[pid][1] = g("text"); REV[pid] += 1; EDITS.append({k: g(k) for k in ("pageid", "text", "summary", "bot", "minor")})
         return {"edit": {"result": "Success", "newrevid": nr}}
+    # AutoWikiBrowser parity: lists, page actions
+    if g("action") in ("move", "delete", "protect", "watch"):
+        assert g("assert") == "user" and g("token") == "C+\\"; EDITS.append({k: g(k) for k in ("action", "from", "to", "title", "titles", "reason", "movetalk", "protections", "expiry", "unwatch") if g(k)}); return {g("action"): {}}
+    if g("action") == "purge": assert g("forcelinkupdate") == "1"; EDITS.append({"purge": g("titles")}); return {"purge": []}
+    if g("list") == "allpages" and g("apnamespace") == "4": return {"query": {"allpages": []}}
+    if g("list") == "allpages": assert g("apnamespace") in ("0", "1"); return {"query": {"allpages": [{"ns": int(g("apnamespace")), "title": {"0": "Omleiding", "1": "Overleg:Gent"}[g("apnamespace")]}]}}
+    if g("generator") == "links": return {"query": {"pages": [{"ns": 0, "title": "Gent"}, {"ns": 0, "title": "Nieuwstad", "missing": True}]}}
+    if g("prop") == "categories": return {"query": {"pages": [{"title": g("titles"), "categories": [{"ns": 14, "title": "Categorie:Verborgen" if g("clshow") == "hidden" else "Categorie:Stad"}]}]}}
+    if g("list") == "backlinks" and g("blredirect"): return {"query": {"backlinks": [{"title": "Brugge"}, {"title": "Omleiding", "redirect": True, "redirlinks": [{"title": "Leuven"}]}]}}
+    if g("prop") == "info":
+        t = g("titles").split("|"); name = {PAG[i][0] for i in PAG}
+        return {"query": {"pages": [{"title": x, "ns": 1 if x.startswith("Overleg:") else 0, **({"redirect": True} if x == "Omleiding" else {}), **({} if x in name or ":" in x else {"missing": True})} for x in t]}}
+    if g("redirects") == "1" and not g("prop"): return {"query": {"redirects": [{"from": "Omleiding", "to": "Gent"}] if "Omleiding" in g("titles").split("|") else [], "pages": []}}
     if g("list") == "random": assert g("rnfilterredir") == "nonredirects" and g("rnnamespace") == "0"; return {"continue": {"rncontinue": "0.1|0.2|3|0", "continue": "-||"}, "query": {"random": [{"id": 11, "ns": 0, "title": "Gent"}, {"id": 12, "ns": 0, "title": "Brugge"}]}}
-    if g("list") == "querypage": return {"query": {"querypage": {"name": g("qppage"), "results": [{"ns": 0, "title": "Weesje"}, {"ns": 1, "title": "Overleg:Weesje"}]}}}
+    if g("list") == "querypage": return {"query": {"querypage": {"name": g("qppage"), "results": [{"ns": 0, "title": "Weesje", "value": "42"}, {"ns": 1, "title": "Overleg:Weesje"}]}}}
     if g("list") == "watchlistraw": assert g("assert") == "user"; return {"watchlistraw": [{"ns": 0, "title": "Gent"}, {"ns": 0, "title": "Aalst"}]}
     if g("list") == "watchlist":
         assert g("assert") == "user"; v = VAND["Fiets"]
@@ -154,7 +178,15 @@ def q(p):
         return {"query": {"recentchanges": [{"title": n, "revid": v[1][0][0], "user": v[1][0][1], "temp": v[1][0][1].startswith("~"), "timestamp": "2026-12-23T08:0%d:00Z" % (v[0] % 10), "comment": "", "newlen": 30, "oldlen": 20} for n, v in VAND.items()]}}
     if g("list") == "usercontribs" and g("uclimit") == "15":
         return {"query": {"usercontribs": [{"title": "Fietspad", "revid": 5, "timestamp": "2026-12-22T08:00:00Z", "comment": "grapje", "sizediff": 12, "tags": ["mw-reverted"]}]}}
+    if g("list") == "users|usercontribs":
+        new = g("ususers") == "Nieuweling"
+        return {"query": {"users": [{"name": g("ususers"), "registration": "2026-12-20T08:00:00Z" if new else "2010-01-01T00:00:00Z"}], "usercontribs": [{"tags": ["mw-reverted"] if new and i < 2 else []} for i in range(4)]}}
     if g("list") == "users": return {"query": {"users": [{"name": u, "editcount": 3 if u == "Nieuweling" else 5000} for u in g("ususers").split("|")]}}
+    if g("titles") == "Gent" and g("rvlimit") == "50":
+        return {"query": {"pages": [{"pageid": 11, "revisions": [{"revid": n, "user": u, "timestamp": f"2026-12-{d}T08:00:00Z", "comment": c, "size": len(HIST[n])} for n, u, d, c in [(7003, "An", 22, ""), (7002, "Bea", 21, "/* Kop */ [[Gent|link]]"), (7001, "An", 20, "nieuw")]]}]}}
+    if g("revids") and int(g("revids").split("|")[0]) in HIST and "content" in g("rvprop"): return {"query": {"pages": [{"revisions": [{"slots": {"main": {"content": HIST[int(g("revids"))]}}}]}]}}
+    if g("titles") in VAND and "content" in g("rvprop") and not g("rvlimit"):
+        v = VAND[g("titles")]; return {"query": {"pages": [{"pageid": v[0], "ns": 0, "title": g("titles"), "revisions": [{"revid": v[1][0][0], "user": v[1][0][1], "timestamp": "2026-12-23T08:09:00Z", "slots": {"main": {"content": v[2][v[1][0][0]]}}}]}]}}
     if g("titles") in VAND and g("rvlimit") in ("1", "50"):
         v = VAND[g("titles")]; return {"query": {"pages": [{"pageid": v[0], "revisions": [{"revid": a, "user": b, "temp": b.startswith("~"), "timestamp": "2026-12-23T08:09:00Z", "comment": "", "size": len(v[2].get(a, ""))} for a, b in v[1]]}]}}
     if g("rvprop") == "ids|user|comment" and not g("rvlimit"):
@@ -173,7 +205,7 @@ def q(p):
         t = g("titles"); return {"query": {"pages": [{"title": t, **({"categoryinfo": {"size": 5}} if t in CATS else {"missing": True})}]}}
     if g("action") == "parse":
         import html
-        return {"parse": {"text": "<p>Voorbeeld van <b>" + html.escape(g("title")) + "</b> <script>document.title='ERROR'</script></p>"}}
+        return {"parse": {"text": "<p>Voorbeeld van <b>" + html.escape(g("title") or g("page")) + "</b> <script>document.title='ERROR'</script></p>"}}
     if g("list") == "categorymembers" and g("cmtype") == "page|file":
         # Two batches, to test the continuation.
         t = [PAG[i][0] for i in CATS[g("cmtitle")][0]]; n = int(g("cmcontinue") or 0)
@@ -181,6 +213,9 @@ def q(p):
     if g("prop") == "pageprops":
         t = g("titles").split("|"); assert g("redirects") == "1" and len(t) <= 50
         return {"query": {"pages": [{"title": x, **({"pageprops": {"disambiguation": ""}} if x == "Mercurius" else {})} for x in t]}}
+    if g("titles").startswith("User talk:") and "content" in g("rvprop"):
+        if g("titles") != "User talk:Nieuweling": return {"query": {"pages": [{"title": g("titles"), "missing": True}]}}
+        return {"query": {"pages": [{"pageid": 701, "title": g("titles"), "revisions": [{"revid": 1, "slots": {"main": {"content": "== Welkom ==\nHallo\n== Fiets ==\nLet op."}}}]}]}}
     if g("titles").startswith("User talk:"):
         assert g("titles") == "User talk:TestBot"
         return {"query": {"pages": [{"revisions": [{"revid": TALK[0], "user": TALK[1], "comment": TALK[2]}]}]}}
@@ -225,6 +260,10 @@ def instruction(t):
         if "1972" in s: assert "tramlijn" in w["already_translated_for_terms"]; return {"translation": "== Geschiedenis ==\nDe lijn werd in 1973 met 5,5 km verlengd.", "doubts": ["'extended' kan ook 'uitgebreid' zijn."]}
         assert "[[Tram|tram]]" in s and "Nowhere" in s and "Local.png" not in s, s
         return {"translation": "De '''Voorbeeldtram''' is een tramlijn, een [[Tram|tram]] in [[Gent|Gent]], geopend in 1950.⟦1⟧ Hij heeft 12 haltes bij [[Nergens]].", "doubts": []}
+    if "Estimate the risks of these rules" in t:
+        w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; r = w["rules"]; assert len(r) == 1 and r[0]["find"] == "net" and w["pages_looked_at"] == 2 and r[0]["pages_changed"] == 1, w
+        assert "netjes" in r[0]["samples"][0]["before"] and "netwerkjes" in r[0]["samples"][0]["after"], w
+        return {"rules": [{"nr": 1, "risk": "low", "explanation": "Raakt ook langere woorden.", "wrong_samples": [1], "example": "Het internet is groot.", "safer": {"find": r"\bnet\b", "replace": "netwerk", "regex": True, "case_sensitive": True}}], "comment": ""}
     if "Judge this edit" in t:
         w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]
         if "HAHA" in w["added_lines"]: assert w["removed_lines"] == "Sinds 1950.", w; return {"verdict": "vandalism", "explanation": "De regel over 1950 is vervangen door onzin.", "message": ""}
@@ -251,9 +290,20 @@ class H(BaseHTTPRequestHandler):
     def send(self, o, kind="application/json"):
         d = o.encode() if isinstance(o, str) else json.dumps(o).encode()
         self.send_response(200); self.send_header("content-type", kind + "; charset=utf-8"); self.send_header("content-length", str(len(d))); self.end_headers(); self.wfile.write(d)
+    def gone(self):
+        """For a few seconds the wiki hangs up without an answer."""
+        if time.time() > AWAY[0] or not self.path.startswith("/w/api.php"): return False
+        self.close_connection = True; return True
     def do_GET(self):
+        if self.gone(): return
         u = urlparse(self.path)
+        if u.path == "/away": AWAY[0] = time.time() + 5; return self.send({})
         if u.path == "/bron": return self.send("<title>Jaarverslag 2025</title><p>In 2025 telde het net <b>52</b>&nbsp;haltes.</p>" + "<p>Gewone woorden over het jaar.</p>" * 9, "text/html")
+        if u.path.startswith("/api/rest_v1/data/citation/mediawiki/"):
+            if "krant" in u.path: return self.send([{"itemType": "webpage", "title": "Tram rijdt", "websiteTitle": "De Krant", "url": "https://krant.example/tram", "language": "nl"}])
+            self.send_response(404); self.end_headers(); return
+        if u.path.endswith("/checkwiki.cgi"): assert parse_qs(u.query)["id"] == ["16"]; return self.send("<html><pre>\nGent\nBrugge\n</pre>", "text/html")
+        if u.path == "/tabel": return self.send("<table><td>Gent</td><td>Leuven</td></table>", "text/html")
         if u.path == "/dood": self.send_response(404); self.end_headers(); return
         if u.path == "/archief":
             assert parse_qs(u.query).get("timestamp") in (["2009"], None)
@@ -280,6 +330,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/query/1234/result/latest/0/json": return self.send({"meta": {}, "headers": ["page_namespace", "page_title", "aantal_links"], "rows": [[0, "Gent", 3], [0, "Brugge", 1], [0, "Gent", 8]]})
         if u.path == "/query/1234/result/latest/1/json": return self.send({"meta": {}, "headers": ["artikelnaam", "jaar"], "rows": [["Gent", 1900]]})
         if u.path == "/release": return self.send({"tag_name": RELEASE[-1]})
+        if u.path == "/new_message": MESSAGE.append(1); return self.send({})
         if u.path == "/new_release": RELEASE.append("9.9.9"); return self.send({})
         if u.path == "/iabot-log": return self.send(IAB)
         if u.path == "/iabot-klaar": IABREV["Gent"] = 1; return self.send({})
@@ -302,8 +353,8 @@ class H(BaseHTTPRequestHandler):
         if QUOTA:
             d = json.dumps({"type": "error", "error": {"type": "rate_limit_error", "message": "quota"}}).encode()
             self.send_response(429); self.send_header("x-should-retry", "false"); self.send_header("content-length", str(len(d))); self.end_headers(); return self.wfile.write(d)
-        assert {t["name"] for t in b["tools"]} <= {"StructuredOutput", "DeferredToolPlaceholder", "WebSearch"}, b["tools"]
-        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", ""))
+        assert {t["name"] for t in b["tools"]} <= {"StructuredOutput", "DeferredToolPlaceholder", "WebSearch", "mcp__wikimanitas__archive_url"}, b["tools"]
+        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Estimate the risks" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", ""))
         o = instruction(t) or verdict(json.JSONDecoder().raw_decode(t[t.index("{"):])[0]["sentence"])
         ev = [{"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": b["model"], "content": [], "stop_reason": None, "usage": {"input_tokens": 100, "output_tokens": 1}}},
               {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "toolu_1", "name": "StructuredOutput", "input": {}}},
@@ -313,6 +364,7 @@ class H(BaseHTTPRequestHandler):
     def do_HEAD(self): self.send_response(404); self.end_headers()
     def do_POST(self):
         b = self.rfile.read(int(self.headers["content-length"])).decode()
+        if self.gone(): return
         if self.path == "/api/query/run": QRUN.append(json.loads(b)); return self.send({"qrun_id": 6})
         if self.path == "/sparql":
             v = parse_qs(b)["query"][0]; assert "FILTER NOT EXISTS { ?item wdt:P18 [] }" in v and "json" in self.headers["accept"], v
@@ -326,4 +378,5 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/v1/messages") and json.loads(b).get("stream"): return self.claude_code(json.loads(b))
         if self.path == "/v1/messages": ROUTES.append("api")
         self.send(ai(json.loads(b)) if self.path == "/v1/messages" else q({k: v[0] for k, v in parse_qs(b).items()}))
+if sys.platform == "win32": ThreadingHTTPServer.allow_reuse_address = False  # there it would share the port with a server that is still running
 ThreadingHTTPServer(("127.0.0.1", P), H).serve_forever()

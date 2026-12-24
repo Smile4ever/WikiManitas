@@ -1,5 +1,6 @@
 <script>
   import { tm } from './i18n.js';
+  import { PHONE } from './phone.js';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
@@ -39,16 +40,28 @@
   // Only the place stays in memory, not the list or the text.
   $effect(() => {
     if (!loaded) return;
-    tab.s = { task: taskId, step, filter, chosen };
+    const kept = untrack(() => dirty && tab.s.unsaved);
+    tab.s = { task: taskId, step, filter, chosen, ...(kept ? { unsaved: kept } : {}) };
     tab.name = taskId ? name || tab.name : NAMES.workbench;
+  });
+  // Edits you did not save stay with the tab, also when the app closes.
+  $effect(() => {
+    if (!loaded) return;
+    if (!dirty) { untrack(() => { if (tab.s.unsaved) tab.s = { ...tab.s, unsaved: undefined }; }); return; }
+    const unsaved = { name, config: $state.snapshot(config) };
+    const h = setTimeout(() => { tab.s = { ...tab.s, unsaved }; }, 400);
+    return () => clearTimeout(h);
   });
   const tally = $derived(task?.counts ?? {});
   const total = $derived(Object.values(tally).reduce((a, b) => a + b, 0));
   // Is there anything the task would do on a page?
-  const edits = $derived(!!config && (config.rules.some((r) => r.find) || config.templates.length > 0 || config.dead_links || config.dead_links_plain || config.dp
+  const edits = $derived(!!config && (config.rules.some((r) => r.find || r.sub.length) || config.templates.length > 0 || config.dead_links || config.dead_links_plain || config.dp || (config.module_on && !!config.module.trim())
     || [config.fixes, config.category_added, config.category_removed, config.cat_replace, config.files].some((x) => x.some((y) => y.trim()))
-    || [config.prepend, config.append, config.typo_page, config.ai_instruction].some((x) => x.trim())));
+    || [config.prepend, config.append, config.typo_page, config.ai_instruction, config.program].some((x) => x.trim())));
   let calculating = $state(false);
+  // Pages are being saved without review.
+  let auto = $state(false);
+  const ai = $derived(!!config && (!!config.ai_instruction.trim() || (config.dp && config.dp_ai)));
 
   async function load() {
     const r = await call('tasks', { wiki: tab.wiki });
@@ -119,7 +132,13 @@
     if ((await call('task_delete', { id })) === undefined && shared.error) return;
     say('Task deleted.'); await load();
   }
-  async function updated(since) {
+  // Goes up when the edits are read again, so that the form starts afresh.
+  let round = $state(0);
+  let making = $state(false);
+  /** A double click makes one task. */
+  const once = async (f) => { if (making) return; making = true; try { await f(); } finally { making = false; } };
+  const updated = (since) => once(() => makeTask(since));
+  async function makeTask(since) {
     if (dirty) await save();
     let nr = 1;
     while (tasks.some((t) => t.name === numbered(nr))) nr++;
@@ -129,6 +148,21 @@
     // A tab is one task, so the task that is open here keeps its tab.
     if (taskId) { open('workbench', { task: id, step: to }, NAMES.workbench, tab.wiki); return; }
     await load(); choose(id); step = to; await loadRows();
+  }
+  /** A new task from a file: the step with the edits reads it, and says what it took over. */
+  let incoming = $state.raw(null);
+  function fromFile(e) {
+    const f = e.target.files[0]; e.target.value = '';
+    if (f) once(() => readTask(f));
+  }
+  async function readTask(f) {
+    // Anything else than settings or rules is a list of titles. A file that cannot be read makes no task.
+    const text = (await f.text()).replace(/^\uFEFF/, ''), titles = !/^\s*[<{]|<Typo/.test(text);
+    if (titles ? !text.trim() : (await call('importfile', { text })) === undefined) return;
+    const id = await call('task_new', { wiki: tab.wiki, name: f.name.replace(/\.[^.]*$/, '').slice(0, 80) || numbered(1), config: null });
+    if (id === undefined) return;
+    if (titles) { const r = await call('list_paste', { id, text }); if (r) say(r); } else incoming = f;
+    await load(); choose(id); step = titles ? 'list' : 'rules'; await loadRows();
   }
   async function save() {
     const errors = await call('task_save', { id: taskId, name, config: $state.snapshot(config) });
@@ -159,17 +193,55 @@
     const p = await call('page', { id });
     if (chosen === id) page = p ?? null;
   }
-  async function preparing() {
+  async function preparing(quiet = false) {
     if (dirty && !(await save())) return;
     filter = 'ready'; step = 'reviewing';
     calculating = true;
-    await runCommand('preparing', { id: taskId, target });
+    await runCommand('preparing', { id: taskId, target: target || 25 }, quiet);
     calculating = false;
     await load();
   }
+  const autoNote = $derived(['Pages with a warning stay for you to review.',
+    !shared.inst?.testmode && `These edits are made by ${(shared.inst?.user ?? '').split('@')[0]}.`,
+    !shared.inst?.testmode && !shared.inst?.botflag && 'They get no bot flag. Most wikis only allow automatic edits by approved bot accounts.'].filter(Boolean).join(' '));
+  // What the computer does once everything is saved, and the seconds until then.
+  let after = $state(''), left = $state(0);
+  $effect(() => {
+    if (!left) return;
+    const h = setTimeout(async () => { left -= 1; if (!left) { const what = after; after = ''; if (dirty) await save(); const r = await call('computer_off', { what }); if (r) say(r); } }, 1000);
+    return () => clearTimeout(h);
+  });
+  /** Saves without review what follows from rules alone. Pages with a warning stay. */
+  async function autosave() {
+    if (dirty && !(await save())) return;
+    filter = 'ready'; chosen = null; auto = true;
+    // The page you were looking at first keeps your changes as a draft.
+    await tick();
+    const fine = await runCommand('autosave', { id: taskId, target: target || 25 });
+    auto = false;
+    await load();
+    // After an error or Stop it stays on, so that you see what happened.
+    if (after && fine && !shared.stopped && !gone) left = 60;
+  }
+  /** From the list to the next step. Proposals start by themselves when there are none yet, unless the AI costs something. */
+  function toReview() {
+    step = edits ? 'reviewing' : 'rules';
+    if (canGoOn()) preparing();
+  }
+  const canGoOn = () => edits && !tally.ready && tally.waiting && !shared.busy && !ai;
+  /** You handled the last proposal: the next round starts by itself. The message about your last page stays. */
+  let gone = false;
+  function goOn() { if (!gone && step === 'reviewing' && filter === 'ready' && !dirty && !find && canGoOn()) preparing(true); }
+  // Which rows of the list you see. A new status starts without a filter.
+  let find = $state('');
+  const seen = $derived(rows.filter((r) => `${r.title} ${r.actions.join(' ')} ${tm(r.reason)}`.toLowerCase().includes(find.trim().toLowerCase())));
+  async function again() {
+    const r = await call('pages_again', { id: taskId, status: filter });
+    if (r) { say(r); chosen = null; filter = 'ready'; find = ''; await load(); }
+  }
   async function next() {
-    const n = rows.findIndex((r) => r.id === chosen);
-    const v = rows[n + 1] ?? rows[n - 1];
+    const n = seen.findIndex((r) => r.id === chosen);
+    const v = seen[n + 1] ?? seen[n - 1];
     rows = rows.filter((r) => r.id !== chosen);
     await show(v?.id ?? null);
     await tick();
@@ -179,18 +251,29 @@
   async function approve(p, text, summary, minor, computed) {
     const v = next();
     await saving('page_approve', p, { text, summary, minor, computed });
-    await v; await load();
+    await v; await load(); goOn();
   }
   async function reverting(p) {
     await saving('page_revert', p);
     chosen = null; await load();
   }
+  // The proposal you rejected last, to put it back after a slip.
+  let rejected = $state.raw(null);
+  async function putBack() {
+    const { id } = rejected;
+    rejected = null;
+    if ((await call('page_status', { id, status: 'ready', reason: '' })) === undefined && shared.error) return;
+    filter = 'ready'; find = ''; chosen = id; say('');
+    await load();
+  }
   async function modify(p, status, reason = '') {
     const v = next();
-    await call('page_status', { id: p.id, status, reason });
+    const ok = (await call('page_status', { id: p.id, status, reason })) !== undefined;
+    rejected = ok && status === 'rejected' && p.status === 'ready' ? { id: p.id, title: p.title } : null;
     settled(p.id);
-    if (!shared.error) say(status === 'waiting' ? `${p.title}: will be recalculated in the next round.` : `${p.title}: rejected.`);
+    if (ok) say(status === 'waiting' ? `${p.title}: will be recalculated in the next round.` : `${p.title}: rejected.`);
     await v; await load();
+    if (ok && status === 'rejected') goOn();
   }
   function onkey(e) {
     if (!task) return;
@@ -202,34 +285,36 @@
     if (e.key === 'F5') { e.preventDefault(); if (!shared.busy && tally.waiting && !e.repeat) preparing(); return; }
     if (step !== 'reviewing') return;
     if (isApproveKey(e)) { e.preventDefault(); detail?.onkey('g'); return; }
+    if (ctrl && e.key.toLowerCase() === 'z' && rejected && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); putBack(); return; }
     if (inField(e)) return;
     const k = e.key.toLowerCase();
     const d = { arrowdown: 1, arrowup: -1 }[k] ?? (letter(e, 'jk') ? (k === 'j' ? 1 : -1) : 0);
     if (d) {
-      const v = rows[Math.min(rows.length - 1, Math.max(0, rows.findIndex((r) => r.id === chosen) + d))];
+      const v = seen[Math.min(seen.length - 1, Math.max(0, seen.findIndex((r) => r.id === chosen) + d))];
       if (v) show(v.id).then(tick).then(() => document.querySelector('.row[aria-current=true]')?.focus());
-    } else if (letter(e, 'gabv')) detail?.onkey(k);
+    } else if (letter(e, 'gabvh')) detail?.onkey(k);
     else return;
     e.preventDefault();
   }
   /** You leave the tab. While a task runs, saving is refused; then the edits wait in the tab until you come back. */
   function leave() {
     const mine = { name, config: $state.snapshot(config) };
-    invoke('task_save', { id: taskId, ...mine }).then((errors) => { if (errors.length) say(errors.join(' '), true); }, () => { tab.s = { ...tab.s, unsaved: mine }; });
+    invoke('task_save', { id: taskId, ...mine }).then((errors) => { tab.s = { ...tab.s, unsaved: undefined }; if (errors.length) say(errors.join(' '), true); }, () => { tab.s = { ...tab.s, unsaved: mine }; });
   }
   onMount(() => {
     load().then(() => { if (begin.updated) updated(false); else if (begin.start) preparing(); });
     const u = listen('refreshed', () => load());
-    return () => { u.then((f) => f()); if (dirty) leave(); };
+    return () => { gone = true; u.then((f) => f()); if (dirty) leave(); };
   });
 </script>
 
 <svelte:window onkeydown={onkey} />
 
+{#snippet fileButton()}<label class="file">Import<input type="file" accept=".xml,.json,.txt" aria-label="Import a task or AWB settings" title="Import a task or AWB settings" onchange={fromFile} /></label>{/snippet}
 {#if !loaded}<p></p>
 {:else if !task && tasks.length}
   <section class="tasks">
-    <header><h2>Tasks</h2><button class="main" onclick={() => updated(false)}>New task</button></header>
+    <header><h2>Tasks</h2><span class="space"></span>{@render fileButton()}<button class="main" onclick={() => updated(false)}>New task</button></header>
     <ul>{#each tasks as t (t.id)}
       {@const n = Object.values(t.counts).reduce((a, b) => a + b, 0)}
       <li><button class="open" onclick={() => enter(t.id)}>
@@ -242,7 +327,8 @@
   <section class="empty">
     <h2>Start with a task</h2>
     <p>A task is a list of pages with the edits you want to make to them. You see every change before it is saved.</p>
-    <p><button class="main" onclick={() => updated(false)}>New task</button></p>
+    <p class="first"><button class="main" onclick={() => updated(false)}>New task</button>{@render fileButton()}</p>
+    <p class="muted">Coming from AutoWikiBrowser? Import your settings file.</p>
   </section>
 {:else}
   <div class="bar">
@@ -256,38 +342,52 @@
     </div>
     <div class="right"><button onclick={overview}>All tasks</button><button onclick={() => updated(false)}>New task</button></div>
   </div>
+  {#if left}
+    <!-- In every step, because the computer goes off in every step. -->
+    <section class="off"><h2 id="off">{after === 'sleep' ? `The computer goes to sleep in ${left} seconds` : `The computer shuts down in ${left} seconds`}</h2><button class="main" aria-describedby="off" onclick={() => { left = 0; after = ''; }} {@attach (el) => el.focus()}>Cancel</button></section>
+  {/if}
 
   {#if step === 'list'}
-    <div class="role"><List {task} {tasks} reload={listed} {edits} next={() => (step = edits ? 'reviewing' : 'rules')} /></div>
+    <div class="role"><List search={task.id === begin.task ? begin.search : ''} {task} {tasks} reload={listed} {edits} next={toReview} stored={async () => { if (dirty) await save(); return !dirty; }} view={(k) => { filter = k; chosen = null; find = ''; step = 'reviewing'; loadRows(); }} /></div>
   {:else if step === 'insight'}
     <div class="role insight"><h2>What works well in this task?</h2><Insight data={insight} /></div>
   {:else if step === 'rules'}
     <div class="bar">
       <label class="name">Name<input bind:value={name} oninput={() => (dirty = true)} /></label>
       <button class="main" disabled={!dirty} onclick={save}>Save</button>
+      {#if dirty}<Confirm label="Discard changes" yes="Yes, discard my changes" action={() => { incoming = null; choose(taskId); round += 1; }} />{/if}
       <button onclick={() => updated(true)}>Copy</button>
-      <button onclick={() => exportfile('task')} disabled={dirty}>Export</button>
+      {#if !PHONE}<button onclick={() => exportfile('task')} disabled={dirty}>Export</button>{/if}
       {#key taskId}<Confirm label="Remove" yes={'Yes, delete. What you published stays in the log.'} action={dropped} />{/key}
     </div>
-    <div class="role">{#key taskId}<Rules wiki={tab.wiki} bind:config vies={() => (dirty = true)} />{/key}</div>
+    <div class="role">{#key `${taskId} ${round}`}<Rules id={taskId} {listed} {incoming} taken={() => (incoming = null)} wiki={tab.wiki} first={task.first} summaries={[...new Set(tasks.map((t) => t.config.summary.trim()).filter(Boolean))]} bind:config vies={() => (dirty = true)} />{/key}</div>
   {:else}
     <div class="bar">
-      <button class:main={edits} disabled={shared.busy || !tally.waiting} onclick={preparing}>Calculate proposals</button>
-      <label class="target">{config.ai_instruction.trim() || (config.dp && config.dp_ai) ? 'Pages per round' : 'Until this many are ready'}<input type="number" min="1" max="1000" bind:value={target} /></label>
+      <button class:main={edits} disabled={shared.busy || !tally.waiting} onclick={() => preparing()}>Calculate proposals</button>
+      <label class="target">{ai ? 'Pages per round' : 'Until this many are ready'}<input type="number" min="1" max="1000" bind:value={target} /></label>
       <span class="muted">Waiting: {tally.waiting ?? 0}</span>
+      {#if edits && !ai && !config.dp}{#key taskId}<Confirm label="Save automatically" yes={shared.inst?.testmode ? `Yes: approve up to ${target} pages in test mode` : `Yes: save up to ${target} pages without review`}
+        note={autoNote}
+        disabled={shared.busy || !(tally.waiting || tally.ready)} action={autosave} />{/key}{/if}
       <span class="space"></span>
       <!-- The log lists what happened to the pages; there is nothing in it while they all wait. -->
-      {#if total > (tally.waiting ?? 0)}<button onclick={() => exportfile('log')}>Export log</button>{/if}
+      {#if !PHONE && total > (tally.waiting ?? 0)}<button onclick={() => exportfile('log')}>Export log</button>{/if}
     </div>
-    <main>
+    <main class="split">
       <nav aria-label="Pages">
-        <label><span class="muted">Show</span><select bind:value={filter} onchange={() => { chosen = null; loadRows(); }}>{#each FILTERS.filter(([k]) => k === 'ready' || k === filter || tally[k]) as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}</select></label>
+        <label><span class="muted">Show</span><select bind:value={filter} onchange={() => { chosen = null; find = ''; loadRows(); }}>{#each FILTERS.filter(([k]) => k === 'ready' || k === filter || tally[k]) as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}</select></label>
         {#if filter === 'published' && tally.published}<p class="all">{#key taskId}<Confirm label={`Revert everything (${tally.published})`} yes={`Yes: revert all ${tally.published} on Wikipedia`} disabled={shared.busy || shared.inst?.testmode} action={revertAll} />{/key}</p>{/if}
-        <ul>{#each rows as r (r.id)}
-          <li><button class="row" data-page={r.title} aria-current={r.id === chosen} onclick={() => show(r.id)}><strong>{r.title}</strong><span class="muted">{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
+        {#if ['ready', 'skipped', 'error', 'rejected'].includes(filter) && tally[filter]}<p class="all">{#key filter}<Confirm label={`Recalculate all (${tally[filter]})`} yes={'Yes, put them back in the queue'} disabled={shared.busy} action={again} />{/key}</p>{/if}
+        {#if rows.length > 8 || find}<input class="find" aria-label="Search in these pages" placeholder="Search in these pages" bind:value={find} />{/if}
+        <ul>{#each seen as r (r.id)}
+          <li><button class="row" data-page={r.title} aria-current={r.id === chosen} onclick={() => show(r.id)}><strong dir="auto">{r.title}</strong><span class="muted">{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
         {/each}</ul>
+        {#if rejected}<p class="passed"><button title={rejected.title} onclick={putBack}>Put back: {rejected.title}</button></p>{/if}
       </nav>
-      {#if page}
+      {#if auto}
+        <section class="empty"><h2>Saving automatically</h2><p class="muted">You can stop at any time. What was saved is under Published, where you can also revert it.</p>
+          {#if !PHONE}<label>When this is finished<select bind:value={after}><option value="">Do nothing</option><option value="sleep">Put the computer to sleep</option><option value="shutdown">Shut down the computer</option></select></label>{/if}{#if after}<p class="muted">Keep this tab open, otherwise the computer stays on.</p>{/if}</section>
+      {:else if page}
         {#key page}<PageDetail bind:this={detail} p={page} {approve} {modify} {reverting} />{/key}
       {:else}
         <section class="empty">
@@ -300,6 +400,8 @@
           {:else if tally.waiting}
             {#if tally.waiting === total}<h2>Nothing calculated yet</h2>{:else}<h2>Everything reviewed so far</h2>{/if}
             <p class="muted">Click Calculate proposals to process the next pages.</p>
+          {:else if tally.skipped === total}<h2>No page was changed</h2><p class="muted">All pages were skipped. See why, or change the edits in step 2.</p>
+            <p><button class="main" onclick={() => (step = 'rules')}>Choose edits</button></p>
           {:else}<h2>This task is finished</h2><p class="muted">Every page in the list has been handled.</p>{/if}
           {#if filter === 'ready' && !calculating && total > (tally.waiting ?? 0)}
             <p class="outcome">{#each FILTERS.filter(([k]) => k !== 'ready' && tally[k]) as [k, n]}<button onclick={() => { filter = k; chosen = null; loadRows(); }}>{n} ({tally[k]})</button>{/each}</p>
@@ -342,7 +444,10 @@
   .name input { width: 260px; }
   .target input { width: 84px; }
   .role { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--edge); }
+  .find { margin: 0 9px 8px; width: auto; font-size: 13px; padding: 5px 9px; }
   .all { padding: 6px 9px; display: grid; gap: 6px; font-size: 14px; }
+  .passed { padding: 6px; border-top: 1px solid var(--edge); }
+  .passed button { width: 100%; text-align: start; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 270px) 1fr; border-top: 1px solid var(--edge); }
   nav { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--edge); }
   nav label { padding: 9px 12px; font-size: 13px; }
@@ -353,8 +458,11 @@
   .insight { padding: 14px 20px; }
   .insight h2 { font-size: 18px; margin-bottom: 10px; }
   /* A narrow window: the name and the task buttons on one line, the steps below. */
-  @media (max-width: 900px) { .right { order: 1; } .steps { order: 2; } main { grid-template-columns: 200px minmax(0, 1fr); } }
+  @container screen (max-width: 900px) { .right { order: 1; } .steps { order: 2; } main { grid-template-columns: 200px minmax(0, 1fr); } }
+  @container screen (max-width: 600px) { .steps { width: 100%; } .steps button { flex: 1 1 auto; padding-inline: 6px; } .name input { width: 100%; } .empty, .tasks { padding: 20px 16px; } }
+  .off { display: flex; gap: 16px; align-items: center; padding: 10px 20px; background: var(--dropped); } .off h2 { font-size: 16px; font-variant-numeric: tabular-nums; }
   .empty { padding: 44px; max-width: 560px; }
   .empty h2 { font-size: 20px; margin-bottom: 6px; }
   .empty p { margin-top: 8px; }
+  .first { display: flex; gap: 10px; align-items: center; } .first label, .tasks header label { font-size: 15px; }
 </style>

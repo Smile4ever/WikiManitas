@@ -4,7 +4,7 @@
   import { listen } from '@tauri-apps/api/event';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
-  import { previewPage } from './preview.js';
+  import { followLinks, previewPage } from './preview.js';
   import { alreadyOpen, open } from './tabs.svelte.js';
   import Confirm from './Confirm.svelte';
   import TranslatePart from './TranslatePart.svelte';
@@ -112,7 +112,7 @@
       {#if lost.length}<details><summary>Not accepted</summary>{#each lost as [n, xs]}<p><strong>{n}:</strong> {xs.join(', ')}</p>{/each}</details>{/if}
       <p class="row">{#if empty.length}<button class="main" disabled={shared.busy} onclick={() => translateAi(empty.map((d) => d.id))}>AI draft for {empty.length} empty {empty.length === 1 ? 'section' : 'sections'}</button>{/if}<button disabled={busy || empty.length === v.parts.length} aria-pressed={!!example} onclick={showExample}>{example ? 'Close preview' : 'Preview'}</button></p>
     </div>
-    {#if example}<iframe title="Preview of {v.title}" sandbox="" srcdoc={example}></iframe>
+    {#if example}<iframe title="Preview of {v.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={example}></iframe>
     {:else}{#each v.parts as d, n (d.id + (d.ai ? 'a' : ''))}<TranslatePart bind:d={v.parts[n]} ai={() => translateAi([d.id])} />{/each}{/if}
   </div>
   {#if v.article}
@@ -124,7 +124,7 @@
     <button class="main" disabled={busy || !summary.trim() || !v.title.trim() || empty.length === v.parts.length || (!sandbox && !all)} onclick={place}>{v.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
     {#if v.placed[target]}<button onclick={() => call('open_wiki', { title: target, view: true })}>View</button>{/if}
     {#if v.placed[v.title] && v.wikidata}<button onclick={() => call('open_source', { language: '', rev: 0, wikidata: v.wikidata })}>Link on Wikidata</button>{/if}
-    <span class="muted">Becomes {target}</span>
+    <span class="muted">{#if sandbox && !v.account}Log in to publish this in your sandbox.{:else}Becomes {target}{/if}</span>
   </footer>{/if}
 {:else if !tab.s.id}
   <section>

@@ -1,6 +1,6 @@
 # Features
 
-What WikiManitas can do, by area. How to use it is in the [README](../README.md); changes per version are in the [changelog](../CHANGELOG.md). A detailed manual in Dutch is in [handleiding.md](handleiding.md).
+What WikiManitas can do, by area. How to use it is in the [README](../README.md); changes per version are in the [changelog](../CHANGELOG.md). A detailed manual in Dutch is in [handleiding](handleiding/index.md).
 Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 ## Bot edits
@@ -13,7 +13,11 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 ### Lists
 
-- Random articles, or pages from a category (with subcategories), search, template, links, external link, contributions, title prefix, new pages, recent changes, watchlist or maintenance list; or pasted titles and addresses
+- Random articles, or pages from a category (with subcategories), search, template, links, external link, contributions, title prefix, new pages, recent changes, watchlist or maintenance list; or pasted titles and addresses, or a text file
+- All pages or redirects from a title on, protected pages, disambiguation pages, pages without links to other languages or with a page property, new files, users
+- What is on a page: its links (all, red or blue), categories, files and templates
+- Errors from Check Wikipedia, or the links on any web page, with a pattern if you like
+- Several namespaces at once, with their talk pages
 - Wikidata: conditions such as `P27=Q31; P18=`, or your own SPARQL query
 - Problem list: a wiki page with work to do. The rest of each line is shown while reviewing and goes to the AI; published pages can be ticked off on the wiki page
 - Quarry: the latest result of a query or one particular run, with its date, database and size before you use it
@@ -21,41 +25,89 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
   - the other columns are shown while reviewing, and `%%quarry:column%%` puts their values into your edits
   - runs a query in Quarry's own window: you log in and click there, and the result comes back into the app
   - makes ready-to-run queries per category: without an image or a Wikidata item, short, not edited for years, with a template, with red links or links to disambiguation pages
-- Database dump (`pages-articles`), without unpacking it first
+- Database dump (`pages-articles`), without unpacking it first: by text, title, date, size, number of links or words, or only the pages your task would change
 - Each source can add to, narrow or shorten the list; compare with another task, sort, split and export
 - Put back what you last removed from a list, with proposals and drafts, until you close the app
+- Several categories, templates or users at once, with `|` between them
+- Keep or remove waiting pages by namespace, or those that do not exist or are redirects
+- Export as wiki links, plain titles or a table; refresh the pages on the wiki
+- Search in the list, remove a title or move it to the front, reverse the order, and switch between pages and their talk pages
 
 ### Edits
 
-- Find and replace, plain or with regular expressions, with conditions, repetition and sub-rules
+- Find and replace, plain or with regular expressions, with conditions, repetition and sub-rules, before or after the other steps
 - Categories: add, remove and replace
-- Templates: rename, and set, rename or remove parameters. `%%wikidata:P569%%` fills in a value from Wikidata
-- Files: replace or remove
+- Templates: rename, remove, substitute, and set, rename or remove parameters. `%%wikidata:P569%%` fills in a value from Wikidata
+- Files: replace, remove or put in a comment
 - Links to disambiguation pages: choose the right page for each link
 - Dead links: add an archived version from the Wayback Machine
-- Clean-up of headings, links, spaces (also in templates) and double words
+- 33 standard corrections, for headings, links, tags, web addresses, ISBN, footnotes, citation templates, dates, categories, character codes, spaces and double words. Choose them one by one
+- Your own program or script, or a C# or Visual Basic module made for AutoWikiBrowser, for what rules cannot do
+- Skip pages by text, template, size, last edit or what the result is; `{{nobots}}` is respected unless you turn that off
+- Create pages that do not exist yet
 - An instruction for the AI
-- AutoWikiBrowser: import of normal find-and-replace rules and of `<Typo>` rules; `$1`, `${name}`, `%%title%%`, `%%pagename%%`, `%%fullpagename%%` and `%%namespace%%` work
+- Estimate the risks of your rules with the AI, on request: tried on up to 20 pages from the list, with the changes that are wrong, an example of what can go wrong, and a safer rule if there is one
+- Try the rules on a real page before you start; a mistake in a regular expression shows while you type
+- AutoWikiBrowser: import of a settings file (rules, advanced rules with their conditions, categories, files, text to add, skips, summary and the list of pages) and of `<Typo>` rules; `$1`, `${name}`, `%%title%%`, `%%pagename%%`, `%%fullpagename%%`, `%%namespace%%`, `%%basepagename%%`, `%%subpagename%%`, `%%key%%`, `%%server%%` and more work
 
 ### Reviewing
 
 - Difference, preview and edit summary for each proposal; approve, change or reject with the mouse or the keyboard
+- Undo one change or one line of a proposal by clicking it in the difference
+- Put back a proposal you rejected by mistake
+- Search in the pages to review, and recalculate all proposals at once
+- The next round of proposals starts by itself when you have handled the last one (not with the AI)
+- Save automatically, without review: only for rules and corrections, not with the AI or disambiguation pages. Pages with a warning stay for you to review. If Wikipedia cannot be reached, the app waits and goes on by itself
+- After saving automatically: put the computer to sleep or shut it down, with a minute to cancel
+- History, logs and what links here; watch, move, delete or protect the page
+- Edit the text yourself and apply the rules again
 - Drafts are kept when you switch pages or close the app
 - When there is nothing to review, the screen says what the next step is
 - *Insight* shows per rule how often you approved, changed, rejected or reverted it
 - Your reasons for rejecting go to the AI as examples (can be turned off per task)
 - Revert one page, or everything a task published
+- Start the app with `--task Name` (and `--start`) from a shortcut or a schedule
+
+### Compared with AutoWikiBrowser
+
+| AutoWikiBrowser | WikiManitas |
+|---|---|
+| Make list, filter, compare, split | *List*, with nearly all the same sources, and also Quarry, Wikidata and problem lists |
+| List from a Google search | Not available; paste the titles, or use *Links on any web page* |
+| Find and replace, advanced rules, typo rules | *Find and replace* and the spelling list; imported from an AWB file |
+| General fixes | *Standard corrections*, one by one. Fixes for templates that only the English Wikipedia has are left out |
+| Files, categories, append and prepend text, disambiguation | The same, each with its own part of *Edits* |
+| Skip options, before and after | *Skip pages* |
+| C# and Visual Basic modules | *Program*: paste the module, or import it with the settings file and turn it on after reading it |
+| External processing | *Program*: a program or script in any language |
+| .NET plug-ins | Not available; a module or your own program can do the same work |
+| Alerts, page statistics | *Check text* |
+| Edit box, preview, difference, click to undo a line | The same, with drafts |
+| Bot mode, delay, nudges, stop on a message | *Save automatically*, delay, going on after a lost connection, emergency stop on a message or a block |
+| Shut down when done, sound | *When this is finished*, sleep or shut down; sound in *Settings* |
+| Move, delete, protect, watch | The same, while reviewing |
+| Database scanner | *Database dump*, without unpacking |
+| Logs, history, what links here | The same; also *Revert* |
+| Profiles and settings files | Accounts, and tasks that you can copy, export and import |
+| Command line | `--task Name --start` |
+
+Left out on purpose: automatic tags and templates of the English Wikipedia, "using AWB" in every summary, and usage statistics.
+
+Only here: revert everything a task did, risks per rule, *Insight*, AI instructions, dead links with archived versions, and Windows, macOS and Linux.
 
 ## Vandalism
 
 - Recent changes of all articles or your watchlist, sorted by Wikimedia's risk score; fetched when you open the tab or choose another source, and can be updated every minute
+- About the user: age of the account, a block, how many recent edits were reverted and the last subjects on the talk page
 - Optional explanation by the AI
 - Reverting covers all consecutive changes by the same user, and only works if nothing changed in between
+- If others edited the page after the change, take only that change out in the editor
 - Undo your last revert right away, or an older one from the *Log*
 - Put back a change you marked as all right by mistake
 - A message to the user, which you read and send yourself
 - Edit the page instead of reverting it; when the AI suggests a correction, one click has it worked out in the editor, where you choose what to apply and publish it
 - Thank a user for a good edit, with Wikipedia's own thanks
+- On the Dutch Wikipedia: a link to the page to ask for a block, when several of the user's last edits were reverted
 - A warning when you already reverted the page within 24 hours
 
 ## Links
@@ -67,18 +119,32 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 ## Editing one page
 
-- Editor with find and replace, difference and preview; Ctrl+Z also undoes what a tool did, and Ctrl+S saves your draft without publishing
+- Editor with find and replace, a list of sections to jump to, difference and preview; Ctrl+Z also undoes what a tool did, and Ctrl+S saves your draft without publishing
+- Colours for templates, links, footnotes, headings and comments; search results and mistakes are marked in the text
+- Suggests existing titles while you type a link or a template
+- Turn a replacement in one page into a task for all pages with the same mistake
+- Special characters, lists, your signature and markup for quotes, comments and small text, and your own saved pieces of text
+- Preview beside the text that follows while you type
+- *History*: what each edit changed, any version compared with your text, one edit undone (also when others came after it) or an older version put back in the editor
+- *Check text*: counts mistakes in the markup while you type, and finds missing categories, files and templates, links to disambiguation pages (choose the meaning right there), red links and repeated links
+- *Image*: search Wikimedia Commons and insert the image with a caption, or only its name for an infobox
+- *Footnote*: give a web address, DOI, ISBN or PMID and the app looks up the source and fills in the citation template your wiki prescribes. A source already in the text gets a short reference, and footnotes that are only an address can be completed all at once
 - *Template*: fill in parameters with explanation, required fields and choices from TemplateData, or the names from the template's code
 - *Wikidata*, *Clean up markup*, *Repair dead links* and *Ask AI*
 - The AI never changes the text by itself: you see each edit apart and choose whether to apply it
 - *Ask AI* is a conversation per page: refer to earlier questions, answers and edits, until you close the app
-- If someone edits the page in between, your text stays and is compared with the newest version
+- If someone edits the page in between, in another place, both edits are put together for you to check. In the same place, your text stays and is compared with the newest version
+- Undo one change or one line in the difference, and click a line number to go to that line
+- *Link from other articles*: finds articles that mention the title without a link, and makes a task that links the first mention in each
+- If you wish, the summary starts with the section you changed
+- Titles are suggested while you type
 - Create a page that doesn't exist yet
 
 ## Articles
 
-- *Assess and improve articles*: paragraphs without a footnote, outdated sentences, a short introduction, long paragraphs, maintenance templates, and a missing image, infobox, category or Wikidata item; optionally the AI's view of neutrality, structure and readability
+- *Assess and improve articles*: paragraphs without a footnote, outdated sentences, a short introduction, long paragraphs, maintenance templates, a missing image, infobox, category or Wikidata item, and articles that no other article links to; optionally the AI's view of neutrality, structure and readability. Read the article below its points, and mark one that needs no change as all right to go to the next one
 - *New article*: AI chat, your own writing and translated sections in one text. Invented footnotes are removed, and numbers that are in no source are reported
+- Ideas for a new article: what is still missing on a wish list, such as your own or one of Wikipedia's, or articles in another language without a Dutch version, with those in the most languages first, or the missing articles that most pages link to
 - Translating: links, categories, files and citation templates are converted without AI; you translate each section yourself or start from an AI draft, and tick it off after comparing it with the original
 - *Outdated sentences*: finds phrases like "currently" in your categories or a dump, and proposes an updated version
 
@@ -95,24 +161,30 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 ## AI
 
 - Claude Code (`claude -p`) or the Anthropic API, with your own login or key. The API can take over when Claude Code reaches its limit (off by default)
-- Claude Code only gets web search: no files, commands, hooks or MCP servers
+- Claude Code only gets web search and, for instructions on a page, WikiManitas's own tool for archive links: no files, commands, hooks or other MCP servers
+- Ask for an archive link: the AI looks for a copy in the Wayback Machine, or has the page saved there with your archive.org keys. It can't make up an archive link: one that didn't come from the Internet Archive is left out
 - An edit only counts if the old text occurs exactly once on the page
 - A limit per run in tokens or dollars
 
 ## Safeguards
 
-- Nothing is saved without a click, one page at a time, with an adjustable pause between bot edits
+- Nothing is saved without a click, one page at a time, with an adjustable pause between bot edits. Only *Save automatically* in a task saves more pages after one click: up to a number you set, never with the AI, and it stops after three errors in a row
 - A page or item that changed in the meantime isn't overwritten
 - A message on your bot's talk page stops all saving until you mark it as read
 - Pages with `{{nobots}}` or `{{meebezig}}` (Dutch for "in use") are skipped
 - Test mode publishes nothing
+- A backup every day, of which the last seven are kept; put one back in *Settings*. A damaged database is replaced by the last good copy
 - A failed save stays on the screen until it succeeds or you close the message
-- *Log*: everything published from the app, by type or search, with the page, the change and a button to revert. New Wikidata items, messages and edits by InternetArchiveBot can't be reverted there
+- *Log*: everything published from the app, by type or search, with the page, the change and a button to revert. Edits that somebody else undid are marked. New Wikidata items, messages and edits by InternetArchiveBot can't be reverted there
 
 ## Tabs
 
+- A dot shows which pages have changes you did not publish yet
+- A button in the header tells you about a new message on your own talk page
 - Every part opens in a tab, and your tabs return after a restart
 - The start screen lists what you can continue with: tasks and outdated sentences to review, and pages, articles and translations you did not publish yet
+- *Go to* (Ctrl+P): a few letters take you to a tab, a part of the app, a task, unfinished work, a setting or a page of the wiki
+- With many tabs, a list of all of them that you can search
 - Right-click a tab to refresh, duplicate or close it, to close the others, or to move all tabs to the side or back to the top
 - Drag tabs into the order you want, or use Ctrl+Shift+Page Up and Page Down
 - F5 or Ctrl+R refreshes a tab (in bot edits only Ctrl+R: there, F5 calculates proposals)
@@ -124,6 +196,17 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 ## New versions
 
 - Looks on GitHub once a day for a newer version and links to it (can be switched off)
+
+## On Android
+
+The same app and the same parts as on a computer, with these differences:
+
+- AI only with your own Anthropic API key: Claude Code does not exist for Android
+- No programs or modules on each page, and no searching a database dump
+- InternetArchiveBot and Quarry open in your browser; for a new query, the SQL is on the clipboard
+- A backup every day, but no saving one elsewhere or reading one from a file
+- No exporting of a task, a list or the log of a task: Android hides the folder in which an app may put files
+- Keep the app in view during a long task: Android can stop an app in the background
 
 ## Per wiki
 

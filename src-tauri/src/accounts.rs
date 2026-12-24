@@ -1,15 +1,19 @@
 //! The Wikipedia accounts: logging in, switching and logging out. Passwords are only in the keychain.
 use crate::db::{Db, Settings};
 use crate::wiki::Wiki;
-use crate::{keychain_set, AppState, Res};
+#[cfg(target_os = "android")]
+use keyring_core as keyring;
+use crate::{keychain_set, oauth, AppState, Res};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Manager, State};
 
 #[derive(Serialize)]
 pub struct Account {
     /// What you log in with, such as Name@app.
     login: String,
     name: String,
+    /// Logged in through the browser, without a bot password.
+    browser: bool,
     /// In use for edits by hand, and for bot edits.
     hand: bool,
     bot: bool,
@@ -24,6 +28,43 @@ fn stored(name: &str) -> Result<String, keyring::Error> {
 /// Screen tests have no keychain.
 fn testing() -> bool {
     cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some()
+}
+
+/// The permissions during a screen test.
+static TRIAL: std::sync::Mutex<Vec<(String, oauth::Permission)>> = std::sync::Mutex::new(vec![]);
+
+/// What the browser gave this account. As bytes: Windows takes 2560 of them, and only half as many letters.
+pub fn permission(login: &str) -> Res<oauth::Permission> {
+    if testing() {
+        return TRIAL.lock().unwrap_or_else(|e| e.into_inner()).iter().rev().find(|x| x.0 == login).map(|x| x.1.clone()).ok_or(oauth::EXPIRED.into());
+    }
+    match keyring::Entry::new("wikimanitas", &entry(login)).and_then(|e| e.get_secret()) {
+        Ok(b) => serde_json::from_slice(&b).map_err(|_| oauth::EXPIRED.into()),
+        Err(keyring::Error::NoEntry) => Err(oauth::EXPIRED.into()),
+        Err(e) => Err(format!("Keychain: {e}")),
+    }
+}
+fn permission_set(login: &str, p: &oauth::Permission) -> Res<()> {
+    if testing() {
+        TRIAL.lock().unwrap_or_else(|e| e.into_inner()).push((login.into(), p.clone()));
+        return Ok(());
+    }
+    let b = serde_json::to_vec(p).map_err(|e| e.to_string())?;
+    keyring::Entry::new("wikimanitas", &entry(login)).and_then(|e| e.set_secret(&b)).map_err(|e| format!("Keychain: {e}"))
+}
+/// A new access token for this account.
+pub async fn renew(login: &str) -> Res<oauth::Token> {
+    let old = permission(login)?;
+    let (p, t) = match oauth::renew(&old).await {
+        // A second window of the app may have renewed it just now; then its new permission is in the keychain.
+        Err(e) if e == oauth::EXPIRED => match permission(login)? {
+            p if p != old => oauth::renew(&p).await?,
+            _ => return Err(e),
+        },
+        r => r?,
+    };
+    permission_set(login, &p)?;
+    Ok(t)
 }
 
 /// Password of the account these settings apply to.
@@ -82,7 +123,7 @@ fn name(login: &str) -> String {
 }
 fn rows(i: &Settings) -> Vec<Account> {
     let hand = i.as_main_account().user;
-    logins(i).into_iter().map(|l| Account { name: name(&l), hand: l == hand.trim(), bot: l == i.user.trim(), login: l }).collect()
+    logins(i).into_iter().map(|l| Account { name: name(&l), browser: oauth::is(&l), hand: l == hand.trim(), bot: l == i.user.trim(), login: l }).collect()
 }
 
 /// A new account is for edits by hand, unless its name says it is a bot. The first one does everything.
@@ -102,6 +143,15 @@ fn add(i: &mut Settings, login: &str) {
     }
     if !known && !bot {
         i.mainuser = login.into();
+    }
+}
+/// The same person who switches from a bot password to the browser, or back, keeps their roles.
+fn take_roles(i: &mut Settings, login: &str) {
+    let same = |u: &str| !u.trim().is_empty() && u.trim() != login && name(u) == name(login);
+    for u in [&mut i.user, &mut i.mainuser] {
+        if same(u) {
+            *u = login.into();
+        }
     }
 }
 fn remove(i: &mut Settings, login: &str) {
@@ -135,9 +185,61 @@ pub async fn account_login(s: State<'_, AppState>, login: String, password: Stri
     s.session.lock().await.clear();
     let db = s.db();
     let mut i = db.settings()?;
+    take_roles(&mut i, login);
     add(&mut i, login);
     db.save_settings(&i)?;
     Ok(format!("Logged in as {who}."))
+}
+
+/// Is logging in through the browser possible?
+#[tauri::command]
+pub fn account_browser(s: State<AppState>) -> Res<bool> {
+    Ok(!oauth::client(&s.db().settings()?).is_empty())
+}
+
+/// Logs in through the browser. `ready` and `failed` are what you read there afterwards, in the language of the app.
+#[tauri::command]
+pub async fn account_oauth(app: AppHandle, s: State<'_, AppState>, ready: String, failed: String) -> Res<String> {
+    let i = s.db().settings()?;
+    let a = oauth::Attempt::new(&oauth::base(&i.api_url)?, &oauth::client(&i)).await?;
+    let (send, stopped) = tokio::sync::oneshot::channel();
+    // Dropping the previous one stops an attempt that was still waiting.
+    *s.login.lock().unwrap_or_else(|e| e.into_inner()) = Some(send);
+    if testing() {
+        println!("OAUTH {}", a.address()?);
+    } else {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener().open_url(a.address()?.as_str(), None::<&str>).map_err(|e| e.to_string())?;
+    }
+    let (p, t) = tokio::select! {
+        r = a.wait(&ready, &failed) => r?,
+        _ = stopped => return Err(STOPPED.into()),
+    };
+    // Which account it is becomes clear only now: it is the one that was logged in in the browser.
+    let who = Wiki::allowed(&i.api_url, "", t.access.clone())?.whoami().await?;
+    let login = oauth::login_for(&who);
+    permission_set(&login, &p)?;
+    {
+        let mut x = s.session.lock().await;
+        x.clear();
+        x.tokens.insert(login.clone(), t);
+    }
+    {
+        let db = s.db();
+        let mut i = db.settings()?;
+        take_roles(&mut i, &login);
+        add(&mut i, &login);
+        db.save_settings(&i)?;
+    }
+    if let Some(v) = app.get_webview_window("main") {
+        let _ = v.set_focus();
+    }
+    Ok(format!("Logged in as {who}."))
+}
+const STOPPED: &str = "Logging in was stopped.";
+#[tauri::command]
+pub fn account_oauth_stop(s: State<AppState>) {
+    s.login.lock().unwrap_or_else(|e| e.into_inner()).take();
 }
 
 /// Can the app log in with this account right now?
@@ -212,6 +314,21 @@ mod tests {
         assert_eq!(roles(&i), ("JanBot".into(), "JanBot".into()));
         add(&mut i, "Jan@app");
         assert_eq!(roles(&i), ("Jan".into(), "JanBot".into()));
+    }
+    #[test]
+    fn the_browser_takes_over_from_the_bot_password() {
+        let mut i = Settings { user: "JanBot@app".into(), mainuser: "Jan@app".into(), accounts: vec!["JanBot@app".into(), "Jan@app".into()], ..Default::default() };
+        let l = oauth::login_for("Jan");
+        take_roles(&mut i, &l);
+        add(&mut i, &l);
+        assert_eq!((i.user.as_str(), i.mainuser.as_str(), i.accounts.len()), ("JanBot@app", l.as_str(), 3));
+        assert_eq!(roles(&i), ("Jan".into(), "JanBot".into()));
+        // One account for everything stays that.
+        let mut i = Settings { user: "Jan@app".into(), ..Default::default() };
+        take_roles(&mut i, &l);
+        add(&mut i, &l);
+        assert_eq!(i.as_main_account().user, l);
+        assert_eq!(i.user, l);
     }
     #[test]
     fn a_screen_only_changes_its_own_settings() {

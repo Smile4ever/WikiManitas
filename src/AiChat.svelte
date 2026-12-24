@@ -3,8 +3,8 @@
   import { tick } from 'svelte';
   import { call } from './shared.svelte.js';
   import { blocks } from './markdown.js';
-  import { tm } from './i18n.js';
   import { diff } from './diff.js';
+  import Note from './Note.svelte';
   let { chat, disabled, ask, decide } = $props();
   const openIn = (t) => t.edits.filter((e) => e.state === 'open');
   let box = $state();
@@ -36,7 +36,7 @@
               <li class:decided={e.state !== 'open'}>
                 <strong dir="auto">{e.reason}</strong>
                 <div class="mono change" dir="auto"><p>{#each d.old as x}{#if x.w}<del>{x.t}</del>{:else}{x.t}{/if}{/each}</p>{#if e.updated}<p>{#each d.updated as x}{#if x.w}<ins>{x.t}</ins>{:else}{x.t}{/if}{/each}</p>{/if}</div>
-                {#if e.notes.length}<ul class="block caution">{#each e.notes as n}<li>{tm(n)}</li>{/each}</ul>{/if}
+                {#if e.notes.length}<ul class="block caution">{#each e.notes as n}<li><Note text={n} /></li>{/each}</ul>{/if}
                 <p class="row">{#if e.state === 'applied'}<span class="muted">Applied</span>{:else}
                   {#if e.state === 'refused'}<span class="muted">Not applied</span>{/if}
                   <button type="button" onclick={() => decide(t, [e], 'apply')}>Apply</button>
@@ -45,6 +45,7 @@
               </li>
             {/each}</ol>
           {/if}
+          {#if t.notes?.length}<ul class="block caution">{#each t.notes as n}<li><Note text={n} /></li>{/each}</ul>{/if}
           {#if t.message}<p class="muted">{t.message}</p>{/if}
           {#if t.waiting}<p class="muted">AI is thinking</p>{/if}
         </div>

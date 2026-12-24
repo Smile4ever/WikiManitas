@@ -1,6 +1,7 @@
 <script>
   import { onMount, untrack } from 'svelte';
   import { shared, say, call } from './shared.svelte.js';
+  import { PHONE } from './phone.js';
   import { open } from './tabs.svelte.js';
   import PageFinder from './PageFinder.svelte';
   let { tab: given } = $props();
@@ -13,7 +14,7 @@
   let changed = $state(null);
   $effect(() => { tab.s = { text }; });
   const count = $derived(new Set(text.split('\n').map((t) => t.trim()).filter(Boolean)).size);
-  onMount(async () => (tasks = (await call('tasks', { wiki: tab.wiki })) ?? []));
+  onMount(async () => (tasks = ((await call('tasks', { wiki: tab.wiki })) ?? []).filter((t) => t.counts.waiting)));
   async function copyTitles() {
     const r = (await call('pages', { id: task, status: 'waiting' })) ?? [];
     text = r.map((x) => x.title).join('\n');
@@ -53,7 +54,7 @@
     <PageFinder wiki={tab.wiki} bind:text deadLinks />
     <label>One title or address per line<textarea rows="12" bind:value={text}></textarea></label>
     {#if tasks.length}
-      <p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>
+      <p class="row"><label>Or the waiting pages of a task<select bind:value={task}><option value={null}>Choose a task</option>{#each tasks as t}<option value={t.id}>{`${t.name} (${t.counts.waiting})`}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>
     {/if}
   </div>
   <div>
@@ -65,7 +66,7 @@
     <h2>InternetArchiveBot</h2>
     <p>IABot saves to Wikipedia itself, without a proposal first. It changes a single page under your own name; more pages go to its queue.</p>
     <p class="row">
-      <button disabled={!count || busy || shared.inst?.testmode} onclick={() => iabot(false)}>Open IABot{count > 1 ? ` with ${count} pages` : ''}</button>
+      {#if !PHONE}<button disabled={!count || busy || shared.inst?.testmode} onclick={() => iabot(false)}>Open IABot{count > 1 ? ` with ${count} pages` : ''}</button>{/if}
       <button disabled={!count || busy || shared.inst?.testmode} onclick={() => iabot(true)}>Open in my browser</button>
       {#if count > 1}<button onclick={copy}>Copy titles</button>{/if}
     </p>
@@ -87,5 +88,5 @@
   p { margin-top: 8px; font-size: 14px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   ul { margin: 8px 0; padding-inline-start: 20px; font-size: 14px; }
-  @media (max-width: 860px) { .columns { grid-template-columns: 1fr; gap: 0; } }
+  @container screen (max-width: 860px) { .columns { grid-template-columns: 1fr; gap: 0; } }
 </style>

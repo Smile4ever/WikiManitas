@@ -1,5 +1,5 @@
 <script>
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { shared, say, call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
   import Confirm from './Confirm.svelte';
@@ -15,7 +15,7 @@
   let tasks = $state([]);
   let task = $state(null);
   let busy = $state('');
-  onMount(async () => (tasks = (await call('tasks', { wiki: '' })) ?? []));
+  onMount(async () => (tasks = ((await call('tasks', { wiki: '' })) ?? []).filter((t) => t.counts.waiting)));
   async function copyTitles() { const r = ((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title); tab.s.text = [...new Set([...s.text.split('\n').map((x) => x.trim()).filter(Boolean), ...r])].join('\n'); }
   async function runLong(cmd, args) {
     if (shared.busy) return;
@@ -50,6 +50,13 @@
     if (newText(r) && (m = await call('wd_set', { id: r.id, what: 'description', value: r.nb, was: r.description })) && !shared.inst?.testmode) { r.description = r.nb.trim(); r.ai = false; }
     busy = '';
     if (m) say(m);
+    return !!m;
+  }
+  /** Enter saves the line and goes to the same field of the next one. */
+  async function enter(e, r) {
+    if (e.key !== 'Enter' || e.isComposing || busy || !(newLabel(r) || newText(r))) return;
+    const field = e.currentTarget, other = field.closest('tr').nextElementSibling?.querySelectorAll('td:not([colspan]) input')[field === field.closest('tr').querySelector('input') ? 0 : 1];
+    if ((await save(r)) && (document.activeElement === field || document.activeElement === document.body)) { await tick(); other?.focus(); }
   }
   async function find(r) { r.found = (await call('wd_candidates', { title: r.title })) ?? []; }
   async function connect(r, k) {
@@ -73,11 +80,12 @@
 </script>
 
 <section>
+  {#if !s.rows.length}<h2>Wikidata</h2><p class="muted intro">Choose articles. The app shows which ones are not linked to Wikidata yet, or have no Dutch label or description there, and you fill in what is missing.</p>{/if}
   <div class="heading">
     <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
     <div>
       <PageFinder bind:text={tab.s.text} />
-      {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}>{#each tasks as t}<option value={t.id}>{t.name}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
+      {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}><option value={null}>Choose a task</option>{#each tasks as t}<option value={t.id}>{`${t.name} (${t.counts.waiting})`}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
       <p class="row"><button class="main" disabled={shared.busy || !s.text.trim()} onclick={audit}>Check on Wikidata</button>
         <button disabled={shared.busy || !without.length} onclick={ai}>AI description for {without.length}</button></p>
     </div>
@@ -88,8 +96,8 @@
       {#each work as r (r.title)}<tr>
         <td><button class="link" data-page={r.title} onclick={() => call('open_wiki', { title: r.title, view: true })}>{r.title}</button>{#if r.id}<br /><button class="link minor" onclick={() => call('open_source', { language: '', rev: 0, wikidata: r.id })}>{r.id}</button>{/if}</td>
         {#if r.id}
-          <td><input aria-label="Label of {r.title}" bind:value={r.nl} class:updated={newLabel(r)} /></td>
-          <td><input aria-label="Description of {r.title}" bind:value={r.nb} class:updated={newText(r)} maxlength="250" onkeydown={(e) => { if (e.key === 'Enter' && (newLabel(r) || newText(r))) save(r); }} />{#if r.description_and}<span class="muted">en: {r.description_and}</span>{/if}{#if r.ai}<span class="muted ai">AI suggestion</span>{/if}</td>
+          <td><input aria-label="Label of {r.title}" bind:value={r.nl} class:updated={newLabel(r)} onkeydown={(e) => enter(e, r)} /></td>
+          <td><input aria-label="Description of {r.title}" bind:value={r.nb} class:updated={newText(r)} maxlength="250" onkeydown={(e) => enter(e, r)} />{#if r.description_and}<span class="muted">en: {r.description_and}</span>{/if}{#if r.ai}<span class="muted ai">AI suggestion</span>{/if}</td>
           <td><button disabled={busy === r.title || !(newLabel(r) || newText(r))} onclick={() => save(r)}>{shared.inst?.testmode ? 'Save (test)' : 'Save'}</button> <button disabled={busy === r.title} onclick={() => infobox(r)}>Compare infobox</button></td>
         {:else}
           <td colspan="2">Not linked to Wikidata.
@@ -106,6 +114,8 @@
 <style>
   section { overflow-y: auto; flex: 1; padding: 14px 20px 24px; border-top: 1px solid var(--edge); font-size: 14px; }
   section { container-type: inline-size; }
+  h2 { font-size: 21px; }
+  .intro { margin: 6px 0 14px; max-width: 720px; }
   .heading { display: grid; grid-template-columns: minmax(260px, 420px) 1fr; gap: 26px; align-items: start; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   p { margin-top: 9px; }

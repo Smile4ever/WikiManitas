@@ -1,0 +1,68 @@
+// The part of WebDriver that e2e.py uses, for Windows: on top of WebView2's debugging port, so without tauri-driver.
+import http from 'node:http';
+import { spawn } from 'node:child_process';
+
+const PORT = 9444;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let app = null, current = '', links = {};
+const windows = () => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json()).then((l) => l.filter((x) => x.type === 'page')).catch(() => []);
+
+/** Sends commands of the DevTools protocol to a window. */
+async function connect(w) {
+  if (links[w.id]) return links[w.id];
+  const ws = new WebSocket(w.webSocketDebuggerUrl), waiting = {};
+  await new Promise((r, f) => { ws.onopen = r; ws.onerror = f; });
+  let id = 0;
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); waiting[d.id]?.(d); delete waiting[d.id]; };
+  return (links[w.id] = (method, params = {}) => new Promise((r) => { waiting[++id] = r; ws.send(JSON.stringify({ id, method, params })); setTimeout(() => r({}), 20000); }));
+}
+const size = (send, width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+async function visible() { const l = await windows(); return connect(l.find((x) => x.id === current) ?? l[0]); }
+async function stop() {
+  if (app && app.exitCode === null) { const gone = new Promise((r) => app.once('exit', r)); app.kill(); await gone; await sleep(700); }
+  app = null; links = {};
+}
+async function start(args = []) {
+  await stop();
+  app = spawn(process.env.APP_BIN, args, { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: `${process.env.WIKIMANITAS_DATA}-webview`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` }, stdio: 'ignore' });
+  let l = [];
+  for (let i = 0; i < 80 && !l.length; i++) { await sleep(200); l = await windows(); }
+  if (!l.length) throw new Error('The app did not start');
+  current = l[0].id;
+  const send = await connect(l[0]);
+  await size(send, 1200, 800);
+  for (let i = 0; i < 60; i++) {
+    if ((await send('Runtime.evaluate', { expression: 'document.querySelectorAll("button").length > 1', returnByValue: true })).result?.result?.value) return;
+    await sleep(150);
+  }
+}
+async function answer(method, path, b) {
+  if (path === '/status') return { ready: true };
+  if (path === '/session') { await start(b.capabilities?.alwaysMatch?.['tauri:options']?.args); return { sessionId: 'x' }; }
+  if (path === '/session/x') { await stop(); return null; }
+  if (path.endsWith('/execute/sync')) {
+    const r = await (await visible())('Runtime.evaluate', { expression: `(function(){${b.script}\n}).apply(null,${JSON.stringify(b.args)})`, returnByValue: true });
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description);
+    return r.result?.result?.value;
+  }
+  if (path.endsWith('/screenshot')) return (await (await visible())('Page.captureScreenshot')).result.data;
+  if (path.endsWith('/window/handles')) return (await windows()).map((x) => x.id);
+  if (path.endsWith('/window/rect')) { await size(await visible(), b.width, b.height); return {}; }
+  if (path.endsWith('/window')) {
+    if (method === 'POST') current = b.handle;
+    else if (method === 'DELETE') await fetch(`http://127.0.0.1:${PORT}/json/close/${current}`);
+    return current;
+  }
+  throw new Error(`Unknown command: ${method} ${path}`);
+}
+
+http.createServer((q, r) => {
+  let body = '';
+  q.on('data', (d) => (body += d));
+  q.on('end', async () => {
+    let [code, value] = [200, null];
+    try { value = (await answer(q.method, q.url, body ? JSON.parse(body) : {})) ?? null; } catch (e) { [code, value] = [500, { error: 'unknown error', message: String(e?.message ?? e) }]; }
+    r.writeHead(code, { 'content-type': 'application/json' });
+    r.end(JSON.stringify({ value }));
+  });
+}).listen(4444, '127.0.0.1');

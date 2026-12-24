@@ -3,6 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, untrack } from 'svelte';
   import { shared, say, isSaveKey } from './shared.svelte.js';
+  import WikiText from './WikiText.svelte';
   import Confirm from './Confirm.svelte';
   let { d = $bindable(), ai } = $props();
   let check = $state([]);
@@ -40,8 +41,8 @@
   </header>
   {#if open}
     <div class="two">
-      <div><span class="muted">Source, with Dutch links</span><textarea class="mono" readonly rows={rows} aria-label="Source of {d.heading}" value={d.source}></textarea></div>
-      <div><span class="muted">Translation</span><textarea class="mono" rows={rows} aria-label="Translation of {d.heading}" lang="nl" spellcheck="true" bind:value={d.text} oninput={() => (d.checked = false)}></textarea></div>
+      <div><span class="muted">Source, with Dutch links</span><WikiText readonly rows={rows} aria-label="Source of {d.heading}" value={d.source} /></div>
+      <div><span class="muted">Translation</span><WikiText rows={rows} aria-label="Translation of {d.heading}" lang="nl" spellcheck="true" bind:value={d.text} oninput={() => (d.checked = false)} /></div>
     </div>
     <p class="row">
       {#if d.text.trim()}<Confirm label="Clear" yes={'Yes, clear'} action={empty} />
@@ -57,8 +58,8 @@
   .headbutton { border: 0; background: none; padding: 2px 0; font-weight: 650; font-size: 17px; }
   .space { flex: 1; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 6px; font-size: 13px; }
-  textarea { margin-top: 3px; font-size: 13px; resize: vertical; }
-  textarea[readonly] { background: var(--calm); }
+  .two :global(.wikitext) { margin-top: 3px; }
+  .two :global(.wikitext:has([readonly])) { background: var(--calm); }
   .row { display: flex; gap: 8px; margin-top: 8px; font-size: 14px; }
   ul { margin: 8px 0 0; padding-inline-start: 30px; font-size: 14px; }
   @container (max-width: 760px) { .two { grid-template-columns: 1fr; } }

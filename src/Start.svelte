@@ -1,3 +1,17 @@
+<script module>
+  export const CHOICES = [
+    ['workbench', 'Bot edits', 'The same edit on many pages'],
+    ['vandalism', 'Fighting vandalism', 'Check and revert recent changes'],
+    ['links', 'Link maintenance', 'Repair dead links, yourself or with IABot'],
+    ['page', 'Edit a single page', 'By hand, with difference and preview'],
+    ['assessment', 'Assess and improve articles', 'Find points to improve and solve them one by one'],
+    ['article', 'New article', 'With AI chat, writing yourself or translating, all in one text'],
+    ['wikidata', 'Wikidata', 'Link articles, add labels and descriptions'],
+    ['sentences', 'Outdated sentences', 'Have sentences such as "momenteel" updated'],
+    ['log', 'Log', 'View or revert what you published'],
+  ];
+</script>
+
 <script>
     import { invoke } from '@tauri-apps/api/core';
   import logo from '../brand/logo.svg';
@@ -5,6 +19,7 @@
   import { call, digit, say, shared, loadInst } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
   import { view } from './Settings.svelte';
+  import TitleInput from './TitleInput.svelte';
   let { tab } = $props();
   let o = $state(null);
   // What you were working on: tasks with something to review, and pages, articles and translations that are not finished.
@@ -32,6 +47,8 @@
     ...(!tab.wiki && o?.sentences ? [{ key: 'sentences', name: 'Outdated sentences', what: 'To review' + `: ${o.sentences}`, go: () => open('sentences', { filter: 'proposal' }) }] : []),
   ]);
   let all = $state(false);
+  let page = $state('');
+  const openPage = () => { const title = page.trim(); if (title) open('page', { title }); };
   const fallback = $derived(new URL(shared.inst.api_url).hostname);
   let updated = $state(null);
   let busy = $state(false);
@@ -45,17 +62,6 @@
   // These parts were made for the conventions and templates of nlwiki.
   const ONLY_NL = ['assessment', 'article', 'wikidata', 'sentences'];
   const can = (k) => !tab.wiki || !ONLY_NL.includes(k);
-  const CHOICES = [
-    ['workbench', 'Bot edits', 'The same edit on many pages'],
-    ['vandalism', 'Fighting vandalism', 'Check and revert recent changes'],
-    ['links', 'Link maintenance', 'Repair dead links, yourself or with IABot'],
-    ['page', 'Edit a single page', 'By hand, with difference and preview'],
-    ['assessment', 'Assess and improve articles', 'Find points to improve and solve them one by one'],
-    ['article', 'New article', 'With AI chat, writing yourself or translating, all in one text'],
-    ['wikidata', 'Wikidata', 'Link articles, add labels and descriptions'],
-    ['sentences', 'Outdated sentences', 'Have sentences such as "momenteel" updated'],
-    ['log', 'Log', 'View or revert what you published'],
-  ];
   let version = $state('');
   // Quiet when GitHub cannot be reached: you did not ask for it.
   invoke('update_check', { now: false }).then((v) => (version = v), () => {});
@@ -73,11 +79,16 @@
   {#if version}<p class="block release">Version {version} of WikiManitas is available. <button class="link" onclick={() => call('open_address', { what: 'release' })}>View it on GitHub</button></p>{/if}
   <header><h2>What do you want to do?</h2>
     <select aria-label="App language" value={language} onchange={(e) => chooseLanguage(e.currentTarget.value)}>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select></header>
+  <div class="top">
   <form class="wiki" onsubmit={(e) => { e.preventDefault(); addNew(); }}>
     <label>Wiki for this tab<select onchange={choose} value={updated === null ? tab.wiki : '+'}><option value="">{fallback}</option>{#each shared.inst.wikis as w}<option value={w.host}>{w.host}</option>{/each}<option value="+">Add another wiki</option></select></label>
     {#if updated !== null}<!-- svelte-ignore a11y_autofocus -->
       <label>Language code or address<input bind:value={updated} placeholder="fr, commons.wikimedia.org" autofocus autocomplete="off" spellcheck="false" /></label><button disabled={busy || !updated.trim()}>{busy ? 'Busy' : 'Add'}</button>{/if}
   </form>
+  <form class="wiki" onsubmit={(e) => { e.preventDefault(); openPage(); }}>
+    <label>Open a page to edit it<TitleInput bind:value={page} wiki={tab.wiki} placeholder="Title or address" /></label><button disabled={!page.trim()}>Open</button>
+  </form>
+  </div>
   {#if work.length}
     <h3>Continue</h3>
     <ul class="work">{#each all ? work : work.slice(0, MOST) as w (w.key)}<li><button onclick={w.go}><strong><bdi>{w.name}</bdi></strong><span class="muted">{w.what}</span></button></li>{/each}</ul>
@@ -98,8 +109,9 @@
   section { overflow-y: auto; flex: 1; padding: 22px 26px; border-top: 1px solid var(--edge); }
   header { display: flex; justify-content: space-between; align-items: center; gap: 16px; max-width: 860px; }
   header select { width: auto; font-size: 14px; }
-  .wiki { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; max-width: 860px; font-size: 14px; }
-  .wiki label { flex: 0 1 360px; }
+  .top { display: flex; flex-wrap: wrap; gap: 0 22px; max-width: 860px; }
+  .wiki { flex: 1 1 360px; display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; font-size: 14px; }
+  .wiki label { flex: 1 1 200px; }
   h2 { font-size: 24px; }
   ul { list-style: none; margin: 16px 0 10px; padding: 0; max-width: 860px; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   li + li { border-top: 1px solid var(--edge); }

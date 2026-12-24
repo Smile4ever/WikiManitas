@@ -1,6 +1,8 @@
 //! Instructions and answer format for the AI, plus the direct API route. Never publishes anything.
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use crate::archive;
+use std::sync::Mutex;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -104,11 +106,12 @@ const SLOT: &str = "Always finish with exactly one call to deliver_answer. Leave
 
 impl Ai {
     /// Asks one question and returns the answer in the shape of `schema`. `tally` also counts failed attempts.
-    pub async fn question(&self, system: &str, text: &str, schema: &Value, tally: &mut Usage) -> Result<Value, String> {
+    /// With `archived` the AI also gets the tool for archive links; the addresses it was given are added to it.
+    pub async fn question(&self, system: &str, text: &str, schema: &Value, tally: &mut Usage, archived: Option<&Mutex<Vec<String>>>) -> Result<Value, String> {
         if self.key.is_empty() {
             return Err("First enter your Anthropic API key in Settings.".into());
         }
-        let http = reqwest::Client::builder().timeout(Duration::from_secs(240)).build().map_err(|e| e.to_string())?;
+        let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(240)).build().map_err(|e| e.to_string())?;
         let mut tools = vec![json!({
             "name": "deliver_answer",
             "description": "Deliver the final answer.",
@@ -117,8 +120,12 @@ impl Ai {
         if self.searches > 0 {
             tools.push(json!({ "type": "web_search_20250305", "name": "web_search", "max_uses": self.searches, "blocked_domains": ["wikipedia.org"] }));
         }
+        if archived.is_some() {
+            tools.push(json!({ "name": archive::TOOL, "description": archive::description(), "input_schema": archive::input_schema() }));
+        }
         let mut messages = vec![json!({"role": "user", "content": text})];
-        for _ in 0..6 {
+        let mut calls = 0;
+        for _ in 0..if archived.is_some() { 6 + archive::MAX_CALLS } else { 6 } {
             let v = self.send(&http, &json!({ "model": self.model, "max_tokens": 12000, "system": format!("{system}\n\n{SLOT}"), "tools": tools, "messages": messages })).await?;
             let mut u = Usage::out(&v["usage"]);
             if self.price_in > 0.0 && self.price_out > 0.0 {
@@ -126,6 +133,32 @@ impl Ai {
                 u.cost = (u.input as f64 * self.price_in + u.output as f64 * self.price_out) / 1e6 + u.find as f64 * 0.01;
             }
             tally.added(&u);
+            let asked: Vec<&Value> = v["content"].as_array().into_iter().flatten().filter(|b| b["type"] == "tool_use").collect();
+            if let Some(found) = archived.filter(|_| v["stop_reason"] == "tool_use" && asked.iter().any(|b| b["name"] == archive::TOOL)) {
+                let mut results = vec![];
+                for b in asked {
+                    let r = if b["name"] != archive::TOOL {
+                        Err("Wait for the archive links, then deliver your answer again.".to_string())
+                    } else if calls >= archive::MAX_CALLS {
+                        Err(archive::TOO_MANY.into())
+                    } else {
+                        calls += 1;
+                        archive::find_or_save(b["input"]["url"].as_str().unwrap_or("")).await
+                    };
+                    let (content, wrong) = match r {
+                        Ok(a) => {
+                            let t = a.answer();
+                            found.lock().unwrap_or_else(|e| e.into_inner()).push(a.url);
+                            (t, false)
+                        }
+                        Err(e) => (e, true),
+                    };
+                    results.push(json!({"type": "tool_result", "tool_use_id": b["id"], "content": content, "is_error": wrong}));
+                }
+                messages.push(json!({"role": "assistant", "content": v["content"]}));
+                messages.push(json!({"role": "user", "content": results}));
+                continue;
+            }
             if let Some(b) = v["content"].as_array().into_iter().flatten().find(|b| b["type"] == "tool_use" && b["name"] == "deliver_answer") {
                 if v["stop_reason"] == "max_tokens" {
                     return Err("The AI's answer was too long".into());
@@ -163,5 +196,45 @@ impl Ai {
             return Err(format!("AI service: {}", v["error"]["message"].as_str().unwrap_or("unknown error")));
         }
         Err("The AI service is overloaded; try again later".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    #[tokio::test]
+    async fn hands_the_result_of_the_archive_tool_back() {
+        let s = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", s.local_addr().unwrap());
+        let call = |name: &str, input: Value| json!({"type": "tool_use", "id": name, "name": name, "input": input});
+        // An answer given together with the question for a link was written without that link.
+        let answers = [json!([call(archive::TOOL, json!({"url": "http://localhost/x"})), call("deliver_answer", json!({"comment": "early"}))]), json!([call("deliver_answer", json!({"comment": "done"}))])];
+        let server = tokio::spawn(async move {
+            let mut bodies = vec![];
+            for a in answers {
+                let (mut c, _) = s.accept().await.unwrap();
+                let (mut all, mut b) = (vec![], [0; 8192]);
+                let body = loop {
+                    let n = c.read(&mut b).await.unwrap();
+                    all.extend_from_slice(&b[..n]);
+                    let t = String::from_utf8_lossy(&all).into_owned();
+                    if let Some(v) = t.split_once("\r\n\r\n").and_then(|x| serde_json::from_str::<Value>(x.1).ok()) { break v; }
+                };
+                bodies.push(body);
+                let t = json!({"stop_reason": "tool_use", "content": a, "usage": {}}).to_string();
+                c.write_all(format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{t}", t.len()).as_bytes()).await.unwrap();
+            }
+            bodies
+        });
+        let ai = Ai { price_in: 0.0, price_out: 0.0, base, key: "k".into(), model: "m".into(), searches: 0 };
+        let found = Mutex::new(vec![]);
+        let o = ai.question("s", "t", &json!({"type": "object"}), &mut Usage::default(), Some(&found)).await.unwrap();
+        assert_eq!(o["comment"], "done");
+        let bodies = server.await.unwrap();
+        assert_eq!(bodies[0]["tools"][1]["name"], archive::TOOL);
+        let r = &bodies[1]["messages"][2]["content"];
+        assert_eq!((r[0]["tool_use_id"].as_str(), r[0]["is_error"].as_bool(), r[1]["is_error"].as_bool()), (Some(archive::TOOL), Some(true), Some(true)));
+        assert!(found.lock().unwrap().is_empty());
     }
 }

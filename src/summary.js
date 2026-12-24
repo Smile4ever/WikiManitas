@@ -1,9 +1,5 @@
 // The edit summary the tools propose for a page. It tells what changed compared with the page on the wiki,
 // not every step on the way there. Summaries end up on Wikipedia, so nothing here is translated.
-const MARKERS = ['(AI-voorstel, nagekeken door mens)', '(AI-assisted, reviewed by a human)'];
-export const markerIn = (s) => MARKERS.find((m) => s.includes(m));
-const bare = (s) => MARKERS.reduce((t, m) => t.replace(m, ''), s).trim();
-const along = (s, marker) => (marker ? `${s.slice(0, 480 - marker.length)} ${marker}` : s.slice(0, 480));
 
 const pages = {};
 /** What is known per page: the last proposal, and the proposal that belongs to each earlier text. */
@@ -14,8 +10,8 @@ export function memoOf(key, original) {
 }
 /** A tool changed `before` into `r.text`. Returns the summary for the whole edit. */
 export function afterStep(m, shown, before, what, r) {
-  // What you typed yourself stays; only the mention of the AI is added.
-  if (shown.trim() && shown !== m.auto) return r.summary && markerIn(r.summary) && !markerIn(shown) ? along(shown.trim(), markerIn(r.summary)) : shown;
+  // What you typed yourself stays.
+  if (shown.trim() && shown !== m.auto) return shown;
   const now = shown.trim() ? { auto: m.auto, cosmetic: m.cosmetic } : { auto: '', cosmetic: false };
   m.states.set(before, now);
   let next;
@@ -24,7 +20,7 @@ export function afterStep(m, shown, before, what, r) {
   else if (what === 'ai' || !now.auto) next = { auto: r.summary, cosmetic: what !== 'ai' && !r.substantive };
   // Spaces and the like are not worth mentioning next to a real change.
   else if (!r.substantive) next = now;
-  else next = { auto: now.cosmetic ? r.summary : along([...new Set([...bare(now.auto).split('; '), bare(r.summary)])].filter(Boolean).join('; '), markerIn(now.auto) ?? markerIn(r.summary)), cosmetic: false };
+  else next = { auto: now.cosmetic ? r.summary : [...new Set([...now.auto.split('; '), r.summary])].filter(Boolean).join('; ').slice(0, 480), cosmetic: false };
   m.states.set(r.text, next);
   Object.assign(m, next);
   return next.auto;
@@ -35,4 +31,16 @@ export function atText(m, shown, text) {
   if (!s || shown !== m.auto) return shown;
   Object.assign(m, s);
   return s.auto;
+}
+/** An edit summary to read: links as their text, and the section it was about in front. */
+export const plain = (s) => s.replace(/\/\*\s*(.*?)\s*\*\//g, (_, k) => (k ? `→ ${k}: ` : '')).replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1').replace(/:?\s*$/, '').trim();
+/** The only section that changed, as the wiki writes it in a summary. Empty when it is the introduction, or more than one. */
+export function sectionOf(was, is) {
+  const cut = (t) => t.split(/^(?=(={2,6})[^=\n].*\1[ \t]*$)/m).filter((x) => !/^={2,6}$/.test(x));
+  if (was === is) return '';
+  const [a, b] = [cut(was), cut(is)], heading = (x) => /^(={2,6})[ \t]*(.+?)[ \t]*\1[ \t]*$/m.exec(x.split('\n', 1)[0])?.[2] ?? '';
+  if (a.length !== b.length) return '';
+  const changed = b.map((x, i) => i).filter((i) => a[i] !== b[i]);
+  if (changed.length !== 1 || heading(a[changed[0]]) !== heading(b[changed[0]])) return '';
+  return heading(b[changed[0]]).replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1').replace(/'{2,}|<[^>]*>/g, '').trim();
 }

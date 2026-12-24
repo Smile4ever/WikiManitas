@@ -1,0 +1,123 @@
+# Startscherm, tabbladen, wiki's en accounts
+
+- [Het startscherm](#het-startscherm)
+- [De balk bovenaan](#de-balk-bovenaan)
+- [Tabbladen](#tabbladen)
+- [Ga naar](#ga-naar)
+- [Links openen](#links-openen)
+- [Andere wiki's](#andere-wikis)
+- [Talen](#talen)
+- [Accounts](#accounts)
+
+![Het startscherm](../screenshots/start-nl.png)
+
+## Het startscherm
+
+Bij het opstarten vraagt de app "Wat wil je doen?" Je ziet negen onderdelen met een cijfer. Klik erop, of druk op het cijfer.
+
+Boven die lijst staan:
+
+- **"Wiki voor dit tabblad"**: op welke wiki dit tabblad werkt. Zie [Andere wiki's](#andere-wikis).
+- **"Een pagina openen om te bewerken"**: typ een titel of plak een adres, en klik op "Openen". De app stelt titels voor terwijl je typt. Dat doet ze ook op andere plaatsen waar je een titel invult.
+- **"Verdergaan"**: wat nog niet af is. Taken met voorstellen om te beoordelen, onafgewerkte pagina's, artikelen en vertalingen, en verouderde zinnen met een voorstel. Je ziet de eerste vijf; "Alles tonen" toont de rest. Is iets al open, dan ga je naar dat tabblad.
+
+Heb je nog geen account, dan staat onderaan "Account instellen".
+
+## De balk bovenaan
+
+| Wat | Waarvoor |
+|---|---|
+| "Ga naar" | springen naar een tabblad, taak, instelling of pagina |
+| envelop | er is een nieuw bericht op je eigen overlegpagina |
+| naam van je account | zien of je aangemeld bent, wisselen, afmelden |
+| "Sneltoetsen" | het overzicht van alle toetsen (F1) |
+| "Instellingen" | zie [Instellingen](instellingen.md) |
+| "Proefmodus" of "Publiceren aan" | wisselen tussen proberen en publiceren |
+
+De app kijkt na het aanmelden en daarna elke tien minuten of je een bericht hebt. Klik op de envelop om te zien van wie, en kies "Overlegpagina openen" of "Markeren als gelezen".
+
+Meldingen, fouten en voortgang staan onderaan het venster. Loopt er een lange klus, dan staat daar ook "Stoppen". Is een klus klaar terwijl je in een ander programma werkt, dan vraagt de knop op de taakbalk om aandacht. Een geluid kan ook: zie [Instellingen](instellingen.md#algemeen).
+
+Er loopt altijd maar één lange klus tegelijk. Start je er een tweede, dan zegt de app "Er loopt al een taak."
+
+## Tabbladen
+
+Elk onderdeel opent in een tabblad. Met `+` of Ctrl+T open je een nieuw. Je tabbladen van de vorige keer staan er weer als je de app start.
+
+Een stip op een tabblad betekent dat je daar iets wijzigde dat nog niet gepubliceerd is.
+
+- **Verplaatsen:** sleep het tabblad, of gebruik Ctrl+Shift+Page Up en Page Down.
+- **Sluiten:** klik op het kruisje, klik met het middelste muiswiel op het tabblad, of druk op Ctrl+W.
+- **Veel tabbladen:** met meer dan vier tabbladen verschijnt een knop met het aantal. Daar zoek je in al je tabbladen. Het muiswiel schuift de rij opzij.
+
+Klik met de rechtermuisknop op een tabblad voor het menu:
+
+- **"Verversen"** (F5 of Ctrl+R) laadt het scherm opnieuw. Bij Botwijzigingen berekent F5 voorstellen; gebruik daar Ctrl+R. Een losse pagina zonder onafgewerkte bewerking wordt opnieuw van de wiki gehaald. Bij vandalismebestrijding worden de wijzigingen opnieuw opgehaald. Onafgewerkte bewerkingen blijven staan.
+- **"Dupliceren"** opent een tweede tabblad op dezelfde plaats. Een pagina of artikel blijft één geheel: wat je in het ene tabblad wijzigt, zie je ook in het andere. Een taak heeft maar één tabblad; dupliceer je dat, dan opent de lijst met taken.
+- **"Sluiten"** en **"Andere tabbladen sluiten"**.
+- **"Gesloten tabblad terug"** (Ctrl+Shift+T) opent het laatst gesloten tabblad weer.
+- **"Tabbladen aan de zijkant"** zet ze onder elkaar in een kolom, met meer plaats voor lange namen. **"Tabbladen bovenaan"** zet ze terug. Dat kan ook bij "Instellingen", onder "Algemeen". Sleep de rand om de kolom breder of smaller te maken; dubbelklik op de rand voor de gewone breedte.
+
+Alleen het zichtbare tabblad is geladen. De andere onthouden enkel hun plaats; teksten en concepten staan in de database. Veel tabbladen kosten dus weinig geheugen: in een test met 25 grote pagina's kwam er per tabblad ongeveer 1,5 MB bij.
+
+## Ga naar
+
+Druk op Ctrl+P of klik op "Ga naar" en typ een paar letters. Je vindt er tabbladen, onderdelen, taken, onafgewerkte pagina's en vertalingen, instellingen en pagina's op de wiki. Kies met de pijltjes en Enter. Esc sluit het.
+
+## Links openen
+
+Klik met de rechtermuisknop op een link in de tekst, in een verschil, in een melding of in een lijst:
+
+- **"Pagina openen"** opent een wikipagina in een nieuw tabblad.
+- **"In mijn browser openen"** opent de link in je browser. Externe links openen altijd daar.
+- **"Link kopiëren"** zet het adres op het klembord.
+- Bij een bestandsnaam, zoals `Gent.jpg` in een infobox, kies je **"Afbeelding in mijn browser openen"** of **"Bestandsnaam kopiëren"**. Dat werkt ook als je de naam geselecteerd hebt.
+
+Heb je tekst geselecteerd of houd je Shift ingedrukt, dan krijg je het gewone menu met kopiëren en plakken.
+
+## Andere wiki's
+
+Elk nieuw tabblad begint op je standaardwiki. Dat is de wiki van het API-adres bij de instellingen, normaal nl.wikipedia.org.
+
+1. Kies op het startscherm bij "Wiki voor dit tabblad" een andere wiki, of "Andere wiki toevoegen".
+2. Vul bij "Taalcode of adres" een code in zoals `fr`, of een adres zoals `commons.wikimedia.org`.
+3. Klik op "Toevoegen". De app kijkt eerst of de wiki bestaat.
+
+Alleen wiki's van Wikimedia worden aanvaard. Het tabblad krijgt een merkje, en rechtsboven staat op welke wiki je publiceert. De wiki hoort bij de taak of pagina zelf en verandert niet meer. Plak je een adres van een andere wiki, dan weigert de app dat.
+
+| Werkt op elke wiki | Alleen op de standaardwiki |
+|---|---|
+| botwijzigingen, vandalismebestrijding, losse pagina's, sjabloonhulp, Wikidata-gegevens in de editor, IABot | nieuw artikel, vertalen, artikelen beoordelen, labels op Wikidata aanvullen, verouderde zinnen, zelf dode links herstellen, correcties voor Nederlandse tekst |
+
+Verder:
+
+- **Toestemming voor een bot geldt per wiki.** Botwijzigingen op een andere wiki worden pas opgeslagen als je bij "Instellingen", onder "Publiceren", "Mijn bot heeft hier toestemming" aanvinkt.
+- **Samenvattingen** die de app maakt, zijn op een andere wiki in het Engels. Je kunt ze altijd aanpassen. Bij het terugdraaien van vandalisme gebruikt de app de standaardtekst van die wiki.
+- **De risicoscore** bij vandalisme bestaat alleen voor Wikipedia's.
+
+## Talen
+
+De app bestaat in het Nederlands, Engels, Chinees, Hindi, Spaans, Arabisch, Frans, Bengaals, Portugees, Indonesisch en Urdu. Kies de taal op het startscherm of bij "Instellingen". Standaard volgt de app je systeem. Arabisch en Urdu lopen van rechts naar links; wikitekst blijft van links naar rechts.
+
+Op de standaardwiki zijn artikeltekst, samenvattingen en berichten aan gebruikers altijd Nederlands, welke taal je ook kiest. De uitleg van de AI volgt de taal van de app. De vertalingen zijn, behalve het Nederlands, met AI gemaakt en niet nagelezen door moedertaalsprekers. Zeldzame foutmeldingen zijn alleen in het Nederlands vertaald; in de andere talen staan ze in het Engels.
+
+## Accounts
+
+Klik rechtsboven op je naam (of op "Aanmelden"). Dezelfde lijst staat bij "Instellingen", onder "Accounts". Hoe je je aanmeldt, lees je in [Aan de slag](aan-de-slag.md#aanmelden-met-een-botwachtwoord).
+
+### Meer dan één account
+
+Heb je ook een botaccount, voeg het dan toe met "Nog een account toevoegen". Daarna kies je per account waarvoor het dient:
+
+- **"Voor bewerkingen met de hand"**: losse pagina's, vandalismebestrijding en berichten. Altijd zonder botvlag.
+- **"Voor botwijzigingen"**: taken op veel pagina's en verouderde zinnen.
+
+Een nieuw account waarvan de naam op "bot" eindigt, krijgt de botwijzigingen; een ander nieuw account de bewerkingen met de hand. De [noodrem](veiligheid-en-privacy.md#de-noodrem) kijkt alleen naar het account voor botwijzigingen.
+
+### Als aanmelden niet meer lukt
+
+Staat er een foutmelding bij je account, dan heb je twee knoppen: "Opnieuw controleren" probeert het nog eens, en "Nieuw wachtwoord" (of "Opnieuw aanmelden" bij de browser) laat je opnieuw beginnen.
+
+### Afmelden
+
+Klik op "Afmelden" en bevestig. De app vergeet dan ook het wachtwoord. Het botwachtwoord zelf blijft op Wikipedia bestaan: verwijder het bij Speciaal:BotWachtwoorden als je het niet meer nodig hebt.

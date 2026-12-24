@@ -1,0 +1,173 @@
+//! Subjects for a new article: links to missing articles on a wish list, and articles that other languages have.
+use crate::disambig::{plain, LINK};
+use crate::problemlist::title_from;
+use crate::translate::{source_out, source_url};
+use crate::{wiki::Wiki, AppState, Res};
+use regex::Regex;
+use serde::Serialize;
+use std::sync::LazyLock;
+use tauri::State;
+
+#[derive(Serialize, Default, Clone, Debug, PartialEq)]
+pub struct Idea {
+    pub title: String,
+    /// Heading it is under, or what the article is about.
+    pub about: String,
+    /// The article in another language, if known.
+    pub language: String,
+    pub source: String,
+    /// In how many languages it exists; zero is unknown.
+    pub languages: i64,
+    /// How many pages link to it; zero is unknown.
+    pub links: i64,
+    /// A page with this title exists: a redirect, or an article that is not linked to the other language yet.
+    pub taken: bool,
+}
+#[derive(Serialize)]
+pub struct Places {
+    page: String,
+    topics: Vec<String>,
+}
+
+/// Your wish list, as a title in the settings table.
+const KEY: &str = "idea_page";
+const WANTED: &str = "Wikipedia:Gewenste artikelen";
+/// How people call a list of articles they want.
+const OWN: [&str; 6] = ["gewenst", "Gewenst", "Gewenste artikelen", "gewenste artikelen", "wishlist", "Wishlist"];
+const MOST: usize = 2000;
+
+/// `:en:Title`, as a link to another language.
+fn foreign(link: &str) -> Option<(String, String)> {
+    let (language, title) = link.strip_prefix(':')?.split_once(':')?;
+    let language = language.trim();
+    let code = (2..=12).contains(&language.len()) && language.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+    // "d" and "w" are other projects; these are too, and have more letters.
+    let ok = code && !["wikt", "commons", "species", "meta", "media"].contains(&language) && !title.trim().is_empty() && !title.trim_start().starts_with(':');
+    ok.then(|| (language.to_string(), title_from(title)))
+}
+/// Links to files, users and other projects are no articles. A title such as "Alien: Isolation" is.
+fn is_article(link: &str) -> bool {
+    let before = link.trim().split_once(':').map_or(String::new(), |x| x.0.trim().to_lowercase());
+    !link.trim().is_empty() && !link.starts_with([':', '/']) && (before.is_empty() || !(crate::problemlist::is_namespace(&before) || ["afbeelding", "image", "speciaal", "special", "wp", "h", "d", "s", "b", "n", "q", "v", "w", "c", "wikt", "commons", "meta", "species", "gebruikster", "phab", "mw"].contains(&before.as_str())))
+}
+
+/// Every article on the page, in order and with what the line says about it. Whether it exists is not known yet.
+pub fn from_page(text: &str) -> Vec<Idea> {
+    static OUT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<!--.*?-->|<nowiki>.*?</nowiki>").unwrap());
+    static URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"https?://[a-z-]+\.(?:m\.)?wikipedia\.org/wiki/[^\s\]|<>]+").unwrap());
+    let text = OUT.replace_all(text, "");
+    let (mut heading, mut seen, mut out) = (String::new(), std::collections::HashSet::new(), vec![]);
+    for line in text.lines() {
+        let l = line.trim();
+        if l.len() > 2 && l.starts_with('=') && l.ends_with('=') {
+            heading = plain(l.trim_matches('='));
+            continue;
+        }
+        let mut wanted: Vec<(usize, String)> = vec![];
+        let mut others: Vec<(usize, (String, String))> = vec![];
+        for c in LINK.captures_iter(l) {
+            let at = c.get(0).unwrap().start();
+            if let Some(x) = foreign(&c[1]) { others.push((at, x)) } else if is_article(&c[1]) { wanted.push((at, title_from(&c[1]))) }
+        }
+        others.extend(URL.find_iter(l).filter_map(|m| Some((m.start(), source_out(m.as_str(), "").ok()?))));
+        others.sort_by_key(|x| x.0);
+        // Only the article in another language: that title is the best guess.
+        if wanted.is_empty() {
+            wanted.extend(others.first().map(|(at, x)| (*at, x.1.clone())));
+        }
+        for (n, (at, title)) in wanted.iter().enumerate() {
+            if out.len() >= MOST {
+                return out;
+            }
+            if !seen.insert(title.clone()) {
+                continue;
+            }
+            let until = wanted.get(n + 1).map_or(usize::MAX, |x| x.0);
+            // The other language is after the title; on a line of its own it can also be before it.
+            let other = others.iter().find(|x| x.0 >= *at && x.0 < until).or(others.first().filter(|_| wanted.len() == 1));
+            let (language, source) = other.map(|x| x.1.clone()).unwrap_or_default();
+            out.push(Idea { title: title.clone(), about: heading.clone(), language, source, ..Default::default() });
+        }
+    }
+    out
+}
+
+/// Where to look for ideas: your own list, if there is one, and the lists per subject.
+#[tauri::command]
+pub async fn idea_places(s: State<'_, AppState>) -> Res<Places> {
+    let i = s.db().settings()?;
+    let w = Wiki::new(&i.api_url, &i.user)?;
+    let kept = s.db().value(KEY)?.filter(|p| !p.is_empty());
+    let name = crate::account(&i.as_main_account());
+    let page = match kept {
+        Some(p) => p,
+        None if name.is_empty() => WANTED.into(),
+        None => {
+            let own: Vec<String> = OWN.iter().map(|x| format!("Gebruiker:{name}/{x}")).collect();
+            let there = w.revisions(&own).await?;
+            own.into_iter().find(|t| there.contains_key(t)).unwrap_or(WANTED.into())
+        }
+    };
+    let topics = w.list("prefix", "Gewenste artikelen", "4", 1000, 0, || false).await.unwrap_or_default();
+    Ok(Places { page, topics })
+}
+
+/// The articles on a page that do not exist yet. Works for a wish list, but also for an ordinary article.
+#[tauri::command]
+pub async fn ideas_page(s: State<'_, AppState>, title: String) -> Res<Vec<Idea>> {
+    let title = crate::workbench::titles_from(&title).into_iter().next().ok_or("Enter the title or address of a wiki page.")?;
+    let i = s.db().settings()?;
+    let w = Wiki::new(&i.api_url, &i.user)?;
+    let p = w.pages(std::slice::from_ref(&title)).await?.into_iter().next().ok_or_else(|| format!("The page {title} does not exist."))?.1;
+    // A page such as the start of the wanted articles only points to other lists; that is no reason to forget your own.
+    let mut out = from_page(&p.text);
+    let there = w.revisions(&out.iter().map(|x| x.title.clone()).collect::<Vec<_>>()).await?;
+    out.retain(|x| !there.contains_key(&x.title));
+    if !out.is_empty() {
+        s.db().set_value(KEY, &title)?;
+    }
+    Ok(out)
+}
+
+/// Articles about a subject in another language, without a counterpart here. Those in the most languages come first,
+/// and titles that are already in use last.
+#[tauri::command]
+pub async fn ideas_abroad(s: State<'_, AppState>, language: String, subject: String) -> Res<Vec<Idea>> {
+    let (language, subject) = (language.trim().to_lowercase(), subject.trim().to_string());
+    if subject.is_empty() || !language.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+        return Err("Enter a subject first.".into());
+    }
+    let i = s.db().settings()?;
+    let mut out = Wiki::new(&source_url(&i, &language), &i.user)?.without_dutch(&subject, 400).await?;
+    let there = Wiki::new(&i.api_url, &i.user)?.revisions(&out.iter().map(|x| x.title.clone()).collect::<Vec<_>>()).await?;
+    out.iter_mut().for_each(|x| (x.language, x.taken) = (language.clone(), there.contains_key(&x.title)));
+    out.sort_by_key(|x| (x.taken, std::cmp::Reverse(x.languages)));
+    Ok(out)
+}
+
+/// Missing articles with the most links to them. Wikipedia makes that list a few times a month, so see what was written since.
+#[tauri::command]
+pub async fn ideas_linked(s: State<'_, AppState>) -> Res<Vec<Idea>> {
+    let i = s.db().settings()?;
+    let w = Wiki::new(&i.api_url, &i.user)?;
+    let mut out: Vec<Idea> = w.wanted(1000).await?.into_iter().map(|(title, links)| Idea { title, links, ..Default::default() }).collect();
+    let there = w.revisions(&out.iter().map(|x| x.title.clone()).collect::<Vec<_>>()).await?;
+    out.retain(|x| !there.contains_key(&x.title));
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reads_a_wish_list() {
+        let t = "[[Wikipedia:Gewenste artikelen/Vrije software|Lijst]]\n== Muziek<ref>x</ref> ==\n* [[Hector Acosta]] ([[Los Acosta]])\n* [[Yuri (zangeres)]]: [[:es:Yuri (cantante)]]\n* [[Silvana Ibarra]] - https://en.wikipedia.org/wiki/Silvana_Ibarra\n<!-- [[Verborgen]] -->\n== Algemeen ==\n* [[:en:Pusheen]] als [[pusheen (kat)|Pusheen]]\n* [[:en:Great Oxidation Event]] (titel?)\n[[Automake]]&nbsp;([[:en:Automake|en]])&nbsp;- [[Belsafe]] - [[chroot]] [[:d:Q175297]]\n* [[Alien: Isolation]] [[Bestand:X.jpg]] [[Hector Acosta]]";
+        let r = from_page(t);
+        let short: Vec<String> = r.iter().map(|x| format!("{}|{}|{}:{}", x.title, x.about, x.language, x.source)).collect();
+        assert_eq!(short, [
+            "Hector Acosta|Muziek|:", "Los Acosta|Muziek|:", "Yuri (zangeres)|Muziek|es:Yuri (cantante)", "Silvana Ibarra|Muziek|en:Silvana Ibarra",
+            "Pusheen (kat)|Algemeen|en:Pusheen", "Great Oxidation Event|Algemeen|en:Great Oxidation Event",
+            "Automake|Algemeen|en:Automake", "Belsafe|Algemeen|:", "Chroot|Algemeen|:", "Alien: Isolation|Algemeen|:",
+        ]);
+    }
+}

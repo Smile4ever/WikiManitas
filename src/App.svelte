@@ -18,12 +18,15 @@
   import Wikidata from './Wikidata.svelte';
   import Translation from './Translation.svelte';
   import Log from './Log.svelte';
+  import TabList from './TabList.svelte';
   import SinglePage from './SinglePage.svelte';
   import { fileIn, linkUnder } from './linkat.js';
   import { digit } from './shared.svelte.js';
   import { tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short } from './tabs.svelte.js';
 
   const tab = $derived(active());
+  // The database was damaged, or comes from a newer version.
+  let trouble = $state(null);
   $effect(() => {
     if (!tabs.ready) return;
     const b = snapshot();
@@ -43,11 +46,24 @@
   const byBot = $derived(['workbench', 'sentences'].includes(tab?.kind));
   const account = $derived(shared.accounts.find((a) => (byBot ? a.bot : a.hand)));
   const login = $derived(account && shared.logins[account.login]);
+  // A new message on your own talk page: looked up after logging in, and every ten minutes while the window is in view.
+  let message = $state.raw(null);
+  const hand = $derived(shared.accounts.find((a) => a.hand && shared.logins[a.login] === 'ok')?.login);
+  $effect(() => {
+    if (!hand) { message = null; return; }
+    let old = false;
+    const ask = () => { if (!document.hidden) invoke('message').then((m) => { if (!old) message = m; }, () => {}); };
+    ask();
+    const h = setInterval(ask, 600_000);
+    return () => { old = true; clearInterval(h); };
+  });
+  async function readMessage() { try { await invoke('message_read'); message = null; panel = ''; } catch (e) { say(e, true); } }
   async function setMode(testmode) {
     try { await invoke('save_settings', { updated: { testmode } }); await loadInst(); say(''); panel = ''; } catch (e) { say(e, true); }
   }
-  const vertical = $derived(!!shared.inst?.welcomed && shared.inst.vertical_tabs);
-  async function turn() { menu = null; await call('save_settings', { updated: { vertical_tabs: !vertical } }); await loadInst(); }
+  // On a phone there is no room at the side.
+  const vertical = $derived(!!shared.inst?.welcomed && shared.inst.vertical_tabs && !(windowWidth <= 600));
+  async function turn() { menu = null; await call('save_settings', { updated: { vertical_tabs: !shared.inst.vertical_tabs } }); await loadInst(); }
   // Width of the column with tabs. A matter of this window only, so it stays with the window.
   const [NARROW, WIDE] = [180, 420];
   const fits = (w) => Math.round(Math.min(WIDE, Math.max(NARROW, w)));
@@ -83,6 +99,8 @@
     if (drag?.on) addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true, signal: AbortSignal.timeout(50) });
     drag = null;
   }
+  /** The wheel also moves the row of tabs. */
+  function sideways(e) { if (!vertical && !e.deltaX) e.currentTarget.scrollLeft += rtl() ? -e.deltaY : e.deltaY; }
   function openMenu(e, t) {
     e.preventDefault();
     // The menu key gives no place of the mouse.
@@ -144,6 +162,7 @@
     else if (ctrl && k === 't') e.shiftKey ? reopen() : open('start');
     // Not the whole window but this tab. In Bot edits, F5 calculates proposals.
     else if (k === 'f5' || (ctrl && k === 'r')) { if (!e.repeat && !(k === 'f5' && tab?.kind === 'workbench')) refresh(tabs.active); }
+    else if (ctrl && ((e.shiftKey && k === 'a') || (!e.shiftKey && k === 'p'))) { if (!e.repeat) toggle('tabs'); }
     else if (ctrl && k === 'w') { if (!e.repeat) closetab(tabs.active); }
     else if (ctrl && e.shiftKey && (k === 'pageup' || k === 'pagedown')) move(tabs.active, tabs.list.findIndex((t) => t.id === tabs.active) + (k === 'pageup' ? -1 : 1));
     // The screens save themselves; without this the browser offers to save the window as a web page.
@@ -156,12 +175,24 @@
     e.preventDefault();
   }
   // With many tabs, keep the active one in view.
-  $effect(() => { tabs.active; tabs.list.length; vertical; tick().then(() => document.querySelector('.tab[data-active=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })); });
+  let windowWidth = $state(innerWidth);
+  $effect(() => { tabs.active; tabs.list.length; vertical; windowWidth; tick().then(() => document.querySelector('.tab[data-active=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })); });
   onMount(() => {
-    loadInst().catch((e) => say(e, true));
+    invoke('trouble').then((r) => (trouble = sessionStorage.getItem('trouble') ? null : r), () => {});
+    const said = sessionStorage.getItem('said');
+    if (said) { sessionStorage.removeItem('said'); say(said); }
+    const settings = loadInst().catch((e) => say(e, true));
     loadAccounts().catch((e) => say(e, true));
-    loadTabs();
+    // Started with --task: that task comes in front.
+    loadTabs().then(() => settings).then(() => invoke('startup')).then((r) => {
+      if (!r || !shared.inst?.welcomed) return;
+      const [task, name, wiki, start] = r;
+      const there = tabs.list.find((t) => t.kind === 'workbench' && t.s.task === task);
+      if (there) { there.s = { ...there.s, step: 'reviewing', start }; choose(there.id); }
+      else open('workbench', { task, step: 'reviewing', start }, name, wiki);
+    }).catch((e) => say(e, true));
     const u = [
+      listen('trouble', (e) => (trouble = e.payload)),
       listen('progress', (e) => (shared.progress = { ...e.payload, text: tm(e.payload.text) })),
       // Also arrives when the tab with vandalism is not active.
       listen('quarry', (e) => { if (shared.quarry) shared.quarry = { ...shared.quarry, ...e.payload }; }),
@@ -171,27 +202,30 @@
   });
 </script>
 
-<svelte:window onkeydown={onkey} onpointerdown={pointer} onpointermove={dragging} onpointerup={drop} oncontextmenu={linkMenu} onblur={() => (menu = null, drag = null)} onresize={() => (menu = null)} />
+<svelte:window bind:innerWidth={windowWidth} onkeydown={onkey} onpointerdown={pointer} onpointermove={dragging} onpointerup={drop} oncontextmenu={linkMenu} onblur={() => (menu = null, drag = null)} onresize={() => (menu = null)} />
 
 {#snippet tablist()}
-  <nav aria-label="Tabs">
+  <nav aria-label="Tabs" onwheel={sideways}>
     {#each tabs.list as t (t.id)}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <span class="tab" data-id={t.id} data-active={t.id === tabs.active} class:dragged={drag?.on && drag.id === t.id} onpointerdown={(e) => grab(e, t.id)} oncontextmenu={(e) => openMenu(e, t)}>
-        <button class="name" dir="auto" aria-current={t.id === tabs.active ? 'page' : undefined} title={t.wiki ? `${t.name} (${t.wiki})` : t.name} onclick={() => choose(t.id)} onauxclick={(e) => { if (e.button === 1) closetab(t.id); }}><span>{t.name}</span></button>{#if t.wiki}<span class="wiki" aria-hidden="true">{short(t.wiki)}</span>{/if}
+        <button class="name" dir="auto" aria-current={t.id === tabs.active ? 'page' : undefined} title={t.wiki ? `${t.name} (${t.wiki})` : t.name} onclick={() => choose(t.id)} onauxclick={(e) => { if (e.button === 1) closetab(t.id); }}><span>{t.name}</span></button>{#if t.s?.changed}<span class="changed" role="img" aria-label="Not published yet" title="Not published yet">●</span>{/if}{#if t.wiki}<span class="wiki" aria-hidden="true">{short(t.wiki)}</span>{/if}
         <button class="close" aria-label="Close {t.name}" onclick={() => closetab(t.id)}>×</button>
       </span>
     {/each}
   </nav>
   <button class="plus" aria-label="New tab" title="New tab (Ctrl+T)" onclick={() => open('start')}>+</button>
+  {#if tabs.list.length > 4}<button class="plus all" aria-expanded={panel === 'tabs'} aria-label="All tabs: {tabs.list.length}" title="All tabs (Ctrl+Shift+A)" onclick={() => toggle('tabs')}>{tabs.list.length}</button>{/if}
 {/snippet}
 
 {#if shared.inst?.welcomed}<header>
   <h1 class="hidden">WikiManitas</h1>
   {#if !vertical}{@render tablist()}{/if}
   <span class="space"></span>
+  <button class="goto" aria-expanded={panel === 'tabs'} title="Go to a tab, a task, a setting or a page (Ctrl+P)" onclick={() => toggle('tabs')}>Go to</button>
   <button class="helpbutton" aria-expanded={help} onclick={() => (help = !help)}>Shortcuts</button>
   <button onclick={() => open('settings')}>Settings</button>
+  {#if message}<button class="message" aria-expanded={panel === 'message'} aria-label="New message on your talk page" title="New message on your talk page" onclick={() => toggle('message')}><span translate="no">✉</span></button>{/if}
   <button class="account" aria-expanded={panel === 'account'} title={byBot ? 'Account for bot edits' : 'Account for edits by hand'} onclick={() => toggle('account')}>{#if !account}Log in{:else if login === 'ok'}<span dir="auto">{account.name}</span>{:else if login === 'busy'}Logging in{:else}<span class="error">{account.name}: not logged in</span>{/if}</button>
   <button class="mode" data-live={!shared.inst.testmode} aria-expanded={panel === 'mode'} title={shared.inst.testmode ? 'Nothing is published' : 'Approving publishes to Wikipedia'} onclick={() => toggle('mode')}>{shared.inst.testmode ? 'Test mode' : 'Publishing on'}{tab?.wiki ? `: ${tab.wiki}` : ''}</button>
 </header>
@@ -211,10 +245,12 @@
   {/if}
 </div>{/key}{/if}
 {#if panel}<div class="panel">
-  {#if panel === 'account'}<Accounts />
+  {#if panel === 'tabs'}<TabList done={() => (panel = '')} />
+  {:else if panel === 'account'}<Accounts />
+  {:else if panel === 'message'}{#if message}<p>{message.who || 'Somebody'} wrote on your talk page{message.what ? `: ${message.what}` : '.'}</p><button class="main" onclick={() => { panel = ''; open('page', { title: message.title }, message.title, ''); }}>Open talk page</button> <button onclick={readMessage}>Mark as read</button>{/if}
   {:else if shared.inst.testmode}<p>Everything works, but nothing is published. What you already approved in test mode stays unpublished until you approve it again.</p><button class="main" onclick={() => setMode(false)}>Start publishing</button>
   {:else}<p>What you approve appears on Wikipedia right away.</p><button class="main" onclick={() => setMode(true)}>Switch to test mode</button>{/if}
-  <button onclick={() => (panel = '')}>Close</button>
+  {#if panel !== 'tabs'}<button onclick={() => (panel = '')}>Close</button>{/if}
 </div>{/if}{/if}
 
 <div class="body">
@@ -222,12 +258,14 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="edge" class:sizing role="separator" aria-orientation="vertical" aria-label="Width of the tabs" aria-valuenow={width} aria-valuemin={NARROW} aria-valuemax={WIDE} tabindex="0" onpointerdown={(e) => { if (e.button === 0) { e.preventDefault(); sizing = true; } }} ondblclick={() => setWidth(230)} onkeydown={sizeKey}></div>{/if}
 <div class="screen">
-<div class="status" role="status">
+<div class="status">
   {#if shared.busy}
     {#if shared.progress?.total}<progress max={shared.progress.total} value={shared.progress.ready}></progress>{/if}
     <span class="clip">{shared.progress?.text ?? 'Busy'}{!shared.progress?.total ? '' : shared.progress.text.endsWith('%') ? '' : ` (${shared.progress.ready} of ${shared.progress.total})`}</span>
-    <button class="minor" onclick={() => invoke('stop')}>Stop</button>
-  {:else if shared.text}<span class={shared.error ? 'error' : ''}>{shared.text}</span>{/if}
+    <button class="minor" onclick={() => { shared.stopped = true; invoke('stop'); }}>Stop</button>
+  {/if}
+  <!-- Only messages: progress changes too often to read out. -->
+  <span role="status" class={shared.error && !shared.busy ? 'error' : ''}>{shared.busy ? '' : shared.text}</span>
   {#if shared.saving}<span class="muted">{shared.saving} still to save</span>{/if}
 </div>
 
@@ -236,6 +274,12 @@
     <strong>Not saved: {shared.failed.length}</strong>
     <ul>{#each shared.failed as x (x.id)}<li>{tm(x.text)}</li>{/each}</ul>
     <button onclick={() => (shared.failed = [])}>Close</button>
+  </div>
+{/if}
+{#if trouble}
+  <div class="failed" class:fatal={trouble.fatal} role="alert">
+    <span>{tm(trouble.text)}</span>
+    {#if !trouble.fatal}<button onclick={() => { trouble = null; sessionStorage.setItem('trouble', '1'); }}>Close</button>{/if}
   </div>
 {/if}
 {#if help}<Shortcuts letters={shared.inst?.letters ?? true} />{/if}
@@ -247,7 +291,8 @@
   </div>
 {/if}
 
-{#if shared.inst && !shared.inst.welcomed}<Welcome />
+{#if trouble?.fatal}<p></p>
+{:else if shared.inst && !shared.inst.welcomed}<Welcome />
 {:else}{#key `${tabs.active} ${tabs.round}`}
   {#if !tab || !shared.inst}<p></p>
   {:else if tab.kind === 'start'}<Start {tab} />
@@ -273,15 +318,27 @@
   .panel { max-height: 60vh; overflow-y: auto; padding: 10px 16px 14px; border-bottom: 1px solid var(--edge); background: var(--calm); }
   .panel > :global(*) { max-width: 640px; } .panel > button { margin-top: 10px; } .panel p { font-size: 14px; }
   @media (max-width: 900px) { header .helpbutton { display: none; } }
-  nav { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+  @media (max-width: 700px) { header .goto { display: none; } }
+  /* A phone: the tabs on a row of their own. */
+  @media (max-width: 600px) {
+    header { flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
+    header > .space { order: 1; flex: 0 0 100%; }
+    header > nav { order: 2; flex: 0 1 auto; max-width: calc(100% - 100px); }
+    header > .plus { order: 3; }
+    header > nav .tab { flex: none; }
+    header > button { padding-inline: 9px; }
+    header > .account { flex: 0 1 auto; min-width: 0; max-width: none; }
+  }
+  nav { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .tab { display: flex; flex: 0 1 auto; min-width: 116px; max-width: 200px; border: 1px solid var(--edge); border-radius: 6px; }
   .tab { user-select: none; } .dragged { opacity: .6; cursor: grabbing; }
   .tab[data-active='true'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }
   .tab button, .plus { border: 0; background: none; }
   .body { flex: 1; min-height: 0; display: flex; }
-  .screen { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  /* The screens look at the room that the tabs at the side leave, not at the window. */
+  .screen { container: screen / inline-size; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   aside { flex: none; max-width: 40vw; display: flex; flex-direction: column; padding: 8px; border-inline-end: 1px solid var(--edge); background: var(--calm); font-size: 14px; }
-  aside nav { flex-direction: column; overflow: hidden auto; }
+  aside nav { flex-direction: column; overflow: hidden auto; scrollbar-width: thin; }
   aside .tab { flex: none; max-width: none; border-color: transparent; }
   aside .tab:hover { border-color: var(--edge); }
   aside .tab[data-active='true'] { border-color: var(--accent); }
@@ -292,6 +349,7 @@
   /* Lies over the line, so that it is easy to grab without taking room. */
   .edge { flex: none; width: 9px; margin-inline: -5px -4px; z-index: 2; cursor: col-resize; touch-action: none; }
   .edge:hover, .edge.sizing { background: linear-gradient(to right, transparent 3px, var(--accent) 3px 6px, transparent 6px); }
+  .changed { align-self: center; font-size: 9px; color: var(--accent); }
   .name { unicode-bidi: plaintext; flex: 1; min-width: 0; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-inline-end: 2px; }
   .wiki { align-self: center; font-size: 12px; font-weight: 650; margin-inline-start: 3px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--on-accent); }
   .menu { position: fixed; z-index: 10; display: grid; min-width: 150px; padding: 4px; background: var(--surface); border: 1px solid var(--edge); border-radius: 7px; box-shadow: 0 4px 16px rgb(0 0 0 / .25); font-size: 14px; }
@@ -302,6 +360,8 @@
   .close { padding: 0 9px; }
   .space { flex: 1; }
   .plus { font-size: 19px; line-height: 1; flex: none; }
+  .all { font-size: 13px; } .all::after { content: '▾' / ''; margin-inline-start: 4px; }
+  .message { background: var(--warning); }
   .mode[data-live='true'] { background: var(--warning); }
   .stopswitch { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 9px 16px; background: var(--dropped); }
   .failed { display: flex; gap: 12px; align-items: start; padding: 9px 16px; background: var(--dropped); font-size: 14px; }

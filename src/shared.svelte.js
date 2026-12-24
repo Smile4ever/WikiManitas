@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { tm } from './i18n.js';
 // Shared state of the window: one running task, one status line.
-export const shared = $state({ busy: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, accounts: [], logins: {} });
+export const shared = $state({ busy: false, stopped: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, accounts: [], logins: {} });
 export function say(text, error = false) { shared.text = tm(String(text)); shared.error = error; }
 export async function loadInst() { shared.inst = await invoke('settings'); }
 /** Tries to log in, and remembers per account: 'ok', 'busy' or what went wrong. */
@@ -18,11 +18,20 @@ export async function loadAccounts() {
 /** Runs a long command with progress. Returns true if it succeeded. */
 export async function runCommand(cmd, args = {}, quiet = false) {
   if (shared.busy) return false;
-  shared.busy = true; shared.progress = null;
+  shared.busy = true; shared.stopped = false; shared.progress = null;
+  const since = Date.now();
   if (!quiet) say('');
   try { const r = await invoke(cmd, args); if (!quiet) say(r); return true; }
   catch (e) { say(e, true); return false; }
-  finally { shared.busy = false; shared.progress = null; }
+  finally { shared.busy = false; shared.progress = null; if (Date.now() - since > 5000 && !shared.stopped) ring(); }
+}
+/** Two short tones, if you asked for them in Settings. Not after something quick that you were waiting for. */
+function ring() {
+  if (localStorage.getItem('sound') !== '1') return;
+  try {
+    const c = new AudioContext();
+    [660, 880].forEach((f, n) => { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f; g.gain.value = 0.08; o.connect(g).connect(c.destination); o.start(n * 0.18); o.stop(n * 0.18 + 0.15); o.onended = () => { if (n) c.close(); }; });
+  } catch { /* no sound on this computer */ }
 }
 /** This page needs no more attention: take it out of the list of failed saves. */
 export function settled(id) { if (shared.failed.some((x) => x.id === id)) shared.failed = shared.failed.filter((x) => x.id !== id); }

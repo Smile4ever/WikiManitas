@@ -1,0 +1,93 @@
+# Instellingen
+
+Open ze met de knop rechtsboven, of zoek er een met Ctrl+P. Links kies je een groep. "Opslaan" bewaart alle groepen tegelijk. Zolang er "Nog niet opgeslagen." staat, kun je met "Weggooien" terug. De proefmodus, je accounts en de plaats van de tabbladen gelden meteen.
+
+- [Algemeen](#algemeen)
+- [Accounts](#accounts)
+- [Publiceren](#publiceren)
+- [Verouderde zinnen](#verouderde-zinnen)
+- [AI](#ai)
+- [Opslag](#opslag)
+- [Geavanceerd](#geavanceerd)
+- [Over WikiManitas](#over-wikimanitas)
+
+## Algemeen
+
+| Instelling | Uitleg | Standaard |
+|---|---|---|
+| "Taal van de app" | twaalf talen, of "Taal van het systeem" | systeem |
+| "Losse letters als sneltoets (G keurt goed, A keurt af)" | zet dit uit als je per ongeluk toetsen raakt | aan |
+| "Kleuren in wikitekst" | kleur voor sjablonen, links en voetnoten | aan |
+| "De tabbladen onder elkaar aan de zijkant tonen" | | uit |
+| "Een geluid afspelen als een taak klaar is" | alleen bij klussen van meer dan vijf seconden die je niet zelf stopte | uit |
+
+## Accounts
+
+Zie [Accounts](startscherm-en-tabbladen.md#accounts).
+
+## Publiceren
+
+| Instelling | Uitleg | Standaard |
+|---|---|---|
+| "Proefmodus: goedgekeurde voorstellen niet publiceren" | hetzelfde als de knop rechtsboven | aan |
+| "Bewerkingen als botbewerking markeren" | alleen als je bottoestemming dit soort bewerkingen dekt | uit |
+| "Minste aantal seconden tussen twee bewerkingen" | 0 tot 300 | 5 |
+| "Volglijst" | of pagina's die je bewerkt op je volglijst komen | "Zoals in mijn voorkeuren op Wikipedia" |
+| "Stoppen met opslaan bij een nieuw bericht op mijn overlegpagina" | de [noodrem](veiligheid-en-privacy.md#de-noodrem) | aan |
+
+Voegde je andere wiki's toe, dan staan ze hier ook. Per wiki vink je "Mijn bot heeft hier toestemming" aan als dat zo is. "Verwijderen" haalt de wiki uit je lijst.
+
+## Verouderde zinnen
+
+| Instelling | Uitleg | Standaard |
+|---|---|---|
+| "Categorieën, één per regel" | waar de app zoekt | Informatica, Mobiliteit |
+| "Aantal niveaus ondercategorieën" | 0 tot 5 | 2 |
+| "Maximaal aantal artikelen" | 1 tot 50.000, verdeeld over de categorieën | 1000 |
+| "Signaalwoorden, één per regel" | woorden die op een verouderde zin wijzen | elf woorden |
+
+## AI
+
+Zie [AI gebruiken](ai-gebruiken.md) voor de route, het model, de grenzen en de sleutels van archive.org. Verder staan hier:
+
+| Instelling | Uitleg | Standaard |
+|---|---|---|
+| "Zinnen per ronde" | bij verouderde zinnen, 1 tot 100 | 10 |
+| "Zoekopdrachten per zin" | hoe vaak de AI op het web mag zoeken, 0 tot 10 | 3 |
+| "Bij verouderde zinnen leren uit wat ik afkeurde of aanpaste" | | aan |
+
+## Opslag
+
+Hier zie je hoe groot de database is.
+
+- **"Oude teksten wissen"** haalt de volledige tekst weg van pagina's die je meer dan 30 dagen geleden afhandelde. Het logboek en terugdraaien blijven werken; alleen het verschil zie je niet meer in de app.
+- **Reservekopieën:** zie [Reservekopieën](veiligheid-en-privacy.md#reservekopieën).
+
+## Geavanceerd
+
+Laat dit met rust, tenzij je weet waarom je het verandert.
+
+| Instelling | Uitleg |
+|---|---|
+| "API-adres" | bepaalt je standaardwiki. Moet met `https` beginnen |
+| "Client-ID om je aan te melden via de browser (OAuth)" | voor je eigen OAuth-app |
+| "Adres van de risicodienst (Lift Wing)" | waar de score bij vandalisme vandaan komt |
+| "Adres van de zoekdienst van Wikidata" | voor zoekvragen op Wikidata |
+
+### Je eigen OAuth-app registreren
+
+Met een eigen client-ID kun je je [via de browser aanmelden](aan-de-slag.md#aanmelden-met-de-browser).
+
+1. Meld je in je browser aan op Meta-Wiki, met een bevestigd e-mailadres.
+2. Open "Je eigen OAuth-app registreren" en klik op "Registratieformulier openen". De naam, de beschrijving en het callback-adres zijn al ingevuld.
+3. Laat het project op alle projecten staan, en "confidential" uit.
+4. Vink de rechten aan die de app opsomt.
+5. Verstuur het formulier en kopieer de "client application key" naar het veld. Het geheim heb je niet nodig.
+6. Klik op "Opslaan" en meld je aan bij Accounts. Tot Wikimedia de app goedkeurt, kan alleen jij ze gebruiken.
+
+## Over WikiManitas
+
+- het versienummer
+- "Welkomstschermen opnieuw tonen"
+- "Eén keer per dag op GitHub kijken of er een nieuwere versie is" (standaard aan)
+- "Nu kijken"

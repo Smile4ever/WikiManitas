@@ -1,0 +1,451 @@
+//! Looks over a text while somebody edits it: mistakes in the markup, and links that lead nowhere or to a disambiguation page.
+//! Nothing here changes the text.
+use crate::{disambig::{self, Choice, LINK}, scan, templates::{self, name_from}, wiki::Wiki, AppState, Res};
+use regex::Regex;
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::LazyLock;
+use tauri::State;
+
+/// Something to look at. Positions count in UTF-16, like a text field in the browser.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Remark {
+    pub text: String,
+    pub at: usize,
+    pub long: usize,
+    /// What can take its place, if there is one obvious solution.
+    pub instead: Option<String>,
+}
+/// A page the text refers to.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct Reference {
+    pub title: String,
+    /// Text of a link, or empty for a template, file or category.
+    pub label: String,
+    pub at: usize,
+    pub long: usize,
+}
+#[derive(Serialize, Debug, Default)]
+pub struct Checked {
+    /// Mistakes in the markup.
+    pub errors: Vec<Remark>,
+    /// No mistakes, but worth a look in an article.
+    pub hints: Vec<Remark>,
+    /// Links to a page that was already linked.
+    pub again: Vec<Remark>,
+    pub references: Vec<Reference>,
+}
+#[derive(Serialize, Debug, Default)]
+pub struct Target {
+    pub missing: bool,
+    /// Number of the namespace.
+    pub space: i64,
+    /// Title of the disambiguation page it leads to.
+    pub disambiguation: String,
+    pub choices: Vec<Choice>,
+}
+
+const NO_FOOTNOTE: &str = "There is no footnote called ";
+
+macro_rules! lazy {
+    ($n:ident, $r:expr) => { static $n: LazyLock<Regex> = LazyLock::new(|| Regex::new($r).unwrap()); };
+}
+lazy!(TAG, r#"(?is)<ref\b((?:"[^"]*"|'[^']*'|[^<>"'])*)>|</ref\s*>"#);
+lazy!(NAME, r#"(?i)\bname\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'/>]+))"#);
+lazy!(HEADING, r"(?m)^(=+)[ \t]*([^\n]*?)[ \t]*(=+)[ \t]*(?:<!--[^\n]*)?\r?$");
+lazy!(ISBN, r"(?i)\bisbn[ \t]*[:=|]?[ \t]*([\d][\d \-–]{7,16}[\dx])\b");
+lazy!(EXTERNAL, r"(?:^|[^\[])(\[https?://[^\]\n]*)(?:\n|$)");
+lazy!(HTML, r"(?i)<(/?)(small|big|sup|sub|div|span|center|blockquote|gallery|nowiki|includeonly|noinclude|s|u|b|i|del|ins|code|math|poem)\b[^<>]*>");
+lazy!(SORT, r"(?i)\{\{\s*(?:DEFAULTSORT|STANDAARDSORTERING)\s*:");
+lazy!(PIPES, r"\[\[([^\[\]|\n{}<>:]+)\|[^\[\]\n|{}]*\|[^\[\]\n{}]*\]\]");
+lazy!(HERE, &format!(r"\A{}", LINK.as_str()));
+lazy!(OPENING, r"\[\[\s*:?\s*([^\[\]|#\n{}<>]+)");
+
+/// Opening brackets without closing ones, and the other way round.
+fn brackets(t: &str, m: &[bool]) -> Vec<(usize, usize, String)> {
+    let b = t.as_bytes();
+    let (mut open, mut out): (Vec<(usize, &str, &str)>, Vec<_>) = (vec![], vec![]);
+    // How many of each kind are open, so that a lonely }} does not look through all of them.
+    let mut count: HashMap<&str, usize> = HashMap::new();
+    let lonely = |at: usize, a: &str, z: &str| (at, 2, format!("{a} is not closed with {z}."));
+    let (mut i, mut first) = (0, 0);
+    while i + 1 < b.len() {
+        if b[i] == b'\n' {
+            first = i + 1;
+        }
+        if m[i] {
+            i += 1;
+            continue;
+        }
+        // A table stands at the start of a line, possibly indented.
+        let starts = || b[first..i].iter().all(|c| b" \t:*#".contains(c));
+        let (a, z) = match &b[i..i + 2] {
+            b"{{" => { open.push((i, "{{", "}}")); *count.entry("{{").or_default() += 1; i += 2; continue }
+            b"[[" => { open.push((i, "[[", "]]")); *count.entry("[[").or_default() += 1; i += 2; continue }
+            b"{|" if starts() => { open.push((i, "{|", "|}")); *count.entry("{|").or_default() += 1; i += 2; continue }
+            b"}}" => ("{{", "}}"),
+            b"]]" => ("[[", "]]"),
+            b"|}" if starts() && b.get(i + 2) != Some(&b'}') => ("{|", "|}"),
+            _ => { i += 1; continue }
+        };
+        match count.get(a).filter(|n| **n > 0).and_then(|_| open.iter().rposition(|o| o.1 == a)) {
+            // What was opened inside it in the meantime, was not closed.
+            Some(n) => out.extend(open.drain(n..).inspect(|o| *count.get_mut(o.1).unwrap() -= 1).skip(1).map(|o| lonely(o.0, o.1, o.2))),
+            // A template can open a table.
+            None if a == "{|" => {}
+            None => out.push((i, 2, format!("{z} has no {a} before it."))),
+        }
+        i += 2;
+    }
+    out.extend(open.into_iter().map(|o| lonely(o.0, o.1, o.2)));
+    out
+}
+
+fn named(tag: &str) -> Option<&str> {
+    NAME.captures(tag).and_then(|c| c.iter().skip(1).flatten().next()).map(|m| m.as_str().trim())
+}
+
+fn footnotes(t: &str, m: &[bool]) -> Vec<(usize, usize, String)> {
+    let mut out = vec![];
+    let mut open: Option<regex::Captures> = None;
+    // Content per name, and the uses without content.
+    let (mut content, mut uses): (HashMap<&str, &str>, Vec<(usize, usize, &str)>) = Default::default();
+    for c in TAG.captures_iter(t) {
+        let g = c.get(0).unwrap();
+        if m[g.start()] {
+            continue;
+        }
+        let Some(inside) = c.get(1) else {
+            match open.take() {
+                None => out.push((g.start(), g.len(), "This footnote is closed, but was never opened.".into())),
+                Some(o) => {
+                    let (whole, text) = (o.get(0).unwrap(), t[o.get(0).unwrap().end()..g.start()].trim());
+                    if let Some(n) = named(o.get(1).map_or("", |x| x.as_str())) {
+                        if text.is_empty() {
+                            uses.push((whole.start(), g.end() - whole.start(), n));
+                        } else if let Some(earlier) = content.insert(n, text).filter(|e| *e != text) {
+                            content.insert(n, earlier);
+                            out.push((whole.start(), g.end() - whole.start(), format!("Two different footnotes are called \"{n}\".")));
+                        }
+                    } else if text.is_empty() {
+                        out.push((whole.start(), g.end() - whole.start(), "This footnote is empty.".into()));
+                    }
+                }
+            }
+            continue;
+        };
+        let own = inside.as_str().trim_end();
+        if own.ends_with('/') {
+            if let Some(n) = named(own) { uses.push((g.start(), g.len(), n)); }
+            continue;
+        }
+        if let Some(o) = open.replace(c) {
+            let o = o.get(0).unwrap();
+            out.push((o.start(), o.len(), "This footnote is not closed.".into()));
+        }
+    }
+    if let Some(o) = open {
+        let o = o.get(0).unwrap();
+        out.push((o.start(), o.len(), "This footnote is not closed.".into()));
+    }
+    let mut seen = HashSet::new();
+    for (at, long, n) in uses {
+        if !content.contains_key(n) && seen.insert(n) {
+            out.push((at, long, format!("{NO_FOOTNOTE}\"{n}\".")));
+        }
+    }
+    out
+}
+
+/// Bold or italics that go on until the end of the line, because the closing apostrophes are missing.
+fn emphasis(t: &str, m: &[bool]) -> Vec<(usize, usize, String)> {
+    let (mut out, mut pos) = (vec![], 0);
+    for line in t.split_inclusive('\n') {
+        let from = pos;
+        pos += line.len();
+        // Within templates and tables a line can go on in the next one.
+        let b = line.as_bytes();
+        let (mut i, mut bold, mut italic) = (0, None, None);
+        while i < b.len() {
+            if b[i] != b'\'' || m[from + i] {
+                i += 1;
+                continue;
+            }
+            let n = b[i..].iter().take_while(|c| **c == b'\'').count();
+            let at = from + i + n;
+            // With four or more than five, the first ones are ordinary apostrophes.
+            let (b3, i2) = match n { 0 | 1 => (false, false), 2 => (false, true), 3 | 4 => (true, false), _ => (true, true) };
+            if b3 { bold = if bold.is_none() { Some(at - n) } else { None }; }
+            if i2 { italic = if italic.is_none() { Some(at - n) } else { None }; }
+            i += n;
+        }
+        // Both open is one that was closed with the wrong number.
+        match (bold, italic) {
+            (Some(at), _) => out.push((at, 3, "Bold text is not closed on this line.".into())),
+            (None, Some(at)) => out.push((at, 2, "Italic text is not closed on this line.".into())),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// HTML tags without the other half.
+fn tags(t: &str, m: &[bool]) -> Vec<(usize, usize, String)> {
+    let (mut open, mut out): (Vec<Option<(usize, usize, String)>>, Vec<_>) = (vec![], vec![]);
+    // Per name the places in `open`.
+    let mut places: HashMap<String, Vec<usize>> = HashMap::new();
+    for c in HTML.captures_iter(t) {
+        let g = c.get(0).unwrap();
+        let name = c[2].to_lowercase();
+        if m[g.start()] || g.as_str().ends_with("/>") { continue }
+        if c[1].is_empty() {
+            places.entry(name.clone()).or_default().push(open.len());
+            open.push(Some((g.start(), g.len(), name)));
+        } else if let Some(n) = places.get_mut(&name).and_then(Vec::pop) {
+            open[n] = None;
+        } else {
+            out.push((g.start(), g.len(), format!("</{name}> has no <{name}> before it.")));
+        }
+    }
+    out.extend(open.into_iter().flatten().map(|(a, l, n)| (a, l, format!("<{n}> is not closed with </{n}>."))));
+    out
+}
+
+fn valid_isbn(n: &str) -> bool {
+    let d: Vec<u32> = n.chars().filter_map(|c| if c == 'x' || c == 'X' { Some(10) } else { c.to_digit(10) }).collect();
+    match d.len() {
+        10 => !d[..9].contains(&10) && d.iter().enumerate().map(|(i, x)| (10 - i as u32) * x).sum::<u32>().is_multiple_of(11),
+        13 => !d.contains(&10) && d.iter().enumerate().map(|(i, x)| if i % 2 == 0 { *x } else { 3 * x }).sum::<u32>().is_multiple_of(10),
+        _ => false,
+    }
+}
+
+/// Everything that can be seen without asking the wiki.
+pub fn check(t: &str) -> Checked {
+    let code = scan::edit_mask(t, false);
+    let aside = scan::mask(t);
+    // Positions in the browser, looked up in one pass.
+    let mut units = vec![0usize; t.len() + 1];
+    let mut n = 0;
+    for (i, c) in t.char_indices() {
+        units[i..i + c.len_utf8()].fill(n);
+        n += c.len_utf16();
+    }
+    units[t.len()] = n;
+    let place = |at: usize, long: usize| (units[at], units[at + long] - units[at]);
+
+    let mut errors = brackets(t, &code);
+    errors.extend(footnotes(t, &code));
+    errors.extend(tags(t, &code));
+    errors.extend(emphasis(t, &aside));
+    for g in SORT.find_iter(t).filter(|g| !code[g.start()]).skip(1) {
+        errors.push((g.start(), g.len(), "The sort key is given more than once.".into()));
+    }
+    for g in PIPES.find_iter(t).filter(|g| !code[g.start()]) {
+        errors.push((g.start(), g.len(), "This link has more than one |.".into()));
+    }
+    let mut last = 1;
+    for c in HEADING.captures_iter(t) {
+        let g = c.get(0).unwrap();
+        // A line of only = signs, or a parameter of a template.
+        if aside[g.start()] || code[g.start()] || c[2].is_empty() { continue }
+        let (a, z) = (c[1].len(), c[3].len());
+        if a != z {
+            errors.push((g.start(), g.as_str().trim_end().len(), "This heading does not have the same number of = on both sides.".into()));
+        } else if a == 1 {
+            errors.push((g.start(), g.as_str().trim_end().len(), "A heading with one = is only for the title of the page.".into()));
+        } else if a > last + 1 {
+            errors.push((g.start(), g.as_str().trim_end().len(), "This heading skips a level.".into()));
+        }
+        last = a.max(2).min(z.max(2));
+    }
+    for c in EXTERNAL.captures_iter(t) {
+        let g = c.get(1).unwrap();
+        if !code[g.start()] { errors.push((g.start(), g.len(), "This external link has no ] at the end.".into())); }
+    }
+    for c in ISBN.captures_iter(t) {
+        let g = c.get(1).unwrap();
+        if !code[g.start()] && !valid_isbn(g.as_str()) { errors.push((g.start(), g.len(), format!("ISBN {} is not correct: the check digit or the length is wrong.", g.as_str()))); }
+    }
+    let all = templates::every(t);
+    for s in &all {
+        let mut later = HashSet::new();
+        for p in s.params.iter().rev() {
+            // Only the last one counts; an earlier one without a value does no harm.
+            if !later.insert(&p.name) && p.after_is.is_some_and(|a| !t[a..p.end].trim().is_empty()) {
+                errors.push((p.begin, t[p.begin..p.end].trim_end().len(), format!("Template {} has the parameter \"{}\" more than once; only the last one counts.", s.name, p.name)));
+            }
+        }
+    }
+    errors.sort_by_key(|e| e.0);
+
+    let (mut again, mut references) = (vec![], vec![]);
+    let mut earlier: HashSet<String> = HashSet::new();
+    for c in OPENING.captures_iter(t) {
+        let (g, title) = (c.get(0).unwrap(), c[1].trim());
+        if code[g.start()] || title.is_empty() || title.starts_with('/') { continue }
+        let title = name_from(title);
+        let link = HERE.captures(&t[g.start()..]);
+        let whole = link.as_ref().map_or(g.len(), |l| l.get(0).unwrap().len());
+        let label = link.as_ref().filter(|_| !aside[g.start()] || !title.contains(':')).map(|l| l.get(2).map_or(c[1].trim(), |x| x.as_str()).to_string()).unwrap_or_default();
+        let (at, long) = place(g.start(), whole);
+        // A link to a section is another place on that page.
+        let section = link.as_ref().is_some_and(|l| l.get(0).unwrap().as_str().split('|').next().unwrap_or("").contains('#'));
+        if !aside[g.start()] && !label.is_empty() && !title.contains(':') && !section && !earlier.insert(title.clone()) {
+            again.push(Remark { text: format!("{title} was already linked."), at, long, instead: Some(label.clone()) });
+        }
+        references.push(Reference { title, label, at, long });
+    }
+    for s in &all {
+        // Magic words and parser functions are not templates.
+        let magic = s.name.starts_with(['#', ':']) || s.name.contains([':', '{', '<', '\n']) || s.name.chars().all(|c| c.is_uppercase()) && s.name.len() > 4;
+        if s.name.is_empty() || magic { continue }
+        let (at, long) = place(s.begin, s.name_end - s.begin);
+        references.push(Reference { title: format!("Template:{}", s.name), label: String::new(), at, long });
+    }
+    let errors = errors.into_iter().map(|(a, l, text)| { let (at, long) = place(a, l); Remark { text, at, long, instead: None } }).collect();
+    let hints = hints(t, &code, &aside, &all).into_iter().map(|(a, l, text)| { let (at, long) = place(a, l); Remark { text, at, long, instead: None } }).collect();
+    Checked { errors, hints, again, references }
+}
+
+/// What AutoWikiBrowser calls alerts, as far as it is no mistake in the markup.
+fn hints(t: &str, code: &[bool], aside: &[bool], all: &[templates::Template]) -> Vec<(usize, usize, String)> {
+    lazy!(USER, r"(?i)\[\[\s*:?\s*(?:user|gebruiker|gebruikster)(?:[ _](?:talk|overleg)|overleg)?\s*:[^\[\]\n]*\]\]");
+    lazy!(LINKED, r"(?m)^={2,6}[^\n]*\[\[[^\n]*=[ \t]*\r?$");
+    lazy!(NOWHERE, r"\[\[[ \t]*\|[^\[\]\n]*\]\]");
+    lazy!(BARE, r"(?i)<ref\b[^<>/]*>\s*(?:\[\s*)?https?://[^\s<\]]+\s*\]?\s*</ref\s*>");
+    lazy!(NOTES, r"(?i)<references\b[^>]*>");
+    lazy!(CATEGORY, r"(?i)\[\[\s*(?:categor[a-zé]+|kategorie)\s*:");
+    lazy!(VAGUE, r"^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\s*$");
+    let mut out = vec![];
+    for (re, why) in [(&*USER, "This link leads to a user page."), (&*LINKED, "There is a link in this heading."), (&*NOWHERE, "This link has no target."), (&*BARE, "This footnote is only an address.")] {
+        // A bare address in a footnote is masked as an address; only code and comments count there.
+        out.extend(re.find_iter(t).filter(|g| !code[g.start()]).map(|g| (g.start(), g.as_str().trim_end().len(), why.to_string())));
+    }
+    for s in all {
+        if ["dode link", "dead link", "verbroken link", "deadlink"].contains(&s.name.to_lowercase().as_str()) {
+            out.push((s.begin, s.end - s.begin, "This link is marked as dead.".into()));
+        }
+        for p in &s.params {
+            let Some(a) = p.after_is else { continue };
+            // 03-04-2020 is another day in another country.
+            let Some(c) = VAGUE.captures(&t[a..p.end]).filter(|_| p.name.contains("dat")) else { continue };
+            let n = |k: usize| c[k].parse::<u32>().unwrap_or(99);
+            if n(1) <= 12 && n(2) <= 12 && n(1) != n(2) { out.push((p.begin, t[p.begin..p.end].trim_end().len(), "This date can be read in two ways.".into())); }
+        }
+    }
+    let list = NOTES.find_iter(t).filter(|g| !code[g.start()] && !g.as_str().contains("group")).map(|g| g.end())
+        .chain(all.iter().filter(|s| ["references", "reflist", "appendix", "referenties"].contains(&s.name.to_lowercase().as_str())).map(|s| s.end)).max();
+    if let Some(g) = list.and_then(|from| TAG.captures_iter(t).filter_map(|c| c.get(1).and(c.get(0))).find(|g| g.start() >= from && !code[g.start()])) {
+        if !t[..g.start()].to_lowercase().ends_with("</references>") { out.push((g.start(), g.len(), "This footnote stands after the list of footnotes.".into())); }
+    }
+    if let Some(g) = HEADING.find(t).filter(|g| g.as_str().starts_with("==") && t[..g.start()].trim().is_empty() && !aside[g.start()]) {
+        out.push((g.start(), g.as_str().trim_end().len(), "The text starts with a heading, without an introduction.".into()));
+    }
+    if !t.trim().is_empty() && !scan::is_redirect(t) && !CATEGORY.is_match(t) {
+        out.push((t.len(), 0, "There is no category in the text.".into()));
+    }
+    out.sort_by_key(|h| h.0);
+    out
+}
+
+/// `old` is the text as it is on the wiki. A template can contain a footnote with a name; then it was already missing there.
+#[tauri::command]
+pub fn check_text(text: String, old: String) -> Checked {
+    let mut c = check(&text);
+    if c.errors.iter().any(|e| e.text.starts_with(NO_FOOTNOTE)) {
+        let before = check(&old).errors;
+        c.errors.retain(|e| !e.text.starts_with(NO_FOOTNOTE) || !before.iter().any(|b| b.text == e.text));
+    }
+    c
+}
+
+/// Whether pages exist, and what a disambiguation page offers. Titles of other wikis are left out.
+#[tauri::command]
+pub async fn check_titles(s: State<'_, AppState>, wiki: String, titles: Vec<String>) -> Res<BTreeMap<String, Target>> {
+    let i = s.db().settings()?.for_wiki(&wiki)?;
+    let w = Wiki::new(&i.api_url, &i.user)?;
+    let mut out = w.targets(&titles).await?;
+    let mut dp: Vec<String> = out.values().map(|t| t.disambiguation.clone()).filter(|d| !d.is_empty()).collect();
+    dp.sort();
+    dp.dedup();
+    let mut choices: HashMap<String, Vec<Choice>> = HashMap::new();
+    for part in dp.chunks(50) {
+        for (_, p) in w.pages(part).await? {
+            choices.insert(p.title.clone(), disambig::choices(&p.text, &p.title));
+        }
+    }
+    for t in out.values_mut() {
+        t.choices = choices.get(&t.disambiguation).cloned().unwrap_or_default();
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    /// Text in which nothing is closed may not take a time that grows with its square.
+    #[test]
+    fn broken_and_long_texts_stay_fast() {
+        let since = std::time::Instant::now();
+        for (a, b) in [("[[a", ""), ("[[", "}}"), ("[[File:a|", "]]"), ("<b>", "</i>"), ("{{cite web|", ""), ("a.", ""), ("{{a|b=c}} ", "")] {
+            let t = a.repeat(12_000) + &b.repeat(12_000);
+            check(&t);
+            scan::find(&t, &["nu".into()], 2026);
+            crate::links::locate(&t);
+            templates::file(&t, "A.jpg", "B.jpg");
+            let set = templates::Action { template: "a".into(), action: "param_set".into(), param: "b".into(), value: "d".into() };
+            assert_eq!(templates::apply(&t, &set), t.replace("b=c", "b=d"));
+        }
+        assert!(since.elapsed().as_secs() < 40, "{:?}", since.elapsed());
+    }
+
+    fn errors(t: &str) -> Vec<(String, String)> {
+        let u: Vec<u16> = t.encode_utf16().collect();
+        check(t).errors.into_iter().map(|r| (String::from_utf16(&u[r.at..r.at + r.long]).unwrap(), r.text)).collect()
+    }
+
+    #[test]
+    fn markup_mistakes_have_a_place() {
+        for good in ["", "é𝄞 [[A|b]] {{x|[[y]]|z={{q}}}} [https://x.be a]\n{|\n| a || {{x|}}\n|}\n", "<nowiki>[[ {{</nowiki><!-- ]] -->", "== A ==\n=== B ===\n== C ==", "a<ref name=\"x\">b</ref> c<ref name=x /> d<ref name='x'>b</ref>", "ISBN 978-90-284-2697-9 {{Citeer boek|isbn=0-306-40615-2}}", "{{x|a=|a=1}}", "[[Bestand:A.jpg|thumb|x [http://a.be y]]]", "<ref name=\"a/b\">c</ref><ref name=\"a/b\"/>", "{{Tabel\n| a = 1\n|}}", "'''''a''' b'' <br /> <span id=x />"] {
+            assert_eq!(errors(good), vec![], "{good}");
+        }
+        let one = |t: &str| { let e = errors(t); assert_eq!(e.len(), 1, "{t}: {e:?}"); e.into_iter().next().unwrap() };
+        assert_eq!(one("é𝄞 {{a|[[b}} c"), ("[[".into(), "[[ is not closed with ]].".into()));
+        assert_eq!(one("a]] b").1, "]] has no [[ before it.");
+        assert_eq!(one("x\n{| class=a\n| b\n").0, "{|");
+        assert_eq!(one("𝄞<ref>a <ref>b</ref>"), ("<ref>".into(), "This footnote is not closed.".into()));
+        assert_eq!(one("a</ref>").0, "</ref>");
+        assert_eq!(one("a<ref name=\"q r\" /> <ref name=\"q r\" />").1, "There is no footnote called \"q r\".");
+        assert_eq!(one("<ref name=a>x</ref><ref name=a>y</ref>").0, "<ref name=a>y</ref>");
+        assert_eq!(one("== A =\nb").0, "== A =");
+        assert_eq!(one("== A ==\n==== B ====").1, "This heading skips a level.");
+        assert_eq!(one("zie [https://x.be hier\nb").0, "[https://x.be hier");
+        assert_eq!(one("ISBN 978-90-284-2697-8").0, "978-90-284-2697-8");
+        assert_eq!(one("{{x|a=1|b=2|a=3}}").0, "a=1");
+        assert_eq!(one("'''a b\n''c'' d'''e'''"), ("'''".into(), "Bold text is not closed on this line.".into()));
+        assert_eq!(one("a ''b").0, "''");
+        assert_eq!(one("a <small>b").1, "<small> is not closed with </small>.");
+        assert_eq!(one("a b</div>").1, "</div> has no <div> before it.");
+        assert_eq!(one("{{DEFAULTSORT:a}} {{DEFAULTSORT:b}}").0, "{{DEFAULTSORT:");
+        assert_eq!(one("[[a|b|c]]").0, "[[a|b|c]]");
+    }
+
+    #[test]
+    fn worth_a_look() {
+        let hints = |t: &str| check(t).hints.into_iter().map(|h| h.text).collect::<Vec<_>>();
+        assert!(hints("'''A''' is [[b]].<ref>[http://a.be B]</ref>\n\n== C ==\n{{Appendix}}\n[[Categorie:X]]").is_empty());
+        assert_eq!(hints("== [[A]] ==\n[[|b]] [[Gebruiker:X|x]]<ref>http://a.be/c</ref> {{Dode link}} {{Citeer web|datum=03-04-2020|bezochtdatum=13-04-2020}}\n<references />\nx<ref>y</ref>"), [
+            "There is a link in this heading.", "The text starts with a heading, without an introduction.", "This link has no target.", "This link leads to a user page.", "This footnote is only an address.",
+            "This link is marked as dead.", "This date can be read in two ways.", "This footnote stands after the list of footnotes.", "There is no category in the text."]);
+    }
+
+    #[test]
+    fn links_and_what_they_refer_to() {
+        let c = check("é [[gent|stad]] en [[Gent]] en [[Gent#Haven|haven]] {{Info|p=[[Gent]]}}<ref>[[Gent]]</ref> [[Bestand:A b.jpg|x [[Brugge]]]] [[:Categorie:X]] {{DEFAULTSORT:a}} {{PAGENAME}} [[Categorie:Y|z]]");
+        assert_eq!(c.again.len(), 1);
+        assert_eq!((c.again[0].at, c.again[0].instead.as_deref()), (19, Some("Gent")));
+        assert_eq!(c.references.iter().map(|r| r.title.as_str()).collect::<Vec<_>>(), ["Gent", "Gent", "Gent", "Gent", "Gent", "Bestand:A b.jpg", "Brugge", "Categorie:X", "Categorie:Y", "Template:Info"]);
+        assert_eq!((c.references[0].label.as_str(), c.references[0].at, c.references[0].long), ("stad", 2, 13));
+    }
+}
