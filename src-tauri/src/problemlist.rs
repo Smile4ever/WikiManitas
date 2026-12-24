@@ -125,18 +125,40 @@ fn below_heading(t: &str, heading: &str) -> Option<Range<usize>> {
     begin.map(|(b, _)| b..t.len())
 }
 
+/// Does this link lead to another wiki, such as `:en:Ghent`, `zh-yue:X` or `commons:X`?
+pub fn elsewhere(link: &str) -> bool {
+    let Some((before, _)) = link.trim().trim_start_matches(':').split_once(':') else {
+        return false;
+    };
+    let before = before.trim();
+    let first = before.split('-').next().unwrap_or("");
+    let code = ((1..=3).contains(&first.len()) || first == "simple")
+        && before.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+    code || [
+        "wikt",
+        "wiktionary",
+        "commons",
+        "meta",
+        "species",
+        "wikispecies",
+        "wikidata",
+        "wikibooks",
+        "wikinews",
+        "wikiquote",
+        "wikisource",
+        "wikiversity",
+        "wikivoyage",
+        "phab",
+    ]
+    .contains(&before.to_lowercase().as_str())
+}
+
 fn first_link(t: &str, m: &[bool], r: Range<usize>) -> Option<(String, Range<usize>)> {
     LINK.captures_iter(&t[r.clone()]).find_map(|c| {
         let g = c.get(0).unwrap();
         // [[:en:Ghent]] is on another wiki.
-        let abroad = c[1]
-            .trim_start_matches(':')
-            .split_once(':')
-            .is_some_and(|x| {
-                (2..=3).contains(&x.0.len()) && x.0.bytes().all(|b| b.is_ascii_lowercase())
-            });
         let title = title_from(&c[1]);
-        (!m[r.start + g.start()] && !abroad && usable(&title))
+        (!m[r.start + g.start()] && !elsewhere(&c[1]) && usable(&title))
             .then(|| (title, r.start + g.start()..r.start + g.end()))
     })
 }
@@ -293,6 +315,21 @@ pub fn finish(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn links_to_other_wikis() {
+        for l in [":en:Ghent", "zh-yue:X", "Commons:X", "c:X", "wikt:x"] {
+            assert!(elsewhere(l), "{l}");
+        }
+        for l in [
+            "Gent",
+            "Alien: Covenant",
+            "ISO: 9",
+            "Overleg:Gent",
+            "Re:Zero",
+        ] {
+            assert!(!elsewhere(l), "{l}");
+        }
+    }
     const T: &str = "Inleiding met [[Link]].\n== Bronnen ==\n* [[gent]]: bron ''ontbreekt'' ([[Gebruiker:X|X]])\n** al sinds 2009\n* <s>[[Brugge]]</s>\n* [[Gebruiker:X]] meldt [[:Categorie:Y]] en [[Aalst#Kop|de stad]] is fout\n* zonder link\n=== Diep ===\n# [[Leuven]]\n== Tabel ==\n{| class=\"wikitable\"\n! Pagina !! Probleem\n|-\n| [[Mechelen]] || style=\"x\" | dode link\n|-\n| 2\n| [[Hasselt]]\n| verouderd\n|}\n* [[gent]] dubbel\n<!-- * [[Nee]] -->";
     fn short(k: &str) -> Vec<String> {
         read(T, k)

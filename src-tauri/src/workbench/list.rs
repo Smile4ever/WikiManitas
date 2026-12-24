@@ -405,7 +405,10 @@ pub fn list_split(state: State<AppState>, id: i64, per: usize) -> Res<String> {
 pub fn titles_from(text: &str) -> Vec<String> {
     text.lines()
         .filter_map(|r| {
-            let r = r.trim().trim_start_matches(['*', '#', ':', '-', ' ']);
+            let r = r.trim().trim_start_matches(['*', '#', ':', ' ']);
+            // A dash is a bullet when a space follows; "-30-" is a title.
+            let r = r.strip_prefix("- ").or(r.strip_prefix("– ")).unwrap_or(r);
+            let r = r.trim_start();
             let r = match (r.find("[["), r.find("]]")) {
                 (Some(a), Some(b)) if a + 2 <= b => r[a + 2..b].split('|').next().unwrap_or(""),
                 _ => r,

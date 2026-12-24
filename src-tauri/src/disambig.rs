@@ -109,6 +109,7 @@ pub fn choices(t: &str, itself: &str) -> Vec<Choice> {
         let other = |title: &str| {
             let space = title.split_once(':').map_or("", |x| x.0).to_lowercase();
             title.starts_with(':')
+                || crate::problemlist::elsewhere(title)
                 || [
                     "bestand",
                     "file",
@@ -116,21 +117,20 @@ pub fn choices(t: &str, itself: &str) -> Vec<Choice> {
                     "image",
                     "categorie",
                     "category",
-                    "wikt",
                     "sjabloon",
                     "template",
                 ]
                 .contains(&space.as_str())
         };
-        let mut all = LINK.captures_iter(r).map(|c| first_upper(c[1].trim()));
-        let Some(title) = all.find(|t| !other(t)) else {
+        let mut all = LINK.captures_iter(r).filter(|c| !other(c[1].trim()));
+        let Some(title) = all.next().map(|c| first_upper(c[1].trim())) else {
             continue;
         };
         if title == itself || !seen.insert(title.clone()) {
             continue;
         }
         let line = LINK.replace_all(r, |c: &regex::Captures| {
-            if other(&first_upper(c[1].trim())) {
+            if other(c[1].trim()) {
                 String::new()
             } else {
                 c[0].to_string()
@@ -273,7 +273,7 @@ mod tests {
                 .unwrap(),
             "De [god"
         );
-        let k = choices("'''X''' kan zijn:\n* [[Mercurius (planeet)]], de ''eerste'' planeet\n* Een god: [[Mercurius (god)|god]]\n* [[Bestand:x.jpg]]\n* [[:en:Freddie]]\n* [[Bestand:x.svg|20px]] [[Mercurius (auto)]]\n* niets\nZie ook [[Y]]", "X");
+        let k = choices("'''X''' kan zijn:\n* [[Mercurius (planeet)]], de ''eerste'' planeet\n* Een god: [[Mercurius (god)|god]]\n* [[Bestand:x.jpg]]\n* [[commons:Category:Mercury]]\n* [[:en:Freddie]]\n* [[Bestand:x.svg|20px]] [[Mercurius (auto)]]\n* niets\nZie ook [[Y]]", "X");
         assert_eq!(
             k.iter()
                 .map(|x| format!("{}={}", x.title, x.explanation))

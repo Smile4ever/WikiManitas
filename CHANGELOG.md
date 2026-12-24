@@ -49,6 +49,8 @@ Found by running every correction and check on 500 real articles, and by reading
 - A task no longer gets the name of a source that gave an error.
 - Spelling rules with a `>` in the pattern, such as `(?<name>…)`, are read from a list. Before, they were left out.
 - Lists and rules from a file, and titles from a web page, keep their accents when they are not in UTF-8, such as a list from Excel.
+- Links to Commons, Wiktionary and languages such as `zh-yue` are no longer taken for the page to work on in a problem list, or for a choice on a disambiguation page.
+- A title that starts with a dash, such as "-30-", keeps it.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

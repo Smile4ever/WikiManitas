@@ -15,7 +15,8 @@
   let timer;
   function find() { clearTimeout(timer); timer = setTimeout(async () => (found = (await call('template_find', { wiki, text: name })) ?? []), 250); }
   async function fetch(n = name) {
-    name = n; found = []; loading = true;
+    // Suggestions for what you typed before do not come back over the form.
+    clearTimeout(timer); name = n; found = []; loading = true;
     info = (await call('template_info', { wiki, name: n })) ?? null;
     loading = false;
     if (!info) return;
