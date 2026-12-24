@@ -4983,7 +4983,7 @@ dependencies = [
  "bzip2",
  "chrono",
  "fancy-regex",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "html-escape",
  "keyring",
  "keyring-core",
