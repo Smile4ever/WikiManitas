@@ -46,7 +46,7 @@ Onder de titel staat wie de wijziging deed, en wat de app over die gebruiker wee
 - hoeveel van de laatste vijftig bewerkingen teruggedraaid zijn
 - de laatste onderwerpen op de overlegpagina. Zo zie je of iemand al gewaarschuwd is
 
-Met "Andere wijzigingen van" en de naam zie je ook wat die gebruiker elders deed. Zijn er meerdere bewerkingen teruggedraaid, dan opent "Blokkade vragen" de verzoekpagina voor moderatoren in je browser. Dat laatste kan alleen op de standaardwiki.
+Met "Andere wijzigingen van" en de naam zie je ook wat die gebruiker elders deed. Zijn er meerdere bewerkingen teruggedraaid, dan opent "Blokkade aanvragen" de verzoekpagina voor moderatoren in je browser. Dat laatste kan alleen op de standaardwiki.
 
 ## Beslissen
 

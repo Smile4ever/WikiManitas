@@ -82,7 +82,7 @@
 
 **Token.** Een stukje tekst, de eenheid waarin AI-gebruik geteld wordt.
 
-**Uitspraak.** Een gegeven op Wikidata: een eigenschap met een waarde, liefst met een bron.
+**Verklaring.** Een gegeven op Wikidata: een eigenschap met een waarde, liefst met een bron.
 
 **Vaste correcties.** Kant-en-klare verbeteringen van de opmaak. Zie [de lijst](bewerkingen-kiezen.md#vaste-correcties).
 

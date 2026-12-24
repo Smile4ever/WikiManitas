@@ -38,7 +38,7 @@ pub async fn task_revert(app: AppHandle, state: State<'_, AppState>, id: i64) ->
         if state.stop.load(SeqCst) {
             break;
         }
-        report(&app, format!("{title} terugdraaien"), k, row.len());
+        report(&app, format!("Reverting {title}"), k, row.len());
         match revert_page(&state, *pid).await {
             Ok(_) => good += 1,
             Err(e) => missed.push(e),

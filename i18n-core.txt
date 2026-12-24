@@ -158,7 +158,6 @@ First choose what kind of subject this is, for example human or municipality.
 You cannot revert this edit here. Do it on Wikidata itself.
 Wikidata did not confirm the revert. Check the history of the item.
 {0}: the revert failed, perhaps because of later edits. {1}
-This date is unreadable. Write it in Dutch, for example 3 mei 1950, mei 1950 or 1950.
 Dates before 1583 are better added on Wikidata itself, with the right calendar.
 This number is unreadable. Write for example 265.086 or 12,5.
 Choose an item from the list.
@@ -429,7 +428,6 @@ This is not the address of a Wikipedia.
 Choose another language than Dutch, for example en, de or fr.
 Enter the title or address of the source article.
 This is a redirect. Give the article itself.
-Looking up Dutch {0}
 This article has no text to translate.
 This translation no longer exists.
 Stopped after {0} sections. {1}
@@ -583,3 +581,7 @@ Your archive.org keys contain an invalid character. Enter them again in Settings
 archive.org did not accept your keys. Check them in Settings, under AI.
 The Internet Archive gets too many requests from you right now. Try again later.
 The Internet Archive is still busy with this page after {0} minutes. Try again later.
+Reverting {0}
+Looking up links on the Dutch Wikipedia
+Looking up templates on the Dutch Wikipedia
+Looking up categories on the Dutch Wikipedia

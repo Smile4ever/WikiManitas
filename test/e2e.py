@@ -825,6 +825,19 @@ def merging():
     # from the list straight to the proposals
     a.newtab("Bot edits"); a.click("New task"); a.fill("One per line", "Gent"); a.click("Add"); a.text("1 pages in this task"); a.click("2. Edits"); a.click("Add rule"); a.fill("Find, rule 1", "mooiste"); a.fill("Replace with, rule 1", "grootste"); a.click("Save"); a.text("Task saved."); a.click("1. List"); a.click("Continue to reviewing"); a.text("1 pages processed, 1 with changes"); a.text("Approve and publish"); a.close()
 
+def losing():
+    """The connection is lost just after the wiki saved the edit: publishing again notices that it is there already."""
+    a = App(begin="Edit a single page", testmode=False); a.fill("Title or address", "Leuven"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field")
+    a.fill("New text of the page", "Van mij."); a.fill("Edit summary", "korter"); http("GET", "http://127.0.0.1:8099/lose_answer"); a.click("Publish"); a.text("cannot be reached"); assert len(a.edits()) == 1
+    a.click("Publish"); a.text("Leuven: published."); assert len(a.edits()) == 1 and a.db("select status from page") == [("published",)]; a.close()
+
+def long_list():
+    """The list on the review screen holds 500 pages; searching looks through all of them."""
+    a = App(); a.click("New task"); a.fill("One per line", "\n".join(f"Pagina {n}" for n in range(1200))); a.click("Add"); a.wait("/1[.,]?200 pages in this task/.test(document.body.innerText)", "1200 pages")
+    c = sqlite3.connect(DATA + "/wikimanitas.db"); c.execute("UPDATE page SET status='skipped',reason='Nothing to change'"); c.commit(); c.close()
+    a.click("All tasks"); a.pick("Pagina 0"); a.click("3. Review"); a.fill("Show", "skipped"); count = "document.querySelectorAll('.row').length"; a.wait(count + "===500", "the first 500"); a.text("500 of 1200")
+    a.fill("Search in these pages", "pagina 1187"); a.wait(count + "===1", "found"); a.text("Pagina 1187"); a.fill("Search in these pages", ""); a.wait(count + "===500", "all of them"); a.close()
+
 def message():
     """A new message on your own talk page shows in the header until you have read it."""
     a = App(begin=None); a.text("What do you want to do?"); time.sleep(1); assert not a.js("return !!document.querySelector('header .message')")
@@ -884,7 +897,7 @@ if __name__ == "__main__":
     if sys.argv[1:]: [globals()[n]() for n in sys.argv[1:]]; print("CHOSEN TESTS PASSED"); sys.exit()
     # All tests run, also after a failure, so that one run shows everything that is wrong.
     failed = []
-    for test in [editor, screens, handing_over, welcome, testmode, recover, automatic, parity, backups, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, items, problemlist, keyboard, further, fresh, workbench, comfort, ailanguage, sentences_all, updates, message, merging]:
+    for test in [editor, screens, handing_over, welcome, testmode, recover, automatic, parity, backups, outdated, sections, dark, reviewing, other_wikis, languages, righttoleft, reverting, translating, new_page, fresh_article, data, statements, items, problemlist, keyboard, further, fresh, workbench, comfort, ailanguage, sentences_all, updates, message, merging, losing, long_list]:
         try: test(); print("OK", test.__name__, flush=True)
         except Exception:
             failed.append(test.__name__); traceback.print_exc(); print("FAILED", test.__name__, flush=True)

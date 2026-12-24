@@ -385,7 +385,7 @@ pub struct Change {
 }
 
 /// A whole number or one with a decimal. 265.086 can mean two things, so that is refused.
-fn amount(s: &str) -> Res<String> {
+pub(crate) fn amount(s: &str) -> Res<String> {
     let s: String = s
         .chars()
         .filter(|c| !matches!(c, ' ' | '\u{a0}' | '\u{202f}'))
@@ -407,8 +407,8 @@ fn amount(s: &str) -> Res<String> {
     let dot = if rest.is_empty() { "" } else { "." };
     Ok(format!("{sign}{}{dot}{rest}", &c[2]))
 }
-/// Year, month and day; zero is unknown. A date in words is Dutch.
-fn day(s: &str) -> Option<(i32, u32, u32)> {
+/// Year, month and day; zero is unknown. A date can also be in words.
+pub(crate) fn day(s: &str) -> Option<(i32, u32, u32)> {
     let iso = Regex::new(r"^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$").unwrap();
     let Some(c) = iso.captures(s.trim()) else {
         // Never a year out of a text that could mean something else.

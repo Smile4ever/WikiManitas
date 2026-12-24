@@ -69,7 +69,7 @@ Zo houd je het betrouwbaar: voeg eerst goede bronnen toe, vraag dan een eerste v
 
 - "Bekijken" opent de gepubliceerde pagina.
 - "Koppelen op Wikidata" koppelt het artikel aan de andere talen.
-- "Links vanuit andere artikelen" zoekt artikelen die de titel al noemen, en maakt een taak om die te linken.
+- "Linken vanuit andere artikelen" zoekt artikelen die de titel al noemen, en maakt een taak om die te linken.
 
 ## Wat kan er misgaan?
 

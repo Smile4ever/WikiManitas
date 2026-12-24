@@ -71,7 +71,7 @@ De knop verschijnt pas als WikiManitas bij Wikimedia geregistreerd is, of als je
 
 In **proefmodus** werkt alles, maar er wordt niets gepubliceerd. Knoppen krijgen dan een andere naam, zoals "Goedkeuren (proef)" of "Opslaan (proef)". Zo kun je zonder risico leren wat de app doet.
 
-Rechtsboven zie je altijd waar je staat: "Proefmodus" of "Publiceren aan". Klik op die knop om te wisselen, en bevestig met "Beginnen met publiceren" of "Overschakelen naar proefmodus".
+Rechtsboven zie je altijd waar je staat: "Proefmodus" of "Publiceren staat aan". Klik op die knop om te wisselen, en bevestig met "Beginnen met publiceren" of "Overschakelen naar proefmodus".
 
 Goed om te weten:
 
@@ -96,13 +96,13 @@ Klaar voor het echte werk?
 2. Open de pagina, kijk het verschil nog eens na en klik op "Publiceren".
 3. Klik op "Wijziging bekijken" om de bewerking op Wikipedia te zien.
 
-Toch een vergissing? Klik op "Terugdraaien" en dan op "Definitief terugdraaien op Wikipedia". Later kan dat ook vanuit het [Logboek](logboek.md).
+Toch een vergissing? Klik op "Terugdraaien" en dan op "Ja, terugdraaien op Wikipedia". Later kan dat ook vanuit het [Logboek](logboek.md).
 
 ## Je eerste botwijziging
 
 "Bot" klinkt groot, maar het is gewoon dezelfde bewerking op meerdere pagina's, die jij een voor een goedkeurt. Doe ook dit eerst in proefmodus.
 
-1. Kies op het startscherm "Botwijzigingen" en klik op "Nieuwe taak".
+1. Kies op het startscherm "Botbewerkingen" en klik op "Nieuwe taak".
 2. Bij "1. Lijst": kies als "Bron" "Zoekopdracht" en typ een fout tussen aanhalingstekens, bijvoorbeeld `insource:"definitif"`. Zet "Hoogstens" op 10 en klik op "Ophalen".
 3. Klik op "Bewerkingen kiezen". Klik onder "Zoeken en vervangen" op "Regel toevoegen". Vul bij "Zoeken" `definitif` in en bij "Vervangen door" `definitief`. Klik op "Opslaan".
 4. Ga naar "3. Beoordelen" en klik op "Voorstellen berekenen".

@@ -22,7 +22,7 @@ Veelvoorkomende taken van begin tot einde. Werk de eerste keer in proefmodus.
 
 ## 1. Een spelfout op alle pagina's verbeteren
 
-1. Kies "Botwijzigingen" en "Nieuwe taak".
+1. Kies "Botbewerkingen" en "Nieuwe taak".
 2. Bron: "Zoekopdracht", met `insource:"definitif"`. Klik op "Ophalen".
 3. Klik op "Bewerkingen kiezen" en voeg een regel toe: zoek `\bdefinitif\b`, vervang door `definitief`, met "Regex" aan.
 4. Vink onder "Pagina's overslaan" "Overslaan als zoeken en vervangen niets wijzigde" aan. Klik op "Opslaan".
@@ -99,7 +99,7 @@ Met "Lijst exporteren" zet je het resultaat als wikilinks in een bestand.
 
 ## 11. Een nieuw artikel zichtbaar maken
 
-1. Open het artikel met "Eén pagina bewerken" en klik op "Links vanuit andere artikelen". Klik in de taak op "Ophalen", bereken en beoordeel.
+1. Open het artikel met "Eén pagina bewerken" en klik op "Linken vanuit andere artikelen". Klik in de taak op "Ophalen", bereken en beoordeel.
 2. Kies "Wikidata", plak de titel, klik op "Nakijken op Wikidata" en koppel het artikel.
 3. Kijk met "Tekst nakijken" of er een categorie in staat.
 
@@ -120,7 +120,7 @@ Met "Lijst exporteren" zet je het resultaat als wikilinks in een bestand.
 ## 14. Een hele taak ongedaan maken
 
 1. Open de taak en ga naar "3. Beoordelen".
-2. Kies bij "Toon" "Gepubliceerd".
+2. Kies bij "Tonen" "Gepubliceerd".
 3. Klik op "Alles terugdraaien" en bevestig.
 4. Pagina's die intussen door iemand anders bewerkt zijn, lukken misschien niet. Die blijven bij "Gepubliceerd" staan; doe ze met de hand.
 
@@ -143,7 +143,7 @@ Op de meeste wiki's mag dit alleen met een goedgekeurd botaccount.
 
 ## 17. Verhuizen naar een andere computer
 
-1. Klik op de oude computer bij "Instellingen", onder "Opslag", op "Reservekopie elders bewaren".
+1. Klik op de oude computer bij "Instellingen", onder "Opslag", op "Reservekopie elders opslaan".
 2. Installeer WikiManitas op de nieuwe computer en doorloop de welkomstschermen.
 3. Klik daar op "Reservekopie uit een bestand gebruiken", kies het bestand en klik op "Deze reservekopie terugzetten".
 4. Meld je opnieuw aan en stel je instellingen in. Die komen niet mee, net zomin als wachtwoorden en sleutels.

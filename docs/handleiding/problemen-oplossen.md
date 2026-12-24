@@ -44,7 +44,7 @@ Zoek hier de melding die je ziet. Op de puntjes staat in de app een naam, getal 
 
 ## Waarom is een pagina overgeslagen?
 
-Kies bij "Toon" "Overgeslagen". Bij elke pagina staat een reden.
+Kies bij "Tonen" "Overgeslagen". Bij elke pagina staat een reden.
 
 | Reden | Wat doe je? |
 |---|---|

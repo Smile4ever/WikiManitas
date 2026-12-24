@@ -13,7 +13,7 @@ Ken je AutoWikiBrowser (AWB), dan ben je hier snel thuis. Je neemt je instelling
 ## Je instellingen importeren
 
 1. Bewaar in AWB je instellingen als bestand (`.xml`).
-2. Open "Botwijzigingen" en klik op "Importeren". De app maakt een nieuwe taak. In een bestaande taak kan het ook: klik bij stap 2 op "Regels of taak importeren".
+2. Open "Botbewerkingen" en klik op "Importeren". De app maakt een nieuwe taak. In een bestaande taak kan het ook: klik bij stap 2 op "Regels of taak importeren".
 3. Lees de meldingen onder de regels. Daar staat wat er meekwam en waar je op moet letten.
 4. Klik op "Opslaan".
 5. Probeer de regels op een paar pagina's, bij "Regels uitproberen".

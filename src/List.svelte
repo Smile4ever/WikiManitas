@@ -16,7 +16,7 @@
     ['contributions', 'Contributions of a user', 'Username'], ['prefix', 'Titles starting with', 'Start of the title'],
     ['special', 'Wikipedia maintenance list', ''], ['watchlist', 'My watchlist', ''], ['updated', 'New pages', ''],
     ['title_search', 'Titles containing', 'Word in the title'], ['all', 'All pages', ''], ['all_redirects', 'All redirects', ''], ['protected', 'Protected pages', ''], ['disambiguation', 'Disambiguation pages', ''], ['without_langlinks', 'Pages without links to other languages', ''],
-    ['property', 'Pages with a property', 'For example noindex'], ['here_redirects', 'Links to a page, also through redirects', 'Page title'], ['links_red', 'Red links on a page', 'Page title'], ['links_blue', 'Links on a page that exist', 'Page title'],
+    ['property', 'Pages with a property', 'For example noindex'], ['here_redirects', 'Links to a page, also through redirects', 'Page title'], ['links_red', 'Red links on a page', 'Page title'], ['links_blue', 'Links on a page to existing pages', 'Page title'],
     ['page_categories', 'Categories of a page', 'Page title'], ['page_visible', 'Categories of a page, without hidden ones', 'Page title'], ['page_hidden', 'Hidden categories of a page', 'Page title'], ['page_files', 'Files on a page', 'Page title'], ['page_templates', 'Templates on a page', 'Page title'],
     ['users', 'Users', ''], ['new_files', 'New files', ''], ['random_redirects', 'Random redirects', ''], ['checkwiki', 'Errors from Check Wikipedia', ''], ['web', 'Links on any web page', ''], ['websearch', 'Google, Bing or DuckDuckGo', ''], ['recent', 'Recent changes', ''], ['dump', 'Database dump', ''],
   ];
@@ -103,7 +103,7 @@
         <p class="muted">The app takes the first link of each list line or table row. You see the rest of the line as a description when reviewing.</p>
       </form>
       {#if task.problemlist && !task.problemlist.startsWith('quarry:')}
-        <h2>Finished on {task.problemlist}</h2>
+        <h2>Finished pages on {task.problemlist}</h2>
         <p class="row"><button disabled={shared.busy || !task.counts.published} onclick={() => instruction('problemlist_finish', { strike: false })}>Remove from the list</button><button disabled={shared.busy || !task.counts.published} onclick={() => instruction('problemlist_finish', { strike: true })}>Strike through</button></p>
         <p class="muted">Applies to pages you published in this task. You get a proposal that you still approve yourself.</p>
       {/if}

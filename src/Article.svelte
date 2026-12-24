@@ -68,7 +68,7 @@
     const now = snapshot();
     if (!a || now === saved) return;
     saved = now;
-    return invoke('article_save', { id: a.id, title: a.title, text: a.text, checked: a.checked }).then(() => true, (e) => { say(e, true); return false; });
+    return invoke('article_save', { id: a.id, title: a.title, text: a.text, checked: a.checked }).then(() => true, (e) => { say(e, true); if (saved === now) saved = ''; return false; });
   }
   $effect(() => { snapshot(); const h = setTimeout(save, 400); return () => clearTimeout(h); });
   onDestroy(() => { save(); });

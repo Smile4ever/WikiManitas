@@ -107,7 +107,7 @@ You can revert an edit to an existing item from the [Log](log.md).
 
 ## What can go wrong?
 
-- **"This date is unreadable."** Write the date in Dutch, for example 3 mei 1950, mei 1950 or 1950.
-- **"This number is unreadable."** Write for example 265.086 or 12,5, as in Dutch: a full stop for thousands, a comma for decimals.
+- **"This date is unreadable."** Write for example 1950-05-03, 1950-05 or 1950. A date in words works too, such as 3 May 1950.
+- **"This number is unreadable."** Write for example 265086 or 12.5, without a sign for thousands. If it can mean two things, such as 265,086, the app asks.
 - **"This is already on Wikidata".** There is nothing to do.
 - **"The query took too long or failed."** Make the conditions stricter or lower the maximum.

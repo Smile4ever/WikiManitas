@@ -3,15 +3,26 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
-## 0.15.0 (not released yet)
+## 0.15.0 (2026-12-24)
 
 ### Added
 
 - A whole item of Wikidata in the app: labels, descriptions and other names in every language, statements with qualifiers, sources and rank, and the pages on wikis. [How it works](docs/manual/wikidata.md#opening-a-whole-item).
 - Open a page from your browser: an address such as `wikimanitas://open?url=…` opens that page in the editor, also when the app is open already. For Windows, macOS, and the `.deb` and `.rpm` for Linux. [How it works](docs/manual/start-screen-and-tabs.md#opening-a-page-from-your-browser).
 
+### Changed
+
+- All translations were read again from start to end, and about 1,200 texts improved: wrong meanings, the words Wikipedia itself uses, and one word for one thing. Corrections by native speakers stay welcome.
+- Dates for Wikidata can be typed as 1950-05-03, or in words in seven languages.
+
 ### Fixed
 
+- A number for Wikidata such as 265,086 is no longer taken for 265 and a bit. The app asks what you mean.
+- When the connection was lost just after Wikipedia saved your edit, publishing again said that somebody else had changed the page. Now the app sees that your edit is there.
+- Searching on the review screen looks through the whole list, also when it is longer than 500 pages.
+- In an item of Wikidata, opening a second statement no longer throws away what you typed in the first.
+- When a new article could not be saved in the app, it tries again.
+- The corrections for doubled words and for external links are done after one time, also with three or more in a row.
 - All messages are translated into every language. Before, nearly 300 rarer ones only had a Dutch translation.
 - A name that Wikidata has once for all languages counts as a label. Before, such an item seemed to have no Dutch label.
 

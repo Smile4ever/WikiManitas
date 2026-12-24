@@ -25,7 +25,7 @@ De nummers zijn die van het startscherm.
 | 5 | [Artikelen beoordelen en verbeteren](artikelen-beoordelen.md) | werkpunten zoeken en oplossen |
 | 6 | [Nieuw artikel](nieuw-artikel.md) | een onderwerp zoeken, schrijven en publiceren |
 | | [Een artikel vertalen](vertalen.md) | uit een andere taal |
-| 7 | [Wikidata](wikidata.md) | koppelen, labels, beschrijvingen en uitspraken |
+| 7 | [Wikidata](wikidata.md) | koppelen, labels, beschrijvingen en verklaringen |
 | 8 | [Verouderde zinnen](verouderde-zinnen.md) | zinnen met "momenteel" en "zal in 2009" bijwerken |
 | 9 | [Logboek](logboek.md) | bekijken en terugdraaien wat je publiceerde |
 

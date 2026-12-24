@@ -181,11 +181,23 @@
   async function loadRows() {
     if (!taskId) { rows = []; return; }
     const [t, f] = [taskId, filter];
-    const r = await call('pages', { id: t, status: f });
+    const r = await call('pages', { id: t, status: f, find: long ? find : '' });
     if (!r || t !== taskId || f !== filter) return;
     rows = r;
     const er = r.some((x) => x.id === chosen);
     if (!er || page?.id !== chosen) await show(er ? chosen : r[0]?.id ?? null);
+  }
+  // The list holds at most 500 pages; in a longer one the core does the searching.
+  const MOST = 500, long = $derived((tally[filter] ?? 0) > MOST);
+  let hunt;
+  function search() {
+    clearTimeout(hunt);
+    if (!long) return;
+    hunt = setTimeout(async () => {
+      const [t, f, w] = [taskId, filter, find];
+      const r = await call('pages', { id: t, status: f, find: w });
+      if (r && t === taskId && f === filter && w === find) rows = r;
+    }, 250);
   }
   async function show(id) {
     chosen = id;
@@ -378,7 +390,8 @@
         <label><span class="muted">Show</span><select bind:value={filter} onchange={() => { chosen = null; find = ''; loadRows(); }}>{#each FILTERS.filter(([k]) => k === 'ready' || k === filter || tally[k]) as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}</select></label>
         {#if filter === 'published' && tally.published}<p class="all">{#key taskId}<Confirm label={`Revert everything (${tally.published})`} yes={`Yes: revert all ${tally.published} on Wikipedia`} disabled={shared.busy || shared.inst?.testmode} action={revertAll} />{/key}</p>{/if}
         {#if ['ready', 'skipped', 'error', 'rejected'].includes(filter) && tally[filter]}<p class="all">{#key filter}<Confirm label={`Recalculate all (${tally[filter]})`} yes={'Yes, put them back in the queue'} disabled={shared.busy} action={again} />{/key}</p>{/if}
-        {#if rows.length > 8 || find}<input class="find" aria-label="Search in these pages" placeholder="Search in these pages" bind:value={find} />{/if}
+        {#if rows.length > 8 || find}<input class="find" aria-label="Search in these pages" placeholder="Search in these pages" bind:value={find} oninput={search} />{/if}
+        {#if long && !find}<p class="all muted">{rows.length} of {tally[filter]}</p>{/if}
         <ul>{#each seen as r (r.id)}
           <li><button class="row" data-page={r.title} aria-current={r.id === chosen} onclick={() => show(r.id)}><strong dir="auto">{r.title}</strong><span class="muted">{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
         {/each}</ul>

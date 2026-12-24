@@ -275,7 +275,7 @@
 {#if message}
   <div class="message">
     {#if message.open}
-      <label>Subject<input bind:value={message.heading} /></label>
+      <label>Heading of the message<input bind:value={message.heading} /></label>
       <label>Message to {message.user}<textarea rows="4" bind:value={message.text} {@attach atEnd}></textarea></label>
       <p><button class="main" disabled={busy || unfinished} onclick={send}>Post on talk page</button> <button onclick={() => discardMessage()}>Do not send</button>{#if message.start && unfinished} <span class="muted">Finish the sentence first.</span>{/if}</p>
     {:else}

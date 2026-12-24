@@ -60,7 +60,12 @@ pub(super) async fn approve(
         set_status(state, id, "trial", "")?;
         return Ok(format!("{title}: approved in test mode, not published."));
     }
-    let r = save_to_wiki(state, &settings, id, &text, summary.trim(), minor).await;
+    let mut r = save_to_wiki(state, &settings, id, &text, summary.trim(), minor).await;
+    if matches!(r, Ok(Storage::Conflict(_))) {
+        if let Some(rev) = already_there(&settings, &title, &text).await {
+            r = Ok(Storage::Succeeded(rev));
+        }
+    }
     let out = match r {
         Ok(Storage::Succeeded(rev)) => {
             state.db().0.execute("UPDATE page SET status='published',reason='',new_revision=?2,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, rev]).map_err(db_error)?;
@@ -120,6 +125,21 @@ pub(super) async fn approve(
     };
     let _ = app.emit("refreshed", ());
     out
+}
+
+/// The connection can be lost after Wikipedia saved the edit. The next time, your own text is then already there: that is no conflict.
+async fn already_there(settings: &crate::db::Settings, title: &str, text: &str) -> Option<i64> {
+    let wiki = Wiki::new(&settings.api_url, &settings.user).ok()?;
+    let (_, now) = wiki
+        .pages(&[title.to_string()])
+        .await
+        .ok()?
+        .into_iter()
+        .next()?;
+    // Wikipedia leaves out white space at the end.
+    let mine = now.author == crate::preferences::account(settings)
+        && now.text.trim_end() == text.trim_end();
+    mine.then_some(now.revision)
 }
 
 pub(super) fn both_note(author: &str) -> String {

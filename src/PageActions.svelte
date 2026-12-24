@@ -6,7 +6,7 @@
   let a = $state({ what: 'move', reason: '', to: '', talk: true, no_redirect: false, edit: 'autoconfirmed', moving: 'autoconfirmed', expiry: null });
   const UNTIL = [['1 week', '1 week'], ['1 month', '1 month'], ['3 months', '3 months'], ['1 year', '1 year'], ['', 'Forever']];
   let busy = $state(false);
-  const LEVELS = [['all', 'Everybody'], ['autoconfirmed', 'Confirmed users'], ['sysop', 'Administrators']];
+  const LEVELS = [['all', 'Everybody'], ['autoconfirmed', 'Autoconfirmed users'], ['sysop', 'Administrators']];
   const YES = { move: 'Yes, move this page', delete: 'Yes, delete this page', protect: 'Yes, change the protection' };
   async function go() {
     busy = true;

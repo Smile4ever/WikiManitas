@@ -151,7 +151,7 @@ fn param(kind: &str, p: &str) -> Option<&'static str> {
     })
 }
 
-const MONTHS: [[&str; 12]; 4] = [
+const MONTHS: [[&str; 12]; 7] = [
     [
         "january",
         "february",
@@ -208,21 +208,64 @@ const MONTHS: [[&str; 12]; 4] = [
         "november",
         "december",
     ],
+    [
+        "enero",
+        "febrero",
+        "marzo",
+        "abril",
+        "mayo",
+        "junio",
+        "julio",
+        "agosto",
+        "septiembre",
+        "octubre",
+        "noviembre",
+        "diciembre",
+    ],
+    [
+        "gennaio",
+        "febbraio",
+        "marzo",
+        "aprile",
+        "maggio",
+        "giugno",
+        "luglio",
+        "agosto",
+        "settembre",
+        "ottobre",
+        "novembre",
+        "dicembre",
+    ],
+    [
+        "janeiro",
+        "fevereiro",
+        "março",
+        "abril",
+        "maio",
+        "junho",
+        "julho",
+        "agosto",
+        "setembro",
+        "outubro",
+        "novembro",
+        "dezembro",
+    ],
 ];
+/// The number of a month, also written with three letters.
+pub(crate) fn month(s: &str) -> Option<u32> {
+    let s = s.to_lowercase();
+    MONTHS
+        .iter()
+        .find_map(|m| {
+            m.iter()
+                .position(|x| *x == s || (s.len() == 3 && x.starts_with(&s)))
+        })
+        .map(|i| i as u32 + 1)
+}
 /// Full dates become YYYY-MM-DD, as nlwiki asks in citation templates. A year or month stays.
 pub fn iso(w: &str) -> String {
     let w = w.trim();
     let parts: Vec<&str> = w.split([' ', ',', '.']).filter(|x| !x.is_empty()).collect();
-    let month = |s: &str| {
-        let s = s.to_lowercase();
-        MONTHS
-            .iter()
-            .find_map(|m| {
-                m.iter()
-                    .position(|x| *x == s || (s.len() == 3 && x.starts_with(&s)))
-            })
-            .map(|i| i as u32 + 1)
-    };
     let d = match parts[..] {
         [a, b, j] => month(b)
             .and_then(|m| Some((j.parse().ok()?, m, a.trim_end_matches("er").parse().ok()?)))
@@ -773,11 +816,26 @@ pub async fn translate_new(
     let n = names(&b.page.text);
     let mut k = Map::default();
     for (what, before, from, to) in [
-        ("links", "", &n.links, &mut k.links),
-        ("templates", "Template:", &n.templates, &mut k.templates),
-        ("categorieën", "Category:", &n.categories, &mut k.categories),
+        (
+            "Looking up links on the Dutch Wikipedia",
+            "",
+            &n.links,
+            &mut k.links,
+        ),
+        (
+            "Looking up templates on the Dutch Wikipedia",
+            "Template:",
+            &n.templates,
+            &mut k.templates,
+        ),
+        (
+            "Looking up categories on the Dutch Wikipedia",
+            "Category:",
+            &n.categories,
+            &mut k.categories,
+        ),
     ] {
-        report(&app, format!("Looking up Dutch {what}"), 0, 0);
+        report(&app, what.into(), 0, 0);
         let v: Vec<String> = from.iter().map(|x| format!("{before}{x}")).collect();
         for (a, b) in wiki.in_dutch(&v).await? {
             let plain = if before.is_empty() {

@@ -75,7 +75,7 @@ If the source finds more than your maximum, such a comparison would be wrong. Th
 |---|---|
 | "Links on a page" | all links |
 | "Red links on a page" | only what does not exist yet. Useful for creating pages |
-| "Links on a page that exist" | only what exists |
+| "Links on a page to existing pages" | only what exists |
 | "Categories of a page" | also without hidden categories, or only the hidden ones |
 | "Files on a page", "Templates on a page" | |
 

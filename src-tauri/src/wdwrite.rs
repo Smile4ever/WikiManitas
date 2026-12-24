@@ -3,7 +3,7 @@ use crate::{
     db::Settings,
     scan,
     state::AppState,
-    templatehelp, templates, translate,
+    templatehelp, templates, translate, wditem,
     wiki::{self, Wiki},
     wikidata::{self, Candidate, Fact},
     Res,
@@ -335,27 +335,22 @@ pub async fn wd_revert(state: State<'_, AppState>, id: i64) -> Res<String> {
 
 // ---------------------------------------------------------------- reading and building values
 
-const MONTHS: [&str; 12] = [
-    "januari",
-    "februari",
-    "maart",
-    "april",
-    "mei",
-    "juni",
-    "juli",
-    "augustus",
-    "september",
-    "oktober",
-    "november",
-    "december",
-];
+/// The first match in which group `n` is the name of a month, and which month that is.
+fn in_words<'a>(r: &Regex, s: &'a str, n: usize) -> Option<(regex::Captures<'a>, u32)> {
+    r.captures_iter(s)
+        .find_map(|c| translate::month(&c[n]).map(|m| (c, m)))
+}
 /// First date in a text: year, month and day; zero is unknown.
 pub(crate) fn date(s: &str) -> Option<(i32, u32, u32)> {
     static ISO: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(\d{4})-(\d{2})-(\d{2})\b").unwrap());
     static FULL: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)(?:\b(\d{1,2})\s+)?\b(januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december)\s+(\d{3,4})\b").unwrap()
+        Regex::new(r"(?:\b(\d{1,2})(?:\.|er)?\s+(?:de\s+)?)?\b(\p{L}{3,})\s+(?:de\s+)?(\d{3,4})\b")
+            .unwrap()
     });
+    // May 3, 1950
+    static AMERICAN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(\p{L}{3,})\s+(\d{1,2}),?\s+(\d{4})\b").unwrap());
     static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(\d{4})\b").unwrap());
     let g = |c: &regex::Captures, n: usize| {
         c.get(n)
@@ -364,21 +359,19 @@ pub(crate) fn date(s: &str) -> Option<(i32, u32, u32)> {
     };
     let d = if let Some(c) = ISO.captures(s) {
         (g(&c, 1) as i32, g(&c, 2), g(&c, 3))
-    } else if let Some(c) = FULL.captures(s) {
-        (
-            g(&c, 3) as i32,
-            MONTHS.iter().position(|m| *m == c[2].to_lowercase())? as u32 + 1,
-            g(&c, 1),
-        )
+    } else if let Some((c, m)) = in_words(&FULL, s, 2) {
+        (g(&c, 3) as i32, m, g(&c, 1))
+    } else if let Some((c, m)) = in_words(&AMERICAN, s, 1) {
+        (g(&c, 3) as i32, m, g(&c, 2))
     } else {
         (g(&YEAR.captures(s)?, 1) as i32, 0, 0)
     };
     chrono::NaiveDate::from_ymd_opt(d.0, d.1.max(1), d.2.max(1)).map(|_| d)
 }
 fn timevalue(s: &str) -> Res<Value> {
-    let (j, m, d) = date(s).ok_or(
-        "This date is unreadable. Write it in Dutch, for example 3 mei 1950, mei 1950 or 1950.",
-    )?;
+    let (j, m, d) = wditem::day(s)
+        .or_else(|| date(s))
+        .ok_or("This date is unreadable. Write for example 1950-05-03, 1950-05 or 1950.")?;
     // Before 1583 it is uncertain which calendar is meant.
     if j < 1583 {
         return Err(
@@ -412,6 +405,15 @@ fn number(s: &str) -> Res<String> {
         c.get(3)
             .map_or(String::new(), |d| format!(".{}", d.as_str()))
     ))
+}
+/// A number that the user typed. To an English reader 265,086 is a whole number, so that is not guessed.
+fn typed(s: &str) -> Res<String> {
+    static DOUBT: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^-?[1-9]\d{0,2},\d{3}$").unwrap());
+    if DOUBT.is_match(s) {
+        return wditem::amount(s);
+    }
+    number(s).or_else(|_| wditem::amount(s))
 }
 pub(crate) fn entity(q: &str) -> Value {
     json!({"type": "wikibase-entityid", "value": {"entity-type": "item", "id": q}})
@@ -449,7 +451,7 @@ fn build_value(p: &str, datatype: &str, s: &str) -> Res<Value> {
                     .map(|e| format!("http://www.wikidata.org/entity/{}", e.1))
                     .ok_or("This property needs a unit. Add it on Wikidata itself.")?
             };
-            Ok(json!({"type": "quantity", "value": {"amount": number(s)?, "unit": unit}}))
+            Ok(json!({"type": "quantity", "value": {"amount": typed(s)?, "unit": unit}}))
         }
         "url" if url::Url::parse(s).is_ok_and(|u| matches!(u.scheme(), "http" | "https")) => {
             Ok(json!({"type": "string", "value": s}))
@@ -1131,6 +1133,21 @@ mod tests {
             (Some("+1950-05-00T00:00:00Z"), Some(10))
         );
         assert!(timevalue("3 mei 1302").is_err());
+        for s in [
+            "3 May 1950",
+            "May 3, 1950",
+            "3. Mai 1950",
+            "3 de mayo de 1950",
+            "born 3 maggio 1950",
+        ] {
+            assert_eq!(date(s), Some((1950, 5, 3)), "{s}");
+        }
+        assert_eq!(date("Gent 1950, mei 1951"), Some((1951, 5, 0)));
+        assert_eq!(timevalue("1950-05").unwrap()["value"]["precision"], 10);
+        assert_eq!(typed("265.086").unwrap(), "+265086");
+        assert_eq!(typed("12.5").unwrap(), "+12.5");
+        assert_eq!(typed("0,125").unwrap(), "+0.125");
+        assert!(typed("265,086").unwrap_err().contains("265086"));
     }
     #[test]
     fn values_building() {

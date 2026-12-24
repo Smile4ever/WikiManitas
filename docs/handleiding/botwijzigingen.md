@@ -68,7 +68,7 @@ Links staan de pagina's, rechts het verschil. Boven het verschil zie je wat er g
 Verder zie je er:
 
 - **"Bewerkingssamenvatting"**: je kunt ze per pagina aanpassen. Enter in dit veld keurt goed.
-- **"Kleine wijziging"**: markeert de bewerking als klein.
+- **"Kleine bewerking"**: markeert de bewerking als klein.
 - **Waarschuwingen** in een gekleurd vak, bijvoorbeeld als er een voetnoot verdween. In de lijst staat dan "Let op." Lees ze altijd; zie [Problemen oplossen](problemen-oplossen.md#waarschuwingen-bij-een-voorstel).
 - **"De regels opnieuw toepassen"**: verschijnt als je de tekst zelf aanpast, en voert de regels van de taak nog eens uit op jouw versie.
 - **"Terug naar de berekende tekst"**: laat je eigen aanpassingen vallen.
@@ -83,7 +83,7 @@ Keurde je iets te snel af, klik dan onder de lijst op "Terugzetten", of druk op 
 
 ### Wat wil je zien?
 
-Bij "Toon" kies je welke pagina's in de lijst staan. Alleen wat voorkomt, staat erbij:
+Bij "Tonen" kies je welke pagina's in de lijst staan. Alleen wat voorkomt, staat erbij:
 
 | Keuze | Betekenis |
 |---|---|
@@ -127,7 +127,7 @@ Op Windows gaat de computer niet vanzelf in slaapstand zolang een taak loopt. He
 
 ## Terugdraaien
 
-**Eén pagina:** kies bij "Toon" "Gepubliceerd", open de pagina en klik op "Terugdraaien". Bevestig met "Definitief terugdraaien op Wikipedia".
+**Eén pagina:** kies bij "Tonen" "Gepubliceerd", open de pagina en klik op "Terugdraaien". Bevestig met "Ja, terugdraaien op Wikipedia".
 
 **De hele taak:** kies "Gepubliceerd" en klik op "Alles terugdraaien". Tussen de bewerkingen zit dezelfde pauze.
 
@@ -169,7 +169,7 @@ In Windows klik je met de rechtermuisknop op de snelkoppeling, kies je Eigenscha
 
 ## Wat kan er misgaan?
 
-- **"Geen pagina gewijzigd".** Alle pagina's zijn overgeslagen. Kies bij "Toon" "Overgeslagen" en lees de reden. Vaak zit de tekst in een sjabloon of voetnoot: zie [Beschermde tekst](zoeken-en-vervangen.md#beschermde-tekst).
+- **"Geen pagina gewijzigd".** Alle pagina's zijn overgeslagen. Kies bij "Tonen" "Overgeslagen" en lees de reden. Vaak zit de tekst in een sjabloon of voetnoot: zie [Beschermde tekst](zoeken-en-vervangen.md#beschermde-tekst).
 - **De knop om goed te keuren is grijs.** De samenvatting is leeg, er is niets gewijzigd, of je keurde de pagina al goed in proefmodus. Naast de knoppen staat waarom.
 - **De pagina staat weer in de wachtrij.** Iemand bewerkte ze intussen. Er is niets opgeslagen; laat het voorstel opnieuw berekenen.
 - **Het opslaan stopt na een bericht op je overlegpagina.** Dat is de noodrem. Lees het bericht en klik op "Gelezen, verdergaan".

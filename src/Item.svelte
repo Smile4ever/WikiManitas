@@ -58,10 +58,24 @@
   const groups = $derived((w?.groups ?? []).filter(fits));
   const facts = $derived(groups.filter((g) => g.datatype !== 'external-id')), identifiers = $derived(groups.filter((g) => g.datatype === 'external-id'));
   const input = (s) => ({ ...s, keep: s.hash });
-  const edit = (c) => (tab.s.edit = { claim: c.id, mark: c.mark, main: input(c.main), rank: c.rank, qualifiers: c.qualifiers.map(input), references: c.references.map((r) => r.map(input)) });
+  // A statement that you are typing is never replaced by another one.
+  let began = $state(untrack(() => (tab.s.edit ? '' : null)));
+  function free() {
+    if (!tab.s.edit || JSON.stringify(tab.s.edit) === began) return true;
+    say('First save or cancel the statement that you are editing.', true);
+    return false;
+  }
+  function edit(c) {
+    if (!free()) return;
+    tab.s.edit = { claim: c.id, mark: c.mark, main: input(c.main), rank: c.rank, qualifiers: c.qualifiers.map(input), references: c.references.map((r) => r.map(input)) };
+    began = JSON.stringify(tab.s.edit);
+  }
+  const visible = $derived(groups.some((g) => (long.includes(g.p) ? g.claims : g.claims.slice(0, MOST)).some((c) => c.id === tab.s.edit?.claim)));
   let top = $state();
   async function add(g) {
+    if (!free()) return;
     tab.s.edit = { claim: '', mark: '', main: g ? { p: g.p, name: g.name, datatype: g.datatype, kind: 'value', input: '', label: '', language: '', unit: '', unit_name: '', julian: false, editable: true, keep: '', text: '' } : null, rank: 'normal', qualifiers: [], references: [] };
+    began = JSON.stringify(tab.s.edit);
     await tick(); top?.scrollIntoView({ block: 'nearest' }); top?.querySelector('input')?.focus();
   }
   const RANK = { preferred: 'Preferred', deprecated: 'Deprecated' };
@@ -106,7 +120,7 @@
 
     <h3>Statements</h3>
     <div class="line"><label>Filter<input bind:value={filter} /></label><button onclick={() => add()}>Add statement</button></div>
-    <div bind:this={top}>{#if tab.s.edit && !tab.s.edit.claim}<ClaimEditor id={tab.s.id} bind:edit={tab.s.edit} saved={() => { tab.s.edit = null; load(); }} close={() => (tab.s.edit = null)} />{/if}</div>
+    <div bind:this={top}>{#if tab.s.edit && !visible}<ClaimEditor id={tab.s.id} bind:edit={tab.s.edit} saved={() => { tab.s.edit = null; load(); }} close={() => (tab.s.edit = null)} />{/if}</div>
     <dl>{#each facts as g (g.p)}{@render group(g)}{/each}</dl>
     {#if !facts.length}<p class="muted">Nothing found.</p>{/if}
     {#if identifiers.length}<details class="fold" open={!!filter.trim()}><summary>Identifiers ({identifiers.length})</summary><dl>{#each identifiers as g (g.p)}{@render group(g)}{/each}</dl></details>{/if}

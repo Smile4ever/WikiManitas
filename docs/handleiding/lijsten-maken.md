@@ -75,7 +75,7 @@ Vindt de bron meer dan je maximum, dan klopt zo'n vergelijking niet. De app zegt
 |---|---|
 | "Links op een pagina" | alle links |
 | "Rode links op een pagina" | alleen wat nog niet bestaat. Handig om pagina's aan te maken |
-| "Links op een pagina die bestaan" | alleen wat bestaat |
+| "Links op een pagina naar bestaande pagina's" | alleen wat bestaat |
 | "Categorieën van een pagina" | ook zonder verborgen categorieën, of alleen de verborgen |
 | "Bestanden op een pagina", "Sjablonen op een pagina" | |
 

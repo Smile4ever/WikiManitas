@@ -69,6 +69,8 @@ pub mod vandal;
 // Text: looking through it, comparing and checking
 pub mod merge;
 pub mod proposal;
+#[cfg(test)]
+mod robust;
 pub mod scan;
 pub mod source;
 

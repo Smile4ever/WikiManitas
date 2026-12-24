@@ -33,7 +33,7 @@ Heb je nog geen account, dan staat onderaan "Account instellen".
 | naam van je account | zien of je aangemeld bent, wisselen, afmelden |
 | "Sneltoetsen" | het overzicht van alle toetsen (F1) |
 | "Instellingen" | zie [Instellingen](instellingen.md) |
-| "Proefmodus" of "Publiceren aan" | wisselen tussen proberen en publiceren |
+| "Proefmodus" of "Publiceren staat aan" | wisselen tussen proberen en publiceren |
 
 De app kijkt na het aanmelden en daarna elke tien minuten of je een bericht hebt. Klik op de envelop om te zien van wie, en kies "Overlegpagina openen" of "Markeren als gelezen".
 
@@ -127,7 +127,7 @@ Klik rechtsboven op je naam (of op "Aanmelden"). Dezelfde lijst staat bij "Inste
 Heb je ook een botaccount, voeg het dan toe met "Nog een account toevoegen". Daarna kies je per account waarvoor het dient:
 
 - **"Voor bewerkingen met de hand"**: losse pagina's, vandalismebestrijding en berichten. Altijd zonder botvlag.
-- **"Voor botwijzigingen"**: taken op veel pagina's en verouderde zinnen.
+- **"Voor botbewerkingen"**: taken op veel pagina's en verouderde zinnen.
 
 Een nieuw account waarvan de naam op "bot" eindigt, krijgt de botwijzigingen; een ander nieuw account de bewerkingen met de hand. De [noodrem](veiligheid-en-privacy.md#de-noodrem) kijkt alleen naar het account voor botwijzigingen.
 

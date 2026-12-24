@@ -33,10 +33,10 @@ Het formulier klapt dicht als er resultaten zijn. "Artikelen kiezen" opent het w
 
 In de editor heeft elk punt knoppen:
 
-- **"Toon"** wijst de plaats in de tekst aan.
+- **"Tonen"** wijst de plaats in de tekst aan.
 - **"AI-voorstel"** vraagt een wijziging. Je kiest zelf per wijziging.
 - **"Bronnen zoeken met AI"** staat bij punten over bronnen. Een tekstvoorstel biedt de app daar niet aan: een bron moet jij lezen.
-- **Een knop voor het juiste hulpmiddel**, zoals "Afbeelding", "Sjabloon", "Wikidata", "Dode links herstellen" of "Links vanuit andere artikelen".
+- **Een knop voor het juiste hulpmiddel**, zoals "Afbeelding", "Sjabloon", "Wikidata", "Dode links herstellen" of "Linken vanuit andere artikelen".
 - **"Afgehandeld"** vink je aan als het punt klaar is.
 
 Zolang het artikel in een tabblad open is, zie je in de lijst hoeveel punten nog open staan.

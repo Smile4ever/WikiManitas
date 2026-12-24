@@ -3,7 +3,7 @@
   import OpenUrl from './OpenUrl.svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { call, shared, say } from './shared.svelte.js';
-  import { tm } from './i18n.js';
+  import { language, tm } from './i18n.js';
   import ItemPicker from './ItemPicker.svelte';
   // `begin` comes from the comparison: { p, article, q, sources }. `sources` are all web sources in the footnotes.
   let { id, begin = {}, sources = [], ready, close } = $props();
@@ -18,11 +18,11 @@
   let clash = $state('');
   let priority = $state(false);
   const list = $derived([...(begin.sources ?? []), ...sources.filter((b) => !(begin.sources ?? []).some((x) => x.url === b.url))]);
-  async function load(p) { e = (await call('wd_property', { p })) ?? null; }
+  async function load(p) { e = (await call('wd_property', { p, language })) ?? null; }
   $effect(() => { if (begin.p) load(begin.p); });
   // The item of the link in the infobox is already known; show it as a proposal.
   $effect(() => { if (begin.q) untrack(() => { item = { id: begin.q, label: begin.article, description: begin.q }; }); });
-  const EXAMPLE = { time: '3 mei 1950', quantity: '265.086', url: 'https://', commonsMedia: 'Voorbeeld.jpg' };
+  const EXAMPLE = { time: '1950-05-03', quantity: '265086', url: 'https://', commonsMedia: 'Example.jpg' };
   async function addNew(also = false) {
     const source = choice === '+' ? own : list.find((b) => b.url === choice) ?? { url: '', title: '' };
     busy = true; clash = '';
@@ -41,7 +41,7 @@
     <p><strong>{e.name}</strong> <span class="muted">{e.p}</span></p>
     {#if e.datatype === 'wikibase-item'}<ItemPicker label="Value" bind:chosen={item} begin={begin.q ? '' : begin.article ?? ''} />
     {:else}<label>{e.unit ? `Value in ${e.unit}` : 'Value'}<input bind:value={value} placeholder={EXAMPLE[e.datatype] ?? ''} required /></label>{/if}
-    {#if e.datatype === 'quantity'}<label>Valid on (optional)<input bind:value={when} placeholder="1 januari 2024" /></label>{/if}
+    {#if e.datatype === 'quantity'}<label>Valid on (optional)<input bind:value={when} placeholder="2024-01-01" /></label>{/if}
     <label>Source<select bind:value={choice}><option value="">{e.source_needed ? 'Choose a source' : 'No source'}</option>{#each list as b}<option value={b.url}>{b.title || b.url}</option>{/each}<option value="+">Other address</option></select></label>
     {#if choice === '+'}<label>Address of a source<input type="url" bind:value={own.url} required /></label><label>Title<input bind:value={own.title} /></label>
     {:else if choice}<p class="muted address">{choice}</p>{/if}

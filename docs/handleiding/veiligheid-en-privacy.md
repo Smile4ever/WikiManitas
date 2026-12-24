@@ -111,7 +111,7 @@ Dat vervangt alles. Van wat je nu hebt, maakt de app eerst ook een kopie, zodat 
 
 ### Een kopie op een andere plaats
 
-De dagelijkse kopieën staan op dezelfde schijf. Gaat die stuk, dan ben je alles kwijt. Klik daarom af en toe op "Reservekopie elders bewaren" en kies bijvoorbeeld een externe schijf. Wachtwoorden en sleutels zitten er niet in.
+De dagelijkse kopieën staan op dezelfde schijf. Gaat die stuk, dan ben je alles kwijt. Klik daarom af en toe op "Reservekopie elders opslaan" en kies bijvoorbeeld een externe schijf. Wachtwoorden en sleutels zitten er niet in.
 
 ### Een kopie uit een bestand
 

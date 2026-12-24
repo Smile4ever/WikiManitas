@@ -42,8 +42,14 @@ pub fn page_draft(state: State<AppState>, id: i64, draft: String) -> Res<()> {
         .map_err(db_error)
 }
 
+/// At most 500 pages; `find` looks through all of them.
 #[tauri::command]
-pub fn pages(state: State<AppState>, id: i64, status: String) -> Res<Vec<ListRow>> {
+pub fn pages(
+    state: State<AppState>,
+    id: i64,
+    status: String,
+    find: Option<String>,
+) -> Res<Vec<ListRow>> {
     let db = state.db();
     let order = if matches!(
         status.as_str(),
@@ -55,11 +61,11 @@ pub fn pages(state: State<AppState>, id: i64, status: String) -> Res<Vec<ListRow
     };
     let mut q =
         db.0.prepare(&format!(
-            "SELECT {COLS} FROM page WHERE task_id=?1 AND status=?2 ORDER BY {order} LIMIT 500"
+            "SELECT {COLS} FROM page WHERE task_id=?1 AND status=?2 AND instr(lower(title||' '||actions||' '||reason),lower(?3))>0 ORDER BY {order} LIMIT 500"
         ))
         .map_err(db_error)?;
     let r = q
-        .query_map(params![id, status], row)
+        .query_map(params![id, status, find.unwrap_or_default().trim()], row)
         .map_err(db_error)?
         .collect::<Result<_, _>>()
         .map_err(db_error);

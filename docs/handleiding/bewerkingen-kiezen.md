@@ -242,7 +242,7 @@ Onder "Pagina's overslaan" bepaal je welke pagina's niet aan de beurt komen.
 
 ## Samenvatting
 
-Bij "Bewerkingssamenvatting" schrijf je wat er op Wikipedia bij de bewerking komt. `%%actions%%` wordt de lijst met uitgevoerde wijzigingen. Laat je het veld zo, dan staat er bijvoorbeeld "definitif → definitief". Je kunt combineren: `Spelling: %%actions%%`. Met "Als kleine wijziging markeren" is elke bewerking klein.
+Bij "Bewerkingssamenvatting" schrijf je wat er op Wikipedia bij de bewerking komt. `%%actions%%` wordt de lijst met uitgevoerde wijzigingen. Laat je het veld zo, dan staat er bijvoorbeeld "definitif → definitief". Je kunt combineren: `Spelling: %%actions%%`. Met "Als kleine bewerking markeren" is elke bewerking klein.
 
 ## Regels uitproberen
 

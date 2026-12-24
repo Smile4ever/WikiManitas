@@ -63,7 +63,7 @@ Klik op "Ook op andere pagina's". De app maakt een taak met die regel en vult ee
 
 ## Tekst nakijken
 
-Terwijl je typt, controleert de app de opmaak. Vindt ze fouten, dan staat het aantal op de knop "Tekst nakijken". Klik erop om ze te zien; "Toon" wijst de plaats aan.
+Terwijl je typt, controleert de app de opmaak. Vindt ze fouten, dan staat het aantal op de knop "Tekst nakijken". Klik erop om ze te zien; "Tonen" wijst de plaats aan.
 
 - **"Fouten in de opmaak"**: haken en voetnoten die niet afgesloten zijn, vette of cursieve tekst zonder einde, kopjes die niet kloppen, een ISBN met een fout controlecijfer, een sjabloon met twee keer dezelfde parameter, een voetnootnaam die niet bestaat.
 - **"Het bekijken waard"** (bij artikelen): een voetnoot met alleen een adres, een link in een kopje, een datum die op twee manieren gelezen kan worden, geen categorie, geen inleiding.
@@ -115,7 +115,7 @@ Voor een infobox kies je "Alleen de bestandsnaam". Met "Bekijken op Commons" ope
 
 ## Wikidata in de editor
 
-De knop "Wikidata" toont wat er over het onderwerp bekend is, met datum en bron. Klik op een waarde om ze in te voegen, of op "Met voetnoot" om de bron mee te nemen. Op de standaardwiki kun je ook vergelijken met de infobox en uitspraken toevoegen. Zie [Wikidata](wikidata.md#vergelijken-met-de-infobox).
+De knop "Wikidata" toont wat er over het onderwerp bekend is, met datum en bron. Klik op een waarde om ze in te voegen, of op "Met voetnoot" om de bron mee te nemen. Op de standaardwiki kun je ook vergelijken met de infobox en verklaringen toevoegen. Zie [Wikidata](wikidata.md#vergelijken-met-de-infobox).
 
 ## AI vragen
 
@@ -124,7 +124,7 @@ Klik op "AI vragen" en stel een vraag of geef een opdracht. Enter verstuurt, Shi
 De AI past je tekst nooit zelf aan. Je ziet elke wijziging apart, met de reden:
 
 - "Toepassen" of "Niet toepassen", of alles in één keer
-- "Toon" wijst de plaats in de tekst aan
+- "Tonen" wijst de plaats in de tekst aan
 - met Ctrl+Z wordt een toegepaste wijziging weer een voorstel
 
 De samenvatting noemt alleen wat je toepaste.
@@ -146,7 +146,7 @@ In beide gevallen vult de app de samenvatting in en zie je eerst het verschil. P
 
 ## Links vanuit andere artikelen
 
-Naar een nieuw artikel verwijst vaak nog niets. Klik bovenaan op "Links vanuit andere artikelen". De app maakt een taak die artikelen zoekt die de titel noemen zonder link, en die de eerste vermelding linkt. Kopjes, sjablonen en bestaande links blijven ongemoeid. Klik op "Ophalen", laat de voorstellen berekenen en keur ze een voor een.
+Naar een nieuw artikel verwijst vaak nog niets. Klik bovenaan op "Linken vanuit andere artikelen". De app maakt een taak die artikelen zoekt die de titel noemen zonder link, en die de eerste vermelding linkt. Kopjes, sjablonen en bestaande links blijven ongemoeid. Klik op "Ophalen", laat de voorstellen berekenen en keur ze een voor een.
 
 Bovenaan vind je ook "Overleg", "Logboeken", "Links naar deze pagina", "Volgen" en ["Hernoemen, verwijderen of beveiligen"](botwijzigingen.md#hernoemen-verwijderen-en-beveiligen).
 

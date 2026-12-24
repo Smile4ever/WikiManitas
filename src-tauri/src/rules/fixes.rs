@@ -347,6 +347,20 @@ pub(super) fn cat_space(t: &str) -> String {
 }
 
 pub fn apply_fix(id: &str, t: &str, title: &str) -> String {
+    let mut t = one_fix(id, t, title);
+    // "de de de" and [[[a]]] take more than one time.
+    if matches!(id, "duplicate_word" | "external_link") {
+        for _ in 0..8 {
+            let next = one_fix(id, &t, title);
+            if next == t {
+                break;
+            }
+            t = next;
+        }
+    }
+    t
+}
+fn one_fix(id: &str, t: &str, title: &str) -> String {
     use crate::tidy;
     match id {
         "syntax" => tidy::syntax(t),

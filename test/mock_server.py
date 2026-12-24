@@ -251,7 +251,8 @@ def q(p):
         return {"query": {"pages": [{"revisions": [{"revid": i * 100 + n, "timestamp": f"{2004 + n}-03-01T00:00:00Z"} for n in range(10)]}]}}
     if g("pageids"): return {"curtimestamp": "2026-12-23T00:00:00Z", "query": {"pages": [pg(int(g("pageids")))]}}
     return {"error": {"code": "x", "info": "onbekende vraag"}}
-def pg(i): return {"pageid": i, "title": PAG[i][0], "revisions": [{"revid": REV[i], "slots": {"main": {"content": PAG[i][1]}}}]}
+LOSE = []
+def pg(i): return {"pageid": i, "title": PAG[i][0], "revisions": [{"revid": REV[i], "user": "TestBot" if any(e.get("pageid") == str(i) and e.get("text") == PAG[i][1] for e in EDITS) else "", "slots": {"main": {"content": PAG[i][1]}}}]}
 def ai(b):
     assert b["tools"][0]["name"] == "deliver_answer" and b["tools"][1]["type"] == "web_search_20250305"
     t = b["messages"][0]["content"]
@@ -330,6 +331,7 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.gone(): return
         u = urlparse(self.path)
+        if u.path == "/lose_answer": LOSE.append(1); return self.send({})
         if u.path == "/away": AWAY[0] = time.time() + 5; return self.send({})
         if u.path == "/bron": return self.send("<title>Jaarverslag 2025</title><p>In 2025 telde het net <b>52</b>&nbsp;haltes.</p>" + "<p>Gewone woorden over het jaar.</p>" * 9, "text/html")
         if u.path.startswith("/api/rest_v1/data/citation/mediawiki/"):
@@ -415,6 +417,8 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/v1/messages") and json.loads(b).get("stream"): return self.claude_code(json.loads(b))
         if self.path == "/v1/messages": ROUTES.append("api")
         if self.path == "/v1/responses": ROUTES.append("openai"); return self.send(openai(json.loads(b), self.headers["authorization"]))
+        if LOSE and "action=edit" in b:  # it is saved, but the answer never arrives
+            LOSE.clear(); q({k: v[0] for k, v in parse_qs(b).items()}); self.close_connection = True; return
         self.send(ai(json.loads(b)) if self.path == "/v1/messages" else q({k: v[0] for k, v in parse_qs(b).items()}))
 if sys.platform == "win32": ThreadingHTTPServer.allow_reuse_address = False  # there it would share the port with a server that is still running
 ThreadingHTTPServer(("127.0.0.1", P), H).serve_forever()
