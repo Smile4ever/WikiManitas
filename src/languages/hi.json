@@ -1574,5 +1574,6 @@
 "Test mode was changed during the work.": "काम के दौरान परीक्षण मोड बदला गया।",
 "Check Wikipedia only has lists for Wikipedia.": "Check Wikipedia में केवल विकिपीडिया की सूचियाँ हैं।",
 "Another program is using the database, for example a second window of WikiManitas. Close it and try again.": "कोई दूसरा प्रोग्राम डेटाबेस का उपयोग कर रहा है, जैसे WikiManitas की दूसरी विंडो। उसे बंद करें और फिर कोशिश करें।",
-"Next or previous tab": "अगला या पिछला टैब"
+"Next or previous tab": "अगला या पिछला टैब",
+"Not carried over": "नहीं लाया जा सका"
 }

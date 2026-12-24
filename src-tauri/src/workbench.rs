@@ -1579,7 +1579,7 @@ pub async fn single_help(s: State<'_, AppState>, wiki: String, title: String, te
     let mut t = Task { redirects_skip: false, dp_skip: false, skip_templates_over: vec![], only_minor_skip: false, ..Default::default() };
     match what.as_str() {
         "cleanup" => t.fixes = rules::FIXES.iter().map(|x| x.id).filter(|x| !rules::BY_CHOICE.contains(x)).map(String::from).collect(),
-        "links" if i.other.is_some() => return Err("The app can only repair dead links on your home wiki. Use IABot here.".into()),
+        "links" if i.other.is_some() => return Err("The app can only repair dead links on your default wiki. Use IABot here.".into()),
         "links" => (t.dead_links, t.dead_links_plain) = (true, true),
         "ai" if !instruction.trim().is_empty() => t.ai_instruction = instruction,
         _ => return Err("Write an instruction for the AI first.".into()),

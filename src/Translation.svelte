@@ -109,7 +109,7 @@
       <p>Source: <button class="link" onclick={() => call('open_source', { language: v.language, rev: v.rev, wikidata: '' })}>{v.source}</button> ({v.language}). {ready} of {v.parts.length} sections checked.</p>
       {#if v.existing}<p class="block caution">There is already a Dutch article: <button class="link" onclick={() => call('open_wiki', { title: v.existing, view: true })}>{v.existing}</button>. Better to expand that one.</p>{/if}
       <p class="block">Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. Use an AI draft as a rough version, check the sources and rewrite where needed.</p>
-      {#if lost.length}<details><summary>Not accepted</summary>{#each lost as [n, xs]}<p><strong>{n}:</strong> {xs.join(', ')}</p>{/each}</details>{/if}
+      {#if lost.length}<details><summary>Not carried over</summary>{#each lost as [n, xs]}<p><strong>{n}:</strong> {xs.join(', ')}</p>{/each}</details>{/if}
       <p class="row">{#if empty.length}<button class="main" disabled={shared.busy} onclick={() => translateAi(empty.map((d) => d.id))}>AI draft for {empty.length} empty {empty.length === 1 ? 'section' : 'sections'}</button>{/if}<button disabled={busy || empty.length === v.parts.length} aria-pressed={!!example} onclick={showExample}>{example ? 'Close preview' : 'Preview'}</button></p>
     </div>
     {#if example}<iframe title="Preview of {v.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={example}></iframe>

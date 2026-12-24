@@ -6,7 +6,7 @@
 
 1. Choose "New article", type the title and click "Translate". Or click the translate button next to a subject. For a translation without an article, use "Separate translations".
 2. Give the address of the source article, or its title and language.
-3. The app fetches the source and converts what it can without AI: links to Dutch articles, categories, images, dates in sources, and English, German and French citation templates such as `cite web`. What the Dutch Wikipedia does not have is listed under "Not accepted".
+3. The app fetches the source and converts what it can without AI: links to Dutch articles, categories, images, dates in sources, and English, German and French citation templates such as `cite web`. What the Dutch Wikipedia does not have is listed under "Not carried over".
 4. Translate each section with either:
    - "Copy the source and translate it myself", or
    - "AI draft". Footnotes and templates do not go through the AI, so they cannot get damaged.

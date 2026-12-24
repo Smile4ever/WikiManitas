@@ -1153,7 +1153,7 @@
 "Enter the title or address of a page.": "Vul de titel of het adres van een pagina in.",
 "{0} is being saved.": "{0} wordt net opgeslagen.",
 "This page has {{meebezig}}: somebody else is working on it.": "Op deze pagina staat {{meebezig}}: iemand anders werkt eraan.",
-"The app can only repair dead links on your home wiki. Use IABot here.": "Dode links herstellen kan de app alleen op je standaardwiki. Gebruik hier IABot.",
+"The app can only repair dead links on your default wiki. Use IABot here.": "Dode links herstellen kan de app alleen op je standaardwiki. Gebruik hier IABot.",
 "Write an instruction for the AI first.": "Schrijf eerst een opdracht voor de AI.",
 "Texts of {0} pages cleared.": "Teksten van {0} pagina's gewist.",
 "Unknown status": "Onbekende status",
@@ -1858,5 +1858,6 @@
 "The title holds a character that this program could run as a command: {0}": "De titel bevat een teken dat dit programma als opdracht kan uitvoeren: {0}",
 "The file with the text cannot be read any more: {0}": "Het bestand met de tekst kan niet meer gelezen worden: {0}",
 "Another program is using the database, for example a second window of WikiManitas. Close it and try again.": "Een ander programma gebruikt de database, bijvoorbeeld een tweede venster van WikiManitas. Sluit het en probeer opnieuw.",
-"Next or previous tab": "Volgende of vorige tabblad"
+"Next or previous tab": "Volgende of vorige tabblad",
+"Not carried over": "Niet overgenomen"
 }

@@ -257,7 +257,9 @@ jobs:
             index($0, "## " v " ") == 1 { on = 1; next }
             on && /^## / { exit }
             on { print }
-          ' CHANGELOG.md > notes.md
+          ' CHANGELOG.md > all.md
+          # On the release page a link such as docs/features.md needs its full address.
+          sed -E "s#\]\((https?:|\#)#]\x01\1#g; s#\]\(#](https://github.com/$GITHUB_REPOSITORY/blob/$V/#g; s#\]\x01#](#g" all.md > notes.md
           ls -lR packages
       - name: Create the release
         shell: bash

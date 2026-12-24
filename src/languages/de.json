@@ -1574,5 +1574,6 @@
 "Test mode was changed during the work.": "Der Testmodus wurde während der Arbeit ein- oder ausgeschaltet.",
 "Check Wikipedia only has lists for Wikipedia.": "Check Wikipedia hat nur Listen für Wikipedia.",
 "Another program is using the database, for example a second window of WikiManitas. Close it and try again.": "Ein anderes Programm verwendet die Datenbank, zum Beispiel ein zweites Fenster von WikiManitas. Schließe es und versuche es erneut.",
-"Next or previous tab": "Nächster oder vorheriger Tab"
+"Next or previous tab": "Nächster oder vorheriger Tab",
+"Not carried over": "Nicht übernommen"
 }

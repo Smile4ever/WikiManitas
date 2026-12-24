@@ -1574,5 +1574,6 @@
 "Test mode was changed during the work.": "تم تغيير وضع الاختبار أثناء العمل.",
 "Check Wikipedia only has lists for Wikipedia.": "لا يوفر Check Wikipedia قوائم إلا لويكيبيديا.",
 "Another program is using the database, for example a second window of WikiManitas. Close it and try again.": "يستخدم برنامج آخر قاعدة البيانات، مثل نافذة ثانية من WikiManitas. أغلقه وحاول مرة أخرى.",
-"Next or previous tab": "علامة التبويب التالية أو السابقة"
+"Next or previous tab": "علامة التبويب التالية أو السابقة",
+"Not carried over": "لم يُنقل"
 }

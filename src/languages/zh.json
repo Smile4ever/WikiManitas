@@ -1574,5 +1574,6 @@
 "Test mode was changed during the work.": "工作期间测试模式已更改。",
 "Check Wikipedia only has lists for Wikipedia.": "Check Wikipedia 仅提供维基百科的列表。",
 "Another program is using the database, for example a second window of WikiManitas. Close it and try again.": "其他程序正在使用数据库，例如 WikiManitas 的第二个窗口。请将其关闭后重试。",
-"Next or previous tab": "下一个或上一个标签页"
+"Next or previous tab": "下一个或上一个标签页",
+"Not carried over": "未能转入"
 }

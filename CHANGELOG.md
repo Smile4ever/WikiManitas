@@ -3,6 +3,12 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.13.1 (not released yet)
+
+### Fixed
+
+- Translating: what could not be carried over from the source is now called that, instead of "Not accepted".
+
 ## 0.13.0 (2026-12-24)
 
 ### Added
