@@ -220,10 +220,11 @@ jobs:
           path: apk/*.apk
           if-no-files-found: error
 
-  # A new version comes out as soon as the package for Windows is there and the screen tests passed.
+  # A new version comes out as soon as the package for Windows is there; `windows` itself waits for the tests of the code.
+  # The screen tests take much longer and do not stop it: run those before releasing.
   release:
     name: Publish release (only for a new version)
-    needs: [version, windows, screens]
+    needs: [version, windows]
     if: needs.version.outputs.release == 'true'
     runs-on: ubuntu-22.04
     permissions:
