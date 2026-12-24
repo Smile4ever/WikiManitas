@@ -1195,7 +1195,7 @@ pub async fn place(
     placed: &str,
 ) -> Res<(String, String, Option<i64>)> {
     let (title, sam) = (title.trim(), summary.trim());
-    if title.is_empty() || title.contains(['|', '[', ']', '{', '}', '#', '<', '>', ':']) {
+    if title.is_empty() || title.contains(['|', '[', ']', '{', '}', '#', '<', '>']) {
         return Err("Give the article a valid title.".into());
     }
     if sam.is_empty() {
@@ -1207,6 +1207,17 @@ pub async fn place(
             crate::preferences::account(settings)
         )
     } else {
+        // What is before a : can be a namespace or another wiki.
+        if title.contains(':') {
+            let space = Wiki::new(&settings.api_url, &settings.user)?
+                .facts(&[title.to_string()])
+                .await?
+                .get(title)
+                .map(|f| f.space);
+            if space != Some(0) {
+                return Err("Give the article a valid title.".into());
+            }
+        }
         title.to_string()
     };
     if settings.testmode {

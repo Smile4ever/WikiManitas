@@ -109,7 +109,9 @@ pub fn checks(
             w.push(format!("A {name} is not closed properly."));
         }
     }
-    if updated.matches("<ref").count() != REF.find_iter(updated).count() {
+    // Not <references />.
+    static OPEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<ref\b").unwrap());
+    if OPEN.find_iter(updated).count() != REF.find_iter(updated).count() {
         w.push("A footnote is not closed properly.".into());
     }
     if n.chars().count() > o.chars().count() * 2 + 40 {
@@ -151,5 +153,7 @@ mod tests {
             false
         )
         .is_empty());
+        let list = "A.<Ref>b</ref>\n<references />";
+        assert!(checks(list, list, "", None, false).is_empty());
     }
 }

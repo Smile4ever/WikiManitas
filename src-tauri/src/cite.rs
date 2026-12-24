@@ -30,7 +30,7 @@ pub struct Known {
 /// Web address, or a number that Citoid knows.
 fn wanted(what: &str) -> Option<(String, bool)> {
     static NUMBER: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)^(?:(?:doi:\s*|https?://(?:dx\.)?doi\.org/)?(10\.\d{4,9}/\S+)|(?:isbn[:\s]*)?((?:97[89][- ]?)?(?:\d[- ]?){9}[\dx])|pmid[:\s]*(\d{1,9}))$").unwrap()
+        Regex::new(r"(?i)^(?:(?:doi:\s*|https?://(?:dx\.|www\.)?doi\.org/)?(10\.\d{4,9}/\S+)|(?:isbn(?:-1[03])?[:\s]*)?((?:97[89][- ]?)?(?:\d[- ]?){9}[\dx])|pmid[:\s]*(\d{1,9}))$").unwrap()
     });
     let what = what.trim();
     if let Some(c) = NUMBER.captures(what) {

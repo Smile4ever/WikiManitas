@@ -18,6 +18,8 @@
   const LANGUAGES = [['en', 'English'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish'], ['it', 'Italian']];
   const QUICK = ['Find reliable sources on this subject.', 'Write a first version based on the sources.', 'What information is still missing?', 'Make the text more factual and shorter.'];
   let a = $state(null);
+  // The title when it was loaded: only of that one it is known whether the article exists.
+  let named = $state('');
   let list = $state([]);
   let title = $state('');
   let loading = $state(false);
@@ -40,7 +42,7 @@
 
   async function load() {
     if (!tab.s.id) { a = null; list = (await call('articles')) ?? []; if (tab.s.title) { const t = tab.s.title; tab.s = {}; await begin(t); } return; }
-    try { a = await invoke('article', { id: tab.s.id }); tab.name = a.title; saved = snapshot(); }
+    try { a = await invoke('article', { id: tab.s.id }); tab.name = a.title; named = a.title; saved = snapshot(); }
     catch { tab.s = {}; await load(); return; }
     await tick(); conversation?.scrollTo(0, conversation.scrollHeight);
   }
@@ -178,7 +180,7 @@
         <button onclick={outline}>Insert outline</button>
         <button aria-pressed={!!example} disabled={busy || !a.text.trim()} onclick={showExample}>{example ? 'Keep writing' : 'Preview'}</button>
       </div>
-      {#if a.present && !a.placed[a.title]}<p class="block caution">An article with this title already exists. <button class="link" onclick={() => call('open_wiki', { title: a.title, view: true })}>View</button></p>{/if}
+      {#if a.present && a.title === named && !a.placed[a.title]}<p class="block caution">An article with this title already exists. <button class="link" onclick={() => call('open_wiki', { title: a.title, view: true })}>View</button></p>{/if}
       {#if viewed}
         <div class="proposal">
           <p class="row"><strong>AI proposal</strong><span class="space"></span>

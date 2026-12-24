@@ -10,7 +10,7 @@ static DROPPED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?is)<script\b.*?</script\s*>|<style\b.*?</style\s*>|<!--.*?-->").unwrap()
 });
 static TAG: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?s)</?(?:a|b|i|em|strong|span|abbr|sup|sub|mark|u)(?:\s[^>]*)?>").unwrap()
+    Regex::new(r"(?is)</?(?:a|b|i|em|strong|span|abbr|sup|sub|mark|u)(?:\s[^>]*)?>").unwrap()
 });
 static BLOCK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)<[^>]*>").unwrap());
 
@@ -225,8 +225,10 @@ pub fn readable(html: &str) -> (String, String) {
     static TITLE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?is)<title[^>]*>(.*?)</title\s*>").unwrap());
     static ASIDE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?is)<nav\b.*?</nav\s*>|<footer\b.*?</footer\s*>|<form\b.*?</form\s*>|<noscript\b.*?</noscript\s*>|<svg\b.*?</svg\s*>|<head\b.*?</head\s*>").unwrap()
+        Regex::new(r"(?is)<nav\b.*?</nav\s*>|<footer\b.*?</footer\s*>|<noscript\b.*?</noscript\s*>|<svg\b.*?</svg\s*>|<head\b.*?</head\s*>").unwrap()
     });
+    static FORM: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?is)<form\b.*?</form\s*>").unwrap());
     let straight = |s: &str| {
         html_escape::decode_html_entities(s)
             .split_whitespace()
@@ -238,16 +240,43 @@ pub fn readable(html: &str) -> (String, String) {
         .map_or(String::new(), |c| straight(&c[1]));
     let t = DROPPED.replace_all(html, " ");
     let t = ASIDE.replace_all(&t, " ");
-    let t = TAG.replace_all(&t, "");
-    let t = BLOCK.replace_all(&t, "\n");
-    (
-        title.chars().take(200).collect(),
+    let lines = |t: &str| {
+        let t = TAG.replace_all(t, "");
+        let t = BLOCK.replace_all(&t, "\n");
         t.lines()
             .map(straight)
             .filter(|l| !l.is_empty())
             .collect::<Vec<_>>()
-            .join("\n"),
-    )
+            .join("\n")
+    };
+    let (all, without) = (lines(&t), lines(&FORM.replace_all(&t, " ")));
+    // Some sites put the whole page in one form.
+    let text = if without.len() * 2 < all.len() {
+        all
+    } else {
+        without
+    };
+    (title.chars().take(200).collect(), text)
+}
+
+/// The text of a page in the character set it says it has. Many old pages only say so in the page itself, or not at all.
+fn decode(b: &[u8], kind: &str) -> String {
+    static CHARSET: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"(?i)charset\s*=\s*["']?\s*([\w-]+)"#).unwrap());
+    if let Ok(t) = std::str::from_utf8(b) {
+        return t.into();
+    }
+    let given = |s: &str| {
+        CHARSET
+            .captures(s)
+            .and_then(|c| encoding_rs::Encoding::for_label(c[1].as_bytes()))
+    };
+    given(kind)
+        .or_else(|| given(&String::from_utf8_lossy(&b[..b.len().min(4096)])))
+        .unwrap_or(encoding_rs::WINDOWS_1252)
+        .decode(b)
+        .0
+        .into_owned()
 }
 
 /// HTML of a public web page.
@@ -303,12 +332,7 @@ pub async fn fetch(url: &str, local: bool) -> Result<String, String> {
                 break;
             }
         }
-        let latin = kind.contains("8859-1") || kind.contains("1252");
-        return Ok(if latin {
-            b.iter().map(|&x| x as char).collect()
-        } else {
-            String::from_utf8_lossy(&b).into_owned()
-        });
+        return Ok(decode(&b, &kind));
     }
     Err("Too many redirects".into())
 }
@@ -361,6 +385,27 @@ mod tests {
             (t.as_str(), x.as_str()),
             ("Tram & bus", "Kop\nDe tram rijdt.")
         );
+    }
+    #[test]
+    fn page_in_one_form() {
+        let r = |h: &str| readable(h).1;
+        assert_eq!(
+            r("<form id=f><p>De hele pagina staat hierin.</p></form><p>Voet</p>"),
+            "De hele pagina staat hierin.\nVoet"
+        );
+        assert_eq!(
+            r("<form>Zoek</form><p>De hele pagina staat hier.</p>"),
+            "De hele pagina staat hier."
+        );
+    }
+    #[test]
+    fn character_sets() {
+        let old = b"<meta charset=\"iso-8859-1\">caf\xe9 \x93x\x94";
+        assert!(decode(old, "text/html").ends_with("café “x”"));
+        assert_eq!(decode(b"caf\xe9", "text/html"), "café");
+        assert_eq!(decode(b"\xb1", "text/html; charset=iso-8859-2"), "ą");
+        assert_eq!(decode("é".as_bytes(), "text/html; charset=iso-8859-1"), "é");
+        assert_eq!(decode(b"a\xe9b", "text/html; charset=utf-8"), "a\u{fffd}b");
     }
     #[test]
     fn domain_for_sale() {

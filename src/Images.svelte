@@ -22,7 +22,7 @@
     busy = true; if (!from) { found = null; chosen = null; }
     const r = await call('images_find', { wiki, text: search, from });
     busy = false;
-    if (r) { found = [...(from ? found : []), ...r.images]; next = r.next; }
+    if (r) { const old = from ? found : []; found = [...old, ...r.images.filter((x) => !old.some((y) => y.name === x.name))]; next = r.next; }
   }
   // One image takes the place of the results, so the caption is always in sight.
   async function choose(i) {

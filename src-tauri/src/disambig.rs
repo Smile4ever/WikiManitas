@@ -97,7 +97,7 @@ fn context(t: &str, begin: usize, length: usize) -> String {
         .to_string()
 }
 
-/// The first link of each bullet on a disambiguation page.
+/// The first link to an article of each bullet on a disambiguation page.
 pub fn choices(t: &str, itself: &str) -> Vec<Choice> {
     let mut v: Vec<Choice> = vec![];
     let mut seen = HashSet::new();
@@ -105,28 +105,40 @@ pub fn choices(t: &str, itself: &str) -> Vec<Choice> {
         .lines()
         .filter(|r| r.trim_start().starts_with(['*', '#', ':']))
     {
-        let Some(c) = LINK.captures(r) else { continue };
-        let title = first_upper(&c[1]);
-        let space = title.split_once(':').is_some_and(|(n, _)| {
-            [
-                "bestand",
-                "file",
-                "afbeelding",
-                "image",
-                "categorie",
-                "category",
-                "wikt",
-                "sjabloon",
-                "template",
-            ]
-            .contains(&n.to_lowercase().as_str())
-        });
-        if space || title == itself || !seen.insert(title.clone()) {
+        // Not an icon before it, nor a page on another wiki.
+        let other = |title: &str| {
+            let space = title.split_once(':').map_or("", |x| x.0).to_lowercase();
+            title.starts_with(':')
+                || [
+                    "bestand",
+                    "file",
+                    "afbeelding",
+                    "image",
+                    "categorie",
+                    "category",
+                    "wikt",
+                    "sjabloon",
+                    "template",
+                ]
+                .contains(&space.as_str())
+        };
+        let mut all = LINK.captures_iter(r).map(|c| first_upper(c[1].trim()));
+        let Some(title) = all.find(|t| !other(t)) else {
+            continue;
+        };
+        if title == itself || !seen.insert(title.clone()) {
             continue;
         }
+        let line = LINK.replace_all(r, |c: &regex::Captures| {
+            if other(&first_upper(c[1].trim())) {
+                String::new()
+            } else {
+                c[0].to_string()
+            }
+        });
         v.push(Choice {
             title,
-            explanation: plain(r.trim_start_matches(['*', '#', ':', ' ']))
+            explanation: plain(line.trim_start_matches(['*', '#', ':', ' ']))
                 .chars()
                 .take(160)
                 .collect(),
@@ -261,14 +273,15 @@ mod tests {
                 .unwrap(),
             "De [god"
         );
-        let k = choices("'''X''' kan zijn:\n* [[Mercurius (planeet)]], de ''eerste'' planeet\n* Een god: [[Mercurius (god)|god]]\n* [[Bestand:x.jpg]]\n* niets\nZie ook [[Y]]", "X");
+        let k = choices("'''X''' kan zijn:\n* [[Mercurius (planeet)]], de ''eerste'' planeet\n* Een god: [[Mercurius (god)|god]]\n* [[Bestand:x.jpg]]\n* [[:en:Freddie]]\n* [[Bestand:x.svg|20px]] [[Mercurius (auto)]]\n* niets\nZie ook [[Y]]", "X");
         assert_eq!(
             k.iter()
                 .map(|x| format!("{}={}", x.title, x.explanation))
                 .collect::<Vec<_>>(),
             [
                 "Mercurius (planeet)=Mercurius (planeet), de eerste planeet",
-                "Mercurius (god)=Een god: god"
+                "Mercurius (god)=Een god: god",
+                "Mercurius (auto)=Mercurius (auto)"
             ]
         );
     }

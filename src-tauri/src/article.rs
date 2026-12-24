@@ -18,6 +18,8 @@ lazy!(
 );
 lazy!(BLOCKMARK, r"⟦B(\d+)⟧");
 lazy!(OWNREF, r"(?is)<ref\b[^>]*/>|<ref\b[^>]*>.*?</ref\s*>");
+lazy!(APPENDIX, r"(?i)\{\{\s*appendix\b");
+lazy!(NOTELIST, r"(?i)\{\{\s*references\b|<references\b");
 lazy!(CATRULE, r"(?i)\[\[\s*(categorie\s*:)");
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -102,8 +104,7 @@ pub fn from_marker(t: &str, pieces: &[String], sources: &[Source]) -> (String, V
 /// Puts text before the end of the article, so before {{Appendix}} and the categories.
 pub fn add_in(t: &str, updated: &str) -> String {
     let slot = [
-        t.find("{{Appendix"),
-        t.find("{{appendix"),
+        APPENDIX.find(t).map(|m| m.start()),
         CATRULE.find(t).map(|m| m.start()),
         t.find("{{DEFAULTSORT"),
     ]
@@ -133,17 +134,18 @@ pub fn with_appendix(t: &str, rule: &str) -> String {
             return t.into();
         }
         let mut u = t.to_string();
-        u.insert_str(
-            s.end - 2,
-            &format!(
-                "{}{rule}\n",
-                if t[..s.end - 2].ends_with('\n') {
-                    ""
-                } else {
-                    "\n"
-                }
-            ),
-        );
+        // The text is in the second parameter. Without it, the template only shows the footnotes.
+        let (at, start) = match s.params.iter().find(|p| p.name == "2") {
+            Some(p) => (p.end, ""),
+            None if NOTELIST.is_match(&t[s.begin..s.end]) => (s.end - 2, "|2="),
+            None => (s.end - 2, "|2=\n{{References}}"),
+        };
+        let line = if start.is_empty() && t[..at].ends_with('\n') {
+            ""
+        } else {
+            "\n"
+        };
+        u.insert_str(at, &format!("{start}{line}{rule}\n"));
         return u;
     }
     let r = if rule.is_empty() {
@@ -170,7 +172,7 @@ pub fn with_appendix(t: &str, rule: &str) -> String {
 /// Things to watch for whoever publishes.
 pub fn checks(t: &str, title: &str) -> Vec<String> {
     let mut m = vec![];
-    let slot = t.find("{{Appendix").unwrap_or(t.len());
+    let slot = APPENDIX.find(t).map_or(t.len(), |m| m.start());
     let without = t[..slot]
         .split("\n\n")
         .filter(|a| {
@@ -190,11 +192,7 @@ pub fn checks(t: &str, title: &str) -> Vec<String> {
             }
         ));
     }
-    if t.contains("<ref")
-        && !t.contains("{{Appendix")
-        && !t.contains("{{References")
-        && !t.contains("<references")
-    {
+    if t.contains("<ref") && !APPENDIX.is_match(t) && !NOTELIST.is_match(t) {
         m.push("The footnotes have no list yet. Insert the outline.".into());
     }
     if !t.trim().is_empty() && !t.contains("'''") {
@@ -309,11 +307,6 @@ pub async fn article_new(state: State<'_, AppState>, title: String) -> Res<i64> 
         .next()
         .map(|t| crate::problemlist::title_from(&t))
         .ok_or("Enter a title.")?;
-    if t.contains(':') {
-        return Err(
-            "This is not an article title. Create other pages with Edit a single page.".into(),
-        );
-    }
     let er: Option<i64> = state
         .db()
         .0
@@ -325,10 +318,17 @@ pub async fn article_new(state: State<'_, AppState>, title: String) -> Res<i64> 
     }
     let settings = state.db().settings()?;
     // You can start without a connection; publishing never overwrites an existing article.
-    let present = Wiki::new(&settings.api_url, &settings.user)?
-        .revisions(std::slice::from_ref(&t))
-        .await
-        .is_ok_and(|r| !r.is_empty());
+    let facts = Wiki::new(&settings.api_url, &settings.user)?
+        .facts(std::slice::from_ref(&t))
+        .await;
+    let fact = facts.as_ref().ok().and_then(|f| f.get(&t));
+    // Only the wiki knows whether what is before the : is a namespace or a part of the title.
+    if t.contains(':') && fact.is_none_or(|f| f.space != 0) {
+        return Err(
+            "This is not an article title. Create other pages with Edit a single page.".into(),
+        );
+    }
+    let present = fact.is_some_and(|f| !f.missing);
     let db = state.db();
     db.0.execute(
         "INSERT INTO article(title,present) VALUES(?1,?2)",
@@ -409,7 +409,7 @@ pub fn article_save(
         .db()
         .0
         .execute(
-            "UPDATE article SET title=?2,text=?3,checked=?4 WHERE id=?1",
+            "UPDATE article SET present=present AND title=?2,title=?2,text=?3,checked=?4 WHERE id=?1",
             params![id, title.trim(), text, checked],
         )
         .map(|_| ())
@@ -793,7 +793,7 @@ pub fn article_translation(state: State<AppState>, id: i64, translation: i64) ->
         t = add_in(&t, &d.1);
     }
     for x in ["{{References}}\n", "<references />", "<references/>"] {
-        if !t.contains("{{Appendix") {
+        if !APPENDIX.is_match(&t) {
             t = t.replace(x, "");
         }
     }
@@ -928,6 +928,13 @@ mod tests {
         let t = with_appendix("A\n\n{{Appendix|2=\n{{References}}\n}}\n", "* r");
         assert_eq!(t, "A\n\n{{Appendix|2=\n{{References}}\n* r\n}}\n");
         assert_eq!(with_appendix(&t, "* r"), t);
+        assert_eq!(
+            with_appendix("A\n\n{{appendix}}", "* r"),
+            "A\n\n{{appendix|2=\n{{References}}\n* r\n}}"
+        );
+        assert!(!checks("'''A''' is.<ref>b</ref>\n{{appendix}}", "A")
+            .iter()
+            .any(|x| x.contains("no list yet")));
     }
     #[test]
     fn proposal_applying() {

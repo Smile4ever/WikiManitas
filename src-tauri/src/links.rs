@@ -18,11 +18,16 @@ static REFURL: LazyLock<Regex> = LazyLock::new(|| {
 static START: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\{\{\s*(?:citeer|cite)[ _]web\s*\|").unwrap());
 
-const ARCHIVES: [&str; 4] = [
+const ARCHIVES: [&str; 9] = [
     "web.archive.org",
     "archive.is",
     "archive.today",
     "archive.ph",
+    "archive.li",
+    "archive.md",
+    "archive.fo",
+    "archive.vn",
+    "webcitation.org",
 ];
 /// Whether an address itself is at a web archive.
 pub fn is_archive(url: &str) -> bool {

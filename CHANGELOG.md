@@ -34,6 +34,14 @@ Found by running every correction and check on 500 real articles, and by reading
 - Warnings about an outdated sentence, and why a rule would skip a page, appear in the language of the app.
 - Undoing or restoring an old version says so when that version cannot be fetched.
 - The template form offers the flag and the building year from Wikidata again for `vlag` and `gebouwd`.
+- Sources in an old character set are read correctly, so a quote with accents or curly quotes is found. Pages that are one big form, such as many government sites, are no longer empty for the AI.
+- You can write and publish an article with a colon in its title, such as "Alien: Covenant".
+- Adding a translated section to an article with a bare `{{Appendix}}` no longer breaks that template.
+- `<references />` in a sentence no longer gives a warning about a footnote that is not closed.
+- The choices for a disambiguation page skip icons and pages on other wikis, and show the article behind them.
+- Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
+- "Check text" counts images on wikis in every language.
+- Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.
 - A new article about "Boom (plant)" starts with '''Boom''', and a category is added even if another one starts with the same word.
 
 ## 0.16.0 (2026-12-24)

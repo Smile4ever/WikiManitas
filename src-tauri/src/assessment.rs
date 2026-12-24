@@ -425,6 +425,9 @@ pub async fn assess(
             });
         }
     }
+    // "gent" and "Gent" are the same page.
+    let mut there = std::collections::HashSet::new();
+    out.retain(|b| there.insert(b.title.clone()));
     out.sort_by_key(|b| std::cmp::Reverse(b.points.iter().map(|p| p.weight).sum::<u32>()));
     Ok(out)
 }

@@ -14,7 +14,9 @@
   // What the app noticed about the text. `checked` is the answer of check_text about `about`.
   let { text, title, checked, about, show, write, close, article = false } = $props();
   const wiki = tabWiki();
-  const CATEGORY = new RegExp(asis(`\\[\\[(?:${['category', 'categorie', ...(shared.inst?.wikis?.find((w) => w.host === wiki)?.cat ?? [])].join('|')}):`), 'gi');
+  const named = shared.inst?.wikis?.find((w) => w.host === wiki);
+  const starts = (names) => new RegExp(asis(`\\[\\[\\s*(?:${names.join('|')})\\s*:`), 'gi');
+  const CATEGORY = starts(['category', 'categorie', ...(named?.cat ?? [])]), FILE = starts(['file', 'image', 'bestand', 'afbeelding', ...(named?.file ?? [])]);
   let states = $state.raw((known[wiki] ??= {}));
   /** Did an extension notice something? */
   let others = $state(false);
@@ -55,7 +57,7 @@
     let t = about.replace(/<!--[^]*?-->|<ref\b[^>]*\/>|<ref\b[^>]*>[^]*?<\/ref>/gi, ' ').replace(/^\{\|[^]*?^\|\}/gm, ' ');
     for (let i = 0; i < 6; i++) t = t.replace(/\{\{[^{}]*\}\}/g, ' ');
     t = t.replace(/\[\[[^[\]|:]+:[^[\]]*(?:\[\[[^[\]]*\]\][^[\]]*)*\]\]/g, ' ').replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1').replace(/\[?https?:\/\/\S+|<[^>]*>/g, ' ');
-    return { words: (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) ?? []).length, links: n(/\[\[(?!:?[^[\]|:]+:\S)/g), notes: n(/<ref\b(?:[^>]*[^>/])?>/gi), images: n(/\[\[(?:file|image|bestand|afbeelding|fichier|archivo|ficheiro|berkas):/gi), categories: n(CATEGORY) };
+    return { words: (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) ?? []).length, links: n(/\[\[(?!:?[^[\]|:]+:\S)/g), notes: n(/<ref\b(?:[^>]*[^>/])?>/gi), images: n(FILE), categories: n(CATEGORY) };
   });
   const nothing = $derived(checked && !asking && !failed && !errors.length && !hints.length && !dp.length && !missing.length && !again.length);
   /** The start of the place, to recognize it by. */
