@@ -1876,7 +1876,7 @@
 "Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.": "维基数据查询服务拒绝了查询。请在设置中检查其地址；维基数据将于 2027 年迁移该服务。",
 "The query took too long or failed. Make it stricter or lower the maximum.": "查询耗时过长或失败。请收紧条件或降低上限。",
 "Unreadable answer from Quarry.": "无法读取 Quarry 的响应。",
-"{0} does not exist or is empty. Change the name in Settings.": "{0} 不存在或为空。请在设置中更改名称。",
+"{0} does not exist or is empty. Check the name.": "{0} 不存在或为空。请检查名称。",
 "Unknown source": "未知来源",
 "No preview: {0}": "无法预览：{0}",
 "The page no longer exists.": "页面已不存在。",

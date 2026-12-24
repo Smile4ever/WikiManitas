@@ -1,9 +1,9 @@
 //! Finds images on Wikimedia Commons to put in an article.
-use crate::{state::AppState, wiki::Wiki, Res};
+use crate::{db::Settings, state::AppState, wiki::Wiki, Res};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use tauri::State;
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -81,7 +81,15 @@ pub async fn images_find(
 ) -> Res<Images> {
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     let search = format!("{} filetype:bitmap|drawing", text.trim());
-    let commons = Wiki::new(&address(), &settings.user)?;
+    // With an account the wiki allows many more requests; without one it also works.
+    let there = Settings {
+        api_url: address(),
+        ..settings.as_main_account()
+    };
+    let commons = match state.logged_in(&there).await {
+        Ok(w) => w,
+        Err(_) => Arc::new(Wiki::new(&there.api_url, &there.user)?),
+    };
     let about = [
         ("action", "query"),
         ("prop", "imageinfo"),
@@ -102,7 +110,12 @@ pub async fn images_find(
         ("gsrlimit", "24"),
         ("gsroffset", from.as_str()),
     ]);
-    let v = match commons.query(&q).await {
+    let mut found = commons.query(&q).await;
+    if matches!(&found, Err(e) if e.contains("too busy")) {
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+        found = commons.query(&q).await;
+    }
+    let v = match found {
         // The search of Commons is overloaded now and then. Many subjects have a category with the same name.
         Err(e) if e.contains("too busy") => {
             let category = format!("Category:{}", text.trim());

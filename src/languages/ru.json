@@ -1876,7 +1876,7 @@
 "Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.": "Служба запросов Викиданных отклонила запрос. Проверьте её адрес в настройках; в 2027 году Викиданные переносят эту службу.",
 "The query took too long or failed. Make it stricter or lower the maximum.": "Запрос выполнялся слишком долго или не удался. Сделайте его строже или уменьшите максимум.",
 "Unreadable answer from Quarry.": "Нечитаемый ответ Quarry.",
-"{0} does not exist or is empty. Change the name in Settings.": "{0} не существует или пуста. Измените название в настройках.",
+"{0} does not exist or is empty. Check the name.": "{0} не существует или пуста. Проверьте название.",
 "Unknown source": "Неизвестный источник",
 "No preview: {0}": "Предпросмотр недоступен: {0}",
 "The page no longer exists.": "Этой страницы больше нет.",

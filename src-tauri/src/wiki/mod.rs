@@ -224,10 +224,15 @@ impl Wiki {
     }
 
     async fn question(&self, params: &[(&str, &str)], post: bool) -> Res<Value> {
-        let mut p: Vec<(&str, &str)> =
-            vec![("format", "json"), ("formatversion", "2"), ("maxlag", "5")];
+        let mut p: Vec<(&str, &str)> = vec![("format", "json"), ("formatversion", "2")];
+        // Only edits of pages wait when the wiki lags behind, because a task can make many of them.
+        // Wikidata lags for hours at times, and there every edit is a click.
+        if params.contains(&("action", "edit")) {
+            p.push(("maxlag", "5"));
+        }
         p.extend_from_slice(params);
-        for attempt in 0..5u64 {
+        const LAST: u64 = 4;
+        for attempt in 0..=LAST {
             let r = if post {
                 self.http.post(&self.api).form(&p)
             } else {
@@ -247,6 +252,9 @@ impl Wiki {
             let status = r.status();
             // We do not repeat a POST with a server error: it may have been processed after all.
             if status.as_u16() == 429 || (status.is_server_error() && !post) {
+                if attempt == LAST {
+                    break;
+                }
                 tokio::time::sleep(Duration::from_secs(waiting)).await;
                 continue;
             }
@@ -265,6 +273,9 @@ impl Wiki {
                 return Err(SESSION_EXPIRED.into());
             }
             if v["error"]["code"] == "maxlag" {
+                if attempt == LAST {
+                    break;
+                }
                 tokio::time::sleep(Duration::from_secs(waiting)).await;
                 continue;
             }

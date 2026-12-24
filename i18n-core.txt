@@ -513,7 +513,7 @@ Wikidata's query service asks you to wait a moment.
 Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.
 The query took too long or failed. Make it stricter or lower the maximum.
 Unreadable answer from Quarry.
-{0} does not exist or is empty. Change the name in Settings.
+{0} does not exist or is empty. Check the name.
 Unknown source
 No preview: {0}
 The page no longer exists.

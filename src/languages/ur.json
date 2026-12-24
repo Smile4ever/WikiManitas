@@ -1876,7 +1876,7 @@
 "Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.": "ویکی ڈیٹا کی استفسار سروس استفسار کو مسترد کرتی ہے۔ ترتیبات میں اس کا پتا جانچیں؛ ویکی ڈیٹا 2027 میں یہ سروس منتقل کر رہا ہے۔",
 "The query took too long or failed. Make it stricter or lower the maximum.": "استفسار میں بہت وقت لگا یا وہ ناکام ہو گیا۔ اسے مزید محدود کریں یا زیادہ سے زیادہ حد کم کریں۔",
 "Unreadable answer from Quarry.": "Quarry سے ناقابلِ خواندہ جواب۔",
-"{0} does not exist or is empty. Change the name in Settings.": "{0} موجود نہیں یا خالی ہے۔ ترتیبات میں نام بدلیں۔",
+"{0} does not exist or is empty. Check the name.": "{0} موجود نہیں یا خالی ہے۔ نام چیک کریں۔",
 "Unknown source": "نامعلوم ماخذ",
 "No preview: {0}": "کوئی پیش منظر نہیں: {0}",
 "The page no longer exists.": "صفحہ اب موجود نہیں۔",

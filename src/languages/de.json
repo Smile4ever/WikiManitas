@@ -1876,7 +1876,7 @@
 "Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.": "Der Abfragedienst von Wikidata lehnt die Abfrage ab. Prüfe seine Adresse in den Einstellungen; Wikidata verlegt diesen Dienst 2027.",
 "The query took too long or failed. Make it stricter or lower the maximum.": "Die Abfrage hat zu lange gedauert oder ist fehlgeschlagen. Mach sie strenger oder senke das Maximum.",
 "Unreadable answer from Quarry.": "Unlesbare Antwort von Quarry.",
-"{0} does not exist or is empty. Change the name in Settings.": "{0} gibt es nicht oder ist leer. Ändere den Namen in den Einstellungen.",
+"{0} does not exist or is empty. Check the name.": "{0} gibt es nicht oder ist leer. Prüfe den Namen.",
 "Unknown source": "Unbekannte Quelle",
 "No preview: {0}": "Keine Vorschau: {0}",
 "The page no longer exists.": "Diese Seite gibt es nicht mehr.",

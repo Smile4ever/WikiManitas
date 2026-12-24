@@ -54,7 +54,7 @@
     let t = about.replace(/<!--[^]*?-->|<ref\b[^>]*\/>|<ref\b[^>]*>[^]*?<\/ref>/gi, ' ').replace(/^\{\|[^]*?^\|\}/gm, ' ');
     for (let i = 0; i < 6; i++) t = t.replace(/\{\{[^{}]*\}\}/g, ' ');
     t = t.replace(/\[\[[^[\]|:]+:[^[\]]*(?:\[\[[^[\]]*\]\][^[\]]*)*\]\]/g, ' ').replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1').replace(/\[?https?:\/\/\S+|<[^>]*>/g, ' ');
-    return { words: (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) ?? []).length, links: n(/\[\[(?!:?[^[\]|:]+:\S)/g), notes: n(/<ref\b[^>]*[^/]>/gi), images: n(/\[\[(?:file|image|bestand|afbeelding|fichier|archivo|ficheiro|berkas):/gi), categories: n(CATEGORY) };
+    return { words: (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu) ?? []).length, links: n(/\[\[(?!:?[^[\]|:]+:\S)/g), notes: n(/<ref\b(?:[^>]*[^>/])?>/gi), images: n(/\[\[(?:file|image|bestand|afbeelding|fichier|archivo|ficheiro|berkas):/gi), categories: n(CATEGORY) };
   });
   const nothing = $derived(checked && !asking && !failed && !errors.length && !hints.length && !dp.length && !missing.length && !again.length);
   /** The start of the place, to recognize it by. */

@@ -1876,7 +1876,7 @@
 "Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.": "ترفض خدمة استعلام ويكي بيانات الاستعلام. تحقّق من عنوانها في الإعدادات؛ ويكي بيانات تنقل هذه الخدمة في 2027.",
 "The query took too long or failed. Make it stricter or lower the maximum.": "استغرق الاستعلام وقتًا أطول من اللازم أو فشل. اجعله أكثر تحديدًا أو اخفض الحد الأقصى.",
 "Unreadable answer from Quarry.": "إجابة غير مقروءة من Quarry.",
-"{0} does not exist or is empty. Change the name in Settings.": "{0} غير موجود أو فارغ. غيّر الاسم في الإعدادات.",
+"{0} does not exist or is empty. Check the name.": "{0} غير موجود أو فارغ. تحقق من الاسم.",
 "Unknown source": "مصدر غير معروف",
 "No preview: {0}": "لا معاينة: {0}",
 "The page no longer exists.": "لم تعد الصفحة موجودة.",

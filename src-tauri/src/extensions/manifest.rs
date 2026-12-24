@@ -63,7 +63,7 @@ fn messages(m: &Map<String, Value>, files: &Files, language: &str) -> Map<String
     for l in [default, language].into_iter().filter(|l| !l.is_empty()) {
         let one = files
             .get(&format!("_locales/{l}/messages.json"))
-            .and_then(|b| serde_json::from_slice::<Map<String, Value>>(b).ok());
+            .and_then(|b| serde_json::from_slice::<Map<String, Value>>(plain(b)).ok());
         all.extend(
             one.into_iter()
                 .flatten()
@@ -76,12 +76,7 @@ fn filled(s: &str, messages: &Map<String, Value>) -> String {
     let key = s.strip_prefix("__MSG_").and_then(|x| x.strip_suffix("__"));
     let text = key.and_then(|k| messages.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)));
     let s = text.map_or(s, |(_, v)| v["message"].as_str().unwrap_or(s));
-    s.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(200)
-        .collect()
+    super::line(s, 200)
 }
 fn actions(v: &Value, most: usize, messages: &Map<String, Value>) -> Res<Vec<Action>> {
     let wrong = || "The commands or checks in manifest.json are not right.".to_string();
@@ -139,14 +134,17 @@ fn permissions(m: &Map<String, Value>, own: &Value) -> Res<Vec<String>> {
         .collect())
 }
 
+/// A file from Windows can begin with an invisible mark.
+pub fn plain(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)
+}
+
 pub fn read(files: &Files, language: &str) -> Res<Manifest> {
     let bytes = files
         .get("manifest.json")
         .filter(|b| b.len() <= 64 << 10)
         .ok_or("This is not an extension: there is no manifest.json in it.")?;
-    // A file from Windows can begin with an invisible mark.
-    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    let m: Map<String, Value> = serde_json::from_slice(bytes)
+    let m: Map<String, Value> = serde_json::from_slice(plain(bytes))
         .map_err(|e| format!("The file manifest.json is unreadable: {e}"))?;
     let own = m.get("wikimanitas").cloned().unwrap_or_default();
     if m.get("manifest_version") != Some(&3.into()) || !own.is_object() {

@@ -1876,7 +1876,7 @@
 "Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.": "विकिडेटा की क्वेरी सेवा क्वेरी अस्वीकार करती है। सेटिंग्स में उसका पता जाँचें; विकिडेटा 2027 में यह सेवा दूसरे पते पर ले जा रहा है।",
 "The query took too long or failed. Make it stricter or lower the maximum.": "क्वेरी में बहुत समय लगा या वह विफल रही। उसे अधिक सख़्त बनाएँ या अधिकतम सीमा घटाएँ।",
 "Unreadable answer from Quarry.": "Quarry से ऐसा उत्तर मिला जिसे पढ़ा नहीं जा सकता।",
-"{0} does not exist or is empty. Change the name in Settings.": "{0} मौजूद नहीं है या खाली है। सेटिंग्स में नाम बदलें।",
+"{0} does not exist or is empty. Check the name.": "{0} मौजूद नहीं है या खाली है। नाम जाँचें।",
 "Unknown source": "अज्ञात स्रोत",
 "No preview: {0}": "कोई पूर्वावलोकन नहीं: {0}",
 "The page no longer exists.": "यह पृष्ठ अब मौजूद नहीं है।",

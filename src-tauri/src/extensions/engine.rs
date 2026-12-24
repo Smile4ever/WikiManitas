@@ -38,7 +38,7 @@ pub fn serve() {
     use std::io::Read;
     let mut s = String::new();
     let r = std::io::stdin()
-        .take(20 << 20)
+        .take(60 << 20)
         .read_to_string(&mut s)
         .map_err(|e| e.to_string())
         .and_then(|_| serde_json::from_str::<Question>(&s).map_err(|e| e.to_string()))

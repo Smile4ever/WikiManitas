@@ -3,7 +3,7 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
-## 0.16.0 (not released yet)
+## 0.16.0 (2026-12-24)
 
 ### Added
 
@@ -12,6 +12,9 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 ### Fixed
 
 - One changed word in a very long paragraph no longer marks the whole paragraph as changed. Differences on large pages also show sooner.
+- Searching for an item of Wikidata no longer fails while Wikidata lags behind, which can last for hours. Edits on Wikidata do not wait for that either.
+- Searching for images on Wikimedia Commons uses your account, so that it is refused less often, and tries again when the search is too busy.
+- "Check text" counts every footnote; those without a name were left out.
 - When a wiki refuses an edit, the app says why, for example that it wants a captcha.
 
 ## 0.15.0 (2026-12-24)

@@ -1876,7 +1876,7 @@
 "Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.": "উইকিউপাত্তের কোয়েরি পরিষেবা কোয়েরিটি প্রত্যাখ্যান করছে। সেটিংসে এর ঠিকানা যাচাই করুন; উইকিউপাত্ত 2027 সালে পরিষেবাটি অন্য ঠিকানায় সরাচ্ছে।",
 "The query took too long or failed. Make it stricter or lower the maximum.": "কোয়েরি খুব বেশি সময় নিয়েছে বা ব্যর্থ হয়েছে। এটি আরও কড়া করুন বা সর্বোচ্চ সীমা কমান।",
 "Unreadable answer from Quarry.": "Quarry থেকে পড়া যায় না এমন উত্তর এসেছে।",
-"{0} does not exist or is empty. Change the name in Settings.": "{0} নেই বা খালি। সেটিংসে নাম বদলান।",
+"{0} does not exist or is empty. Check the name.": "{0} নেই বা খালি। নামটি যাচাই করুন।",
 "Unknown source": "অজানা উৎস",
 "No preview: {0}": "প্রাকদর্শন নেই: {0}",
 "The page no longer exists.": "পাতাটি আর নেই।",

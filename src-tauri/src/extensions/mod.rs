@@ -151,8 +151,14 @@ fn question(
 ) -> Res<(Manifest, Question)> {
     let files = package::read(package)?;
     let m = manifest::read(&files, &language())?;
-    let code = |s: &String| (s.clone(), String::from_utf8_lossy(&files[s]).into_owned());
-    let own: Value = serde_json::from_slice(&files["manifest.json"]).unwrap_or_default();
+    let code = |s: &String| {
+        (
+            s.clone(),
+            String::from_utf8_lossy(manifest::plain(&files[s])).into_owned(),
+        )
+    };
+    let own: Value =
+        serde_json::from_slice(manifest::plain(&files["manifest.json"])).unwrap_or_default();
     let storage = if allowed(&m, "storage") {
         stored
     } else {

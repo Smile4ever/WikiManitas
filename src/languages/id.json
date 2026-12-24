@@ -1876,7 +1876,7 @@
 "Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.": "Layanan kueri Wikidata menolak kueri. Periksa alamatnya di Pengaturan; Wikidata akan memindahkan layanan itu pada 2027.",
 "The query took too long or failed. Make it stricter or lower the maximum.": "Kueri memakan waktu terlalu lama atau gagal. Buat lebih ketat atau turunkan maksimum.",
 "Unreadable answer from Quarry.": "Jawaban tak terbaca dari Quarry.",
-"{0} does not exist or is empty. Change the name in Settings.": "{0} tidak ada atau kosong. Ubah namanya di Pengaturan.",
+"{0} does not exist or is empty. Check the name.": "{0} tidak ada atau kosong. Periksa namanya.",
 "Unknown source": "Sumber tidak dikenal",
 "No preview: {0}": "Tidak ada pratinjau: {0}",
 "The page no longer exists.": "Halaman itu sudah tidak ada.",

@@ -188,7 +188,7 @@ impl Wiki {
         let p = &v["query"]["pages"][0];
         if p["categoryinfo"]["size"].as_i64().unwrap_or(0) == 0 {
             return Err(format!(
-                "{start} does not exist or is empty. Change the name in Settings."
+                "{start} does not exist or is empty. Check the name."
             ));
         }
         let start = p["title"].as_str().unwrap_or(&start).to_string();
