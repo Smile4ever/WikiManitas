@@ -272,7 +272,7 @@ pub fn build(old: &str, name: &str, values: &[(String, String)], block: bool) ->
         let now = s
             .params
             .iter()
-            .find(|p| p.name == *n)
+            .rfind(|p| p.name == *n)
             .map(|p| old[p.after_is.unwrap_or(p.begin)..p.end].trim());
         if now.unwrap_or("") != w.trim() {
             out = templates::apply(

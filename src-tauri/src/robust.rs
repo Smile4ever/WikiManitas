@@ -157,11 +157,12 @@ fn everything(t: &str) {
     rules::summary::notes_by_hand(t, "Gent");
     for a in [
         "param_set",
-        "param_remove",
+        "param_dropped",
+        "param_fill",
+        "subst",
         "param_rename",
         "remove",
         "rename",
-        "add",
     ] {
         let a = templates::Action {
             template: "Citeer web".into(),
@@ -317,6 +318,90 @@ fn corpus() {
                 short(&s)
             };
             println!("FIX\t{id}\t{title}\n  -{}\n  +{}", cut(&x), cut(&y));
+        }
+    }
+}
+
+/// What has to hold for every real article. The same `CORPUS` as above; prints where it does not.
+#[test]
+#[ignore = "needs a file with articles"]
+fn corpus_holds() {
+    let file = std::env::var("CORPUS").expect("CORPUS");
+    let all: Vec<(String, String)> = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    let mut bad = 0;
+    let mut wrong = |what: &str, title: &str, a: &str, b: &str| {
+        bad += 1;
+        let same = a.chars().zip(b.chars()).take_while(|(p, q)| p == q).count();
+        let cut = |s: &str| -> String {
+            let s: String = s.chars().skip(same.saturating_sub(50)).take(150).collect();
+            s.replace('\n', "⏎")
+        };
+        println!("{what}\t{title}\n  -{}\n  +{}", cut(a), cut(b));
+    };
+    let task = rules::Task {
+        fixes: FIXES.iter().map(|x| x.to_string()).collect(),
+        ..Default::default()
+    };
+    for (title, t) in &all {
+        for f in FIXES {
+            let one = rules::fixes::apply_fix(f, t, title);
+            let two = rules::fixes::apply_fix(f, &one, title);
+            if one != two {
+                wrong(&format!("TWICE {f}"), title, &one, &two);
+            }
+        }
+        // All corrections together must be done after one time too.
+        let one = rules::apply(&task, title, t, &[]).text;
+        let two = rules::apply(&task, title, &one, &[]).text;
+        if one != two {
+            wrong("TWICE all", title, &one, &two);
+        }
+        let (plain, pieces) = article::to_marker(t);
+        let (back, _) = article::from_marker(&plain, &pieces, &[]);
+        if back != *t {
+            wrong("MARKER", title, t, &back);
+        }
+        one_field(t, title, &mut wrong);
+        let (mine, theirs) = (format!("Boven.\n{t}"), format!("{t}\nOnder."));
+        let both = format!("Boven.\n{t}\nOnder.");
+        if merge::merge(t, &mine, &theirs).as_deref() != Some(&both) {
+            wrong("MERGE", title, &both, "");
+        }
+    }
+    println!("{bad} in {} articles", all.len());
+}
+/// Changing one field of a template leaves the others and the rest of the page alone.
+fn one_field(t: &str, title: &str, wrong: &mut dyn FnMut(&str, &str, &str, &str)) {
+    let fields = |t: &str| -> Vec<(String, String)> {
+        let s = templates::every(t).into_iter().next();
+        s.map_or(vec![], |s| {
+            let value = |p: &templates::Param| t[p.after_is.unwrap_or(p.begin)..p.end].trim();
+            let all = s.params.iter().map(|p| (p.name.clone(), value(p).into()));
+            all.collect()
+        })
+    };
+    for s in templates::every(t).into_iter().take(60) {
+        let old = &t[s.begin..s.end];
+        let mut was = fields(old);
+        // Of a field that is there twice, the last one counts.
+        let mut seen = std::collections::HashSet::new();
+        let all = was.len();
+        was.reverse();
+        was.retain(|x| seen.insert(x.0.clone()));
+        was.reverse();
+        if templatehelp::build(old, &s.name, &was, false) != old {
+            wrong("SAME", title, old, "");
+        }
+        for (n, (name, _)) in was.iter().enumerate().take(12) {
+            if was.len() < all {
+                continue;
+            }
+            let new = templatehelp::build(old, &s.name, &[(name.clone(), "Q".into())], false);
+            let mut want = was.clone();
+            want[n].1 = "Q".into();
+            if fields(&new) != want {
+                wrong(&format!("FIELD {name}"), title, old, &new);
+            }
         }
     }
 }

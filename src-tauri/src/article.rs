@@ -135,7 +135,7 @@ pub fn with_appendix(t: &str, rule: &str) -> String {
         }
         let mut u = t.to_string();
         // The text is in the second parameter. Without it, the template only shows the footnotes.
-        let (at, start) = match s.params.iter().find(|p| p.name == "2") {
+        let (at, start) = match s.params.iter().rfind(|p| p.name == "2") {
             Some(p) => (p.end, ""),
             None if NOTELIST.is_match(&t[s.begin..s.end]) => (s.end - 2, "|2="),
             None => (s.end - 2, "|2=\n{{References}}"),

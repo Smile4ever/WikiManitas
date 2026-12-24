@@ -24,7 +24,7 @@ pub struct Template {
 #[serde(default)]
 pub struct Action {
     pub template: String,
-    /// rename, remove, subst, param_rename, param_set, param_fill or param_remove
+    /// rename, remove, subst, param_rename, param_set, param_fill or param_dropped
     pub action: String,
     pub param: String,
     pub value: String,
@@ -145,7 +145,7 @@ fn parse(t: &str, m: &[bool], begin: usize, end: usize) -> Template {
 pub fn even_spaces(t: &str) -> String {
     let m = scan::edit_mask(t, false);
     let blank = |s: &str| s.len() - s.trim_start_matches([' ', '\t']).len();
-    let mut edits: Vec<(usize, usize, &str)> = vec![];
+    let mut edits: Vec<(usize, usize, String)> = vec![];
     for s in every(t) {
         // In {{#if:}} an = is ordinary text, and {{{name|}}} is not a template.
         if s.name.contains(['#', ':', '{']) || t[..s.begin].ends_with('{') {
@@ -167,9 +167,9 @@ pub fn even_spaces(t: &str) -> String {
             // Spaces at the end of the line, but not those inside a comment.
             let tail = raw.trim_end().len();
             if text && !m[p.end] && raw[tail..].contains('\n') {
-                edits.push((v + tail, v + tail + blank(&raw[tail..]), ""));
+                edits.push((v + tail, v + tail + blank(&raw[tail..]), String::new()));
             } else if !text && raw.contains('\n') {
-                edits.push((v, v + gap, ""));
+                edits.push((v, v + gap, String::new()));
             }
             // Not at the start of a line: only the = counts.
             let own = line > s.begin && front.ends_with('\n');
@@ -199,25 +199,30 @@ pub fn even_spaces(t: &str) -> String {
         let before = same(&|r| Some(t[r.2..r.3 - 1].into()));
         let lined_up =
             !before && rows.iter().all(|r| r.2 < r.3 - 1) && same(&|r| Some(r.5.to_string()));
+        // From the name to the =. With another number of spaces in front, the = signs would no longer be lined up.
+        let long = |a: usize, b: usize| t[a..b].chars().count();
+        let wide = rows.iter().map(|r| long(r.1, r.3 - 1)).max().unwrap_or(0);
         if rows.is_empty() {
             continue;
         }
         for (k, r) in rows.iter().chain(&others).enumerate() {
             if !lead && k < rows.len() {
-                edits.push((r.0, r.1, " "));
+                edits.push((r.0, r.1, " ".into()));
             }
             if !lined_up || k >= rows.len() {
-                edits.push((r.2, r.3 - 1, " "));
+                edits.push((r.2, r.3 - 1, " ".into()));
+            } else if !lead {
+                edits.push((r.2, r.3 - 1, " ".repeat(wide - long(r.1, r.2))));
             }
             if let Some(e) = r.4 {
-                edits.push((r.3, e, " "));
+                edits.push((r.3, e, " ".into()));
             }
         }
     }
     edits.sort();
     let mut out = t.to_string();
     for (b, e, w) in edits.into_iter().rev() {
-        out.replace_range(b..e, w);
+        out.replace_range(b..e, &w);
     }
     out
 }
@@ -261,6 +266,19 @@ fn quiet(t: &str, r: &std::ops::Range<usize>, new: &str, whole: bool) -> bool {
 
 pub fn apply(t: &str, a: &Action) -> String {
     let mut out = t.to_string();
+    // Without the last one of a parameter that is there twice, the wiki would use the other one.
+    for _ in 0..if a.action == "param_dropped" { 9 } else { 0 } {
+        let next = apply_once(&out, a, true);
+        if next == out {
+            break;
+        }
+        out = next;
+    }
+    apply_once(&out, a, false)
+}
+/// With `twice` only in templates that have the parameter more than once.
+fn apply_once(t: &str, a: &Action, twice: bool) -> String {
+    let mut out = t.to_string();
     if a.template.trim().is_empty() {
         return out;
     }
@@ -283,7 +301,12 @@ pub fn apply(t: &str, a: &Action) -> String {
             every = look(&out);
         }
         let Some((s, _)) = every.get(k) else { continue };
-        let p = s.params.iter().find(|p| p.name == a.param.trim());
+        // Of a parameter that is there twice, the wiki uses the last one.
+        let mut named = s.params.iter().filter(|p| p.name == a.param.trim());
+        let p = named.next_back();
+        if twice && named.next().is_none() {
+            continue;
+        }
         let w = a.value.trim();
         let edit: Option<(std::ops::Range<usize>, String)> = match a.action.as_str() {
             "rename" if !w.is_empty() => {
@@ -584,6 +607,7 @@ mod tests {
         for x in [
             "{{A\n| a = 1\n| b =\n}}",
             "{{A\n| a    = 1\n| lang = 2\n| b    =\n}}",
+            "{{A\n|a    = 1\n|lang = 2\n|b    =\n}}",
             "{{Citeer web|url=x| titel = y}}",
             "{{A\n|een\n| twee \n}}",
             "{{#if:x\n|a=1\n| b = 2\n}}",
@@ -594,6 +618,11 @@ mod tests {
         ] {
             assert_eq!(even_spaces(x), x);
         }
+        // One line without its space: the = signs stay lined up.
+        assert_eq!(
+            even_spaces("{{A\n| a     = 1\n| lang  = 2\n|b      = 3\n}}"),
+            "{{A\n| a      = 1\n| lang   = 2\n| b      = 3\n}}"
+        );
     }
     #[test]
     fn parameters() {
@@ -620,6 +649,28 @@ mod tests {
         ] {
             assert_eq!(apply(T, &x), format!("{expected} <nowiki>{{{{Infobox X}}}}</nowiki>"), "{x:?}");
         }
+    }
+    #[test]
+    fn a_parameter_that_is_there_twice() {
+        let set = |action: &str, param: &str, t: &str| {
+            let a = Action {
+                template: "X".into(),
+                action: action.into(),
+                param: param.into(),
+                value: "w".into(),
+            };
+            apply(t, &a)
+        };
+        assert_eq!(
+            set("param_set", "a", "{{X|a=1|b=2|a=3}}"),
+            "{{X|a=1|b=2|a=w}}"
+        );
+        assert_eq!(set("param_dropped", "a", "{{X|a=1|b=2|a=3}}"), "{{X|b=2}}");
+        // The second one becomes the first, but it was not there twice.
+        assert_eq!(
+            set("param_dropped", "1", "{{X|a|b}} {{X|1=a|b}}"),
+            "{{X|b}} {{X}}"
+        );
     }
     #[test]
     fn files() {

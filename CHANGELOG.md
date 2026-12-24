@@ -39,6 +39,8 @@ Found by running every correction and check on 500 real articles, and by reading
 - Adding a translated section to an article with a bare `{{Appendix}}` no longer breaks that template.
 - `<references />` in a sentence no longer gives a warning about a footnote that is not closed.
 - The choices for a disambiguation page skip icons and pages on other wikis, and show the article behind them.
+- When a parameter is in a template twice, the template form and the template actions of a task change the one that the wiki uses: the last one. "Remove parameter" removes both.
+- "Spaces in templates" keeps = signs lined up when one line has no space behind the `|`.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.
