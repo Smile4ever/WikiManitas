@@ -54,6 +54,8 @@ Found by running every correction and check on 500 real articles, and by reading
 - "Footnote" no longer refers to a footnote that belongs to a group: the wiki then showed an error.
 - Translating turns dates such as "Sept. 5, 2010" and "5 de mayo de 2010" in citation templates into 2010-09-05 and 2010-05-05 too.
 - A new Wikidata item for a title with brackets in the middle gets the whole title as its label.
+- Adding an archive link replaces an empty `archiefurl` or a `dodeurl=nee` that is there already, instead of adding a second one.
+- The sort key `%%key%%` of "Lodewijk XIV" is no longer "XIV, Lodewijk".
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

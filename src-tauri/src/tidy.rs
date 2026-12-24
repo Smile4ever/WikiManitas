@@ -565,6 +565,11 @@ pub fn human_key(title: &str) -> String {
         return name.into();
     }
     let mut words: Vec<&str> = name.split_whitespace().collect();
+    // "Karel V" and "Lodewijk XIV" have no surname. "Malcolm X" does.
+    let number = |w: &str| w != "X" && w.chars().all(|c| "IVXL".contains(c));
+    if words.len() == 2 && number(words[1]) {
+        return name.into();
+    }
     let tail = words
         .last()
         .filter(|w| {
@@ -588,6 +593,16 @@ pub fn human_key(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn kings_have_no_surname() {
+        for (name, key) in [
+            ("Lodewijk XIV", "Lodewijk XIV"),
+            ("Karel V (keizer)", "Karel V"),
+            ("Malcolm X", "X, Malcolm"),
+        ] {
+            assert_eq!(human_key(name), key);
+        }
+    }
     fn cat() -> Regex {
         Regex::new(r"(?i)\[\[\s*(?:categorie|category)\s*:\s*([^\]|\n]+?)\s*(\|[^\]\n]*)?\]\]")
             .unwrap()

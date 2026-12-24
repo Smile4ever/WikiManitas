@@ -235,6 +235,27 @@ pub fn locate(text: &str) -> Vec<Sourcelink> {
 }
 
 pub fn with_archive(template: &str, archive: &str, date: &str) -> String {
+    // An empty archiefurl or a dodeurl=nee that is there already would make them double.
+    let mut template = template.to_string();
+    let own = crate::templates::every(&template)
+        .into_iter()
+        .find(|s| s.begin == 0);
+    for p in own.iter().flat_map(|s| s.params.iter().rev()) {
+        let name = p.name.to_lowercase().replace('-', "");
+        if [
+            "archiefurl",
+            "archiveurl",
+            "archiefdatum",
+            "archivedate",
+            "dodeurl",
+            "deadurl",
+        ]
+        .contains(&name.as_str())
+        {
+            template.replace_range(p.begin - 1..p.end, "");
+        }
+    }
+    let template = template.as_str();
     // Only its own brackets: the last value can end with a template as well.
     let inside = template.strip_suffix("}}").unwrap_or(template).trim_end();
     // A multi-line template keeps its layout.
@@ -284,7 +305,10 @@ fn closest(s: &Value, infull: bool) -> Option<(String, String)> {
     }
     let d = chrono::NaiveDate::parse_from_str(&ts[..8], "%Y%m%d").ok()?;
     Some((
-        s["url"].as_str()?.replacen("http://", "https://", 1),
+        s["url"].as_str().map(|u| {
+            u.strip_prefix("http://")
+                .map_or(u.to_string(), |rest| format!("https://{rest}"))
+        })?,
         if infull { date_nl(d) } else { d.to_string() },
     ))
 }
@@ -455,6 +479,14 @@ mod tests {
         assert_eq!(
             with_archive("{{Citeer web|url=u|titel={{x|T}}}}", "https://w/1", "1 mei 2010"),
             "{{Citeer web|url=u|titel={{x|T}} |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}"
+        );
+        assert_eq!(
+            with_archive(
+                "{{Citeer web\n| url = u\n| archiefurl =\n| dodeurl = nee\n| titel = T\n}}",
+                "https://w/1",
+                "1 mei 2010"
+            ),
+            "{{Citeer web\n| url = u\n| titel = T\n|archiefurl=https://w/1\n|archiefdatum=1 mei 2010\n|dodeurl=ja\n}}"
         );
         assert_eq!(
             with_archive("{{Citeer web|url=u}}", "https://w/1", "1 mei 2010"),
