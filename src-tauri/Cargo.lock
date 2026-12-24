@@ -4949,7 +4949,7 @@ dependencies = [
 
 [[package]]
 name = "wikimanitas"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "base64 0.22.1",
  "bzip2",

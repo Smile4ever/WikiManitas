@@ -1,6 +1,6 @@
 [package]
 name = "wikimanitas"
-version = "0.13.0"
+version = "0.13.1"
 description = "Edit many Wikipedia pages in a row and approve every change yourself"
 authors = ["Geoffrey De Belie"]
 license = "GPL-3.0-or-later"
