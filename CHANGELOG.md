@@ -45,6 +45,8 @@ Found by running every correction and check on 500 real articles, and by reading
 - Replacing a category by itself with another capital no longer removes it.
 - Searching for outdated sentences goes on with the next category when one cannot be fetched.
 - In a search in a dump, "start at" also works without the capital or with underscores.
+- When Wikidata does not answer, a task that uses its data stops and the pages keep waiting. Before, they were skipped as if there was no data.
+- A task no longer gets the name of a source that gave an error.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

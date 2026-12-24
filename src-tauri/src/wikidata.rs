@@ -542,8 +542,15 @@ pub async fn items(
         if stop() {
             break;
         }
-        if let Ok(x) = fetch_item(&c, &q, &site, settings.wikilanguage()).await {
-            out.insert(t, x);
+        match fetch_item(&c, &q, &site, settings.wikilanguage()).await {
+            Ok(x) => {
+                // The page can come back under its real name, with a capital.
+                out.insert(crate::rules::first_upper(&t), x.clone());
+                out.insert(t, x);
+            }
+            Err(e) if e.contains("does not exist on Wikidata") => {}
+            // Going on would skip pages as if Wikidata knew nothing about them.
+            Err(e) => return Err(e),
         }
     }
     Ok(out)

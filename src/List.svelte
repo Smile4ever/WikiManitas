@@ -51,10 +51,10 @@
   $effect(() => { task.counts; call('list_removed', { id: task.id }).then((r) => (removed = r ?? 0)); });
   async function make(e) {
     e.preventDefault();
-    await runCommand('list_build', { id: task.id, kind: v.kind, value: v.kind === 'special' ? special : v.kind === 'web' ? `${v.value.trim()}\n${pattern}` : v.value, spaces: spacesNow.join('|'), max: v.max, depth: v.depth, mode: total ? v.mode : 'add' });
+    const fine = await runCommand('list_build', { id: task.id, kind: v.kind, value: v.kind === 'special' ? special : v.kind === 'web' ? `${v.value.trim()}\n${pattern}` : v.value, spaces: spacesNow.join('|'), max: v.max, depth: v.depth, mode: total ? v.mode : 'add' });
     // What the list was made from; for a new task this becomes the name.
     const what = v.kind === 'special' ? SPECIAL.find((x) => x[0] === special)[1] : asks && v.kind !== 'wikidata' && v.value.trim() ? `${source[1]}: ${v.value.trim()}` : source[1];
-    reload(what);
+    reload(fine && what);
   }
   async function pasteList(mode = 'add') { const r = await call('list_paste', { id: task.id, text: paste, mode }); if (r) { say(r); paste = ''; reload('titles'); } }
   /** The titles come in the field first, so you see what you add. */
@@ -69,7 +69,7 @@
   const toQuarry = () => { if (/^quarry:|quarry\.[^/]+\/(query|run|history)\/\d/.test(pl.title.trim())) { start = pl.title.trim(); pl.title = ''; v.kind = 'quarry'; } };
   let previousTask = null;
   $effect(() => { if (task.id !== previousTask) { previousTask = task.id; const q = task.problemlist.startsWith('quarry:'); start = ''; pl = q ? { title: '', heading: '' } : { title: task.problemlist, heading: task.problem_heading }; if (task.problemlist) v.kind = q ? 'quarry' : 'problemlist'; } });
-  async function loadProblemlist(e) { e?.preventDefault(); await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading, mode: 'add' }); reload('problemlist'); }
+  async function loadProblemlist(e) { e?.preventDefault(); const fine = await runCommand('problemlist_load', { id: task.id, title: pl.title, heading: pl.heading, mode: 'add' }); reload(fine && 'problemlist'); }
   // These sources accept several names at once.
   const SEVERAL = ['category', 'template', 'whatlinkshere', 'links', 'redirects', 'fileusage', 'contributions', 'prefix', 'title_search', 'here_redirects', 'links_red', 'links_blue', 'page_categories', 'page_visible', 'page_hidden', 'page_files', 'page_templates'];
   async function one(cmd, t) { if ((await call(cmd, { id: t.id })) !== undefined) reload(); }
