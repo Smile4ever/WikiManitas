@@ -6,6 +6,8 @@ Ken je AutoWikiBrowser (AWB), dan ben je hier snel thuis. Je neemt je instelling
 - [Wat komt mee?](#wat-komt-mee)
 - [Waar vind ik...?](#waar-vind-ik)
 - [Wat werkt anders?](#wat-werkt-anders)
+- [Modules](#modules)
+- [Plug-ins](#plug-ins)
 - [Wat is er niet?](#wat-is-er-niet)
 
 ## Je instellingen importeren
@@ -54,6 +56,7 @@ De laatste twee zijn een keuze voor je veiligheid. Een bestand van iemand anders
 | RegExTypoFix | "Spellinglijst" |
 | Alerts | "Tekst nakijken" |
 | Regex tester | "Regels uitproberen" |
+| Google search | de bron "Google, Bing of DuckDuckGo" |
 | Database scanner | de bron "Databasedump" |
 | External processing | "Programma" |
 | Custom module | "Module voor AutoWikiBrowser (C# of Visual Basic)" |
@@ -70,10 +73,45 @@ De laatste twee zijn een keuze voor je veiligheid. Een bestand van iemand anders
 - **Automatisch opslaan** kan niet samen met een AI-opdracht.
 - **Pagina's met alleen kleine of cosmetische wijzigingen** worden standaard overgeslagen.
 
+## Modules
+
+De meeste modules werken zoals ze zijn. We lazen 49 modules die mensen voor AWB publiceerden, en vergeleken wat ze gebruiken met wat de app biedt. We hebben ze niet uitgevoerd: een module kan alles op je computer, en deze zijn door anderen geschreven.
+
+| Wat de module gebruikt | Voorbeeld | Werkt het hier? |
+|---|---|---|
+| alleen de tekst, met gewone functies van .NET | bijna de helft van wat we lazen | ja |
+| veelgebruikte functies van AWB (hieronder) | scripts die sjabloonparameters hernoemen of invullen | ja, in C# |
+| andere functies van AWB, zoals de algemene correcties | "Customised General Fixes" | met bovenaan de regel `// reference: C:\AWB\WikiFunctions.dll`, en AWB op je computer |
+| bestanden, programma's of internet | modules die een lijst uit een bestand lezen | ja, maar lees goed na wat ze doen |
+| een eigen venster of melding | `MessageBox.Show` | met een regel `// reference: System.Windows.Forms.dll`; het venster kan het werk ophouden |
+| het venster van AWB (`awb`) | geen enkele die we lazen | nee |
+
+Deze functies van AWB zijn ingebouwd, voor C#:
+
+- `Tools`: `GetTemplateParameterValue`, `GetTemplateParametersValues`, `SetTemplateParameterValue`, `UpdateTemplateParameterValue`, `AppendParameterToTemplate`, `RemoveTemplateParameter`, `RemoveTemplateParameters`, `RemoveDuplicateTemplateParameters`, `RenameTemplateParameter`, `GetTemplateArgumentCount`, `GetTemplateName`, `NestedTemplateRegex`, `FirstLetterCaseInsensitive`, `TurnFirstToUpper`, `TurnFirstToLower`, `IsRedirect`, `SplitToSections`
+- `Namespace`: `Determine`, `IsMainSpace`, `IsTalk`, `IsUserSpace`. Ze kennen de Engelse en Nederlandse namen.
+- `Parsers`: `GetTemplate`
+
+Ze zijn voor deze app opnieuw geschreven, dus heel soms kan de uitkomst van AWB verschillen. Probeer een module altijd eerst met "Uitproberen". Heb je AWB wel, dan gebruikt de module met de regel `// reference:` de echte functies.
+
+## Plug-ins
+
+Een plug-in zit vast aan het venster van AWB en kan dus niet in een andere app draaien. Gebruik dit in de plaats:
+
+| Plug-in | Hier |
+|---|---|
+| CFD, IFD | categorieën en bestanden bij "2. Bewerkingen" |
+| Delinker | [Linkonderhoud](linkonderhoud.md), of een regel |
+| TheTemplator | de stappen voor sjablonen bij "2. Bewerkingen" |
+| CSVLoader | plak de titels, of open een tekstbestand |
+| NoLimits | niet nodig: er is geen grens die alleen voor bots wegvalt |
+| Bing, Yahoo | de bron "Google, Bing of DuckDuckGo" |
+| Fronds | importeer de lijst met regels |
+| Kingbotk | is er niet. Die vult sjablonen van WikiProjecten op de Engelstalige Wikipedia in; een eigen module of programma kan dat ook |
+
 ## Wat is er niet?
 
-- Plug-ins van AWB.
+- De plug-ins van AWB zelf.
 - Correcties voor sjablonen die alleen de Engelstalige Wikipedia heeft.
-- Zoeken via Google.
 
 De volledige vergelijking staat in [features.md](../features.md#compared-with-autowikibrowser) (Engels).

@@ -100,6 +100,7 @@ If the source finds more than your maximum, such a comparison would be wrong. Th
 | "Query on Quarry" | [see below](#quarry) |
 | "Database dump" | [see below](#database-dump) |
 | "Links on any web page" | titles from any web page, for example the output of a tool. With a pattern you can extract something else: the first group in brackets is the title |
+| "Google, Bing or DuckDuckGo" | pages that a search engine finds on this wiki. Click "Open the search": the results open in a separate window. Then click "Add the pages from the window". For more results, go to the next page there and add again. Not on Android |
 
 ## Pasting titles or reading them from a file
 

@@ -3,7 +3,7 @@
 AI is nooit verplicht. Bijna alles in WikiManitas werkt zonder. De AI doet voorstellen; ze kan niet publiceren, geen bestanden lezen en geen programma's starten.
 
 - [Waar kan het?](#waar-kan-het)
-- [Kiezen tussen twee routes](#kiezen-tussen-twee-routes)
+- [Een route kiezen](#een-route-kiezen)
 - [Een model kiezen](#een-model-kiezen)
 - [Verbruik en kosten](#verbruik-en-kosten)
 - [Archieflinks](#archieflinks)
@@ -24,7 +24,7 @@ AI is nooit verplicht. Bijna alles in WikiManitas werkt zonder. De AI doet voors
 
 De AI start alleen als jij klikt.
 
-## Kiezen tussen twee routes
+## Een route kiezen
 
 Stel dit in bij "Instellingen", onder "AI".
 
@@ -40,7 +40,11 @@ De app zoekt het programma vanzelf. Lukt dat niet, vul dan "Pad naar Claude Code
 
 Maak een sleutel bij Anthropic en vul hem in bij "Anthropic API-sleutel". Je betaalt per gebruik. API-tegoed van je Claude-abonnement werkt met een sleutel van de gekoppelde Console-organisatie.
 
-**Allebei:** met "Bij een bereikte limiet verdergaan via de API (betaald of uit je tegoed)" neemt de API over als Claude Code zijn limiet bereikt. Dat staat standaard uit.
+**"OpenAI API, met de modellen achter ChatGPT en je eigen sleutel"**
+
+Maak een sleutel bij OpenAI en vul hem in bij "OpenAI API-sleutel". Je betaalt per gebruik. Een ChatGPT-abonnement volstaat niet: OpenAI rekent de API apart aan. Deze route is nieuw en getest met een nagebootste dienst, dus kijk de eerste antwoorden goed na.
+
+**Claude Code en de Anthropic API samen:** met "Bij een bereikte limiet verdergaan via de API (betaald of uit je tegoed)" neemt de API over als Claude Code zijn limiet bereikt. Dat staat standaard uit.
 
 ## Een model kiezen
 
@@ -50,6 +54,12 @@ Maak een sleutel bij Anthropic en vul hem in bij "Anthropic API-sleutel". Je bet
 | Claude Opus 5.6 | grondiger, verbruikt meer |
 | Claude Haiku 5.5 | snelst en goedkoopst |
 | Claude Fable 5.2 | krachtigst, verbruikt het meest |
+| GPT-6.2 Sol | goede middenweg, aanbevolen |
+| GPT-6.3 Astra | krachtigst, verbruikt het meest |
+| GPT-6.1 Terra | goedkoper |
+| GPT-6 Luna | snelst en goedkoopst |
+
+De GPT-modellen zie je als je OpenAI kiest, anders de Claude-modellen.
 
 Met "Ander model" vul je zelf een naam in.
 
@@ -64,7 +74,7 @@ Stel een grens in:
 
 Nul betekent geen grens. De app controleert na elke pagina of zin, dus de laatste kan er net over gaan. Is de grens bereikt, dan stopt de ronde. Wat klaar is, blijft staan.
 
-Kies je een model uit de lijst, dan vult de app de prijs per miljoen tokens in. Bij een ander model doe je dat zelf; zonder prijs kan de grens in dollar niet werken. Prijzen kunnen veranderen, dus vergelijk ze af en toe met de prijspagina van Anthropic. Claude Code geeft zelf een bedrag door. Met een abonnement is dat een omgerekende waarde, geen factuur.
+Kies je een model uit de lijst, dan vult de app de prijs per miljoen tokens in. Bij een ander model doe je dat zelf; zonder prijs kan de grens in dollar niet werken. Prijzen kunnen veranderen, dus vergelijk ze af en toe met de prijspagina van Anthropic of OpenAI. Claude Code geeft zelf een bedrag door. Met een abonnement is dat een omgerekende waarde, geen factuur.
 
 Zo houd je het verbruik laag:
 

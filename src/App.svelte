@@ -3,7 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick } from 'svelte';
-  import { shared, say, call, loadInst, loadAccounts } from './shared.svelte.js';
+  import { shared, say, call, loadInst, loadAccounts, checkUpdate } from './shared.svelte.js';
   import Workbench from './Workbench.svelte';
   import Sentences from './Sentences.svelte';
   import Settings from './Settings.svelte';
@@ -56,6 +56,12 @@
     ask();
     const h = setInterval(ask, 600_000);
     return () => { old = true; clearInterval(h); };
+  });
+  // A new version. The app itself asks GitHub at most once a day.
+  $effect(() => {
+    checkUpdate();
+    const h = setInterval(checkUpdate, 3_600_000), off = listen('update', (e) => (shared.update = e.payload));
+    return () => { clearInterval(h); off.then((f) => f()); };
   });
   async function readMessage() { try { await invoke('message_read'); message = null; panel = ''; } catch (e) { say(e, true); } }
   async function setMode(testmode) {

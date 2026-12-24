@@ -105,11 +105,11 @@ Een pagina met een waarschuwing wordt nooit automatisch opgeslagen.
 
 | Melding | Wat doe je? |
 |---|---|
-| "Claude Code is niet gevonden. Installeer het, of vul het pad in bij Instellingen." | zie [AI gebruiken](ai-gebruiken.md#kiezen-tussen-twee-routes) |
+| "Claude Code is niet gevonden. Installeer het, of vul het pad in bij Instellingen." | zie [AI gebruiken](ai-gebruiken.md#een-route-kiezen) |
 | "Claude Code is niet aangemeld. Voer in een terminal 'claude auth login' uit." | doe dat, en klik op "Opnieuw controleren" |
 | "ANTHROPIC_API_KEY staat in je omgeving. Claude Code gebruikt dan die sleutel in plaats van je abonnement." | verwijder die omgevingsvariabele als je dat niet wilt |
 | "De limiet van Claude Code is bereikt. ..." | wacht, of laat de API overnemen |
-| "Vul eerst je Anthropic API-sleutel in bij Instellingen." | vul hem in, of kies de andere route |
+| "Vul eerst je Anthropic API-sleutel in bij Instellingen.", of hetzelfde voor OpenAI | vul hem in, of kies de andere route |
 | "Vul bij Instellingen de prijs per miljoen tokens in; zonder prijs kan de kostengrens niet werken." | vul beide prijzen in, of zet de grens op 0 |
 | "Je grens per ronde is bereikt (...)." | start een nieuwe ronde, of verhoog de grens |
 | "De AI-dienst is overbelast; probeer het later opnieuw" | wacht even |

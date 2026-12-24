@@ -17,6 +17,7 @@
   import logo from '../brand/logo.svg';
   import { LANGUAGES, language, chooseLanguage } from './i18n.js';
   import { call, digit, say, shared, loadInst } from './shared.svelte.js';
+  import UpdateNotice from './UpdateNotice.svelte';
   import { open } from './tabs.svelte.js';
   import { view } from './Settings.svelte';
   import TitleInput from './TitleInput.svelte';
@@ -62,9 +63,6 @@
   // These parts were made for the conventions and templates of nlwiki.
   const ONLY_NL = ['assessment', 'article', 'wikidata', 'sentences'];
   const can = (k) => !tab.wiki || !ONLY_NL.includes(k);
-  let version = $state('');
-  // Quiet when GitHub cannot be reached: you did not ask for it.
-  invoke('update_check', { now: false }).then((v) => (version = v), () => {});
   function onkey(e) {
     const n = digit(e);
     if (e.ctrlKey || e.metaKey || e.altKey || !n || n > CHOICES.length || /INPUT|SELECT/.test(e.target.tagName) || !can(CHOICES[n - 1][0])) return;
@@ -76,7 +74,7 @@
 
 <section>
   <p class="marker"><img src={logo} width="44" height="44" alt="" /><span><strong>WikiManitas</strong><span class="muted">handy tools for Wikipedia editors</span></span></p>
-  {#if version}<p class="block release">Version {version} of WikiManitas is available. <button class="link" onclick={() => call('open_address', { what: 'release' })}>View it on GitHub</button></p>{/if}
+  <UpdateNotice />
   <header><h2>What do you want to do?</h2>
     <select aria-label="App language" value={language} onchange={(e) => chooseLanguage(e.currentTarget.value)}>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select></header>
   <div class="top">
@@ -103,7 +101,6 @@
 </section>
 
 <style>
-  .release { margin-bottom: 18px; }
   .marker { display: flex; gap: 12px; align-items: center; margin: 0 0 12px; }
   .marker span { display: grid; } .marker strong { font-size: 19px; }
   section { overflow-y: auto; flex: 1; padding: 22px 26px; border-top: 1px solid var(--edge); }

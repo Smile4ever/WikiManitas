@@ -14,8 +14,10 @@
   import Accounts from './Accounts.svelte';
   import Confirm from './Confirm.svelte';
   import Fold from './Fold.svelte';
+  import { keyOf } from './models.js';
+  import UpdateNotice from './UpdateNotice.svelte';
   import AiChoice from './AiChoice.svelte';
-  import { isSaveKey } from './shared.svelte.js';
+  import { shared, checkUpdate, isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
   const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs'];
@@ -74,7 +76,7 @@
   }
 
   async function save() {
-    if (key) { await invoke('secret_set', { name: 'anthropic', value: key }); key = ''; }
+    if (key) { await invoke('secret_set', { name: keyOf(i.ai_route), value: key }); key = ''; }
     for (const k of ['access', 'secret']) if (archive[k]) { await invoke('secret_set', { name: `archive_${k}`, value: archive[k] }); archive[k] = ''; }
     const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, ...rest } = $state.snapshot(i);
     await invoke('save_settings', { updated: { ...rest, categories: rules(cats), words: rules(words) } });
@@ -90,9 +92,8 @@
     busy = false;
   }
   const change = (updated) => call(async () => { await invoke('save_settings', { updated }); await stored(); return 'Settings saved.'; });
-  const wipe = () => call(async () => { await invoke('secret_set', { name: 'anthropic', value: '' }); await refresh(); return 'Deleted.'; });
+  const wipe = () => call(async () => { await invoke('secret_set', { name: keyOf(i.ai_route), value: '' }); await refresh(); return 'Deleted.'; });
   const wipeArchive = () => call(async () => { for (const name of ['archive_access', 'archive_secret']) await invoke('secret_set', { name, value: '' }); await refresh(); return 'Deleted.'; });
-  let newer = $state('');
   let version = $state('');
   invoke('app_version').then((v) => (version = v));
 </script>
@@ -157,7 +158,7 @@
       <div data-section="ai" hidden={view.section !== 'ai'}>
         <fieldset>
           <legend>AI</legend>
-          {#key round}<AiChoice bind:i bind:key stored={status.anthropic} {wipe} />{/key}
+          {#key round}<AiChoice bind:i bind:key {status} {wipe} />{/key}
           <div class="two">
             <label>Sentences per round<input type="number" min="1" max="100" bind:value={i.per_round} required /></label>
             <label>Searches per sentence<input type="number" min="0" max="10" bind:value={i.searches} required /></label>
@@ -186,7 +187,7 @@
             <label>API price per million input tokens ($)<input type="number" min="0" step="any" bind:value={i.price_in} required /></label>
             <label>API price per million output tokens ($)<input type="number" min="0" step="any" bind:value={i.price_out} required /></label>
           </div>
-          <p class="muted">Copy the price of your model from Anthropic's pricing page. Claude Code reports an amount itself; with a subscription that is a converted value, not an invoice.</p>
+          <p class="muted">Copy the price of your model from the pricing page of Anthropic or OpenAI. Claude Code reports an amount itself; with a subscription that is a converted value, not an invoice.</p>
         </fieldset>
       </div>
       <div data-section="storage" hidden={view.section !== 'storage'}>
@@ -242,9 +243,10 @@
           <p>Version {version}</p>
           <button type="button" disabled={busy} onclick={() => change({ welcomed: false })}>Show the welcome screens again</button>
           <label class="checkrow"><input type="checkbox" bind:checked={i.updates} /> Look on GitHub once a day for a newer version</label>
-          <p class="muted">The app only reads the number of the newest release. You download and install it yourself.</p>
-          <button type="button" disabled={busy} onclick={() => call(async () => { newer = await invoke('update_check', { now: true }); return newer ? `Version ${newer} is available.` : 'You have the newest version.'; })}>Check now</button>
-          {#if newer}<p><button type="button" class="link" onclick={() => invoke('open_address', { what: 'release' })}>View it on GitHub</button></p>{/if}
+          {#if !PHONE}<label class="checkrow"><input type="checkbox" bind:checked={i.auto_update} disabled={!i.updates} /> Install a newer version by itself when I close the app</label>
+            <p class="muted">Only a version that is signed by the makers of WikiManitas is installed. Your tasks and drafts stay.</p>{/if}
+          <button type="button" disabled={busy} onclick={() => call(async () => { await checkUpdate(true); return shared.update.version ? `Version ${shared.update.version} is available.` : 'You have the newest version.'; })}>Check now</button>
+          <UpdateNotice />
         </fieldset>
       </div>
     </div>

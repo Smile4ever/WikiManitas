@@ -1,9 +1,9 @@
-//! The AI routes together: picks Claude Code or the API, and keeps count of the usage.
+//! The AI routes together: picks Claude Code, the API of Anthropic or that of OpenAI, and keeps count of the usage.
 use crate::db::Settings;
 use crate::preferences::{secret, UILANGUAGE};
 use crate::state::AppState;
 use crate::Res;
-use crate::{ai, claude_code, db};
+use crate::{ai, claude_code, db, openai};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Mutex;
 use tauri::State;
@@ -47,6 +47,7 @@ pub(crate) fn langrule(language: &str, other: Option<&db::WikiChoice>) -> String
 pub struct Assistant {
     pub(crate) claude: Option<claude_code::ClaudeCode>,
     pub(crate) api: Option<ai::Ai>,
+    pub(crate) openai: Option<openai::OpenAi>,
     pub(crate) quota: AtomicBool,
     pub(crate) model: String,
     pub(crate) max_tokens: u64,
@@ -99,10 +100,10 @@ impl Assistant {
         None
     }
     pub(crate) fn new(i: &Settings, workdir: &std::path::Path) -> Res<Self> {
-        let via_claude = i.ai_route != "api" && !cfg!(mobile);
-        if i.max_cost > 0.0
-            && (!via_claude || i.fallback_api)
-            && (i.price_in <= 0.0 || i.price_out <= 0.0)
+        let via_openai = i.ai_route == "openai";
+        let via_claude = i.ai_route == "claude_code" && !cfg!(mobile);
+        let via_api = !via_openai && (!via_claude || i.fallback_api);
+        if i.max_cost > 0.0 && (via_api || via_openai) && (i.price_in <= 0.0 || i.price_out <= 0.0)
         {
             return Err("Enter the price per million tokens in Settings; without a price the cost limit cannot work.".into());
         }
@@ -115,7 +116,7 @@ impl Assistant {
                 model: i.model.clone(),
                 searches: i.searches,
             });
-        let api = (!via_claude || i.fallback_api).then(|| ai::Ai {
+        let api = via_api.then(|| ai::Ai {
             base: std::env::var("ANTHROPIC_BASE_URL")
                 .unwrap_or_else(|_| "https://api.anthropic.com".into()),
             key: secret("anthropic"),
@@ -124,7 +125,20 @@ impl Assistant {
             price_in: i.price_in,
             price_out: i.price_out,
         });
+        let openai = via_openai.then(|| openai::OpenAi {
+            // The screen tests have a service of their own.
+            base: std::env::var("WIKIMANITAS_OPENAI")
+                .ok()
+                .filter(|_| cfg!(debug_assertions))
+                .unwrap_or_else(|| "https://api.openai.com".into()),
+            key: secret("openai"),
+            model: i.model.clone(),
+            searches: i.searches,
+            price_in: i.price_in,
+            price_out: i.price_out,
+        });
         Ok(Self {
+            openai,
             other: i.other.clone(),
             claude,
             api,
@@ -179,6 +193,12 @@ impl Assistant {
             }
         }
         let mut t = ai::Usage::default();
+        if let Some(service) = &self.openai {
+            let answer = service.question(system, text, schema, &mut t, archived);
+            let answer = answer.await;
+            self.tally("OpenAI API", t);
+            return Ok((answer?, "OpenAI API"));
+        }
         let o = self
             .api
             .as_ref()

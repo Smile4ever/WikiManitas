@@ -234,10 +234,16 @@ pub async fn run_module(code: &str, title: &str, text: &str) -> Res<Ran> {
     .kill_on_drop(true);
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // no console window
-    let into: String = [code, title, &space(title).to_string(), text]
-        .iter()
-        .map(|x| STANDARD.encode(x) + "\n")
-        .collect();
+    let into: String = [
+        code,
+        title,
+        &space(title).to_string(),
+        text,
+        include_str!("wikifunctions.cs"),
+    ]
+    .iter()
+    .map(|x| STANDARD.encode(x) + "\n")
+    .collect();
     let work = async {
         let mut p = c.spawn().map_err(|e| {
             format!("PowerShell is needed for a module, and cannot be started: {e}")
@@ -294,6 +300,40 @@ pub async fn run_module(code: &str, title: &str, text: &str) -> Res<Ran> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The body of a module, the text of the page, and what comes back.
+    const WIKIFUNCTIONS: &[(&str, &str, &str)] = &[
+        (
+            // Reading: links, comments and other templates in a value; several values at once.
+            r#"Func<string,string> v = p => Tools.GetTemplateParameterValue(ArticleText, p);
+            return string.Join(";", new[]{ v("a"), v("b"), v("c"), v("d"), v("e"), "" + Tools.GetTemplateArgumentCount(ArticleText), "" + Tools.GetTemplateArgumentCount(ArticleText, true), Tools.GetTemplateName(ArticleText) });"#,
+            "{{Foo_bar| a = x [[y|z]] |b={{t|c=no}} e|c <!--k-->=here|<!--d=foo-->e=yes|f=|g}}",
+            "x [[y|z]];{{t|c=no}} e;here;;yes;6;4;Foo bar",
+        ),
+        (
+            r#"var t = Tools.SetTemplateParameterValue(ArticleText, "a", "new"); t = Tools.SetTemplateParameterValue(t, "z", "last");
+            t = Tools.RenameTemplateParameter(t, "b", "B"); return WikiFunctions.Tools.RemoveTemplateParameter(t, "c", false);"#,
+            "{{x| a = old | b = 1 | c = {{y|c=2}} }}",
+            "{{x| a = new | B = 1 | z=last }}",
+        ),
+        (
+            r#"var t = Tools.SetTemplateParameterValue(ArticleText, "c", "3"); return Tools.RemoveTemplateParameter(t, "c");"#,
+            "{{x\n| a = 1\n| b = 2\n}}",
+            "{{x\n| a = 1\n| b = 2\n}}",
+        ),
+        (
+            // Finding a template, with nested ones and a redirect, and only that one.
+            r#"var r = Tools.NestedTemplateRegex("infobox stad,Ibx".Split(',').ToList()); var m = r.Match(ArticleText);
+            return r.Matches(ArticleText).Count + m.Groups[1].Value + "/" + m.Groups[2].Value + "/" + m.Groups[3].Value + WikiFunctions.Parse.Parsers.GetTemplate(ArticleText, "ibx");"#,
+            "{{ Infobox_stad <!--x-->|a={{b|{c}}} }} {{infobox stad2}} {{ibx}} {{Infobox stad|a={b}",
+            "2{{ /Infobox_stad/ <!--x-->|a={{b|{c}}} }}{{ibx}}",
+        ),
+        (
+            r##"return string.Join("#", Tools.SplitToSections(ArticleText)) + Namespace.IsTalk("Overleg:Gent") + Namespace.IsMainSpace("Gent: stad") + Namespace.IsMainSpace(ArticleTitle)
+            + Namespace.IsTalk("User talk:X") + Tools.IsRedirect("#REDIRECT [[Gent]]") + Tools.IsRedirect(ArticleText) + Tools.RemoveDuplicateTemplateParameters("{{x|a=1|a=|b=2|b=2|c=3|c=4}}");"##,
+            "Intro\n== A ==\nx = 1\n=== B ===\ny",
+            "Intro\n#== A ==\nx = 1\n#=== B ===\nyTrueTrueTrueTrueTrueFalse{{x|a=1|b=2|c=3|c=4}}",
+        ),
+    ];
     #[tokio::test]
     async fn runs_a_module() {
         // Elsewhere PowerShell is not always installed.
@@ -315,6 +355,12 @@ mod tests {
             .unwrap()
             .skip
             .is_some());
+        // Functions of AutoWikiBrowser, without AutoWikiBrowser.
+        let calls = |body: &str| format!("{head}Skip = false; Summary = \"\";\n{body}\n}}");
+        for (body, text, expected) in WIKIFUNCTIONS {
+            let r = run_module(&calls(body), "Gent", text).await;
+            assert_eq!(r.map(|r| r.text).as_deref(), Ok(*expected), "{body}");
+        }
         let e = run_module(
             &format!("{head}Skip = false; Summary = \"\";\nreturn ArticleTxt;\n}}"),
             "X",

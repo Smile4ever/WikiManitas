@@ -3,7 +3,7 @@
 AI is never required. Almost everything in WikiManitas works without it. The AI makes proposals; it cannot publish, read files or start programs.
 
 - [Where can you use it?](#where-can-you-use-it)
-- [Choosing between two routes](#choosing-between-two-routes)
+- [Choosing a route](#choosing-a-route)
 - [Choosing a model](#choosing-a-model)
 - [Usage and costs](#usage-and-costs)
 - [Archive links](#archive-links)
@@ -24,7 +24,7 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 
 The AI only starts when you click.
 
-## Choosing between two routes
+## Choosing a route
 
 Set this in "Settings", under "AI".
 
@@ -40,7 +40,11 @@ The app finds the program by itself. If it doesn't, fill in "Path to Claude Code
 
 Make a key at Anthropic and enter it at "Anthropic API key". You pay for what you use. API credit from your Claude subscription works with a key from the linked Console organisation.
 
-**Both:** with "Continue via the API when a limit is reached (paid or from your credit)", the API takes over when Claude Code reaches its limit. This is off by default.
+**"OpenAI API, with the models behind ChatGPT and your own key"**
+
+Make a key at OpenAI and enter it at "OpenAI API key". You pay for what you use. A ChatGPT subscription is not enough: OpenAI charges for the API separately. This route is new and was tested with a simulated service, so check the first answers well.
+
+**Claude Code and the Anthropic API together:** with "Continue via the API when a limit is reached (paid or from your credit)", the API takes over when Claude Code reaches its limit. This is off by default.
 
 ## Choosing a model
 
@@ -50,6 +54,12 @@ Make a key at Anthropic and enter it at "Anthropic API key". You pay for what yo
 | Claude Opus 5.6 | More thorough, uses more |
 | Claude Haiku 5.5 | Fastest and cheapest |
 | Claude Fable 5.2 | Most capable, uses the most |
+| GPT-6.2 Sol | Good balance, recommended |
+| GPT-6.3 Astra | Most capable, uses the most |
+| GPT-6.1 Terra | Cheaper |
+| GPT-6 Luna | Fastest and cheapest |
+
+You see the GPT models when you choose OpenAI, and the Claude models otherwise.
 
 With "Another model" you enter a name yourself.
 
@@ -64,7 +74,7 @@ Set a limit:
 
 Zero means no limit. The app checks after each page or sentence, so the last one can go slightly over. When the limit is reached, the round stops. What is finished stays.
 
-If you choose a model from the list, the app fills in the price per million tokens. For another model you do that yourself; without a price, the limit in dollars cannot work. Prices can change, so compare them now and then with Anthropic's price page. Claude Code reports an amount itself. With a subscription, that is a converted value, not a bill.
+If you choose a model from the list, the app fills in the price per million tokens. For another model you do that yourself; without a price, the limit in dollars cannot work. Prices can change, so compare them now and then with the price page of Anthropic or OpenAI. Claude Code reports an amount itself. With a subscription, that is a converted value, not a bill.
 
 To keep usage low:
 

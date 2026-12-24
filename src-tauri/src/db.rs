@@ -47,6 +47,8 @@ pub struct Settings {
     pub other: Option<WikiChoice>,
     /// Look on GitHub once a day for a newer version.
     pub updates: bool,
+    /// Download a newer version, and install it when the app closes.
+    pub auto_update: bool,
     pub testmode: bool,
     /// Minimum number of seconds between two saved edits.
     pub pause: u64,
@@ -68,7 +70,7 @@ pub struct Settings {
     pub max_tokens: u64,
     pub max_cost: f64,
     pub ai_learn: bool,
-    /// "claude_code" or "api"
+    /// "claude_code", "api" (of Anthropic) or "openai"
     pub ai_route: String,
     pub claude_path: String,
     /// Continue with the paid API when a limit is reached.
@@ -99,6 +101,7 @@ impl Default for Settings {
             wikis: vec![],
             other: None,
             updates: true,
+            auto_update: true,
             testmode: true,
             pause: 5,
             stopswitch: true,

@@ -1,6 +1,6 @@
 # Glossary
 
-**API.** The entrance that Wikipedia has for programs. For AI: paying Anthropic directly for what you use, with a key.
+**API.** The entrance that Wikipedia has for programs. For AI: paying Anthropic or OpenAI directly for what you use, with a key.
 
 **Archive link, archived version.** A saved copy of a web page, here always from the Internet Archive's Wayback Machine.
 

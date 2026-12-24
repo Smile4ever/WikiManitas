@@ -100,6 +100,7 @@ Vindt de bron meer dan je maximum, dan klopt zo'n vergelijking niet. De app zegt
 | "Zoekopdracht op Quarry" | [zie hieronder](#quarry) |
 | "Databasedump" | [zie hieronder](#databasedump) |
 | "Links op een webpagina" | titels van een willekeurige webpagina, bijvoorbeeld van een hulpmiddel. Met een patroon haal je er iets anders uit: de eerste groep tussen haakjes is de titel |
+| "Google, Bing of DuckDuckGo" | pagina's die een zoekmachine op deze wiki vindt. Klik op "Zoekopdracht openen": de resultaten komen in een apart venster. Klik daarna op "Pagina's uit het venster toevoegen". Ga daar voor meer resultaten naar de volgende pagina en voeg opnieuw toe. Niet op Android |
 
 ## Titels plakken of uit een bestand halen
 

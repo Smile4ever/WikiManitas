@@ -5,13 +5,15 @@ try { [Console]::OutputEncoding = $utf } catch {}
 function Read-Part { $utf.GetString([Convert]::FromBase64String([Console]::In.ReadLine())) }
 function Stop-With($why) { [Console]::Error.WriteLine($why); exit 1 }
 $code = Read-Part; $title = Read-Part; $space = [int](Read-Part); $text = Read-Part
+# Our own version of the functions of AutoWikiBrowser that modules use most, in C#.
+$helper = Read-Part
 $vb = $code -match '(?im)^\s*Public\s+Function\s+ProcessArticle'
 $refs = @([regex]::Matches($code, "(?m)^\s*(?://|')\s*reference:\s*(\S[^\r\n]*?)\s*$") | ForEach-Object { $_.Groups[1].Value })
 $names = 'System', 'System.Collections.Generic', 'System.Linq', 'System.Text', 'System.Text.RegularExpressions'
-if ($refs -match 'WikiFunctions\.dll$') { $names += 'WikiFunctions' }
+if ($refs -match 'WikiFunctions\.dll$') { $names += 'WikiFunctions'; $helper = '' } elseif ($vb) { $helper = '' } else { $names += 'WikiFunctions', 'WikiFunctions.Parse' }
 # On one line, so that the line numbers in an error are those of the module.
 if ($vb) { $source = (($names | ForEach-Object { "Imports $_" }) -join "`n") + "`nPublic Class CustomModule`n" + $code + "`nEnd Class"; $before = $names.Count + 1 }
-else { $source = (($names | ForEach-Object { "using $_;" }) -join ' ') + ' public class CustomModule { ' + $code + "`n}"; $before = 0 }
+else { $source = (($names | ForEach-Object { "using $_;" }) -join ' ') + ' public class CustomModule { ' + $code + "`n}`n" + $helper; $before = 0 }
 $more = @{}
 if ($PSVersionTable.PSVersion.Major -lt 6) { $more.ReferencedAssemblies = @('System.Core') + $refs } elseif ($refs) { $more.ReferencedAssemblies = $refs }
 $wrong = @()

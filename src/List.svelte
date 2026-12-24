@@ -18,10 +18,10 @@
     ['title_search', 'Titles containing', 'Word in the title'], ['all', 'All pages', ''], ['all_redirects', 'All redirects', ''], ['protected', 'Protected pages', ''], ['disambiguation', 'Disambiguation pages', ''], ['without_langlinks', 'Pages without links to other languages', ''],
     ['property', 'Pages with a property', 'For example noindex'], ['here_redirects', 'Links to a page, also through redirects', 'Page title'], ['links_red', 'Red links on a page', 'Page title'], ['links_blue', 'Links on a page that exist', 'Page title'],
     ['page_categories', 'Categories of a page', 'Page title'], ['page_visible', 'Categories of a page, without hidden ones', 'Page title'], ['page_hidden', 'Hidden categories of a page', 'Page title'], ['page_files', 'Files on a page', 'Page title'], ['page_templates', 'Templates on a page', 'Page title'],
-    ['users', 'Users', ''], ['new_files', 'New files', ''], ['random_redirects', 'Random redirects', ''], ['checkwiki', 'Errors from Check Wikipedia', ''], ['web', 'Links on any web page', ''], ['recent', 'Recent changes', ''], ['dump', 'Database dump', ''],
+    ['users', 'Users', ''], ['new_files', 'New files', ''], ['random_redirects', 'Random redirects', ''], ['checkwiki', 'Errors from Check Wikipedia', ''], ['web', 'Links on any web page', ''], ['websearch', 'Google, Bing or DuckDuckGo', ''], ['recent', 'Recent changes', ''], ['dump', 'Database dump', ''],
   ];
   const GROUPS = [['By subject or title', ['category', 'search', 'title_search', 'prefix', 'random', 'all', 'without_langlinks', 'disambiguation', 'property']], ['By links and use', ['template', 'whatlinkshere', 'here_redirects', 'redirects', 'fileusage', 'external_links']], ['What is on a page', ['links', 'links_red', 'links_blue', 'page_categories', 'page_visible', 'page_hidden', 'page_files', 'page_templates']],
-    ['Lists and edits', ['problemlist', 'special', 'watchlist', 'contributions', 'updated', 'recent', 'protected', 'all_redirects', 'random_redirects', 'new_files', 'users', 'checkwiki']], ['Queries and files', ['wikidata', 'quarry', 'dump', 'web']]];
+    ['Lists and edits', ['problemlist', 'special', 'watchlist', 'contributions', 'updated', 'recent', 'protected', 'all_redirects', 'random_redirects', 'new_files', 'users', 'checkwiki']], ['Queries and files', ['wikidata', 'quarry', 'dump', 'web', 'websearch']]];
   const SPACES = [[0, 'Articles'], [1, 'Talk'], [2, 'Users'], [4, 'Wikipedia'], [6, 'Files'], [10, 'Templates'], [12, 'Help'], [14, 'Categories'], [100, 'Portals'], [828, 'Modules']];
   const SPECIAL = [['Lonelypages', 'Orphaned pages'], ['Uncategorizedpages', 'Pages without category'], ['Deadendpages', 'Pages without links'], ['DoubleRedirects', 'Double redirects'], ['BrokenRedirects', 'Broken redirects'], ['Shortpages', 'Short pages'], ['Ancientpages', 'Pages not edited for a long time'], ['Longpages', 'Long pages'], ['Fewestrevisions', 'Pages with few edits'], ['Withoutinterwiki', 'Pages without links to other languages'],
     ['Wantedcategories', 'Wanted categories'], ['Wantedtemplates', 'Wanted templates'], ['Wantedfiles', 'Wanted files'], ['Unusedcategories', 'Unused categories'], ['Unusedtemplates', 'Unused templates'], ['Unusedimages', 'Unused files'],
@@ -74,7 +74,9 @@
   const SEVERAL = ['category', 'template', 'whatlinkshere', 'links', 'redirects', 'fileusage', 'contributions', 'prefix', 'title_search', 'here_redirects', 'links_red', 'links_blue', 'page_categories', 'page_visible', 'page_hidden', 'page_files', 'page_templates'];
   async function one(cmd, t) { if ((await call(cmd, { id: t.id })) !== undefined) reload(); }
   async function talk(to) { if (await runCommand('list_talk', { id: task.id, talk: to })) reload(); }
-  const spaced = $derived(!['problemlist', 'wikidata', 'quarry'].includes(v.kind));
+  const spaced = $derived(!['problemlist', 'wikidata', 'quarry', 'websearch'].includes(v.kind));
+  let engine = $state('duckduckgo'), words = $state('');
+  async function takeResults() { if (await runCommand('websearch_take', { id: task.id })) reload(words.trim() || source[1]); }
   let which = $state('spaces');
   const choosing = async (preserve) => { if (await runCommand('list_choose', { id: task.id, what: which, spaces: spacesNow, preserve })) reload(); };
   let format = $state('list');
@@ -88,7 +90,7 @@
 <div class="columns">
   <div>
     <h2>Get pages</h2>
-      <label>Source<select bind:value={v.kind}>{#each GROUPS as [group, kinds]}<optgroup label={group}>{#each kinds.filter((k) => !PHONE || k !== 'dump') as k}<option value={k}>{SOURCES.find((x) => x[0] === k)[1]}</option>{/each}</optgroup>{/each}</select></label>
+      <label>Source<select bind:value={v.kind}>{#each GROUPS as [group, kinds]}<optgroup label={group}>{#each kinds.filter((k) => !PHONE || !['dump', 'websearch'].includes(k)) as k}<option value={k}>{SOURCES.find((x) => x[0] === k)[1]}</option>{/each}</optgroup>{/each}</select></label>
       {#if spaced}<fieldset><legend>Namespaces</legend>
         {#each SPACES as [n, name]}<label class="checkrow"><input type="checkbox" value={n} bind:group={v.spaces} /> {name}</label>{/each}
         <label class="checkrow"><input type="checkbox" bind:checked={talkToo} /> Also their talk pages</label>
@@ -106,7 +108,14 @@
         <p class="muted">Applies to pages you published in this task. You get a proposal that you still approve yourself.</p>
       {/if}
     {:else if v.kind === 'quarry'}<Quarry {task} {start} ready={() => reload(source[1])} />
-    {:else if v.kind === 'dump'}<Dump task={task.id} spaces={spacesNow} {edits} {stored} ready={() => reload(source[1])} />{:else}
+    {:else if v.kind === 'dump'}<Dump task={task.id} spaces={spacesNow} {edits} {stored} ready={() => reload(source[1])} />
+    {:else if v.kind === 'websearch'}
+      <form onsubmit={(e) => { e.preventDefault(); runCommand('websearch_open', { id: task.id, engine, words }); }}>
+        <label>Search engine<select bind:value={engine}><option value="duckduckgo">DuckDuckGo</option><option value="google">Google</option><option value="bing">Bing</option></select></label>
+        <label>Search for<input bind:value={words} required /></label>
+        <p class="row"><button class="main" disabled={shared.busy}>Open the search</button><button type="button" disabled={shared.busy} onclick={takeResults}>Add the pages from the window</button></p>
+        <p class="muted">The app searches on this wiki only, in a separate window. For more results, go to the next page there and add the pages again.</p>
+      </form>{:else}
     <form onsubmit={make}>
       {#if v.kind === 'special'}<label>List<select bind:value={special}>{#each SPECIAL as [k, n]}<option value={k}>{n}</option>{/each}</select></label>{/if}
       {#if v.kind === 'wikidata'}<label>Conditions or SPARQL<textarea rows="3" class="mono" bind:value={v.value} placeholder="P31=Q5; P27=Q31; P18=" required></textarea></label>

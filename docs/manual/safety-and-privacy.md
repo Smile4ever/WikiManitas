@@ -72,8 +72,9 @@ The app has no server of its own and collects no statistics. It talks to these s
 | Check Wikipedia, a web page as a source for a list | when you choose that source | the address you request |
 | websites used as sources | for dead links, reading sources, checking quotations | the app visits the page, as a browser would |
 | Internet Archive | for dead links and archive links | the address of the source. Keys only when saving a new copy |
-| GitHub | once a day, if turned on | nothing about you. The app reads the number of the newest version |
-| Anthropic | only if you use AI | see below |
+| GitHub | once a day, if turned on | nothing about you. The app reads the number of the newest version, and downloads it if that is turned on |
+| Google, Bing or DuckDuckGo | when you make a list with it | what you search for. The search opens in a window of the app, with the terms of that search engine |
+| Anthropic or OpenAI, whichever you chose | only if you use AI | see below |
 
 As with all internet traffic, every service sees your IP address.
 
@@ -89,7 +90,7 @@ As with all internet traffic, every service sees your IP address.
 | Assessing articles | title and wikitext |
 | Outdated sentences | title, paragraph and sentence |
 
-With Claude Code this goes through the program on your computer, with the API directly. In both cases it ends up at Anthropic, and their terms apply. Do not put private information in an instruction.
+With Claude Code this goes through the program on your computer, with the API directly. It ends up at Anthropic, or at OpenAI if you chose that, and their terms apply. The app asks OpenAI not to keep the conversation (`store: false`). Do not put private information in an instruction.
 
 ## What is public?
 

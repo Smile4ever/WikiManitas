@@ -161,8 +161,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
       - run: npm ci
-      # On macOS one app for both Apple silicon and Intel.
-      - run: npm run tauri build -- ${{ runner.os == 'macOS' && '--target universal-apple-darwin' || '' }}
+      # On macOS one app for both Apple silicon and Intel. With the key of the project, the packages are also signed,
+      # so that the app can install them by itself. Only main gets the key.
+      - name: Build the packages
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.UPDATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.UPDATE_KEY_PASSWORD || '' }}
+        run: |
+          args=(${{ runner.os == 'macOS' && '--target universal-apple-darwin' || '' }})
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            args+=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
+          else
+            unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+          fi
+          npx tauri build "${args[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: WikiManitas-${{ runner.os }}
@@ -172,6 +185,8 @@ jobs:
             src-tauri/target/release/bundle/appimage/*.AppImage
             src-tauri/target/release/bundle/deb/*.deb
             src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/**/*.sig
+            src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz*
           if-no-files-found: error
 
   # One APK for phones and tablets with an ARM processor, which is nearly all of them.
@@ -273,6 +288,13 @@ jobs:
         run: |
           # The packages arrive in folders; on the release page they stand next to each other.
           find packages -mindepth 2 -type f -exec mv -t packages {} +
+          # What the app reads to install a new version. Without signatures people download it themselves.
+          if ls packages/*.sig > /dev/null 2>&1; then
+            node .github/latest.mjs "$V" packages "https://github.com/$GITHUB_REPOSITORY/releases/download/$V"
+            rm packages/*.sig
+          else
+            echo "::warning::No secret UPDATE_KEY: the app cannot install this version by itself"
+          fi
           (cd packages && find . -type f -printf '%P\n' | sort | xargs -d '\n' sha256sum) > SHA256SUMS
           mapfile -t files < <(find packages -type f; echo SHA256SUMS)
           printf '%s\n' "${files[@]}"

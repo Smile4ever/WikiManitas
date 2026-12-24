@@ -23,6 +23,13 @@
       "csp": "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; media-src https://upload.wikimedia.org; img-src 'self' data: https://wikimedia.org https://*.wikimedia.org https://*.wikipedia.org"
     }
   },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/Smile4ever/WikiManitas/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ2NzNDQkI2RjVFQUJDN0EKUldSNnZPcjF0c3R6MXE2d1J2UUV6MEdGT2RBUnA2SGN4V3hNNXdzb01LZElXTURIbCtsUStIdlYK",
+      "requireSignedVersion": true
+    }
+  },
   "bundle": {
     "active": true,
     "targets": [

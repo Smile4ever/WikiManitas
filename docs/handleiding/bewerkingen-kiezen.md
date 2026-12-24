@@ -208,7 +208,7 @@ Programma: `python`. Argumenten: `"C:\scripts\bewerk.py" "%%title%%"`.
 Heb je een module in C# of Visual Basic, plak de code dan in "Module voor AutoWikiBrowser (C# of Visual Basic)" en vink "Deze module op elke pagina uitvoeren" aan.
 
 - Een fout in de code zie je met "Uitproberen", met het regelnummer.
-- Gebruikt de module functies van AWB zelf (WikiFunctions), zet dan bovenaan een regel met de plaats van dat bestand, zoals `// reference: C:\AWB\WikiFunctions.dll`.
+- Een C#-module kan de meest gebruikte functies van AWB zelf (WikiFunctions) gebruiken. Voor andere, en voor Visual Basic, zet je bovenaan een regel met de plaats van dat bestand, zoals `// reference: C:\AWB\WikiFunctions.dll`. Zie [Modules](overstappen-van-autowikibrowser.md#modules).
 - Reken op ongeveer een seconde extra per pagina.
 - Op Windows werkt dit meteen. Op macOS en Linux moet PowerShell geïnstalleerd zijn.
 

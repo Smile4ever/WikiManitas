@@ -6,6 +6,8 @@ If you know AutoWikiBrowser (AWB), you will soon feel at home here. You can brin
 - [What comes along?](#what-comes-along)
 - [Where do I find...?](#where-do-i-find)
 - [What works differently?](#what-works-differently)
+- [Modules](#modules)
+- [Plug-ins](#plug-ins)
 - [What is missing?](#what-is-missing)
 
 ## Importing your settings
@@ -54,6 +56,7 @@ The last two are there for your safety. A file from somebody else should not be 
 | RegExTypoFix | "Spelling list" |
 | Alerts | "Check text" |
 | Regex tester | "Try out rules" |
+| Google search | the source "Google, Bing or DuckDuckGo" |
 | Database scanner | the source "Database dump" |
 | External processing | "Program" |
 | Custom module | "Module for AutoWikiBrowser (C# or Visual Basic)" |
@@ -70,10 +73,45 @@ The last two are there for your safety. A file from somebody else should not be 
 - **Saving automatically** can't be combined with an AI instruction.
 - **Pages with only minor or cosmetic changes** are skipped by default.
 
+## Modules
+
+Most modules work the way they are. We read 49 modules that people published for AWB, and compared what they use with what the app offers. We did not run them: a module can do anything on your computer, and these were written by others.
+
+| What the module uses | Example | Works here? |
+|---|---|---|
+| only the text, with ordinary .NET functions | nearly half of what we read | yes |
+| common functions of AWB (listed below) | scripts that rename or fill in template parameters | yes, in C# |
+| other functions of AWB, such as its general fixes | "Customised General Fixes" | with a line `// reference: C:\AWB\WikiFunctions.dll` at the top, and AWB on your computer |
+| files, programs or the internet | modules that read a list from a file | yes, but read carefully what it does |
+| a window or message of its own | `MessageBox.Show` | with a line `// reference: System.Windows.Forms.dll`; the window can stop the work |
+| the window of AWB (`awb`) | none that we read | no |
+
+These functions of AWB are built in, for C#:
+
+- `Tools`: `GetTemplateParameterValue`, `GetTemplateParametersValues`, `SetTemplateParameterValue`, `UpdateTemplateParameterValue`, `AppendParameterToTemplate`, `RemoveTemplateParameter`, `RemoveTemplateParameters`, `RemoveDuplicateTemplateParameters`, `RenameTemplateParameter`, `GetTemplateArgumentCount`, `GetTemplateName`, `NestedTemplateRegex`, `FirstLetterCaseInsensitive`, `TurnFirstToUpper`, `TurnFirstToLower`, `IsRedirect`, `SplitToSections`
+- `Namespace`: `Determine`, `IsMainSpace`, `IsTalk`, `IsUserSpace`. They know the English and Dutch names.
+- `Parsers`: `GetTemplate`
+
+They were written again for this app, so in rare cases the result can differ from AWB. Always try a module with "Try out" first. If you do have AWB, the `// reference:` line makes the module use the real ones.
+
+## Plug-ins
+
+A plug-in is built into the window of AWB, so it can't run in another app. Use this instead:
+
+| Plug-in | Here |
+|---|---|
+| CFD, IFD | "Categories" and "Files" in "2. Edits" |
+| Delinker | [Link maintenance](link-maintenance.md), or a rule |
+| TheTemplator | the template steps in "2. Edits" |
+| CSVLoader | paste the titles, or open a text file |
+| NoLimits | not needed: lists have no limit for bots only |
+| Bing, Yahoo | the source "Google, Bing or DuckDuckGo" |
+| Fronds | import the list of rules |
+| Kingbotk | not available. It fills in the templates of WikiProjects on the English Wikipedia; a module or program of your own can do that |
+
 ## What is missing?
 
-- AWB plug-ins.
+- AWB plug-ins themselves.
 - Fixes for templates that only the English Wikipedia has.
-- Searching with Google.
 
 The full comparison is in [features.md](../features.md#compared-with-autowikibrowser).

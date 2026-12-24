@@ -276,3 +276,11 @@ The backup of {0} is back. The damaged file is kept: {1}
 Test mode was changed during the work.
 Check Wikipedia only has lists for Wikipedia.
 Another program is using the database, for example a second window of WikiManitas. Close it and try again.
+First enter your OpenAI API key in Settings.
+The search is open in a separate window. Add the pages from there.
+Search first: the window with the results is not open.
+The window with the results does not answer. Search again.
+There are no links to pages on {0} in the window.
+The new version could not be downloaded: {0}
+WikiManitas is open more than once. Close the other windows first.
+The new version could not be installed: {0}

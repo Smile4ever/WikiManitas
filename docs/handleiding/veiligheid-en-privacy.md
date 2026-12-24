@@ -70,8 +70,9 @@ De app heeft geen eigen server en verzamelt geen statistieken. Ze praat met deze
 | Check Wikipedia, een webpagina als bron | als je die bron kiest | het adres dat je opvraagt |
 | websites uit bronnen | bij dode links, bronnen lezen, citaten controleren | de app bezoekt die pagina, zoals een browser zou doen |
 | Internet Archive | bij dode links en archieflinks | het adres van de bron. Sleutels alleen bij het opslaan van een nieuwe kopie |
-| GitHub | één keer per dag, als dat aanstaat | niets over jou. De app leest het nummer van de nieuwste versie |
-| Anthropic | alleen als je AI gebruikt | zie hieronder |
+| GitHub | één keer per dag, als dat aanstaat | niets over jou. De app leest het nummer van de nieuwste versie, en downloadt ze als dat aanstaat |
+| Google, Bing of DuckDuckGo | als je er een lijst mee maakt | wat je zoekt. De zoekopdracht opent in een venster van de app, met de voorwaarden van die zoekmachine |
+| Anthropic of OpenAI, wat je koos | alleen als je AI gebruikt | zie hieronder |
 
 Elke dienst ziet, zoals bij elk internetverkeer, je IP-adres.
 
@@ -87,7 +88,7 @@ Elke dienst ziet, zoals bij elk internetverkeer, je IP-adres.
 | Artikelen beoordelen | titel en wikitekst |
 | Verouderde zinnen | titel, alinea en zin |
 
-Met Claude Code gaat dat via het programma op je computer, met de API rechtstreeks. In beide gevallen komt het bij Anthropic terecht, en gelden hun voorwaarden. Zet geen privégegevens in een opdracht.
+Met Claude Code gaat dat via het programma op je computer, met de API rechtstreeks. Het komt bij Anthropic terecht, of bij OpenAI als je dat koos, en hun voorwaarden gelden. De app vraagt OpenAI om het gesprek niet te bewaren (`store: false`). Zet geen privégegevens in een opdracht.
 
 ## Wat is openbaar?
 

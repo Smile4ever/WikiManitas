@@ -12,7 +12,7 @@ The Android app is the same as the one for the computer, with the same parts. It
 
 | Part | On Android |
 |---|---|
-| AI | only with your own Anthropic API key. Claude Code does not exist for Android |
+| AI | only with your own API key, from Anthropic or OpenAI. Claude Code does not exist for Android |
 | Programs and modules in a task | do not work |
 | Database dump | not available: those files are too large |
 | IABot and Quarry | open in your browser. For a new query, the SQL is on your clipboard: paste it into Quarry |

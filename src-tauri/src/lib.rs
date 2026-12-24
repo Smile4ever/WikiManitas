@@ -33,6 +33,7 @@ pub mod wikidata;
 pub mod ai;
 pub mod assistant;
 pub mod claude_code;
+pub mod openai;
 pub mod risk;
 
 // Bot edits: tasks, rules and lists
@@ -47,6 +48,7 @@ pub mod rules;
 pub mod templatehelp;
 pub mod templates;
 pub mod tidy;
+pub mod websearch;
 pub mod workbench;
 
 // The other screens
@@ -78,7 +80,10 @@ type Res<T> = Result<T, String>;
 /// Starts the app: opens the database, and says which functions the interface may call.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         // The main window only ever shows the app itself; a website opens in the browser. IABot and Quarry have a window of their own.
@@ -117,6 +122,8 @@ pub fn run() {
                 iabot: Default::default(),
                 quarry: Default::default(),
             });
+            app.manage(update::Updates::default());
+            update::started(app.handle());
             power::watch(app.handle().clone());
             backup::watch(app.handle().clone());
             Ok(())
@@ -149,6 +156,7 @@ pub fn run() {
             state::stopswitch_reset,
             update::app_version,
             update::update_check,
+            update::update_install,
             // Wikipedia, Wikidata and other services
             accounts::account_browser,
             accounts::account_check,
@@ -195,6 +203,8 @@ pub fn run() {
             templatehelp::template_info,
             templatehelp::template_spot,
             templatehelp::title_find,
+            websearch::websearch_open,
+            websearch::websearch_take,
             workbench::approve::page_approve,
             workbench::compute::example,
             workbench::compute::page_text,
@@ -309,6 +319,12 @@ pub fn run() {
             vandal::vandal_user,
             vandal::vandal_view,
         ])
-        .run(tauri::generate_context!())
-        .expect("WikiManitas could not start");
+        .build(tauri::generate_context!())
+        .expect("WikiManitas could not start")
+        .run(|_app, _event| {
+            #[cfg(desktop)]
+            if let tauri::RunEvent::Exit = _event {
+                update::install::at_exit(_app);
+            }
+        });
 }

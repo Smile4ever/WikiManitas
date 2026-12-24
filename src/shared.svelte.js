@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { tm } from './i18n.js';
 // Shared state of the window: one running task, one status line.
-export const shared = $state({ busy: false, stopped: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, accounts: [], logins: {} });
+export const shared = $state({ busy: false, stopped: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {} });
 export function say(text, error = false) { shared.text = tm(String(text)); shared.error = error; }
 export async function loadInst() { shared.inst = await invoke('settings'); }
 /** Tries to log in, and remembers per account: 'ok', 'busy' or what went wrong. */
@@ -50,6 +50,10 @@ export async function saving(cmd, page, args = {}) {
 /** Short command: errors go to the status line. */
 export async function call(cmd, args = {}) {
   try { return await invoke(cmd, args); } catch (e) { say(e, true); return undefined; }
+}
+/** Is there a new version? `now` also asks when you switched off the daily look, and passes on what went wrong. */
+export async function checkUpdate(now = false) {
+  try { shared.update = await invoke('update_check', { now }); } catch (e) { if (now) throw e; }
 }
 /** Digit key regardless of the layout: on azerty, Ctrl+1 otherwise gives another character. */
 export const digit = (e) => Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1] ?? 0);

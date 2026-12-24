@@ -210,7 +210,7 @@ Program: `python`. Arguments: `"C:\scripts\edit.py" "%%title%%"`.
 If you have a module in C# or Visual Basic, paste the code in "Module for AutoWikiBrowser (C# or Visual Basic)" and tick "Run this module on every page".
 
 - "Try out" shows mistakes in the code, with the line number.
-- If the module uses functions of AWB itself (WikiFunctions), start with a line that says where that file is, such as `// reference: C:\AWB\WikiFunctions.dll`.
+- A C# module can use the most common functions of AWB itself (WikiFunctions). For other ones, and for Visual Basic, start with a line that says where that file is, such as `// reference: C:\AWB\WikiFunctions.dll`. See [Modules](coming-from-autowikibrowser.md#modules).
 - Expect about one extra second per page.
 - On Windows this works right away. On macOS and Linux, PowerShell has to be installed.
 

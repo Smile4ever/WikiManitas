@@ -5,7 +5,7 @@ WINDOWS = sys.platform == "win32"; SHOTS = os.environ.get("SHOTS")
 if WINDOWS and not os.environ.get("APP_BIN"): APP += ".exe"
 DATA = os.path.join(tempfile.gettempdir() if WINDOWS else "/tmp", "wikimanitas-e2e"); ROUND = 0
 sys.stdout.reconfigure(encoding="utf-8")
-env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_RELEASES": "http://127.0.0.1:8099/release", "WIKIMANITAS_WIKIDATA": "http://127.0.0.1:8099/wd", "WIKIMANITAS_QUARRY": "http://127.0.0.1:8099", "WIKIMANITAS_COMMONS": "http://127.0.0.1:8099/w/api.php", "WIKIMANITAS_IABOT": "http://127.0.0.1:8099/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
+env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_RELEASES": "http://127.0.0.1:8099/release", "WIKIMANITAS_SEARCH": "http://127.0.0.1:8099/zoek", "WIKIMANITAS_UPDATE_KEY": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI5QTdDNkFGNjVGNEY1RTEKUldUaDlmUmxyOGFudWRyckpDVHd0U0laNXQ3TUlKZTZkMHV1aWhneTBha2xVbEUvOTkyTUlWTUUK", "WIKIMANITAS_WIKIDATA": "http://127.0.0.1:8099/wd", "WIKIMANITAS_QUARRY": "http://127.0.0.1:8099", "WIKIMANITAS_COMMONS": "http://127.0.0.1:8099/w/api.php", "WIKIMANITAS_IABOT": "http://127.0.0.1:8099/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_OPENAI_KEY": "openai-secret", "WIKIMANITAS_OPENAI": "http://127.0.0.1:8099", "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
        "ANTHROPIC_BASE_URL": "http://127.0.0.1:8099", "WIKIMANITAS_ARCHIVE": "http://127.0.0.1:8099/archief", "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
        "WEBKIT_DISABLE_COMPOSITING_MODE": "1", "LIBGL_ALWAYS_SOFTWARE": "1", "APP_BIN": APP, "PYTHONUTF8": "1", "XDG_DOWNLOAD_DIR": DATA}
 op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -174,6 +174,7 @@ def parity():
     source("page_hidden", Hidden="Gent"); a.text("1 pages found, 1 new"); assert "Categorie:Verborgen" in titles()
     a.fill("Also their talk pages", True); source("all_redirects"); a.text("2 pages found, 1 new"); assert "Overleg:Gent" in titles(); a.fill("Also their talk pages", False)
     source("web", Address="http://127.0.0.1:8099/tabel", Pattern="<td>(.*?)</td>"); a.text("2 pages found, 0 new")
+    a.js("const s=document.querySelector('select');s.value='websearch';s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.3); a.fill("Search for", "mooiste stad"); a.click("Open the search"); a.text("The search is open in a separate window."); time.sleep(1.5); a.shot("awb-search"); a.click("Add the pages from the window"); a.text("2 pages found, 1 new"); assert "Brugge (stad)" in titles(), titles(); a.js("const s=document.querySelector('select');s.value='web';s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.3)
     a.unfold(); a.js("[...document.querySelectorAll('button')].filter(b=>b.innerText.trim()==='Keep only these').at(-1).click()"); a.text("removed from the list."); assert "Overleg:Gent" not in titles(), titles()
     a.unfold(); a.click("Replace redirects by"); a.text("1 pages replaced in the list."); assert "Omleiding" not in titles() and titles().count("Gent") == 1, titles()
     a.fill("One per line", "Gent\nNieuwstad\nBrugge"); a.js("[...document.querySelectorAll('button')].filter(b=>b.innerText.trim()==='Keep only these')[0].click()"); a.text("3 pages compared"); assert sorted(titles()) == ["Brugge", "Gent", "Nieuwstad"], titles()
@@ -614,6 +615,7 @@ def sentences_all():
     r, h = sentences("b-terugval", True, "the rest went through the API", fallback_api=True); assert 1 <= r.count("claude_code") <= each and {x[1] for x in h} == {"Anthropic API"}
     r, h = sentences("c-limiet", True, "The Claude Code limit has been reached"); assert "api" not in r and {x[0] for x in h} == {"candidate"}
     r, h = sentences("d-api", False, "3 sentences assessed", ai_route="api"); assert "claude_code" not in r
+    r, h = sentences("e-openai", False, "3 sentences assessed, 2 proposals", ai_route="openai", model="gpt-6.2-sol", price_in=2, price_out=10); assert set(r) == {"openai"} and {x[1] for x in h if x[1]} == {"OpenAI API"}, (r, h)
 
 def righttoleft():
     a = App(begin=None, language="ar", testmode=False); a.text("ماذا تريد أن تفعل؟")
@@ -706,6 +708,7 @@ def welcome():
     a.fill("Username", "Jan"); a.fill("App password", "secret"); a.click("Log in"); a.text("Use a bot password")
     a.fill("Username", "Jan@app"); a.fill("App password", "fout"); a.click("Log in"); a.text("Login failed")
     a.fill("App password", "secret"); a.click("Log in"); a.text("Logged in"); a.click("Next")
+    a.js("[...document.querySelectorAll('label')].find(l=>l.innerText.includes('OpenAI API, with')).querySelector('input').click()"); a.text("GPT-6.2 Sol"); a.text("A ChatGPT subscription is not enough"); a.shot("w3-openai"); a.js("[...document.querySelectorAll('label')].find(l=>l.innerText.includes('Claude Code on')).querySelector('input').click()"); a.text("Claude Sonnet")
     a.fill("Model", "claude-opus-5-6"); a.shot("w3-ai"); a.click("Next"); a.text("Try first or publish"); a.shot("w4-mode"); a.click("Get started"); a.text("What do you want to do?")
     s = lambda: json.loads(a.db("select value from setting where key='all'")[0][0]); i = s(); print(i)
     assert (i["language"], i["model"], i["price_in"], i["testmode"], i["user"], i["mainuser"]) == ("en", "claude-opus-5-6", 4, True, "Jan@app", "Jan@app")
@@ -758,11 +761,21 @@ def dark():
     http("POST", a.u + "/window/rect", {"width": 760, "height": 560}); time.sleep(.6); a.tab("Vandalism"); a.text("HAHA"); a.shot("d4-smal"); a.close(); del env["GTK_THEME"]
 
 def updates():
-    """Tells about a newer version once a day, and not at all when that is switched off."""
-    a = App(begin=None); a.text("What do you want to do?"); time.sleep(1); assert "is available" not in a.js("return document.body.innerText")
-    http("GET", "http://127.0.0.1:8099/new_release"); a.click("Settings"); a.click("About WikiManitas"); a.text("Version "); a.click("Check now"); a.text("Version 9.9.9 is available."); a.shot("y1-about")
-    a.newtab("Log"); a.js("document.querySelector('.plus').click()"); a.text("Version 9.9.9 of WikiManitas is available."); a.shot("y2-start"); a.close()
-    a = App(begin=None, updates=False); a.text("What do you want to do?"); http("GET", "http://127.0.0.1:8099/new_release"); a.newtab("Log"); a.js("document.querySelector('.plus').click()"); time.sleep(1); assert "is available" not in a.js("return document.body.innerText"); a.close()
+    """Downloads a newer version and installs it when the app closes, or at once. Never one with a wrong signature."""
+    body = lambda: a.js("return document.body.innerText"); start = "What do you want to do?"
+    def about(): a.click("Settings"); a.click("About WikiManitas"); a.click("Check now")
+    tried = lambda: a.db("select value from setting where key='update_tried'")
+    a = App(begin=None); a.text(start); time.sleep(1); assert "is available" not in body() and "9.9.9" not in body()
+    http("GET", "http://127.0.0.1:8099/new_release"); about(); a.text("Version 9.9.9 is ready. It is installed when you close the app."); a.shot("y1-about")
+    a.newtab("Log"); a.js("document.querySelector('.plus').click()"); a.text("Version 9.9.9 is ready."); a.shot("y2-start")
+    assert not tried(); a.click("Restart now"); a.wait("!document.body.innerText.includes('is ready')||document.body.innerText.includes('Restart now')", "installed"); time.sleep(2); assert tried(), body()
+    a.close()
+    # by hand, and not by itself again after an attempt that did not work
+    a = App(begin=None, auto_update=False); a.text(start); http("GET", "http://127.0.0.1:8099/new_release"); about(); a.text("Version 9.9.9 of WikiManitas is available."); time.sleep(1); assert "is ready" not in body() and not tried()
+    a.click("Install now"); time.sleep(3); assert tried(); a.click("Check now"); a.text("Installing it did not work last time."); a.shot("y4-again"); a.close()
+    # changed on the way
+    a = App(begin=None, auto_update=False); a.text(start); http("GET", "http://127.0.0.1:8099/damaged_release"); about(); a.click("Install now"); a.text("The new version could not be downloaded"); time.sleep(.5); assert not tried(); a.shot("y5-damaged"); a.close()
+    a = App(begin=None, updates=False); a.text(start); http("GET", "http://127.0.0.1:8099/new_release"); a.newtab("Log"); a.js("document.querySelector('.plus').click()"); time.sleep(1); assert "9.9.9" not in body(); a.close()
 
 def merging():
     """Somebody edits the page in another place: both edits end up in the text, and nothing is lost."""

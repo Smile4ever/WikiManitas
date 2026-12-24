@@ -7,11 +7,19 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Added
 
+- New versions install themselves: the app downloads one in the background and installs it when you close the app, or right away with "Restart now". Only a version signed with the key of the project is accepted. For Windows, macOS and the AppImage for Linux; you can turn it off. Version 0.14.0 itself you still download by hand.
+- AI through the API of OpenAI, with the models behind ChatGPT and your own key.
+- Make a list with Google, Bing or DuckDuckGo.
+- C# modules for AutoWikiBrowser can use the most common functions of AWB itself, without AWB. [Which modules work](docs/manual/coming-from-autowikibrowser.md#modules).
 - The interface in Japanese and Italian.
 
 ### Fixed
 
 - The line under the name on the start screen is translated too.
+
+### Under the hood
+
+- The Rust code is split into smaller files with clearer names. [docs/architecture.md](docs/architecture.md) explains how it fits together.
 
 ## 0.13.1 (2026-12-24)
 

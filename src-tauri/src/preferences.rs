@@ -29,8 +29,9 @@ pub(crate) fn tabs_save(state: State<AppState>, tabs: String) -> Res<()> {
 
 // Secrets are in the keychain of the operating system, never in the database.
 // Those of the Wikipedia accounts are in accounts.rs.
-pub(crate) const SECRETS: [(&str, &str); 3] = [
+pub(crate) const SECRETS: [(&str, &str); 4] = [
     ("anthropic", "WIKIMANITAS_API_KEY"),
+    ("openai", "WIKIMANITAS_OPENAI_KEY"),
     ("archive_access", "WIKIMANITAS_ARCHIVE_ACCESS"),
     ("archive_secret", "WIKIMANITAS_ARCHIVE_SECRET"),
 ];
@@ -98,10 +99,9 @@ pub(crate) fn save_settings(
     updated.categories.retain(|c| !c.trim().is_empty());
     updated.words.retain(|c| !c.trim().is_empty());
     // Claude Code does not exist for Android.
-    if cfg!(mobile) {
-        updated.ai_route = "api".into();
-    } else if updated.ai_route != "api" {
-        updated.ai_route = "claude_code".into();
+    let fallback_route = if cfg!(mobile) { "api" } else { "claude_code" };
+    if !["api", "openai"].contains(&updated.ai_route.as_str()) {
+        updated.ai_route = fallback_route.into();
     }
     let fallback = updated.host();
     updated

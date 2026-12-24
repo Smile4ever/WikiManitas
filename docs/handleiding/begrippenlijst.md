@@ -2,7 +2,7 @@
 
 **Afkeuren.** Een voorstel weigeren. Er verandert niets op de wiki.
 
-**API.** De ingang die Wikipedia voor programma's heeft. Bij AI: rechtstreeks betalen per gebruik bij Anthropic, met een sleutel.
+**API.** De ingang die Wikipedia voor programma's heeft. Bij AI: rechtstreeks betalen per gebruik bij Anthropic of OpenAI, met een sleutel.
 
 **Archieflink, archiefversie.** Een bewaarde kopie van een webpagina, hier altijd uit de Wayback Machine van het Internet Archive.
 

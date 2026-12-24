@@ -114,9 +114,13 @@ Read more in [Bot edits](bot-edits.md).
 
 ## New versions
 
-Once a day the app looks on GitHub for a newer version. If there is one, the start screen says so, with the button "View it on GitHub". The app does not download or install anything itself: you do that the same way as the first time. Your tasks and drafts stay.
+Once a day the app looks on GitHub for a newer version, and downloads it in the background. The start screen says when it is ready. It is installed when you close the app; with "Restart now" that happens right away. Your tasks and drafts stay.
 
-You can turn this off in "Settings", under "About WikiManitas". There you can also look right away with "Check now".
+- The app only installs a version that is signed with the key of the project. That way nobody can slip in another program.
+- It does not install while another window of WikiManitas is open, or while the computer shuts down. It tries again the next time.
+- This works on Windows, on macOS and with the AppImage for Linux. With a `.deb` or `.rpm` package and on Android, the app only tells you about the new version: use "View it on GitHub" and install it the same way as the first time.
+
+You can turn both parts off in "Settings", under "About WikiManitas". If you only turn off the installing, you get the button "Install now" instead. There you can also look right away with "Check now".
 
 ## What can go wrong?
 

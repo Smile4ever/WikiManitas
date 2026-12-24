@@ -239,6 +239,13 @@ def ai(b):
     if sentence == Z1 and len(b["messages"]) == 1:  # also tests the continuation after a pause
         return {"stop_reason": "pause_turn", "content": [{"type": "text", "text": "Ik zoek."}], "usage": {"input_tokens": 10, "output_tokens": 5}}
     return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "id": "a", "name": "deliver_answer", "input": verdict(sentence)}], "usage": {"input_tokens": 100, "output_tokens": 50}}
+def openai(b, key):
+    """The same question in the words of OpenAI, with a search and reasoning that has to come back."""
+    assert key == "Bearer openai-secret" and b["store"] is False and b["max_tool_calls"] > 0 and "web_search" in [x["type"] for x in b["tools"]] and b["tools"][0]["name"] == "deliver_answer", b
+    t = b["input"][0]["content"]; use = {"input_tokens": 1000, "output_tokens": 500}
+    if len(b["input"]) == 1: return {"status": "completed", "usage": use, "output": [{"type": "reasoning", "id": "r", "summary": [], "encrypted_content": "x"}, {"type": "web_search_call", "id": "w", "status": "completed", "action": {"type": "search", "queries": ["x"]}}, {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Ik zoek."}]}]}
+    assert b["input"][1]["encrypted_content"] == "x", b
+    return {"status": "completed", "usage": use, "output": [{"type": "function_call", "call_id": "c", "name": "deliver_answer", "arguments": json.dumps(verdict(json.loads(t[t.index("{"):])["sentence"]))}]}
 def instruction(t):
     PROMPTS.append(t)
     if "Choose the right titles" in t:
@@ -285,6 +292,9 @@ def verdict(sentence):
     else: o = dict(verdict="outdated", reason="Een recentere pagina noemt een ander aantal.", kind="refresh", new_sentence="Het pakket werd in 2025 door 900 bedrijven gebruikt.", source_url=f"http://127.0.0.1:{P}/bron", source_title="Klanten", source_quote="900 bedrijven gebruiken het pakket in 2025")
     return o
 SYSTEM = []; RELEASE = ["0.0.1"]
+# A package of version 9.9.9, signed with a key that was made for this test and thrown away.
+PACKAGE = "A new version of WikiManitas, only for the test.\n"
+SIGNATURE = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUaDlmUmxyOGFudVRINDk1R3VoTjhhMXZBSndUMXh6VVV6V2FnREZZdzkxR1VJcHNJYWk5cE9OL3ZEYUJ6ZXRRTGZ6bWtvcWRKRktyTmZLeHp4TXVGSmt6eS91L2pSdndvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTIwODkzCWZpbGU6bmV3LmJpbgl2ZXJzaW9uOjkuOS45CkxUYTVQc0FKVHF1d3BFY3VrYU5aS0kzYUFLSFJic1pUSFZiK3JnOWVkL08xWFFMaGdiRC9USGNXbGJqMU1scXQ0U2dhaG1uUVBvVDZJQlNwQUgxbUJBPT0K"
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send(self, o, kind="application/json"):
@@ -331,6 +341,10 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/query/1234/result/latest/1/json": return self.send({"meta": {}, "headers": ["artikelnaam", "jaar"], "rows": [["Gent", 1900]]})
         if u.path == "/release": return self.send({"tag_name": RELEASE[-1]})
         if u.path == "/new_message": MESSAGE.append(1); return self.send({})
+        if u.path == "/release/latest.json": return self.send({"version": RELEASE[-1], "platforms": {"test": {"signature": SIGNATURE, "url": "http://127.0.0.1:8099/release/package"}}})
+        if u.path == "/release/package": return self.send(PACKAGE + ("changed on the way" if "damaged" in RELEASE else ""), "application/octet-stream")
+        if u.path == "/damaged_release": RELEASE[:] = ["damaged", "9.9.9"]; return self.send({})
+        if u.path == "/zoek": return self.send("<title>Results</title><p>" + parse_qs(u.query).get("q", ["?"])[0] + "</p>" + "".join(f'<a href="{h}">x</a> ' for h in ("https://nl.wikipedia.org/wiki/Gent", "https://nl.m.wikipedia.org/wiki/Gent", "/url?q=https%3A%2F%2Fnl.wikipedia.org%2Fwiki%2FBrugge_(stad)&sa=U", "https://nl.wikipedia.org/wiki/Gent#Geschiedenis", "https://example.org/")), "text/html")
         if u.path == "/new_release": RELEASE.append("9.9.9"); return self.send({})
         if u.path == "/iabot-log": return self.send(IAB)
         if u.path == "/iabot-klaar": IABREV["Gent"] = 1; return self.send({})
@@ -377,6 +391,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/v1/messages"): SYSTEM.append(json.dumps(json.loads(b).get("system"), ensure_ascii=False))
         if self.path.startswith("/v1/messages") and json.loads(b).get("stream"): return self.claude_code(json.loads(b))
         if self.path == "/v1/messages": ROUTES.append("api")
+        if self.path == "/v1/responses": ROUTES.append("openai"); return self.send(openai(json.loads(b), self.headers["authorization"]))
         self.send(ai(json.loads(b)) if self.path == "/v1/messages" else q({k: v[0] for k, v in parse_qs(b).items()}))
 if sys.platform == "win32": ThreadingHTTPServer.allow_reuse_address = False  # there it would share the port with a server that is still running
 ThreadingHTTPServer(("127.0.0.1", P), H).serve_forever()

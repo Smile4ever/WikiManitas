@@ -206,7 +206,8 @@ pub(super) fn several(kind: &str, value: &str) -> Vec<String> {
     }
 }
 
-pub(super) fn combine(state: &AppState, id: i64, titles: &[String], mode: &str) -> Res<String> {
+/// Adds these titles to the list, or keeps or removes them (`mode` is add, keep or drop).
+pub(crate) fn combine(state: &AppState, id: i64, titles: &[String], mode: &str) -> Res<String> {
     if mode == "add" {
         let n = add_titles_to(state, id, titles)?;
         return Ok(format!(

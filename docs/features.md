@@ -73,14 +73,14 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 | AutoWikiBrowser | WikiManitas |
 |---|---|
 | Make list, filter, compare, split | *List*, with nearly all the same sources, and also Quarry, Wikidata and problem lists |
-| List from a Google search | Not available; paste the titles, or use *Links on any web page* |
+| List from a Google search | *Google, Bing or DuckDuckGo*: you search in a window, the app adds the pages |
 | Find and replace, advanced rules, typo rules | *Find and replace* and the spelling list; imported from an AWB file |
 | General fixes | *Standard corrections*, one by one. Fixes for templates that only the English Wikipedia has are left out |
 | Files, categories, append and prepend text, disambiguation | The same, each with its own part of *Edits* |
 | Skip options, before and after | *Skip pages* |
-| C# and Visual Basic modules | *Program*: paste the module, or import it with the settings file and turn it on after reading it |
+| C# and Visual Basic modules | *Program*: paste the module, or import it with the settings file and turn it on after reading it. [Which ones work](manual/coming-from-autowikibrowser.md#modules) |
 | External processing | *Program*: a program or script in any language |
-| .NET plug-ins | Not available; a module or your own program can do the same work |
+| .NET plug-ins | Not available, but the app has most of what they do. [What to use instead](manual/coming-from-autowikibrowser.md#plug-ins) |
 | Alerts, page statistics | *Check text* |
 | Edit box, preview, difference, click to undo a line | The same, with drafts |
 | Bot mode, delay, nudges, stop on a message | *Save automatically*, delay, going on after a lost connection, emergency stop on a message or a block |
@@ -160,7 +160,7 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 
 ## AI
 
-- Claude Code (`claude -p`) or the Anthropic API, with your own login or key. The API can take over when Claude Code reaches its limit (off by default)
+- Claude Code (`claude -p`), the Anthropic API, or the OpenAI API with the models behind ChatGPT, with your own login or key. The Anthropic API can take over when Claude Code reaches its limit (off by default)
 - Claude Code only gets web search and, for instructions on a page, WikiManitas's own tool for archive links: no files, commands, hooks or other MCP servers
 - Ask for an archive link: the AI looks for a copy in the Wayback Machine, or has the page saved there with your archive.org keys. It can't make up an archive link: one that didn't come from the Internet Archive is left out
 - An edit only counts if the old text occurs exactly once on the page
@@ -195,13 +195,14 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 
 ## New versions
 
-- Looks on GitHub once a day for a newer version and links to it (can be switched off)
+- Looks on GitHub once a day for a newer version (can be switched off)
+- Downloads it in the background and installs it when you close the app, or right away if you want. Only when it is signed with the key of the project. On Windows, macOS and with the AppImage for Linux; elsewhere the app links to the download
 
 ## On Android
 
 The same app and the same parts as on a computer, with these differences:
 
-- AI only with your own Anthropic API key: Claude Code does not exist for Android
+- AI only with your own API key, from Anthropic or OpenAI: Claude Code does not exist for Android
 - No programs or modules on each page, and no searching a database dump
 - InternetArchiveBot and Quarry open in your browser; for a new query, the SQL is on the clipboard
 - A backup every day, but no saving one elsewhere or reading one from a file

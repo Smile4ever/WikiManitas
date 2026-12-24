@@ -60,7 +60,7 @@ pub(super) async fn approve(
         set_status(state, id, "trial", "")?;
         return Ok(format!("{title}: approved in test mode, not published."));
     }
-    let r = skip_op(state, &settings, id, &text, summary.trim(), minor).await;
+    let r = save_to_wiki(state, &settings, id, &text, summary.trim(), minor).await;
     let out = match r {
         Ok(Storage::Succeeded(rev)) => {
             state.db().0.execute("UPDATE page SET status='published',reason='',new_revision=?2,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, rev]).map_err(db_error)?;
@@ -208,7 +208,7 @@ pub(super) async fn make_new(
     Ok(o)
 }
 
-pub(super) async fn skip_op(
+pub(super) async fn save_to_wiki(
     state: &AppState,
     settings: &crate::db::Settings,
     id: i64,

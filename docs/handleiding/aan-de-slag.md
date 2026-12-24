@@ -112,9 +112,13 @@ Meer daarover in [Botwijzigingen](botwijzigingen.md).
 
 ## Nieuwe versies
 
-De app kijkt één keer per dag op GitHub of er een nieuwere versie is. Is die er, dan staat dat op het startscherm, met de knop "Bekijken op GitHub". De app downloadt en installeert niets zelf: dat doe je zoals de eerste keer. Je taken en concepten blijven staan.
+De app kijkt één keer per dag op GitHub of er een nieuwere versie is, en downloadt die op de achtergrond. Staat ze klaar, dan lees je dat op het startscherm. Ze wordt geïnstalleerd als je de app sluit; met "Nu herstarten" gebeurt dat meteen. Je taken en concepten blijven staan.
 
-Je kunt dit uitzetten bij "Instellingen", onder "Over WikiManitas". Daar kijk je met "Nu kijken" ook meteen.
+- De app installeert alleen een versie die met de sleutel van het project is ondertekend. Zo kan niemand er een ander programma tussen schuiven.
+- Ze installeert niet zolang er nog een venster van WikiManitas open is, of terwijl de computer afsluit. De volgende keer probeert ze het opnieuw.
+- Dit werkt op Windows, op macOS en met de AppImage voor Linux. Met een `.deb`- of `.rpm`-pakket en op Android meldt de app de nieuwe versie alleen: kies "Bekijken op GitHub" en installeer ze zoals de eerste keer.
+
+Je kunt allebei uitzetten bij "Instellingen", onder "Over WikiManitas". Zet je alleen het installeren uit, dan krijg je de knop "Nu installeren". Daar kijk je met "Nu kijken" ook meteen.
 
 ## Wat kan er misgaan?
 

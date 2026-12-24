@@ -105,11 +105,11 @@ A page with a warning is never saved automatically.
 
 | Message | What do you do? |
 |---|---|
-| "Claude Code was not found. Install it, or enter the path in Settings." | see [Using AI](using-ai.md#choosing-between-two-routes) |
+| "Claude Code was not found. Install it, or enter the path in Settings." | see [Using AI](using-ai.md#choosing-a-route) |
 | "Claude Code is not logged in. Run 'claude auth login' in a terminal." | do that, and click "Check again" |
 | "ANTHROPIC_API_KEY is set in your environment. Claude Code then uses that key instead of your subscription." | remove that environment variable if you don't want this |
 | "The Claude Code limit has been reached. ..." | wait, or let the API take over |
-| "First enter your Anthropic API key in Settings." | enter it, or choose the other route |
+| "First enter your Anthropic API key in Settings.", or the same for OpenAI | enter it, or choose the other route |
 | "Enter the price per million tokens in Settings; without a price the cost limit cannot work." | enter both prices, or set the limit to 0 |
 | "Your limit per round has been reached (...)." | start a new round, or raise the limit |
 | "The AI service is overloaded; try again later" | wait a while |
