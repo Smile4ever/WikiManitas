@@ -498,7 +498,7 @@ This page has already been handled.
 This page does not exist:
 Enter the title or address of a page.
 {0} is being saved.
-This page has {{meebezig}}: somebody else is working on it.
+This page has {0}: somebody else is working on it.
 The app can only repair dead links on your default wiki. Use IABot here.
 Write an instruction for the AI first.
 Texts of {0} pages cleared.

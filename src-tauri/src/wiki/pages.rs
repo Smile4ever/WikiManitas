@@ -129,23 +129,22 @@ impl Wiki {
                     e["info"].as_str().unwrap_or("unknown error")
                 ));
             }
-            let from: std::collections::HashMap<&str, &str> = v["query"]["normalized"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|n| Some((n["to"].as_str()?, n["from"].as_str()?)))
-                .collect();
+            // "gent" and "Gent" can both be asked for, and are the same page.
+            let normalized = || v["query"]["normalized"].as_array().into_iter().flatten();
             for p in v["query"]["pages"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(page)
             {
-                out.push((
-                    from.get(p.title.as_str())
-                        .map_or_else(|| p.title.clone(), |s| s.to_string()),
-                    p,
-                ));
+                let mut asked: Vec<String> = normalized()
+                    .filter(|n| n["to"] == p.title.as_str())
+                    .filter_map(|n| n["from"].as_str().map(String::from))
+                    .collect();
+                if asked.is_empty() || titles.contains(&p.title) {
+                    asked.push(p.title.clone());
+                }
+                out.extend(asked.into_iter().map(|t| (t, p.clone())));
             }
             further = continuation(&v);
             if further.is_empty() {

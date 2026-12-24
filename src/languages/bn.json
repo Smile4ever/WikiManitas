@@ -1861,7 +1861,7 @@
 "This page does not exist:": "এই পাতাটি নেই:",
 "Enter the title or address of a page.": "একটি পাতার শিরোনাম বা ঠিকানা দিন।",
 "{0} is being saved.": "{0} সংরক্ষণ হচ্ছে।",
-"This page has {{meebezig}}: somebody else is working on it.": "এই পাতায় {{meebezig}} আছে: অন্য কেউ এতে কাজ করছেন।",
+"This page has {0}: somebody else is working on it.": "এই পাতায় {0} আছে: অন্য কেউ এতে কাজ করছেন।",
 "The app can only repair dead links on your default wiki. Use IABot here.": "অ্যাপ শুধু আপনার ডিফল্ট উইকিতে অচল সংযোগ ঠিক করতে পারে। এখানে IABot ব্যবহার করুন।",
 "Write an instruction for the AI first.": "আগে AI-এর জন্য একটি নির্দেশ লিখুন।",
 "Texts of {0} pages cleared.": "{0}টি পাতার পাঠ্য মুছে ফেলা হয়েছে।",

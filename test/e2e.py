@@ -138,7 +138,7 @@ def automatic():
         a.click("Save"); a.text("Task saved."); return a
     a = begin("Gent\nBrugge\nLeuven", [("definitif", "definitief"), ("netjes", "[[netjes")], botflag=False)
     a.click("3. Review"); a.click("Save automatically"); a.text("These edits are made by TestBot."); a.text("They get no bot flag"); assert a.edits() == []; a.shot("auto-1")
-    a.click("Yes: save up to 25"); a.text("2 pages saved automatically. 1 pages are waiting for your review.")
+    a.click("Yes: save up to 25"); a.text("2 pages saved automatically. 1 page is waiting for your review.")
     assert [e["pageid"] for e in a.edits()] == ["11", "15"] and dict(a.db("select title,status from page")) == {"Gent": "published", "Leuven": "published", "Brugge": "ready"}, a.edits()
     a.text("Approve and publish"); assert a.js("return document.querySelector('nav .row strong').innerText") == "Brugge"; a.shot("auto-2")
     a.click("2. Edits"); a.fill("What should the AI", "x"); a.click("Save"); a.text("Task saved."); a.click("3. Review"); assert "Save automatically" not in a.js("return document.body.innerText"); a.close()
@@ -152,14 +152,14 @@ def automatic():
     for _ in range(60):
         if a.edits(): break
         time.sleep(.1)
-    a.click("Stop"); a.text("Stopped. 1 pages saved automatically."); time.sleep(4.5); assert len(a.edits()) == 1, a.edits(); a.close()
+    a.click("Stop"); a.text("Stopped. 1 page saved automatically."); time.sleep(4.5); assert len(a.edits()) == 1, a.edits(); a.close()
     # the risks of a rule
-    a = begin("Gent\nBrugge", [("net", "netwerk")]); a.click("Estimate risks with AI"); a.text("Medium risk", timeout=60); a.text("Changed 1 of 2 pages. The AI looked at 1 changes and calls 1 wrong.")
+    a = begin("Gent\nBrugge", [("net", "netwerk")]); a.click("Estimate risks with AI"); a.text("Medium risk", timeout=60); a.text("Changed 1 of 2 pages. The AI looked at 1 change and calls 1 wrong.")
     a.text("Het internetwerk is groot."); a.shot("auto-3"); a.click("Use this rule"); assert a.js("return document.querySelector('[aria-label=\"Find, rule 1\"]').value") == r"\bnet\b" and "Medium risk" not in a.js("return document.body.innerText")
     a.close()
     # test mode publishes nothing
     a = begin("Gent\nBrugge", [("definitif", "definitief")], testmode=True)
-    a.click("3. Review"); a.click("Save automatically"); a.click("Yes: approve up to"); a.text("1 pages approved in test mode, not published."); assert a.edits() == []; a.close()
+    a.click("3. Review"); a.click("Save automatically"); a.click("Yes: approve up to"); a.text("1 page approved in test mode, not published."); assert a.edits() == []; a.close()
 
 def parity():
     """What AutoWikiBrowser can do as well: more lists, a program, new pages, page actions, rules after the corrections."""
@@ -170,13 +170,13 @@ def parity():
         for k, v in fields.items(): a.fill(k.replace("_", " "), v)
         a.click("Get")
     source("checkwiki", Number_of_the_error="16"); a.text("2 pages found, 2 new in the list."); a.shot("awb-lijst")
-    source("links_red", Red_links="Gent"); a.text("1 pages found, 1 new"); source("here_redirects", Links_to_a_page="Gent"); a.text("3 pages found, 2 new"); assert titles() == ["Gent", "Brugge", "Nieuwstad", "Omleiding", "Leuven"], titles()
-    source("page_hidden", Hidden="Gent"); a.text("1 pages found, 1 new"); assert "Categorie:Verborgen" in titles()
+    source("links_red", Red_links="Gent"); a.text("1 page found, 1 new"); source("here_redirects", Links_to_a_page="Gent"); a.text("3 pages found, 2 new"); assert titles() == ["Gent", "Brugge", "Nieuwstad", "Omleiding", "Leuven"], titles()
+    source("page_hidden", Hidden="Gent"); a.text("1 page found, 1 new"); assert "Categorie:Verborgen" in titles()
     a.fill("Also their talk pages", True); source("all_redirects"); a.text("2 pages found, 1 new"); assert "Overleg:Gent" in titles(); a.fill("Also their talk pages", False)
     source("web", Address="http://127.0.0.1:8099/tabel", Pattern="<td>(.*?)</td>"); a.text("2 pages found, 0 new")
     a.js("const s=document.querySelector('select');s.value='websearch';s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.3); a.fill("Search for", "mooiste stad"); a.click("Open the search"); a.text("The search is open in a separate window."); time.sleep(1.5); a.shot("awb-search"); a.click("Add the pages from the window"); a.text("2 pages found, 1 new"); assert "Brugge (stad)" in titles(), titles(); a.js("const s=document.querySelector('select');s.value='web';s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.3)
     a.unfold(); a.js("[...document.querySelectorAll('button')].filter(b=>b.innerText.trim()==='Keep only these').at(-1).click()"); a.text("removed from the list."); assert "Overleg:Gent" not in titles(), titles()
-    a.unfold(); a.click("Replace redirects by"); a.text("1 pages replaced in the list."); assert "Omleiding" not in titles() and titles().count("Gent") == 1, titles()
+    a.unfold(); a.click("Replace redirects by"); a.text("1 page replaced in the list."); assert "Omleiding" not in titles() and titles().count("Gent") == 1, titles()
     a.fill("One per line", "Gent\nNieuwstad\nBrugge"); a.js("[...document.querySelectorAll('button')].filter(b=>b.innerText.trim()==='Keep only these')[0].click()"); a.text("3 pages compared"); assert sorted(titles()) == ["Brugge", "Gent", "Nieuwstad"], titles()
     a.js("document.querySelector('[aria-label=\"Move Gent to the end\"]').click()"); time.sleep(.6); assert titles()[-1] == "Gent", titles()
     a.unfold(); a.click("Refresh these pages"); a.text("3 pages refreshed."); assert a.edits()[-1]["purge"].split("|")[-1] == "Gent"; a.shot("awb-lijst2")
@@ -195,7 +195,7 @@ def parity():
     a.click("Check text"); a.text("This link leads to a user page."); a.shot("awb-tekst"); a.close()
     # a module of AWB comes in with the file, but does not run before you turn it on
     if WINDOWS:
-        a = App(begin=None); a.pick("Bot edits"); a.click("New task"); a.fill("One per line", "Gent"); a.click("Add"); a.text("1 pages in this task"); a.click("2. Edits")
+        a = App(begin=None); a.pick("Bot edits"); a.click("New task"); a.fill("One per line", "Gent"); a.click("Add"); a.text("1 page in this task"); a.click("2. Edits")
         code = 'public string ProcessArticle(string ArticleText, string ArticleTitle, int wikiNamespace, out string Summary, out bool Skip)\n{ Skip = false; Summary = "per module";\nreturn ArticleText.Replace("definitif", "definitief"); }'
         a.js("const i=document.querySelector('input[accept*=xml]'),d=new DataTransfer();d.items.add(new File([arguments[0]],'a.xml'));i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))", "<AutoWikiBrowserPreferences><Module><Enabled>true</Enabled><Code>" + code + "</Code></Module></AutoWikiBrowserPreferences>")
         a.text("The file has a module with program code."); a.unfold(); a.fill("Example text", "definitif"); a.click("Try out"); time.sleep(1); assert "per module" not in a.js("return document.querySelector('.form').innerText")
@@ -217,14 +217,14 @@ def sentences(name, quota, expected, **inst):
 
 def fresh():
     a = App(testmode=False)
-    a.click("New task"); a.fill("One per line", "Astronomie"); a.click("Add"); a.text("1 pages in this task")
-    a.click("2. Edits"); a.fill("Wiki page with <Typo>", "Gebruiker:T/Typo"); a.click("Load"); a.text("1 spelling rules loaded. 1 rules are invalid")
+    a.click("New task"); a.fill("One per line", "Astronomie"); a.click("Add"); a.text("1 page in this task")
+    a.click("2. Edits"); a.fill("Wiki page with <Typo>", "Gebruiker:T/Typo"); a.click("Load"); a.text("1 spelling rules loaded. 1 rule is invalid")
     a.fill("Resolve links", True); a.fill("Let the AI propose", True)
     a.click("Add template action"); a.fill("Template 1", "Infobox hemel"); a.fill("Parameter 1", "straal"); a.fill("Value 1", "5 km")
     a.fill("Replace files", "Oud.jpg > Nieuw.jpg")
     a.click("Add rule"); a.fill("Find, rule 1", "zon"); a.click("More"); a.fill("Only within template, rule 1", "Infobox hemel"); a.fill("Case sensitive, rule 1", False)
     a.click("Subrule for 1"); a.fill("Find, rule 1.1", "z"); a.fill("Replace with, rule 1.1", "Z"); a.fill("Case sensitive, rule 1.1", False); a.fill("Replace with, rule 1.1", "S"); a.shot("n1-regels")
-    a.click("Save"); a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.text("1 pages processed, 1 with", timeout=60); a.text("AI proposal: Mercurius (planeet)")
+    a.click("Save"); a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.text("1 page processed, 1 with", timeout=60); a.text("AI proposal: Mercurius (planeet)")
     assert a.js("return [...document.querySelectorAll('select')].filter(s=>s.ariaLabel?.startsWith('Intended')).map(s=>s.value)") == ["Mercurius (planeet)", ""]
     a.js("const s=[...document.querySelectorAll('select')].filter(s=>s.ariaLabel?.startsWith('Intended'))[1];s.value='Mercurius (god)';s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.5); a.shot("n2-doorverwijs")
     s = a.js("return document.querySelector('.sam input').value"); print(s); assert "[[Mercurius]] → [[Mercurius (planeet)]], [[Mercurius]] → [[Mercurius (god)]]" in s and "mens)" not in s
@@ -246,10 +246,10 @@ def fresh():
     a.click("Export list"); a.text(".txt"); a.read_export()
     a.fill("Pages per part", "2"); a.click("Split into tasks"); a.text("Divided over 2 tasks"); print(a.db("select t.name,p.title from page p join task t on t.id=p.task_id"))
     a.fill("One per line", "Astronomie"); a.click("Add"); a.text("3 pages in this task")
-    first = str(a.db("select id from task order by id")[0][0]); a.fill("Other task", first); a.click("Compare"); a.text("1 pages compared, 2 removed from the list")
+    first = str(a.db("select id from task order by id")[0][0]); a.fill("Other task", first); a.click("Compare"); a.text("1 page compared, 2 removed from the list")
     # compare with a source: remove
     a.fill("Source", "category"); a.fill("Category", "Werk"); a.fill("What to do with", "keep"); a.click("Get"); a.text("5 pages compared, 1 removed")
-    a.newtab("Outdated sentences"); a.js("[...document.querySelectorAll('button[aria-expanded]')].find(b=>b.innerText.trim()==='Database dump').click()"); a.fill("Dump file", d); a.click("Search dump"); a.text("1 new candidates"); a.click("Make proposals"); a.text("1 sentences assessed, 0 proposals")
+    a.newtab("Outdated sentences"); a.js("[...document.querySelectorAll('button[aria-expanded]')].find(b=>b.innerText.trim()==='Database dump').click()"); a.fill("Dump file", d); a.click("Search dump"); a.text("1 new candidate"); a.click("Make proposals"); a.text("1 sentence assessed, 0 proposals")
     assert a.db("select status from item") == [("conflict",)] and set(http("GET", "http://127.0.0.1:8099/routes")) == {"claude_code"}
     a.close()
 
@@ -271,7 +271,7 @@ def further():
     a.wait("!!document.querySelector('option[value=published]')", "published pages"); a.fill("Show", "published"); a.click("Revert"); a.click("Yes, revert"); a.text("Linkpagina: reverted."); e = a.edits(); print(e[1]); assert e[1]["undo"] == "900" and e[1]["summary"].startswith("Eigen bewerking teruggedraaid: ")
     # reject with a reason, then the AI learns from it; limit per run
     a.db("select 1"); c = sqlite3.connect(DATA + "/wikimanitas.db"); d = json.loads(c.execute("select value from setting where key='all'").fetchone()[0]); d["max_tokens"] = 1; c.execute("update setting set value=? where key='all'", [json.dumps(d)]); c.commit(); c.close()
-    a.click("Calculate proposals"); a.text("1 pages processed, 1 with changes. Your limit per round", timeout=60); a.fill("Reason for rejecting", "te kort door de bocht"); a.shot("v3-grens"); a.click("Reject"); a.text("Brugge: rejected.")
+    a.click("Calculate proposals"); a.text("1 page processed, 1 with changes. Your limit per round", timeout=60); a.fill("Reason for rejecting", "te kort door de bocht"); a.shot("v3-grens"); a.click("Reject"); a.text("Brugge: rejected.")
     a.click("Calculate proposals"); a.text("Damme"); a.text("neutrale formulering", timeout=60); p = http("GET", "http://127.0.0.1:8099/prompts"); print(p[-1]); assert "te kort door de bocht" in p[-1] and "te kort" not in p[0] and "Brugge is een stad" in p[-1]
     a.click("Approve and publish"); a.text("Damme: published.")
     a.click("Insight"); a.text("Right at once"); a.text("te kort door de bocht"); r = a.js("return [...document.querySelectorAll('tbody tr')].map(r=>r.innerText)"); print(r); a.shot("v4-inzicht")
@@ -372,7 +372,7 @@ def editor():
     k = lambda key, **m: (a.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],bubbles:true,cancelable:true,...arguments[1]}))", key, m), time.sleep(.4))
     k("w", ctrlKey=True); assert a.tabs() == ["Gent"]; k("T", ctrlKey=True, shiftKey=True); assert a.tabs() == ["Gent", "Log"], a.tabs()
     a.js("window.__liveMs=500"); a.newtab("Fighting vandalism"); a.fill("Follow live", True); a.text("Tram 1"); a.text("HAHA kaas"); time.sleep(1.2); assert a.js("return document.querySelectorAll('.risk').length") == 3
-    a.fill("Follow live", False); a.js("const s=document.querySelector('.source');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Get changes"); a.text("1 changes fetched."); a.text("beste vervoermiddel")
+    a.fill("Follow live", False); a.js("const s=document.querySelector('.source');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Get changes"); a.text("1 change fetched."); a.text("beste vervoermiddel")
     # the menu of a tab: duplicate, refresh, close
     menu = lambda n, what: (a.js("[...document.querySelectorAll('.tab')].find(x=>x.innerText.trim().startsWith(arguments[0])).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:60,clientY:20}))", n), a.wait("!!document.querySelector('.menu')", "tab menu"), a.js("[...document.querySelectorAll('.menu button')].find(b=>b.innerText===arguments[0]).click()", what), time.sleep(.4))
     n = a.tabs(); menu("Log", "Duplicate"); assert a.tabs().count("Log") == 2 and len(a.tabs()) == len(n) + 1, a.tabs()
@@ -384,7 +384,7 @@ def editor():
     a.js("document.querySelector('.screen').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); a.wait("!document.querySelector('.panel')", "list closed"); menu("Log", "Tabs at the top"); a.wait("!!document.querySelector('header .tab')", "tabs at the top")
     # clear old texts
     c = sqlite3.connect(DATA + "/wikimanitas.db"); c.execute("UPDATE page SET changed=datetime('now','-40 days')"); c.commit(); c.close()
-    a.click("Settings"); a.click("Storage"); a.click("Delete old texts"); a.text("Texts of 1 pages cleared."); assert a.db("select old,updated,title from page") == [("", "", "Gent")]
+    a.click("Settings"); a.click("Storage"); a.click("Delete old texts"); a.text("Texts of 1 page cleared."); assert a.db("select old,updated,title from page") == [("", "", "Gent")]
     a.close()
 
 def reverting():
@@ -396,7 +396,7 @@ def reverting():
     a.click("Settings"); a.click("Publish"); a.fill("Test mode", False); a.text("Settings saved.")
     a.newtab("Bot edits"); a.click("New task"); a.fill("One per line", "Brugge\nDamme"); a.click("Add"); a.click("2. Edits"); a.fill("Replace, per line", "Oud > Nieuw"); a.click("Add rule"); a.fill("Find, rule 1", "netjes"); a.fill("Replace with, rule 1", "fraai"); a.click("Save"); a.click("3. Review"); a.click("Calculate proposals"); a.text("2 pages processed, 2 with")
     a.click("Approve and publish"); a.text("Brugge: published."); a.click("Approve and publish"); a.text("Damme: published."); a.wait("!!document.querySelector('option[value=published]')", "published pages"); a.fill("Show", "published"); a.click("Revert everything (2)"); a.shot("t1-alles"); a.click("Yes: revert all 2"); a.text("2 of 2 edits reverted.")
-    a.click("New task"); a.fill("Source", "special"); a.fill("List", "Lonelypages"); a.click("Get"); a.text("1 pages found, 1 new"); a.text("Weesje"); a.fill("Source", "watchlist"); a.click("Get"); a.text("2 pages found, 2 new"); a.shot("t2-bronnen")
+    a.click("New task"); a.fill("Source", "special"); a.fill("List", "Lonelypages"); a.click("Get"); a.text("1 page found, 1 new"); a.text("Weesje"); a.fill("Source", "watchlist"); a.click("Get"); a.text("2 pages found, 2 new"); a.shot("t2-bronnen")
     e = a.edits(); print([x.get("undo") for x in e]); assert [bool(x.get("undo")) for x in e] == [False, False, True, True]
     a.close()
 
@@ -432,12 +432,12 @@ def data():
     a.fill("Source", "problemlist"); a.fill("Wiki page with the list", "https://quarry.wmcloud.org/query/1234"); a.wait("[...document.querySelectorAll('button')].some(b=>b.textContent==='View result')", "form for Quarry"); a.click("View result")
     a.text("Steden met weinig links"); a.text("This query is about dewiki"); a.text("days old"); a.text("%%quarry:aantal_links%%"); a.click("Get list"); a.text("2 pages on the problem list, 1 new"); a.text("Gent: aantal_links: 3; aantal_links: 8"); a.shot("q3-quarry")
     # another table without page_title only narrows the list
-    a.fill("Table", "1"); a.fill("Column with the page", "artikelnaam"); a.fill("What to do with the results", "keep"); a.click("Get list"); a.text("1 pages compared, 2 removed from the list."); a.fill("Table", "0"); a.fill("What to do with the results", "add"); a.click("Get list"); a.text("2 pages on the problem list, 1 new")
+    a.fill("Table", "1"); a.fill("Column with the page", "artikelnaam"); a.fill("What to do with the results", "keep"); a.click("Get list"); a.text("1 page compared, 2 removed from the list."); a.fill("Table", "0"); a.fill("What to do with the results", "add"); a.click("Get list"); a.text("2 pages on the problem list, 1 new")
     a.js("document.querySelector('details').open=true"); a.fill("Articles in the category", "Categorie:Plaats in België"); a.fill("Which articles", "short"); a.click("Make query"); a.text("filled in for nlwiki_p"); assert "p.page_len < 1500" in a.js("return document.querySelector('details textarea').value"); a.shot("q3b-query")
     # running it: Quarry's own window, filled in by the app; the page in the mock logs in and clicks as the user
     a.click("Run on Quarry"); a.text("Click \"Submit Query\" in Quarry's window"); assert not http("GET", "http://127.0.0.1:8099/quarry-log"), "the app may not run it itself"
     a.text("Query 77"); q = http("GET", "http://127.0.0.1:8099/quarry-log"); assert len(q) == 1 and q[0]["db"] == "nlwiki_p" and "p.page_len < 1500" in q[0]["text"], q; a.shot("q3c-run")
-    a.fill("What to do with the results", "keep"); a.click("Get list"); a.text("1 pages compared, 1 removed from the list.")
+    a.fill("What to do with the results", "keep"); a.click("Get list"); a.text("1 page compared, 1 removed from the list.")
     # someone else's query is not run; your own is run again
     a.js("document.querySelector('details').open=false"); a.fill("Address or number", "1234"); a.click("View result"); a.text("Steden met weinig links"); a.click("Run again on Quarry"); a.text("Submit Query"); a.wait("!document.body.innerText.includes('Submit Query')&&document.body.innerText.includes('Steden met weinig links')", "result after running again")
     q = http("GET", "http://127.0.0.1:8099/quarry-log"); assert len(q) == 2 and q[1]["id"] == 1234 and q[1]["text"] == "SELECT 1", q;
@@ -445,7 +445,7 @@ def data():
     a.fill("What to do with the results", "add"); a.click("Get list"); a.text("2 pages on the problem list, 1 new")
     a.click("2. Edits"); a.click("Add template action"); a.fill("Template 1", "X"); a.fill("Parameter 1", "inwoners"); a.fill("Value 1", "%%wikidata:P1082%%"); a.fill("Text at the end", "Land: %%wikidata:P17%%, %%quarry:aantal_links%% links"); a.click("Save"); a.click("3. Review"); a.click("Calculate proposals"); a.text("2 pages processed, 1 with"); a.text("Land: [[België]], 3 links")
     # labels and descriptions
-    a.newtab("Wikidata"); a.fill("Articles, one", "Gent\nDamme\nNergens"); a.click("Check on Wikidata"); a.text("3 pages checked: 2 without item, 0 without a Dutch label, 1 without a Dutch description."); a.click("AI description for 1"); a.text("1 descriptions suggested", timeout=60); a.shot("q4-labels"); a.js("const i=document.querySelector('input[aria-label=\"Description of Gent\"]');i.focus();i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"); a.text("Q100: saved on Wikidata.")
+    a.newtab("Wikidata"); a.fill("Articles, one", "Gent\nDamme\nNergens"); a.click("Check on Wikidata"); a.text("3 pages checked: 2 without item, 0 without a Dutch label, 1 without a Dutch description."); a.click("AI description for 1"); a.text("1 description suggested", timeout=60); a.shot("q4-labels"); a.js("const i=document.querySelector('input[aria-label=\"Description of Gent\"]');i.focus();i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"); a.text("Q100: saved on Wikidata.")
     e = a.edits()[-1]; print(e); assert e["baserevid"] == "1000" and e["summary"] and json.loads(e["data"]) == {"descriptions": {"nl": {"language": "nl", "value": "stad in Oost-Vlaanderen, België"}}}
     a.click("Find item"); a.click("Link"); a.text("Q200: saved"); assert json.loads(a.edits()[-1]["data"])["sitelinks"]["nlwiki"]["title"] == "Damme"
     a.newtab("Log"); a.text("Dutch description: stad"); n = len(a.edits())
@@ -615,7 +615,7 @@ def comfort():
     assert json.loads(a.db("select config from task order by id desc limit 1")[0][0])["rules"][0]["once"]
     # the settings of AWB, with an advanced rule and a list
     a.click("2. Edits"); a.js("const i=document.querySelector('input[accept*=xml]'),d=new DataTransfer();d.items.add(new File([arguments[0]],'a.xml'));i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))", '<AutoWikiBrowserPreferences xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><List><ArticleList><Article><Name>Brugge</Name></Article></ArticleList></List><FindAndReplace><AdvancedReps><IRule xsi:type="InTemplateRule"><enabled_>true</enabled_><Children /><TemplateNames_><string>Oud</string></TemplateNames_><ReplaceWith_>Nieuw</ReplaceWith_><DoReplace_>true</DoReplace_></IRule></AdvancedReps></FindAndReplace><Module><Enabled>true</Enabled></Module></AutoWikiBrowserPreferences>')
-    a.text("Rules read: 1."); a.text("module with program code"); a.text("1 titles read"); a.click("Save"); a.text("Task saved."); r = json.loads(a.db("select config from task order by id desc limit 1")[0][0])["rules"]; assert len(r) == 2 and r[1]["in_template"] == "Oud" and r[1]["sub"], r
+    a.text("Rules read: 1."); a.text("module with program code"); a.text("1 title read"); a.click("Save"); a.text("Task saved."); r = json.loads(a.db("select config from task order by id desc limit 1")[0][0])["rules"]; assert len(r) == 2 and r[1]["in_template"] == "Oud" and r[1]["sub"], r
     # or as a new task, from the list of tasks
     a.click("All tasks"); a.text("Tasks"); a.js("const i=document.querySelector('input[aria-label=\"Import a task or AWB settings\"]'),d=new DataTransfer();d.items.add(new File([arguments[0]],'mijn regels.xml'));i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))", '<AutoWikiBrowserPreferences><FindAndReplace><Replacements><Replacement><Find>aa</Find><Replace>b</Replace></Replacement></Replacements></FindAndReplace></AutoWikiBrowserPreferences>')
     a.text("Rules read: 1."); a.wait("document.querySelector('.name input')?.value === 'mijn regels'", "name of the file"); a.click("Save"); a.text("Task saved."); assert a.db("select count(*) from task where name='mijn regels' and config like '%\"aa\"%'")[0][0] == 1
@@ -666,7 +666,7 @@ def other_wikis():
     a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en gekozen"); a.text("Only on"); a.text(": en.wikipedia.org"); a.shot("m1-start-en")
     assert a.js("return [...document.querySelectorAll('section li button')].filter(b=>b.disabled).length") == 4
     # task on enwiki
-    a.pick("Bot edits"); a.click("New task"); a.fill("Category", "category:Work"); a.click("Get"); a.text("1 pages found, 1 new")
+    a.pick("Bot edits"); a.click("New task"); a.fill("Category", "category:Work"); a.click("Get"); a.text("1 page found, 1 new")
     a.click("2. Edits"); a.unfold(); a.text("Corrections for Dutch text and templates are not listed here"); t = a.js("return document.body.innerText"); assert "Tidy categories" in t and not [x for x in ("Replace identical sort keys", "Add {{Appendix}}", "Dates: 03 Mei") if x in t]
     a.click("Add rule"); a.fill("Find, rule 1", "teh"); a.fill("Replace with, rule 1", "the"); a.fill("Add, one per line", "New"); a.click("Save"); a.shot("m2-regels")
     a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.wait("document.querySelector('.tab[data-active=true] .wiki')?.innerText==='en'", "merk en"); a.text("Approve and publish", timeout=40); a.shot("m3-voorstel")
@@ -702,7 +702,7 @@ def backups():
     a = App(); a.click("New task"); a.fill("One per line", "Gent\nBrugge"); a.click("Add"); a.text("2 pages in this task"); time.sleep(.6); http("DELETE", a.u); time.sleep(1)
     db = os.path.join(DATA, "wikimanitas.db"); os.makedirs(os.path.join(DATA, "backups"), exist_ok=True)
     c = sqlite3.connect(db); c.execute("VACUUM INTO ?", (os.path.join(DATA, "backups", "wikimanitas-2026-12-01.db"),)); c.close()
-    a.start(); a.text("What do you want to do?"); a.newtab("Bot edits"); a.click("New task"); a.fill("One per line", "Leuven"); a.click("Add"); a.text("1 pages in this task")
+    a.start(); a.text("What do you want to do?"); a.newtab("Bot edits"); a.click("New task"); a.fill("One per line", "Leuven"); a.click("Add"); a.text("1 page in this task")
     a.click("Settings"); a.click("Storage"); a.text("keeps the last seven"); a.shot("reserve-1"); a.click("Put this backup back"); a.click("Yes, replace what I have now"); a.text("What you had before is in the list of backups.")
     assert a.db("select title from page order by id") == [("Gent",), ("Brugge",)] and len(os.listdir(os.path.join(DATA, "backups"))) == 2, os.listdir(os.path.join(DATA, "backups"))
     # a damaged file: the newest good copy comes in its place
@@ -721,7 +721,7 @@ def reviewing():
     choose = lambda t: a.js("[...document.querySelectorAll('nav .rowbutton')].find(b=>b.innerText.startsWith(arguments[0])).click()", t) or time.sleep(.3)
     choose("Omleiding"); a.text("Redirect"); choose("Voorbeeldtram"); a.text("This sentence seems outdated, because of \"momenteel\"."); choose("Brugge"); a.text("There is no image in it."); a.text("No other article links to this one.")
     cur = lambda: a.js("return document.querySelector('nav [aria-current=true]').dataset.page"); a.wait("document.querySelector('section iframe')?.srcdoc.includes('<b>Brugge</b>')", "the article below its points"); a.click("All right"); assert cur() != "Brugge"; choose("Brugge"); a.text("Undo"); a.click("Undo"); a.wait("!document.querySelector('li.fine')", "open again")
-    a.click("Have the AI check it too"); a.text("1 points were left out", timeout=60); a.text("Netjes is een waardeoordeel."); assert "Verzonnen punt" not in a.js("return document.body.innerText"); a.shot("o1-punten")
+    a.click("Have the AI check it too"); a.text("1 point was left out", timeout=60); a.text("Netjes is een waardeoordeel."); assert "Verzonnen punt" not in a.js("return document.body.innerText"); a.shot("o1-punten")
     a.click("Improve"); a.wait("!!document.querySelector('aside') && !!document.querySelector('textarea.mono')", "editor met werkpunten"); a.text("Still open: ")
     a.click("Show"); assert a.js("const t=document.querySelector('textarea.mono');return t.value.slice(t.selectionStart,t.selectionEnd)") == "Brugge is netjes."
     a.click("AI suggestion"); a.wait("document.querySelectorAll('.edits > li').length === 1", "proposal", timeout=60); a.click("Apply"); a.wait("document.querySelector('textarea.mono').value.includes('Brugge is een stad.')", "voorstel in de tekst"); a.shot("o2-editor")
@@ -823,7 +823,7 @@ def merging():
     # the section in the summary
     a.newtab("Edit a single page"); a.fill("Title or address", "Voorbeeldtram"); a.click("Open page"); a.wait("(document.querySelector('textarea.mono')?.value??'').includes('1950')", "field"); a.fill("New text of the page", val().replace("1950", "1951")); a.text("Name the section: Geschiedenis"); a.fill("Name the section", True); a.fill("Edit summary", "jaartal"); a.click("Publish"); a.text("Voorbeeldtram: published."); assert a.edits()[-1]["summary"] == "/* Geschiedenis */ jaartal", a.edits()[-1]
     # from the list straight to the proposals
-    a.newtab("Bot edits"); a.click("New task"); a.fill("One per line", "Gent"); a.click("Add"); a.text("1 pages in this task"); a.click("2. Edits"); a.click("Add rule"); a.fill("Find, rule 1", "mooiste"); a.fill("Replace with, rule 1", "grootste"); a.click("Save"); a.text("Task saved."); a.click("1. List"); a.click("Continue to reviewing"); a.text("1 pages processed, 1 with changes"); a.text("Approve and publish"); a.close()
+    a.newtab("Bot edits"); a.click("New task"); a.fill("One per line", "Gent"); a.click("Add"); a.text("1 page in this task"); a.click("2. Edits"); a.click("Add rule"); a.fill("Find, rule 1", "mooiste"); a.fill("Replace with, rule 1", "grootste"); a.click("Save"); a.text("Task saved."); a.click("1. List"); a.click("Continue to reviewing"); a.text("1 page processed, 1 with changes"); a.text("Approve and publish"); a.close()
 
 def losing():
     """The connection is lost just after the wiki saved the edit: publishing again notices that it is there already."""

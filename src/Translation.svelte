@@ -75,24 +75,27 @@
     if (titleTimer) saveTitle();
     say('Your changes are saved in the app. Nothing has been published.');
   }
+  // The sections save themselves after a short delay.
+  const settle = () => new Promise((r) => setTimeout(r, 450));
   async function translateAi(parts) { await runCommand('translate_ai', { id: v.id, parts }); }
   async function showExample() {
     if (example) { example = ''; return; }
     busy = true;
+    await settle();
     const r = await call('translate_example', { id: v.id, title: v.title });
     busy = false;
     if (r) example = previewPage(r);
   }
   async function toArticle() {
     busy = true;
-    // The sections save themselves after a short delay.
-    await new Promise((r) => setTimeout(r, 450));
+    await settle();
     const r = await call('article_translation', { id: v.article, translation: v.id });
     busy = false;
     if (r) { open('article', { id: v.article }); say(r); }
   }
   async function place() {
     busy = true;
+    await settle();
     await invoke('translate_title', { id: v.id, title: v.title }).catch(() => {});
     const r = await call('translate_publish', { id: v.id, sandbox, summary });
     busy = false;

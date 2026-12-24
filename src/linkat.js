@@ -3,6 +3,9 @@
 const EXTERNAL = /\[(https?:\/\/[^\s[\]<>"]+)[^[\]\n]*\]|https?:\/\/[^\s[\]<>"{}|]+/gi;
 const PAGE = /\[\[([^[\]|{}<>\n]+)(?:\|[^[\]\n]*)?(?:\]\])?/g;
 
+// Prefixes of other wikis: languages, and the short and long names of the sister projects.
+const OTHER = /^(?:[a-z]{1,3}|simple|(?:zh|be|nds|roa|map|bat|fiu|cbk)-[a-z-]+|commons|species|meta|wikt|wiktionary|wikisource|wikiquote|wikibooks|wikinews|wikiversity|wikivoyage|wikidata|wikipedia|wikimedia|phab|foundation|outreach|incubator|mediawikiwiki):/i;
+
 const IMAGE = /\.(?:jpe?g|png|svg|gif|webp|tiff?|xcf)$/i;
 const FILE = /\.(?:jpe?g|png|svg|gif|webp|tiff?|xcf|djvu|pdf|og[gav]|webm|mp3|wav|flac|midi?|stl)$/i;
 /** A file name, with or without a namespace such as "Bestand:"; otherwise null. */
@@ -36,7 +39,7 @@ export function linkAt(text, pos) {
   const f = p ? fileIn(p[1]) : fileAt(line, n);
   if (f) return f;
   // [[#Section]] and [[/Subpage]] have no title of their own.
-  return !title || title.startsWith('/') ? null : { title, other: /^[a-z]{1,3}:/.test(title) };
+  return !title || title.startsWith('/') ? null : { title, other: OTHER.test(title) };
 }
 
 /** The item in "Q1296" or in an address of Wikidata, or an empty string. */

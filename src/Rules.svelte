@@ -251,7 +251,7 @@
     <p><button type="button" onclick={attempt} disabled={!test.text}>Try out</button></p>
     {#if test.out}
       {#if test.out.text !== test.text}<Diff rows={pagediff(test.text, test.out.text)} />{/if}
-      <p>{test.out.skip ? `Would be skipped: ${test.out.skip}.` : test.out.actions.length ? `Edit summary: ${test.out.summary}` : 'No change.'}</p>
+      <p>{test.out.skip ? `Would be skipped: ${tm(test.out.skip)}.` : test.out.actions.length ? `Edit summary: ${test.out.summary}` : 'No change.'}</p>
       {#each test.out.notes as m}<p class="error">{tm(m)}</p>{/each}
     {/if}
     <p class="muted">Dead links, disambiguation pages and the AI instruction are not included here.</p>

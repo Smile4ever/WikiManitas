@@ -2,9 +2,10 @@
 //! Nothing here changes the text.
 use crate::{
     disambig::{self, Choice, LINK},
+    rules::fixes::first_upper,
     scan,
     state::AppState,
-    templates::{self, name_from},
+    templates,
     wiki::Wiki,
     Res,
 };
@@ -138,6 +139,12 @@ fn brackets(t: &str, m: &[bool]) -> Vec<(usize, usize, String)> {
                     .skip(1)
                     .map(|o| lonely(o.0, o.1, o.2)),
             ),
+            // "[http://a.be Site [nl]]" closes two single brackets.
+            None if a == "[[" && {
+                let line = &b[first..i];
+                let n = |x: u8| line.iter().filter(|c| **c == x).count();
+                n(b'[') >= n(b']') + 2
+            } => {}
             // A template can open a table.
             None if a == "{|" => {}
             None => out.push((i, 2, format!("{z} has no {a} before it."))),
@@ -258,6 +265,14 @@ fn emphasis(t: &str, m: &[bool]) -> Vec<(usize, usize, String)> {
         }
         // Both open is one that was closed with the wrong number.
         match (bold, italic) {
+            (Some(at), Some(end)) => {
+                // The wiki then takes the bold as an apostrophe and italics, which is what l'''Amour'' and ''Online'''s mean.
+                // Only at the start of a line it is almost certainly bold that was closed with too few.
+                let start = line[..at - from].trim_start_matches(['*', '#', ':', ';', ' ']);
+                if start.is_empty() && end > at && !line[at - from + 3..end - from].contains('\'') {
+                    out.push((at, 3, "Bold text is not closed on this line.".into()));
+                }
+            }
             (Some(at), _) => out.push((at, 3, "Bold text is not closed on this line.".into())),
             (None, Some(at)) => out.push((at, 2, "Italic text is not closed on this line.".into())),
             _ => {}
@@ -454,7 +469,11 @@ fn numbers(t: &str, code: &[bool]) -> Vec<Found> {
     let mut errors = vec![];
     for c in ISBN.captures_iter(t) {
         let g = c.get(1).unwrap();
-        if !code[g.start()] && !valid_isbn(g.as_str()) {
+        // "ISBN 90-274-1234-5 1999": a year can follow.
+        let first = g.as_str().match_indices([' ', '-']);
+        let valid =
+            valid_isbn(g.as_str()) || first.clone().any(|(i, _)| valid_isbn(&g.as_str()[..i]));
+        if !code[g.start()] && !valid {
             errors.push((
                 g.start(),
                 g.len(),
@@ -493,7 +512,7 @@ fn links(t: &str, code: &[bool], aside: &[bool], places: &Places) -> (Vec<Remark
         if code[g.start()] || title.is_empty() || title.starts_with('/') {
             continue;
         }
-        let title = name_from(title);
+        let title = first_upper(title);
         let link = HERE.captures(&t[g.start()..]);
         let whole = link.as_ref().map_or(g.len(), |l| l.get(0).unwrap().len());
         let label = link
@@ -537,7 +556,7 @@ fn links(t: &str, code: &[bool], aside: &[bool], places: &Places) -> (Vec<Remark
 
 /// The page of a template. Magic words and parser functions are not templates.
 fn template_reference(s: &templates::Template, places: &Places) -> Option<Reference> {
-    let magic = s.name.starts_with(['#', ':'])
+    let magic = s.name.starts_with(['#', ':', '/', '!', '='])
         || s.name.contains([':', '{', '<', '\n'])
         || s.name.chars().all(|c| c.is_uppercase()) && s.name.len() > 4;
     if s.name.is_empty() || magic {
@@ -715,6 +734,30 @@ pub async fn check_titles(
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// What the wiki shows as it was meant is no mistake.
+    #[test]
+    fn no_false_alarms() {
+        for t in [
+            "l'''Amour'' is een film",
+            "de ''Mr. Driller Online'''s modus",
+            "C., '''Goed werk': de collectie'' (1985)",
+            "[http://a.be Site [nl]]",
+            "ISBN 90-274-3964-8 1999",
+            "{{!}} {{/kop}}",
+        ] {
+            let c = check(t);
+            assert!(
+                c.errors.is_empty() && c.references.is_empty(),
+                "{t} {:?}",
+                c.errors
+            );
+        }
+        for t in ["'''Gent'' is een stad", "a]]", "ISBN 90-274-3964-9 1999"] {
+            assert_eq!(check(t).errors.len(), 1, "{t}");
+        }
+        assert_eq!(check("[[Sjabloon:x]]").references[0].title, "Sjabloon:x");
+    }
+
     /// Text in which nothing is closed may not take a time that grows with its square.
     #[test]
     fn broken_and_long_texts_stay_fast() {

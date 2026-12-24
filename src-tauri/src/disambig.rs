@@ -1,4 +1,5 @@
 //! Finds links to disambiguation pages and prepares the choices for the editor.
+use crate::rules::fixes::first_upper;
 use crate::scan;
 use crate::templates::name_from;
 use crate::wiki::Wiki;
@@ -63,7 +64,7 @@ fn links(t: &str) -> Vec<Link> {
                     begin: g.start(),
                     raw: g.as_str().into(),
                     nr,
-                    target: name_from(target),
+                    target: first_upper(target),
                     label,
                 })
         })
@@ -105,7 +106,7 @@ pub fn choices(t: &str, itself: &str) -> Vec<Choice> {
         .filter(|r| r.trim_start().starts_with(['*', '#', ':']))
     {
         let Some(c) = LINK.captures(r) else { continue };
-        let title = name_from(&c[1]);
+        let title = first_upper(&c[1]);
         let space = title.split_once(':').is_some_and(|(n, _)| {
             [
                 "bestand",
@@ -116,6 +117,7 @@ pub fn choices(t: &str, itself: &str) -> Vec<Choice> {
                 "category",
                 "wikt",
                 "sjabloon",
+                "template",
             ]
             .contains(&n.to_lowercase().as_str())
         });

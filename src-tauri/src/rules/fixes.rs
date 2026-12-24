@@ -329,13 +329,13 @@ pub(super) fn cat_space(t: &str) -> String {
         let key = c
             .get(2)
             .map(|k| k.as_str()[1..].to_string())
-            .filter(|k| given.as_ref() != Some(&k.trim().to_string()));
-        // One space as sort key means the front of the list.
+            .filter(|k| given.as_deref() != Some(k.trim_end()));
+        // A space in front puts the page at the front of the list.
         let key = key.map(|k| {
             if k.trim().is_empty() {
                 k
             } else {
-                k.trim().to_string()
+                k.trim_end().to_string()
             }
         });
         Some(format!(
@@ -538,18 +538,33 @@ fn duplicate_word(t: &str) -> String {
         .into_owned()
 }
 
-/// Removes a category that is there already, with its line.
+/// Removes a category that is there already, with its line. A sort key that only the second one has stays.
 fn duplicate_cat(t: &str) -> String {
     let m = scan::edit_mask(t, false);
-    let mut seen = HashSet::new();
+    // Per category where in `out` a sort key can still be added.
+    let mut seen: HashMap<String, Option<usize>> = HashMap::new();
     let mut out = String::new();
     let mut l = 0;
     for c in cat_re().captures_iter(t) {
         let g = c.get(0).unwrap();
-        if m[g.start()] || seen.insert(first_upper(&c[1])) {
+        if m[g.start()] {
             continue;
         }
         out.push_str(&t[l..g.start()]);
+        l = g.start();
+        let name = first_upper(&c[1]);
+        let Some(room) = seen.get_mut(&name) else {
+            let room = c.get(2).is_none().then(|| out.len() + g.len() - 2);
+            seen.insert(name, room);
+            continue;
+        };
+        if let (Some(at), Some(key)) = (*room, c.get(2)) {
+            *room = None;
+            out.insert_str(at, key.as_str());
+            for later in seen.values_mut().flatten().filter(|x| **x > at) {
+                *later += key.len();
+            }
+        }
         l = g.end();
         if out.ends_with('\n') && t[l..].starts_with('\n') {
             l += 1;
@@ -565,8 +580,14 @@ pub(super) fn duplicate_refs(t: &str) -> String {
     let blocks: Vec<_> = REFBLOK.find_iter(t).map(|x| x.range()).collect();
     let plain = |s: &str| s.trim_matches(['"', '\'']).to_string();
     let names: HashSet<String> = REFNAME.captures_iter(t).map(|c| plain(&c[1])).collect();
+    // Other wikis than the Dutch one get an English word.
+    let word = if super::HERE.with(|h| h.borrow().is_some()) {
+        "source"
+    } else {
+        "Bron"
+    };
     let mut fresh = (1..)
-        .map(|i| format!("Bron{i}"))
+        .map(|i| format!("{word}{i}"))
         .filter(|n| !names.contains(n));
     let mut groups: Vec<(String, Vec<(std::ops::Range<usize>, Option<String>)>)> = vec![];
     let mut known: HashMap<String, usize> = HashMap::new();
@@ -636,7 +657,7 @@ pub(super) fn sorting(t: &str) -> String {
         .collect();
     let key = |c: &Captures| {
         c.get(2)
-            .map(|x| x.as_str()[1..].trim().to_string())
+            .map(|x| x.as_str()[1..].trim_end().to_string())
             .unwrap_or_default()
     };
     let Some(s) = cats.first().map(key) else {
@@ -644,6 +665,8 @@ pub(super) fn sorting(t: &str) -> String {
     };
     if cats.len() < 2
         || s.chars().filter(|c| c.is_alphabetic()).count() < 2
+        // DEFAULTSORT would lose the space that puts the page at the front.
+        || s.starts_with(' ')
         || cats.iter().any(|c| key(c) != s)
     {
         return t.into();
@@ -685,13 +708,22 @@ pub(super) fn citationdates(t: &str) -> String {
     let mut spots = vec![];
     for s in templates::every(t)
         .iter()
-        .filter(|s| s.name.starts_with("Citeer"))
+        .filter(|s| s.name.starts_with("Citeer") || s.name.starts_with("Cite "))
     {
-        for p in s
-            .params
-            .iter()
-            .filter(|p| ["datum", "bezochtdatum", "archiefdatum"].contains(&p.name.as_str()))
-        {
+        for p in s.params.iter().filter(|p| {
+            // The Dutch templates know the English names as well.
+            [
+                "datum",
+                "date",
+                "bezochtdatum",
+                "accessdate",
+                "access-date",
+                "archiefdatum",
+                "archivedate",
+                "archive-date",
+            ]
+            .contains(&p.name.as_str())
+        }) {
             let Some(b) = p.after_is else { continue };
             let raw = &t[b..p.end];
             let w = raw.trim();

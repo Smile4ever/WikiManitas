@@ -55,10 +55,10 @@ fn wanted(what: &str) -> Option<(String, bool)> {
 fn same(url: &str) -> String {
     let u = url.trim().split('#').next().unwrap_or("");
     let u = u.split_once("://").map_or(u, |x| x.1);
-    u.strip_prefix("www.")
-        .unwrap_or(u)
-        .trim_end_matches('/')
-        .to_lowercase()
+    let u = u.strip_prefix("www.").unwrap_or(u).trim_end_matches('/');
+    // Capitals only make no difference in the name of the site.
+    let (host, path) = u.split_at(u.find('/').unwrap_or(u.len()));
+    host.to_lowercase() + path
 }
 
 pub fn known(text: &str, what: &[String]) -> Option<Known> {

@@ -1861,7 +1861,7 @@
 "This page does not exist:": "Этой страницы не существует:",
 "Enter the title or address of a page.": "Введите название или адрес страницы.",
 "{0} is being saved.": "{0}: идёт сохранение.",
-"This page has {{meebezig}}: somebody else is working on it.": "На этой странице есть {{meebezig}}: над ней работает кто-то другой.",
+"This page has {0}: somebody else is working on it.": "На этой странице есть {0}: над ней работает кто-то другой.",
 "The app can only repair dead links on your default wiki. Use IABot here.": "Приложение может исправлять мёртвые ссылки только в вашей вики по умолчанию. Здесь используйте IABot.",
 "Write an instruction for the AI first.": "Сначала напишите инструкцию для ИИ.",
 "Texts of {0} pages cleared.": "Очищены тексты страниц: {0}.",

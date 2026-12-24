@@ -282,3 +282,41 @@ fn everything_long(t: &str) {
         cite::known(t, &["https://a.be".into()])
     );
 }
+
+/// What the checks and corrections do with real articles, to read through. `CORPUS` is a JSON file with `[title, text]`:
+/// `CORPUS=nl.json cargo test --lib corpus -- --ignored --nocapture`
+#[test]
+#[ignore = "needs a file with articles"]
+fn corpus() {
+    let file = std::env::var("CORPUS").expect("CORPUS");
+    let all: Vec<(String, String)> = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    let short = |s: &str| s.replace('\n', "⏎").chars().take(160).collect::<String>();
+    for (title, t) in &all {
+        let units: Vec<u16> = t.encode_utf16().collect();
+        for e in check::check(t).errors {
+            let (from, to) = (
+                e.at.saturating_sub(30),
+                (e.at + e.long + 60).min(units.len()),
+            );
+            let around = String::from_utf16_lossy(&units[from..to]);
+            println!("CHECK\t{}\t{title}\t{}", e.text, short(&around));
+        }
+        for id in FIXES {
+            let new = rules::fixes::apply_fix(id, t, title);
+            if new == *t {
+                continue;
+            }
+            let (a, b): (Vec<_>, Vec<_>) = (t.lines().collect(), new.lines().collect());
+            let first = a.iter().zip(&b).position(|(x, y)| x != y);
+            let n = first.unwrap_or(a.len().min(b.len()));
+            let line = |l: &[&str]| l.get(n).copied().unwrap_or("(none)").to_string();
+            let (x, y) = (line(&a), line(&b));
+            let same = x.chars().zip(y.chars()).take_while(|(p, q)| p == q).count();
+            let cut = |s: &str| {
+                let s: String = s.chars().skip(same.saturating_sub(40)).collect();
+                short(&s)
+            };
+            println!("FIX\t{id}\t{title}\n  -{}\n  +{}", cut(&x), cut(&y));
+        }
+    }
+}

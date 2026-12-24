@@ -170,13 +170,14 @@ impl Wiki {
 
     /// Categories up to `depth`, without duplicates or loops.
     pub async fn categories(&self, start: &str, depth: u32, max: usize) -> Res<Vec<String>> {
-        let start = if start.starts_with("Category:") {
-            start.to_string()
-        } else {
-            format!(
-                "Categorie:{}",
-                start.trim().trim_start_matches("Categorie:")
-            )
+        let start = match start.trim().split_once(':') {
+            Some((space, name)) if space.trim().eq_ignore_ascii_case("category") => {
+                format!("Category:{}", name.trim())
+            }
+            Some((space, name)) if space.trim().eq_ignore_ascii_case("categorie") => {
+                format!("Categorie:{}", name.trim())
+            }
+            _ => format!("Categorie:{}", start.trim()),
         };
         let v = self
             .read(&[

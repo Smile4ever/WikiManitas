@@ -95,6 +95,8 @@ fn usable(t: &str) -> bool {
             "user",
             "overleg gebruiker",
             "user talk",
+            "gebruikster",
+            "overleg gebruikster",
             "speciaal",
             "special",
         ]
@@ -126,8 +128,15 @@ fn below_heading(t: &str, heading: &str) -> Option<Range<usize>> {
 fn first_link(t: &str, m: &[bool], r: Range<usize>) -> Option<(String, Range<usize>)> {
     LINK.captures_iter(&t[r.clone()]).find_map(|c| {
         let g = c.get(0).unwrap();
+        // [[:en:Ghent]] is on another wiki.
+        let abroad = c[1]
+            .trim_start_matches(':')
+            .split_once(':')
+            .is_some_and(|x| {
+                (2..=3).contains(&x.0.len()) && x.0.bytes().all(|b| b.is_ascii_lowercase())
+            });
         let title = title_from(&c[1]);
-        (!m[r.start + g.start()] && usable(&title))
+        (!m[r.start + g.start()] && !abroad && usable(&title))
             .then(|| (title, r.start + g.start()..r.start + g.end()))
     })
 }

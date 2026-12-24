@@ -13,6 +13,7 @@ use std::time::Duration;
 
 pub type Res<T> = Result<T, String>;
 
+#[derive(Clone)]
 pub struct Page {
     pub id: i64,
     pub revision: i64,

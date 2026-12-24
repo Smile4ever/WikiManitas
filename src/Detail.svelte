@@ -1,5 +1,5 @@
 <script>
-  import { LOCALE, nl } from './i18n.js';
+  import { LOCALE, nl, tm } from './i18n.js';
   import OpenUrl from './OpenUrl.svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, tick, untrack } from 'svelte';
@@ -89,7 +89,7 @@
     </p>
     {#if oldDraft && open}<p class="block caution">Your earlier edits have been restored. <button class="link" onclick={() => { text = item.updated; summary = item.summary; }}>Discard</button></p>{/if}
     {#if item.reject_reason}<p class="block caution">Rejected: {item.reject_reason}</p>{/if}
-    {#if item.note}<p class="block caution">{item.note}</p>{/if}
+    {#if item.note}<p class="block caution">{tm(item.note)}</p>{/if}
 
     <h3>Now in the article</h3>
     <p class="block wiki" dir="auto">{#if text}{#each d.old as s}{#if s.w}<del>{s.t}</del>{:else}{s.t}{/if}{/each}{:else}{item.sentence}{/if}</p>
@@ -101,7 +101,7 @@
       {:else}
         <p class="block wiki" dir="auto">{#each d.updated as s}{#if s.w}<ins>{s.t}</ins>{:else}{s.t}{/if}{/each}</p>
       {/if}
-      {#if checks.length}<ul class="block caution">{#each checks as c}<li>{c}</li>{/each}</ul>{/if}
+      {#if checks.length}<ul class="block caution">{#each checks as c}<li>{tm(c)}</li>{/each}</ul>{/if}
     {/if}
 
     {#if item.reason}<h3>Explanation by the AI{item.origin ? ` (${item.origin})` : ''}</h3><p>{item.reason}</p>{/if}
@@ -110,7 +110,7 @@
       <h3>Source</h3>
       <p><button class="link" onclick={() => link('source')}>{item.source_title || item.source_url}</button> <span class="muted url">{item.source_url}</span> <OpenUrl url={item.source_url} /></p>
       {#if item.source_quote}<blockquote>{item.source_quote}</blockquote>{/if}
-      {#if item.source_error}<p class="block caution">Quote not confirmed: {item.source_error}. No footnote was added.</p>
+      {#if item.source_error}<p class="block caution">Quote not confirmed: {tm(item.source_error)}. No footnote was added.</p>
       {:else if item.kind === 'refresh'}<p class="muted">The quote appears literally on this page.</p>{/if}
     {/if}
 

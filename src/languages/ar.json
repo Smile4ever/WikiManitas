@@ -1861,7 +1861,7 @@
 "This page does not exist:": "هذه الصفحة غير موجودة:",
 "Enter the title or address of a page.": "أدخل عنوان صفحة أو رابطها.",
 "{0} is being saved.": "يجري حفظ {0}.",
-"This page has {{meebezig}}: somebody else is working on it.": "في هذه الصفحة {{meebezig}}: شخص آخر يعمل عليها.",
+"This page has {0}: somebody else is working on it.": "في هذه الصفحة {0}: شخص آخر يعمل عليها.",
 "The app can only repair dead links on your default wiki. Use IABot here.": "لا يستطيع التطبيق إصلاح الروابط المعطلة إلا في الويكي الافتراضي. استخدم IABot هنا.",
 "Write an instruction for the AI first.": "اكتب تعليمات للذكاء الاصطناعي أولًا.",
 "Texts of {0} pages cleared.": "الصفحات التي أُفرغت نصوصها: {0}.",

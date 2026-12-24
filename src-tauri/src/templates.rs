@@ -56,7 +56,7 @@ pub fn every(t: &str) -> Vec<Template> {
             i += 2;
         } else if &b[i..i + 2] == b"}}" {
             if let Some(s) = batch.pop() {
-                out.push(parse(t, s, i + 2));
+                out.push(parse(t, &m, s, i + 2));
             }
             i += 2;
         } else {
@@ -67,11 +67,16 @@ pub fn every(t: &str) -> Vec<Template> {
     out
 }
 
-fn parse(t: &str, begin: usize, end: usize) -> Template {
+/// What `m` marks is code or a comment: a | in it separates nothing.
+fn parse(t: &str, m: &[bool], begin: usize, end: usize) -> Template {
     let b = t.as_bytes();
     let (mut deep, mut i, slot) = (0i32, begin + 2, end - 2);
     let mut dashes = vec![];
     while i < slot {
+        if m[i] {
+            i += 1;
+            continue;
+        }
         match (b[i], b.get(i + 1)) {
             (b'{', Some(b'{')) | (b'[', Some(b'[')) => {
                 deep += 1;
@@ -121,11 +126,16 @@ fn parse(t: &str, begin: usize, end: usize) -> Template {
         .char_indices()
         .nth(1000)
         .map_or(name, |(i, _)| &name[..i]);
+    let without: String = name
+        .char_indices()
+        .filter(|(i, _)| !m[begin + 2 + i])
+        .map(|x| x.1)
+        .collect();
     Template {
         begin,
         end,
         name_end,
-        name: name_from(name),
+        name: name_from(&without),
         params,
     }
 }
@@ -539,6 +549,14 @@ mod tests {
     }
     const T: &str = "{{Infobox X\n| naam = A {{y|naam=z}} [[b|c]]\n| leeg = \n| oud = 1\n}}\ntekst {{infobox X|1}} <nowiki>{{Infobox X}}</nowiki>";
 
+    #[test]
+    fn a_comment_separates_nothing() {
+        let t = "{{Infobox<!-- x|y -->|a=1<!-- |b=2 }} -->|c=<nowiki>|</nowiki>}}";
+        let s = &every(t)[0];
+        assert_eq!((s.name.as_str(), s.end), ("Infobox", t.len()));
+        let names: Vec<_> = s.params.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["a", "c"]);
+    }
     #[test]
     fn spaces() {
         let e = |a: &str, b: &str| {

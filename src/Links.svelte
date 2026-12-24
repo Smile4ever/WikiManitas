@@ -28,7 +28,7 @@
     // Named after its pages. The core has turned addresses and [[links]] into titles by now.
     const pages = (await call('pages', { id, status: 'waiting' })) ?? [];
     if (pages.length) {
-      const title = pages[0].title, more = count - 1;
+      const title = pages[0].title, more = (pages.length < 500 ? pages.length : count) - 1;
       name = more > 0 ? `Dead links: ${title} and ${more} more` : `Dead links: ${title}`;
       await call('task_save', { id, name, config });
     }

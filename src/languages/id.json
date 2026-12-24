@@ -1861,7 +1861,7 @@
 "This page does not exist:": "Halaman ini tidak ada:",
 "Enter the title or address of a page.": "Masukkan judul atau alamat halaman.",
 "{0} is being saved.": "{0} sedang disimpan.",
-"This page has {{meebezig}}: somebody else is working on it.": "Halaman ini memuat {{meebezig}}: orang lain sedang mengerjakannya.",
+"This page has {0}: somebody else is working on it.": "Halaman ini memuat {0}: orang lain sedang mengerjakannya.",
 "The app can only repair dead links on your default wiki. Use IABot here.": "Aplikasi hanya dapat memperbaiki pranala mati di wiki bawaan Anda. Gunakan IABot di sini.",
 "Write an instruction for the AI first.": "Tulis dulu instruksi untuk AI.",
 "Texts of {0} pages cleared.": "Teks dari {0} halaman dihapus.",

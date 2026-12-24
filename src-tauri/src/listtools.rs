@@ -198,8 +198,7 @@ fn in_page(page: &str, pattern: &str, host: &str, own: bool, max: usize) -> Res<
                 .into_owned();
         for t in workbench::list::titles_from(&found) {
             // Special pages cannot be edited.
-            if !["Special:", "Speciaal:"].iter().any(|x| t.starts_with(x)) && seen.insert(t.clone())
-            {
+            if !crate::scan::is_special(&t) && seen.insert(t.clone()) {
                 out.push(t);
             }
         }

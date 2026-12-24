@@ -45,7 +45,8 @@
   const special = $derived(missing.filter((r) => [6, 10, 14].includes(states[r.title].space)));
   const red = $derived(missing.filter((r) => !special.includes(r)));
   const errors = $derived(checked?.errors ?? []);
-  const hints = $derived(article ? checked?.hints ?? [] : []);
+  // This component knows what a category is called on this wiki.
+  const hints = $derived(article ? (checked?.hints ?? []).filter((h) => !counts.categories || h.text !== asis('There is no category in the text.')) : []);
   const again = $derived(checked?.again ?? []);
   const fresh = $derived(text === about);
   // Roughly what a reader sees: without templates, tables, footnotes, comments and files.

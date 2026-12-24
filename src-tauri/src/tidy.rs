@@ -124,13 +124,18 @@ pub fn self_links(t: &str, title: &str) -> String {
     })
 }
 
-/// The first mention of the title in the introduction in bold, if nothing there is bold yet.
-pub fn bold_title(t: &str, title: &str) -> String {
-    let name = title
+/// "Boom (plant)" is called "Boom" in the text.
+pub fn plain_name(title: &str) -> &str {
+    title
         .rsplit_once(" (")
         .filter(|x| x.1.ends_with(')'))
         .map_or(title, |x| x.0)
-        .trim();
+        .trim()
+}
+
+/// The first mention of the title in the introduction in bold, if nothing there is bold yet.
+pub fn bold_title(t: &str, title: &str) -> String {
+    let name = plain_name(title);
     if name.chars().count() < 2
         || title.contains(':')
         || scan::is_redirect(t)
@@ -451,6 +456,9 @@ pub fn reference_list(t: &str, cat: &Regex) -> String {
 }
 /// Sort key, categories and links to other languages at the end of the page, in that order.
 pub fn order(t: &str, cat: &Regex) -> String {
+    lazy!(COMMENT, r"<!--[^\n]*?-->");
+    // The English Wikipedia wants these under the categories.
+    lazy!(STUB, r"^\{\{[^{}|]*\b[Ss]tub\}\}$");
     lazy!(
         SORT,
         r"(?i)^\{\{\s*(?:DEFAULTSORT|STANDAARDSORTERING)\s*:[^{}\n]*\}\}$"
@@ -470,24 +478,33 @@ pub fn order(t: &str, cat: &Regex) -> String {
         .collect();
     let (mut body, mut sort, mut cats, mut wikis, mut pos) =
         (String::new(), vec![], vec![], vec![], 0);
-    let (mut kinds, mut moved) = (vec![], false);
+    let (mut kinds, mut moved, mut stubs) = (vec![], false, vec![]);
     for line in t.split_inclusive('\n') {
         let (from, one) = (pos, line.trim());
         pos += line.len();
+        let without = COMMENT.replace_all(one, "");
+        let bare = without.trim();
         let kind = if one.is_empty() {
             9
         } else if m[from] {
+            // Which category a comment between them belongs to is not certain.
+            if one.starts_with("<!--") && kinds.iter().any(|k| *k > 0) {
+                return t.into();
+            }
             0
-        } else if SORT.is_match(one) {
+        } else if SORT.is_match(bare) {
             sort.push(one);
             1
         } else if inside.iter().any(|r| r.start < from && r.end > from) {
             0
-        } else if only_categories(one, cat) {
+        } else if only_categories(bare, cat) {
             cats.push(one);
             2
-        } else if INTERWIKI.is_match(one) {
+        } else if INTERWIKI.is_match(bare) {
             wikis.push(one);
+            4
+        } else if STUB.is_match(bare) {
+            stubs.push(one);
             3
         } else {
             0
@@ -514,6 +531,9 @@ pub fn order(t: &str, cat: &Regex) -> String {
     let end: Vec<&str> = sort.into_iter().chain(cats).collect();
     if !end.is_empty() {
         out = format!("{out}{}{}", gap(&out), end.join("\n"));
+    }
+    if !stubs.is_empty() {
+        out = format!("{out}\n\n\n{}", stubs.join("\n"));
     }
     if !wikis.is_empty() {
         out = format!("{out}{}{}", gap(&out), wikis.join("\n"));
@@ -685,6 +705,11 @@ mod tests {
     fn the_end_of_the_page() {
         all(|t| order(t, &cat()), &[
             ("Tekst.\n\n[[Categorie:A]]\n{{DEFAULTSORT:X}}\n\n{{Navigatie}}\n[[en:X]]\n[[Categorie:B]]\n", "Tekst.\n\n{{Navigatie}}\n\n{{DEFAULTSORT:X}}\n[[Categorie:A]]\n[[Categorie:B]]\n\n[[en:X]]\n"),
+            ("T\n[[Categorie:A]]\n{{Nav}}\n[[Categorie:B]]<!-- b -->", "T\n{{Nav}}\n\n[[Categorie:A]]\n[[Categorie:B]]<!-- b -->"),
+            ("T\n[[Category:A]]\n\n\n{{Gard-geo-stub}}", "T\n[[Category:A]]\n\n\n{{Gard-geo-stub}}"),
+            ("T\n[[Category:A]]\n{{x-stub}}\n{{Nav}}", "T\n{{Nav}}\n\n[[Category:A]]\n\n\n{{x-stub}}"),
+            ("T\n[[Categorie:B]]<!-- b -->\n[[Categorie:A]]", "T\n[[Categorie:B]]<!-- b -->\n[[Categorie:A]]"),
+            ("T\n[[Categorie:B]]\n<!-- on purpose -->\n[[Categorie:A]]\n{{Nav}}", "T\n[[Categorie:B]]\n<!-- on purpose -->\n[[Categorie:A]]\n{{Nav}}"),
             ("Tekst.\n[[Categorie:A]] [[Categorie:B]]", "Tekst.\n[[Categorie:A]] [[Categorie:B]]"),
             ("[[:Categorie:A]]\n{{x|\n[[Categorie:A]]\n}}\nTekst", "[[:Categorie:A]]\n{{x|\n[[Categorie:A]]\n}}\nTekst"),
         ]);

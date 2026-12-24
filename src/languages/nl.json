@@ -1145,7 +1145,7 @@
 "This page does not exist:": "Deze pagina bestaat niet:",
 "Enter the title or address of a page.": "Vul de titel of het adres van een pagina in.",
 "{0} is being saved.": "{0} wordt net opgeslagen.",
-"This page has {{meebezig}}: somebody else is working on it.": "Op deze pagina staat {{meebezig}}: iemand anders werkt eraan.",
+"This page has {0}: somebody else is working on it.": "Op deze pagina staat {0}: iemand anders werkt eraan.",
 "The app can only repair dead links on your default wiki. Use IABot here.": "Dode links herstellen kan de app alleen op je standaardwiki. Gebruik hier IABot.",
 "Write an instruction for the AI first.": "Schrijf eerst een opdracht voor de AI.",
 "Texts of {0} pages cleared.": "Teksten van {0} pagina's gewist.",

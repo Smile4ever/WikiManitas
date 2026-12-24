@@ -8,6 +8,32 @@ use crate::templates;
 
 use super::*;
 /// Without the wider pattern this takes minutes. Rules on a big page are the slowest part of a task.
+/// Everything the app itself writes in a summary has an English text.
+#[test]
+fn no_dutch_in_summaries_of_other_wikis() {
+    for f in FIXES.iter().filter(|f| EVERYWHERE.contains(&f.id)) {
+        assert!(
+            summary::english(f.short) != f.short
+                || ["whitespace", "DEFAULTSORT"].contains(&f.short),
+            "{}",
+            f.short
+        );
+    }
+    for (a, b) in [
+        ("'x: y' verwijderd (2×)", "'x: y' removed (2×)"),
+        ("'x' toegevoegd", "'x' added"),
+        ("Jan verwijderd", "Jan verwijderd"),
+        ("witruimte aangepast", "whitespace"),
+        (
+            "archieflinks voor 3 dode links",
+            "archive links for 3 dead links",
+        ),
+    ] {
+        assert_eq!(summary::english(a), b);
+    }
+    // A list of footnotes is no footnote, and an empty parameter no table.
+    assert!(summary::notes("a <references />", "a {{References}} {{x|}}").is_empty());
+}
 #[test]
 fn many_rules_stay_fast() {
     let r = |i: usize| Rule {
@@ -333,7 +359,7 @@ fn safe_corrections() {
             ("duplicate_word", "in de de stad, de van der Berg, dat dat", "in de stad, de van der Berg, dat dat"),
             ("duplicate_word", "[[dorp]]en en [[boerderij]]en, ''dorp''en en, en en ook een een huis", "[[dorp]]en en [[boerderij]]en, ''dorp''en en, en ook een huis"),
             ("duplicate_word", "de de-escalatie, en en/of, omdat het het grootste is, komt voor voor 1900", "de de-escalatie, en en/of, omdat het het grootste is, komt voor voor 1900"),
-            ("duplicate_cat", "x\n[[Categorie:A]]\n[[categorie:a|z]]\n[[Categorie:B]]", "x\n[[Categorie:A]]\n[[Categorie:B]]"),
+            ("duplicate_cat", "x\n[[Categorie:A]]\n[[Categorie:C]]\n[[categorie:a|z]]\n[[Categorie:B]]\n[[Categorie:C|c]]\n[[Categorie:A]]", "x\n[[Categorie:A|z]]\n[[Categorie:C|c]]\n[[Categorie:B]]\n"),
         ] {
             assert_eq!(apply_fix(id, a, "T"), b, "{id}");
             assert_eq!(apply_fix(id, b, "T"), b, "{id} is stabiel");
@@ -524,6 +550,8 @@ fn new_corrections() {
             ("dates", "Op 03 Mei 2009 en 1 Mei, „3 Mei 2009”.", "Op 3 mei 2009 en 1 Mei, „3 Mei 2009”."),
             ("citationdates", "{{Citeer web|url=u|datum=2009-05-03|bezochtdatum = May 4, 2010 |archiefdatum=2009-13-01}} {{X|datum=2009-05-03}}", "{{Citeer web|url=u|datum=2009-05-03|bezochtdatum = 2010-05-04 |archiefdatum=2009-13-01}} {{X|datum=2009-05-03}}"),
             ("sorting", "x\n[[Categorie:A|Jansen, Jan]]\n[[Categorie:B|Jansen, Jan]]", "x\n{{DEFAULTSORT:Jansen, Jan}}\n[[Categorie:A]]\n[[Categorie:B]]"),
+            ("sorting", "[[Categorie:A| Lijst]]\n[[Categorie:B| Lijst]]", "[[Categorie:A| Lijst]]\n[[Categorie:B| Lijst]]"),
+            ("cat_space", "[[Categorie:A| 01 ]]\n{{DEFAULTSORT:Kerk}}\n[[Categorie:B| Kerk]]", "[[Categorie:A| 01]]\n{{DEFAULTSORT:Kerk}}\n[[Categorie:B| Kerk]]"),
             ("sorting", "[[Categorie:A|Jansen]]\n[[Categorie:B]]", "[[Categorie:A|Jansen]]\n[[Categorie:B]]"),
         ] {
             assert_eq!(apply_fix(id, a, "T"), b, "{id}");

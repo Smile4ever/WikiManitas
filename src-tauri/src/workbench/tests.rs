@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 #[test]
 fn reads_pasted_titles() {
-    assert_eq!(titles_from("* [[Gent|de stad]]\n# Brugge\n\nhttps://nl.wikipedia.org/wiki/Caf%C3%A9_X#Kop\nfout|titel\n[[:Categorie:A]]\n100%"), ["Gent", "Brugge", "Café X", "Categorie:A", "100%"]);
+    assert_eq!(titles_from("* [[Gent|de stad]]\n# Brugge\n\nhttps://nl.wikipedia.org/wiki/Caf%C3%A9_X#Kop\nhttps://nl.wikipedia.org/wiki/Wat%3F?action=edit\nhttps://nl.wikipedia.org/w/index.php?oldid=1&title=Aalst_(stad)&action=history\nfout|titel\n[[:Categorie:A]]\n100%"), ["Gent", "Brugge", "Café X", "Wat?", "Aalst (stad)", "Categorie:A", "100%"]);
 }
 #[test]
 fn a_removed_task_keeps_its_log() {

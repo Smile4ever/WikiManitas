@@ -180,7 +180,7 @@ pub(super) fn process_ai(u: &mut rules::Outcome, v: &Value, archives: &[String])
         notes.extend(new_urls(old, updated).into_iter().map(added_note));
         u.text = u.text.replacen(old, updated, 1);
         let reason: String = if reason.is_empty() {
-            "AI-wijziging".into()
+            "tekst aangepast".into()
         } else {
             reason.chars().take(120).collect()
         };

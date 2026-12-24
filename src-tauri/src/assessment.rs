@@ -66,11 +66,11 @@ const MAINTENANCE: &[&str] = &[
     "Bronvermelding gewenst",
     "Wiu",
     "Wiu2",
-    "Doubt",
-    "Neutrality",
+    "Twijfel",
     "NPOV",
-    "Outdated",
-    "Edit",
+    "POV",
+    "Verouderd",
+    "Wikify",
     "Meer bronnen",
     "Citation needed",
 ];
@@ -226,7 +226,17 @@ fn structure(title: &str, t: &str, p: &Paragraphs) -> Vec<Point> {
     }
     let before = t.find("\n==").map_or(t, |i| &t[..i]);
     if p.total > 0 && !before.contains("'''") {
-        v.push(Point { instruction: "Make the topic bold where it first appears in the introduction.".into(), ..point("intro", 1, format!("The introduction does not yet name the subject in bold, such as '''{title}'''.")) });
+        v.push(Point {
+            instruction: "Make the topic bold where it first appears in the introduction.".into(),
+            ..point(
+                "intro",
+                1,
+                format!(
+                    "The introduction does not yet name the subject in bold, such as '''{}'''.",
+                    crate::tidy::plain_name(title)
+                ),
+            )
+        });
     }
     for (n, c) in p.long.iter().take(3) {
         v.push(Point { quote: c.clone(), instruction: "Divide this long paragraph into shorter paragraphs at logical places. Do not change the words themselves and keep each footnote with its sentence.".into(),

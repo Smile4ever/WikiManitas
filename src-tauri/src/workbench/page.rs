@@ -4,7 +4,7 @@ use super::COLS;
 use super::{row, settings_for_task, ListRow};
 use crate::db::db_error;
 use crate::rules::{self};
-use crate::{state::AppState, Res};
+use crate::{quarry, state::AppState, wiki::Wiki, wikidata, Res};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -109,7 +109,26 @@ pub fn page_notes(state: State<AppState>, id: i64, text: String) -> Res<Vec<Stri
 #[tauri::command]
 pub async fn page_rules(state: State<'_, AppState>, id: i64, text: String) -> Res<String> {
     let p = fetch(&state, id)?;
-    let (t, typos) = dry(&state, p.row.task_id)?;
+    let (mut t, typos) = dry(&state, p.row.task_id)?;
+    // Without the data of this page, the rules would put their placeholders in the text.
+    if quarry::used(&t) {
+        let row: String = state
+            .db()
+            .0
+            .query_row("SELECT source_row FROM page WHERE id=?1", [id], |r| {
+                r.get(0)
+            })
+            .map_err(db_error)?;
+        t = quarry::task_along(&t, &row);
+    }
+    if wikidata::used(&t) {
+        let settings = settings_for_task(&state, p.row.task_id)?;
+        let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+        let title = &p.row.title;
+        let items =
+            wikidata::items(&settings, &wiki, std::slice::from_ref(title), || false).await?;
+        t = wikidata::task_along(&t, items.get(title));
+    }
     match along_program(&t, &p.row.title, &text, &typos).await? {
         Ok(u) => Ok(u.text),
         Err(why) => Err(why),

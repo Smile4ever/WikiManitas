@@ -81,8 +81,7 @@ fn titles(links: &[String], host: &str) -> Vec<String> {
         let page = format!("https://{host}{}", u.path());
         for title in workbench::list::titles_from(&page) {
             // Special pages cannot be edited.
-            let special = title.starts_with("Special:") || title.starts_with("Speciaal:");
-            if !special && !found.contains(&title) {
+            if !crate::scan::is_special(&title) && !found.contains(&title) {
                 found.push(title);
             }
         }

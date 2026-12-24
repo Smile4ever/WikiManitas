@@ -1861,7 +1861,7 @@
 "This page does not exist:": "यह पृष्ठ मौजूद नहीं है:",
 "Enter the title or address of a page.": "किसी पृष्ठ का शीर्षक या पता दर्ज करें।",
 "{0} is being saved.": "{0} सहेजा जा रहा है।",
-"This page has {{meebezig}}: somebody else is working on it.": "इस पृष्ठ पर {{meebezig}} है: कोई और इस पर काम कर रहा है।",
+"This page has {0}: somebody else is working on it.": "इस पृष्ठ पर {0} है: कोई और इस पर काम कर रहा है।",
 "The app can only repair dead links on your default wiki. Use IABot here.": "ऐप केवल आपके डिफ़ॉल्ट विकि पर मृत कड़ियाँ ठीक कर सकता है। यहाँ IABot का उपयोग करें।",
 "Write an instruction for the AI first.": "पहले AI के लिए निर्देश लिखें।",
 "Texts of {0} pages cleared.": "{0} पृष्ठों के पाठ साफ़ किए गए।",

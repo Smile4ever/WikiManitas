@@ -48,13 +48,18 @@
     } catch (x) { if (chosen === e) { rows = []; say(x, true); } }
   }
   const time = (e, language = LOCALE, dateStyle = 'medium') => new Date(e.time).toLocaleString(language, { dateStyle, timeStyle: 'short' });
+  /** The text of a version, or nothing after telling what went wrong. */
+  const attempt = (rev) => read(rev).catch((x) => say(x, true));
   async function restore() {
-    const e = chosen, t = await read(e.rev);
+    const e = chosen, t = await attempt(e.rev);
+    if (t === undefined) return;
     if ((await use(t, nl(wiki ? `restored the version of ${time(e, 'en')} by ${e.user}` : `versie van ${time(e, 'nl')} door ${e.user} teruggezet`))) !== false) say('The older version is in the editor. Check the difference before you publish.');
   }
   async function undo(e = chosen) {
     const b = before(e);
-    const t = undoEdit(text, b ? await read(b) : '', await read(e.rev));
+    const was = b ? await attempt(b) : '', is = was === undefined ? was : await attempt(e.rev);
+    if (is === undefined) return;
+    const t = undoEdit(text, was, is);
     if (t === null) return say('This edit cannot be undone by itself, because the same lines changed later on.', true);
     if ((await use(t, nl(wiki ? `undid the edit of ${time(e, 'en')} by ${e.user}` : `bewerking van ${time(e, 'nl')} door ${e.user} ongedaan gemaakt`), true)) !== false) say('The edit is undone in the editor. Check the difference before you publish.');
   }

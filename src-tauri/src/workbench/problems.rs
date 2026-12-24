@@ -159,9 +159,9 @@ pub async fn problemlist_finish(state: State<'_, AppState>, id: i64, strike: boo
     }
     let what = format!(
         "{n} afgehandelde {} {}",
-        if n == 1 { "page" } else { "pagina's" },
+        if n == 1 { "pagina" } else { "pagina's" },
         if strike {
-            "struck"
+            "doorgestreept"
         } else {
             "van de lijst gehaald"
         }

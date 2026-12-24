@@ -1,5 +1,5 @@
 use crate::scan::{Find, FALLBACK_WORDS};
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{functions::FunctionFlags, params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -341,6 +341,14 @@ const SCHEMA: i64 = 2;
 impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
         let c = Connection::open(path).map_err(db_error)?;
+        // The one of SQLite only knows a to z, so that searching "école" would not find "École".
+        c.create_scalar_function(
+            "lower",
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |x| Ok(x.get::<Option<String>>(0)?.map(|s| s.to_lowercase())),
+        )
+        .map_err(db_error)?;
         // A later version may have changed the tables; going on could damage your drafts and log.
         let v: i64 = c
             .query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -605,6 +613,10 @@ mod wikitests {
         }
         let d = Db::open(&path).unwrap();
         assert_eq!(d.value("a").unwrap().as_deref(), Some("b"));
+        let same: bool =
+            d.0.query_row("SELECT lower('École')='école'", [], |r| r.get(0))
+                .unwrap();
+        assert!(same);
         // A database of version 1 gets the new column and keeps its pages.
         d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
         drop(d);

@@ -35,11 +35,11 @@ lazy!(
 );
 lazy!(
     FILES,
-    r"(?i)\[\[\s*(?:file|image|datei|bild|fichier|archivo|bestand|afbeelding)\s*:\s*([^\[\]|\n]+)"
+    r"(?i)\[\[\s*(?:file|image|datei|bild|fichier|archivo|immagine|ficheiro|imagem|imagen|bestand|afbeelding)\s*:\s*([^\[\]|\n]+)"
 );
 lazy!(
     FILE,
-    r"(?i)^\s*(?:file|image|datei|bild|fichier|archivo|bestand|afbeelding)\s*:\s*(.+)$"
+    r"(?i)^\s*(?:file|image|datei|bild|fichier|archivo|immagine|ficheiro|imagem|imagen|bestand|afbeelding)\s*:\s*(.+)$"
 );
 
 /// Names taken from the source text, to look them up on nlwiki in one go.
@@ -118,16 +118,20 @@ fn cite(name: &str) -> Option<&'static str> {
 }
 /// Dutch parameter for an English, German or French one. `None`: leave it out.
 fn param(kind: &str, p: &str) -> Option<&'static str> {
-    let journal = kind == "Citeer tijdschrift";
+    let (journal, book) = (kind == "Citeer tijdschrift", kind == "Citeer boek");
     Some(match p.to_lowercase().as_str() {
         "url" => "url",
         "title" | "titre" | "titel" => "titel",
         "last" | "last1" | "surname" | "nom" | "nom1" => "achternaam",
         "first" | "first1" | "given" | "prénom" | "prénom1" => "voornaam",
         "author" | "author1" | "authors" | "auteur" | "auteur1" | "autor" => "auteur",
-        "publisher" | "éditeur" | "hrsg" | "verlag" => "uitgever",
-        "journal" | "magazine" | "périodique" | "sammelwerk" if journal => "journal",
-        "work" | "website" | "newspaper" | "site" | "werk" | "agency" => "werk",
+        "publisher" | "éditeur" | "hrsg" | "verlag" if !journal => "uitgever",
+        "journal" | "magazine" | "périodique" | "sammelwerk" | "work" | "werk" if journal => {
+            "tijdschrift"
+        }
+        "work" | "website" | "newspaper" | "site" | "werk" | "agency" if !journal && !book => {
+            "werk"
+        }
         "date" | "année" | "datum" | "jahr" | "year" => "datum",
         "access-date" | "accessdate" | "consulté le" | "abruf" | "zugriff" => "bezochtdatum",
         "language" | "langue" | "sprache" | "lang" => "taal",
@@ -140,13 +144,16 @@ fn param(kind: &str, p: &str) -> Option<&'static str> {
             _ => "paginas",
         },
         "quote" | "zitat" => "citaat",
-        "isbn" => "isbn",
-        "doi" => "doi",
-        "location" | "lieu" | "ort" => "plaats",
-        "edition" | "auflage" => "editie",
-        "chapter" => "hoofdstuk",
+        "isbn" if book => "isbn",
+        "doi" if book || journal => "doi",
+        "issn" if journal => "issn",
+        "pmid" if journal => "pmid",
+        "pmc" if journal => "pmc",
+        "location" | "lieu" | "ort" if book => "plaats",
+        "edition" | "auflage" if book => "editie",
+        "chapter" if book => "hoofdstuk",
         "volume" if journal => "jaargang",
-        "issue" | "number" | "numéro" | "number" if journal => "number",
+        "issue" | "number" | "numéro" | "nummer" if journal => "nummer",
         _ => return None,
     })
 }
@@ -292,7 +299,7 @@ fn quote(s: &templates::Template, t: &str, kind: &str, language: &str) -> String
         }
         let name = p.name.to_lowercase();
         if name == "url-status" {
-            dead = Some(if w == "live" { "nee" } else { "yes" });
+            dead = Some(if w == "live" { "nee" } else { "ja" });
             continue;
         }
         let (stem, nr) = name.split_at(name.trim_end_matches(|c: char| c.is_ascii_digit()).len());
@@ -335,7 +342,7 @@ fn quote(s: &templates::Template, t: &str, kind: &str, language: &str) -> String
         out.push(("taal", language.into()));
     }
     if out.iter().any(|x| x.0 == "archiefurl") {
-        out.push(("dodeurl", dead.unwrap_or("yes").into()));
+        out.push(("dodeurl", dead.unwrap_or("ja").into()));
     }
     format!(
         "{{{{{kind} |{}}}}}",
@@ -346,6 +353,30 @@ fn quote(s: &templates::Template, t: &str, kind: &str, language: &str) -> String
     )
 }
 
+/// "5,000.5|km" as 5.000,5 km, and "5|-|10|km" as 5–10 km.
+fn measure(values: &[&str]) -> Option<String> {
+    let number = |w: &str| {
+        w.replace(',', "").parse::<f64>().ok()?;
+        Some(
+            w.replace(',', "\u{0}")
+                .replace('.', ",")
+                .replace('\u{0}', "."),
+        )
+    };
+    let first = number(values.first()?)?;
+    let word = match *values.get(1)? {
+        "-" | "–" | "to" | "to(-)" | "and(-)" => "–",
+        "and" => " en ",
+        "or" => " of ",
+        "x" | "by" | "×" => " × ",
+        unit => return Some(format!("{first} {unit}")),
+    };
+    Some(format!(
+        "{first}{word}{} {}",
+        number(values.get(2)?)?,
+        values.get(3)?
+    ))
+}
 /// Converts templates, from the outside in. What nlwiki does not have becomes a visible comment.
 fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String {
     let every = templates::every(t);
@@ -381,8 +412,8 @@ fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String
                 ("nowrap" | "nobr" | "small" | "abbr", [text, ..]) => {
                     convert_templates(text, k, language, v)
                 }
-                ("convert" | "cvt", [w, e, ..]) if w.parse::<f64>().is_ok() => {
-                    format!("{} {e}", w.replace('.', ","))
+                ("convert" | "cvt", [_, _, ..]) if measure(&unnamed).is_some() => {
+                    measure(&unnamed).unwrap_or_default()
                 }
                 ("reflist" | "references" | "références", _) => "{{References}}".into(),
                 _ => match k.templates.get(&s.name) {
@@ -1232,6 +1263,17 @@ mod tests {
     }
     #[test]
     fn converts_links_sources_and_files() {
+        assert_eq!(
+            [
+                &["5,000.5", "km", "mi"][..],
+                &["5", "-", "10", "km"],
+                &["x", "km"]
+            ]
+            .map(measure),
+            [Some("5.000,5 km".into()), Some("5–10 km".into()), None]
+        );
+        let (sources, _, _) = convert("{{cite journal |title=T |journal=J |issue=3 |publisher=P |archive-url=http://a.be |url-status=dead}}", &Map::default(), "en");
+        assert_eq!(sources, "{{Citeer tijdschrift |titel=T |tijdschrift=J |nummer=3 |archiefurl=http://a.be |taal=en |dodeurl=ja}}");
         let t = "A [[bicycle]] in [[Ghent|the city]] near [[Nowhere]].<!-- x --> {{convert|5.5|km|mi}}\n[[File:Local.png|thumb|A [[bicycle]]]]\n[[File:Ok.jpg|thumb|In [[Ghent]]]]\n{{Main|Ghent}} {{Weird|a}}<ref>{{cite web |last1=Doe |first1=J. |last2=Roe |first2=K. |title=T |url=http://x.be |access-date=3 May 2009 |date=May 2008 |archive-url=http://a.be |archive-date=June 1, 2010 |url-status=live |ref=none}}</ref>\n[[Category:Bikes|x]]\n[[Category:Other]]\n{{DEFAULTSORT:Zed}}";
         let (u, c, v) = convert(t, &map(), "en");
         assert_eq!(u, "A [[Fiets|bicycle]] in [[Gent|the city]] near Nowhere. 5,5 km\n[[Bestand:Ok.jpg|thumb|In [[Gent|Ghent]]]]\n{{Zie hoofdartikel|Ghent}} <!-- Sjabloon Weird bestaat niet op nlwiki --><ref>{{Citeer web |achternaam=Doe |voornaam=J. |titel=T |url=http://x.be |bezochtdatum=2009-05-03 |datum=May 2008 |archiefurl=http://a.be |archiefdatum=2010-06-01 |medeauteurs=K. Roe |taal=en |dodeurl=nee}}</ref>\n{{DEFAULTSORT:Zed}}");

@@ -167,7 +167,7 @@ pub async fn wd_candidates(state: State<'_, AppState>, title: String) -> Res<Vec
             ("sites", "enwiki|dewiki|frwiki|eswiki"),
             ("titles", &title),
             ("props", "labels|descriptions|sitelinks"),
-            ("languages", "nl|en"),
+            ("languages", "nl|en|mul"),
             ("sitefilter", &format!("{}|enwiki", settings.site())),
         ])
         .await;
@@ -185,10 +185,7 @@ pub async fn wd_candidates(state: State<'_, AppState>, title: String) -> Res<Vec
         }
         out.push(Candidate {
             id: e["id"].as_str().unwrap_or("").into(),
-            label: k(
-                wikidata::text(e, "labels", "nl"),
-                wikidata::text(e, "labels", "en"),
-            ),
+            label: k(wikidata::label_nl(e), wikidata::text(e, "labels", "en")),
             description: k(
                 wikidata::text(e, "descriptions", "nl"),
                 wikidata::text(e, "descriptions", "en"),
@@ -580,7 +577,7 @@ async fn existing(settings: &Settings, er: &[&Value]) -> Res<Vec<String>> {
             let r = wikidata::raw(&c["mainsnak"]["datavalue"]);
             let n = names
                 .get(&r)
-                .map(|x| wikidata::text(x, "labels", "nl"))
+                .map(|x| wditem::best(x, "labels", "nl"))
                 .filter(|n| !n.is_empty())
                 .unwrap_or(r);
             let d = day_from(c);

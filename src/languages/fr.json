@@ -1861,7 +1861,7 @@
 "This page does not exist:": "Cette page n'existe pas :",
 "Enter the title or address of a page.": "Saisissez le titre ou l'adresse d'une page.",
 "{0} is being saved.": "Enregistrement de {0} en cours.",
-"This page has {{meebezig}}: somebody else is working on it.": "Cette page contient {{meebezig}} : quelqu'un d'autre travaille dessus.",
+"This page has {0}: somebody else is working on it.": "Cette page contient {0} : quelqu'un d'autre travaille dessus.",
 "The app can only repair dead links on your default wiki. Use IABot here.": "L'application ne peut réparer les liens morts que sur votre wiki par défaut. Utilisez IABot ici.",
 "Write an instruction for the AI first.": "Écrivez d'abord une consigne pour l'IA.",
 "Texts of {0} pages cleared.": "Textes de {0} pages effacés.",

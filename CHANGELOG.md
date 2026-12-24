@@ -3,6 +3,39 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.16.1 (not released yet)
+
+### Fixed
+
+Found by running every correction and check on 500 real articles, and by reading the code again:
+
+- Translating an article: the citation templates get the parameters that the Dutch Wikipedia knows (`tijdschrift`, `nummer`, `dodeurl=ja`), and leave out those a template does not have. `{{convert|5,000|km}}` and `{{convert|5|to|10|km}}` keep their numbers.
+- Assessing an article sees `{{Twijfel}}` and `{{Verouderd}}` again.
+- "Check text" no longer complains about bold text that the wiki shows as intended, a year after an ISBN, a link title with brackets, `{{!}}`, subpages, or missing categories on a wiki that calls them something else.
+- A link to a template, such as `[[Sjabloon:X]]`, is no longer taken for a link to the article X.
+- Sort keys that start with a space keep it: that space puts a page at the front of the category. Removing a duplicate category keeps a sort key that only the second one has.
+- Categories with a comment behind them stay in their place, and stub templates stay below the categories, as the English Wikipedia wants.
+- Adding an archive link to `{{Citeer web}}` that ends with another template no longer breaks that template.
+- A `|` in a comment or in `<nowiki>` no longer counts as a new parameter of a template.
+- Edit summaries on other wikis no longer contain Dutch words when a rule removes or adds text.
+- Replacing `<references />` no longer warns that a footnote disappeared.
+- Pasted addresses such as `…/wiki/Gent?action=edit` and `index.php?title=Gent` give the title of the page. "gent" and "Gent" in one list both work, and so does "categorie:" in lower case.
+- Pages with `{{bots|allow=none}}` or `{{In use|…}}` are left alone, and redirects are recognized in 30 more languages.
+- The edit summary for ticking off pages on a problem list is proper Dutch again ("1 afgehandelde pagina doorgestreept").
+- English messages say "1 page" instead of "1 pages".
+- Searching in a list or in the log finds "École" when you type "école".
+- In a preview on another wiki, links to files and special pages open in the browser, whatever they are called there.
+- Opening a page that has `{{In use}}` warns that somebody else is working on it, on every wiki.
+- Links to categories and sister projects on a wish list are no longer offered as articles to translate.
+- Wikidata: dates before the year 1000 are put in the right order, a preferred "unknown" replaces older values, and items whose name is the same in every language show that name.
+- "Apply the rules again" on a page fills in the data from Wikidata or Quarry, instead of putting `%%wikidata:P18%%` in the text.
+- An edit of the AI without a reason no longer puts "AI-wijziging" in the edit summary.
+- Publishing a translation right after typing includes the last words you typed.
+- Warnings about an outdated sentence, and why a rule would skip a page, appear in the language of the app.
+- Undoing or restoring an old version says so when that version cannot be fetched.
+- The template form offers the flag and the building year from Wikidata again for `vlag` and `gebouwd`.
+- A new article about "Boom (plant)" starts with '''Boom''', and a category is added even if another one starts with the same word.
+
 ## 0.16.0 (2026-12-24)
 
 ### Added

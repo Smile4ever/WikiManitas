@@ -36,7 +36,10 @@ pub(super) fn on_wiki(settings: &crate::db::Settings, kind: &str, value: String)
     let plain = |names: &[String]| {
         value
             .split_once(':')
-            .filter(|x| names.iter().any(|n| n.eq_ignore_ascii_case(x.0.trim())))
+            .filter(|x| {
+                let given = x.0.trim().to_lowercase();
+                names.iter().any(|n| n.to_lowercase() == given)
+            })
             .map_or(value.trim(), |x| x.1.trim())
             .to_string()
     };
@@ -407,10 +410,19 @@ pub fn titles_from(text: &str) -> Vec<String> {
                 (Some(a), Some(b)) if a + 2 <= b => r[a + 2..b].split('|').next().unwrap_or(""),
                 _ => r,
             };
-            let r = r
-                .split_once("/wiki/")
-                .filter(|_| r.starts_with("http"))
-                .map_or(r, |x| x.1);
+            // In an address, what is behind ? is no part of the title; a real question mark is %3F there.
+            let r = match r
+                .starts_with("http")
+                .then(|| r.split_once("/wiki/"))
+                .flatten()
+            {
+                Some((_, t)) => t.split('?').next().unwrap_or(""),
+                None if r.starts_with("http") => r
+                    .split_once("index.php?")
+                    .and_then(|x| x.1.split(['&', '#']).find_map(|p| p.strip_prefix("title=")))
+                    .unwrap_or(r),
+                None => r,
+            };
             // Percent encoding from pasted addresses.
             let b = r.as_bytes();
             let (mut out, mut i) = (vec![], 0);

@@ -199,7 +199,8 @@ pub fn checks(t: &str, title: &str) -> Vec<String> {
     }
     if !t.trim().is_empty() && !t.contains("'''") {
         m.push(format!(
-            "The introduction does not yet name the subject in bold, such as '''{title}'''."
+            "The introduction does not yet name the subject in bold, such as '''{}'''.",
+            crate::tidy::plain_name(title)
         ));
     }
     if !CATRULE.is_match(t) && !t.trim().is_empty() {
@@ -437,7 +438,10 @@ pub fn article_check(title: String, text: String) -> Vec<String> {
 #[tauri::command]
 pub fn article_outline(title: String, text: String) -> String {
     let t = if text.trim().is_empty() {
-        format!("'''{title}''' is \n\n== Geschiedenis ==\n\n== Kenmerken ==\n")
+        format!(
+            "'''{}''' is \n\n== Geschiedenis ==\n\n== Kenmerken ==\n",
+            crate::tidy::plain_name(&title)
+        )
     } else {
         text
     };
@@ -803,7 +807,11 @@ pub fn article_translation(state: State<AppState>, id: i64, translation: i64) ->
         ),
     );
     for c in serde_json::from_str::<Vec<String>>(&cats).unwrap_or_default() {
-        if !t.contains(&format!("[[Categorie:{c}")) {
+        // "Stad" is not there yet if "Stadsbestuur" is.
+        if !["]]", "|"]
+            .iter()
+            .any(|x| t.contains(&format!("[[Categorie:{c}{x}")))
+        {
             t = format!("{}\n[[Categorie:{c}]]\n", t.trim_end());
         }
     }

@@ -47,13 +47,15 @@ const MOST: usize = 2000;
 fn foreign(link: &str) -> Option<(String, String)> {
     let (language, title) = link.strip_prefix(':')?.split_once(':')?;
     let language = language.trim();
-    let code = (2..=12).contains(&language.len())
+    // "en", "simple" or "zh-min-nan", but not "category" or "wikisource".
+    let first = language.split('-').next().unwrap_or("");
+    let code = ((2..=3).contains(&first.len()) || first == "simple")
         && language
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b == b'-');
     // "d" and "w" are other projects; these are too, and have more letters.
     let ok = code
-        && !["wikt", "commons", "species", "meta", "media"].contains(&language)
+        && !["mw", "wp", "voy"].contains(&language)
         && !title.trim().is_empty()
         && !title.trim_start().starts_with(':');
     ok.then(|| (language.to_string(), title_from(title)))
@@ -267,7 +269,7 @@ mod tests {
     use super::*;
     #[test]
     fn reads_a_wish_list() {
-        let t = "[[Wikipedia:Gewenste artikelen/Vrije software|Lijst]]\n== Muziek<ref>x</ref> ==\n* [[Hector Acosta]] ([[Los Acosta]])\n* [[Yuri (zangeres)]]: [[:es:Yuri (cantante)]]\n* [[Silvana Ibarra]] - https://en.wikipedia.org/wiki/Silvana_Ibarra\n<!-- [[Verborgen]] -->\n== Algemeen ==\n* [[:en:Pusheen]] als [[pusheen (kat)|Pusheen]]\n* [[:en:Great Oxidation Event]] (titel?)\n[[Automake]]&nbsp;([[:en:Automake|en]])&nbsp;- [[Belsafe]] - [[chroot]] [[:d:Q175297]]\n* [[Alien: Isolation]] [[Bestand:X.jpg]] [[Hector Acosta]]";
+        let t = "[[Wikipedia:Gewenste artikelen/Vrije software|Lijst]]\n== Muziek<ref>x</ref> ==\n* [[Hector Acosta]] ([[Los Acosta]])\n* [[Yuri (zangeres)]]: [[:es:Yuri (cantante)]]\n* [[Silvana Ibarra]] - https://en.wikipedia.org/wiki/Silvana_Ibarra\n<!-- [[Verborgen]] -->\n== Algemeen ==\n* [[:en:Pusheen]] als [[pusheen (kat)|Pusheen]]\n* [[:en:Great Oxidation Event]] (titel?)\n[[Automake]]&nbsp;([[:en:Automake|en]])&nbsp;- [[Belsafe]] - [[chroot]] [[:d:Q175297]]\n* [[Alien: Isolation]] [[:categorie:Muziek]] [[:wikisource:X]] [[Bestand:X.jpg]] [[Hector Acosta]]";
         let r = from_page(t);
         let short: Vec<String> = r
             .iter()

@@ -115,30 +115,81 @@ pub fn extra_media(names: Vec<String>) {
     MEDIA.with(|m| *m.borrow_mut() = names);
 }
 
+/// The word for a redirect in the languages with the most articles; every wiki also knows the English one.
 pub fn is_redirect(t: &str) -> bool {
+    static REDIRECT: LazyLock<Regex> = LazyLock::new(|| {
+        re(
+            r"(?i)^\s*#\s*(?:redirect|doorverwijzing|weiterleitung|redirection|redirección|rinvia|redirecionamento|patrz|przekieruj|tam|перенаправление|перенаправлення|omdirigering|omdiriger|viderestilling|ohjaus|uudelleenohjaus|přesměruj|átirányítás|yönlendirme|alih|đổi|ανακατευθυνση|пренасочване|转址|重定向|転送|リダイレクト|넘겨주기|تحويل|تغییر_?مسیر|הפניה)\s*:?\s*\[\[",
+        )
+    });
+    // The Dutch and English word also count without a proper link behind it.
     let l: String = t
         .trim_start()
         .chars()
         .take(15)
         .flat_map(char::to_lowercase)
         .collect();
-    l.starts_with("#doorverwijzing") || l.starts_with("#redirect")
+    l.starts_with("#doorverwijzing") || l.starts_with("#redirect") || REDIRECT.is_match(t)
 }
 pub fn blocked(t: &str) -> bool {
-    no_bots(t) || in_use(t)
+    no_bots(t) || in_use(t).is_some()
 }
 fn no_bots(t: &str) -> bool {
-    let l = t.to_lowercase();
-    ["{{nobots", "{{bots|deny=", "{{bots |deny="]
-        .iter()
-        .any(|p| l.contains(p))
+    // {{bots}} may also name who is allowed; only "allow=all" and "deny=none" keep nobody out.
+    static BOTS: LazyLock<Regex> = LazyLock::new(|| {
+        re(r"(?i)\{\{\s*(?:nobots|bots\s*\|\s*(?:deny|allow|optout)\s*=\s*([^{}|]*))")
+    });
+    BOTS.captures_iter(t).any(|c| {
+        let who = c.get(1).map_or("", |m| m.as_str()).trim().to_lowercase();
+        let allows = c[0].to_lowercase().contains("allow");
+        !(allows && who == "all" || !allows && who == "none")
+    })
 }
 /// The same, for whoever may ignore {{nobots}}: a page somebody is working on is still left alone.
-pub fn in_use(t: &str) -> bool {
-    let l = t.to_lowercase();
-    ["{{meebezig", "{{mee bezig", "{{in use}}", "{{inuse}}"]
-        .iter()
-        .any(|p| l.contains(p))
+/// Gives the template that says so.
+pub fn in_use(t: &str) -> Option<String> {
+    static BUSY: LazyLock<Regex> =
+        LazyLock::new(|| re(r"(?i)\{\{\s*(mee[ _]?bezig|in[ _]?use)\s*(?:\||\}\})"));
+    BUSY.captures(t).map(|c| format!("{{{{{}}}}}", &c[1]))
+}
+
+/// Special pages have no text of their own. The names on the largest wikis; English works everywhere.
+pub fn is_special(title: &str) -> bool {
+    let before = title
+        .split_once(':')
+        .map_or("", |x| x.0)
+        .trim()
+        .to_lowercase();
+    [
+        "special",
+        "speciaal",
+        "spezial",
+        "spécial",
+        "especial",
+        "speciale",
+        "specjalna",
+        "служебная",
+        "спеціальна",
+        "speciel",
+        "spesial",
+        "toiminnot",
+        "speciální",
+        "speciális",
+        "özel",
+        "istimewa",
+        "đặc biệt",
+        "ειδικό",
+        "специални",
+        "特殊",
+        "特別",
+        "특수",
+        "خاص",
+        "ویژه",
+        "מיוחד",
+        "বিশেষ",
+        "विशेष",
+    ]
+    .contains(&before.as_str())
 }
 
 pub fn mask(t: &str) -> Vec<bool> {
@@ -438,6 +489,36 @@ mod tests {
         assert_eq!(v.len(), 1);
         assert_eq!(v[0].sentence, "Het bedrijf telt momenteel 40 [[werknemer]]s.<ref name=\"a\">{{Citeer web|titel=X. Y}}</ref>");
         assert_eq!(v[0].anchor, "het bedrijf telt momenteel 40 werknemer s");
+    }
+    #[test]
+    fn pages_to_leave_alone() {
+        for t in [
+            "{{nobots}}",
+            "{{Bots | deny=all}}",
+            "{{bots|allow=none}}",
+            "{{In use|1 uur}}",
+            "{{mee_bezig}}",
+        ] {
+            assert!(blocked(t), "{t}");
+        }
+        for t in [
+            "{{bots|allow=all}}",
+            "{{bots|deny=none}}",
+            "{{In use case}}",
+        ] {
+            assert!(!blocked(t), "{t}");
+        }
+        for t in [
+            "#REDIRECT [[A]]",
+            "#doorverwijzing[[A]]",
+            "\n#WEITERLEITUNG: [[A]]",
+            "#転送 [[A]]",
+        ] {
+            assert!(is_redirect(t), "{t}");
+        }
+        assert!(!is_redirect("# Eerste [[A]]"));
+        assert_eq!(in_use("{{Mee bezig|x}}").unwrap(), "{{Mee bezig}}");
+        assert!(is_special("Spécial:Recherche") && !is_special("Special K"));
     }
     #[test]
     fn future_in_past() {

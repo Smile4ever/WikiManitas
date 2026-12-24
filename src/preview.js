@@ -14,6 +14,10 @@ export function previewPage(html) {
   return `<!doctype html>${full.slice(0, n)}<style>${WIKI}${LINKS}</style><body class="skin-vector skin-vector-legacy"><div id="content" class="mw-body"><div id="bodyContent" class="vector-body"><div id="mw-content-text" class="mw-body-content">${full.slice(n)}</div></div></div>`;
 }
 
+// Special pages have no text, and most files are on Wikimedia Commons. English works on every wiki; the rest are the names on the largest ones.
+const NOT_HERE = ['special', 'media', 'file', 'image', 'speciaal', 'bestand', 'afbeelding', 'spezial', 'medium', 'datei', 'bild', 'spécial', 'média', 'fichier', 'especial', 'medio', 'archivo', 'imagen', 'speciale', 'immagine', 'multimédia', 'ficheiro', 'imagem',
+  'specjalna', 'plik', 'grafika', 'служебная', 'медиа', 'файл', 'спеціальна', 'медіа', 'speciel', 'fil', 'spesial', 'toiminnot', 'tiedosto', 'speciální', 'soubor', 'speciális', 'fájl', 'özel', 'dosya', 'istimewa', 'berkas', 'đặc biệt', 'tập tin',
+  '特殊', '特別', 'ファイル', '文件', '档案', '檔案', '특수', '파일', 'خاص', 'ملف', 'ویژه', 'پرونده', 'فائل', 'מיוחד', 'קובץ', 'বিশেষ', 'চিত্র', 'विशेष', 'चित्र'];
 /** Where a link in a preview goes: { anchor }, { title } for a page of this wiki, { url } for the browser, or null. origin: "https://nl.wikipedia.org". */
 export function previewTarget(href, origin) {
   if (href.startsWith('#')) return { anchor: href.slice(1) };
@@ -26,8 +30,7 @@ export function previewTarget(href, origin) {
   // A red link leads to index.php; other addresses there are a history, an old version and so on.
   let title = u.pathname.startsWith('/wiki/') && !u.search ? u.pathname.slice(6) : query.has('redlink') ? encodeURIComponent(query.get('title') ?? '') : '';
   try { title = decodeURIComponent(title).replace(/_/g, ' ').trim(); } catch { return url; }
-  // Special pages have no text, and most files are on Wikimedia Commons.
-  return !title || /^(?:special|speciaal|media|file|bestand|image|afbeelding):/i.test(title) ? url : { title };
+  return !title || (title.includes(':') && NOT_HERE.includes(title.split(':')[0].trim().toLowerCase())) ? url : { title };
 }
 /** Attach to the iframe of a preview: a click opens a page of the wiki in a tab, and another address in the browser. Scripts in the preview stay off. */
 export function followLinks(frame) {

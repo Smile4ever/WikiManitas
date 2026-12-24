@@ -1861,7 +1861,7 @@
 "This page does not exist:": "此页面不存在：",
 "Enter the title or address of a page.": "请输入页面的标题或网址。",
 "{0} is being saved.": "正在保存 {0}。",
-"This page has {{meebezig}}: somebody else is working on it.": "此页面带有 {{meebezig}}：其他人正在编辑。",
+"This page has {0}: somebody else is working on it.": "此页面带有 {0}：其他人正在编辑。",
 "The app can only repair dead links on your default wiki. Use IABot here.": "应用只能修复默认维基上的失效链接。此处请使用 IABot。",
 "Write an instruction for the AI first.": "请先给 AI 写一条指令。",
 "Texts of {0} pages cleared.": "已清除 {0} 个页面的文本。",

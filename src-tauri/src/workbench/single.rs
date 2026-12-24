@@ -6,7 +6,7 @@ use super::list::{equal_wiki, titles_from};
 use crate::db::db_error;
 use crate::rules::{self, Task};
 use crate::wiki::{Page, Wiki};
-use crate::{assistant::Assistant, problemlist, state::AppState, Res};
+use crate::{assistant::Assistant, problemlist, scan, state::AppState, Res};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 use tauri::State;
@@ -87,10 +87,11 @@ pub async fn single_open(
             return Ok(id);
         }
     }
-    let busy = if templates_busy(&p.text) {
-        json!(["This page has {{meebezig}}: somebody else is working on it."])
-    } else {
-        json!([])
+    let busy = match scan::in_use(&p.text) {
+        Some(template) => json!([format!(
+            "This page has {template}: somebody else is working on it."
+        )]),
+        None => json!([]),
     };
     db.0.execute(
         "INSERT INTO page(task_id,title,status,page_id,revision,old,updated,notes) VALUES(?1,?2,'ready',?3,?4,?5,?5,?6)
@@ -102,11 +103,6 @@ pub async fn single_open(
         |r| r.get(0),
     )
     .map_err(db_error)
-}
-
-pub(super) fn templates_busy(t: &str) -> bool {
-    let t = t.to_lowercase();
-    ["{{meebezig", "{{mee bezig"].iter().any(|x| t.contains(x))
 }
 
 /// The newest part of a conversation that still fits with the page, oldest first.

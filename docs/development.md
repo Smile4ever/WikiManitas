@@ -74,7 +74,7 @@ cd src-tauri && cargo fmt --check               # layout of the Rust code; witho
 cd src-tauri && cargo test --lib                # backend tests
 cd src-tauri && cargo clippy -- -D warnings     # Rust lints
 npm run i18n                                    # every text translated
-node --test test/diff.test.js                   # comparing two lines
+node --test test/diff.test.js test/texts.test.js   # comparing two lines, singular and plural
 npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 ```
 
@@ -114,7 +114,7 @@ The English text in the code is the key; while building, `i18n-plugin.js` collec
 - `npm run i18n` says per language what is missing.
 - Messages from Rust are listed in `i18n-core.txt`, and every language needs all of them. A message that is not there appears in English.
 - Text meant for the Dutch Wikipedia goes through `nl("…")` and is never translated; text for the AI goes through `asis("…")`.
-- `src/singular.js` turns "1 pagina's" into "1 pagina" in Dutch messages. Add a noun there when a new message counts something else.
+- `src/singular.js` turns "1 pagina's" into "1 pagina" in Dutch messages, and "1 pages" into "1 page" in English ones. Add a noun there when a new message counts something else.
 - To correct a translation, change only the text after the colon, and keep `{0}`, `{1}` and so on.
 - A new language: add its file in `src/languages/` and its code to `LANGUAGES` and `LOCALES` in `src/i18n.js`.
 

@@ -88,13 +88,13 @@ pub fn best(claims: &Value) -> Vec<&Value> {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|c| c["rank"] != "deprecated" && c["mainsnak"]["snaktype"] == "value")
+        .filter(|c| c["rank"] != "deprecated")
         .collect();
-    if v.iter().any(|c| c["rank"] == "preferred") {
-        v.into_iter().filter(|c| c["rank"] == "preferred").collect()
-    } else {
-        v
-    }
+    // "Unknown" or "none" with priority also replaces the older values.
+    let priority = v.iter().any(|c| c["rank"] == "preferred");
+    v.into_iter()
+        .filter(|c| (!priority || c["rank"] == "preferred") && c["mainsnak"]["snaktype"] == "value")
+        .collect()
 }
 /// Which values are current? The most recent if they are dated, otherwise what has not ended.
 /// Several numbers or dates that cannot be told apart give nothing: then a human has to choose.
@@ -108,7 +108,7 @@ pub fn choose(p: &str, kind: &str, w: &[(Fact, String)]) -> Vec<usize> {
             .iter()
             .map(|i| w[*i].1.clone())
             .filter(|d| !d.is_empty())
-            .max()
+            .max_by_key(|d| moment(d))
         {
             now.retain(|i| w[*i].1 == last);
         }
@@ -206,6 +206,13 @@ pub fn time_raw(v: &Value) -> String {
         v.clone()
     })
 }
+/// For putting dates of `time_raw` in order: as text, 980 would come after 2026.
+fn moment(raw: &str) -> (i64, String) {
+    let (before, s) = raw.strip_prefix('-').map_or((false, raw), |s| (true, s));
+    let (year, rest) = s.split_once('-').unwrap_or((s, ""));
+    let year = year.parse::<i64>().unwrap_or(i64::MIN / 2);
+    (if before { -year } else { year }, rest.into())
+}
 fn first<'a>(snaks: &'a Value, p: &str) -> Option<&'a Value> {
     snaks[p][0]["datavalue"].get("value")
 }
@@ -224,7 +231,7 @@ fn circumstances(
     let now = chrono::Local::now().date_naive().to_string();
     // An end date without a value means it is unknown, not that the statement still applies.
     w.ended = q["P582"].as_array().is_some_and(|a| !a.is_empty())
-        && first(q, "P582").is_none_or(|d| time_raw(d) <= now);
+        && first(q, "P582").is_none_or(|d| moment(&time_raw(d)) <= moment(&now));
     for r in c["references"].as_array().into_iter().flatten() {
         let s = &r["snaks"];
         let url = first(s, "P854")
@@ -398,11 +405,11 @@ fn wanted(claims: &Value) -> BTreeMap<String, Vec<&Value>> {
             let mut b = best(c);
             // In long series, such as population per year, the newest part counts.
             b.sort_by_key(|c| {
-                std::cmp::Reverse(
-                    first(&c["qualifiers"], "P585")
+                std::cmp::Reverse(moment(
+                    &first(&c["qualifiers"], "P585")
                         .map(time_raw)
                         .unwrap_or_default(),
-                )
+                ))
             });
             (p.clone(), b)
         })
@@ -502,7 +509,9 @@ pub async fn fetch_item(w: &Wiki, id: &str, site: &str, language: &str) -> Res<I
     Ok(Item {
         id: id.into(),
         rev: e["lastrevid"].as_i64().unwrap_or(0),
-        label: text(e, "labels", language),
+        label: Some(text(e, "labels", language))
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| text(e, "labels", "mul")),
         description: text(e, "descriptions", language),
         label_and: text(e, "labels", "en"),
         description_and: text(e, "descriptions", "en"),
@@ -851,6 +860,21 @@ pub fn task_along(t: &crate::rules::Task, item: Option<&Item>) -> crate::rules::
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn puts_dates_in_order() {
+        let mut d = ["2026-12-24", "980", "2026", "", "-44", "1950-05"];
+        d.sort_by_key(|x| moment(x));
+        assert_eq!(d, ["", "-44", "980", "1950-05", "2026", "2026-12-24"]);
+    }
+    #[test]
+    fn unknown_with_priority_replaces_older_values() {
+        let c = |rank: &str, kind: &str| json!({"rank": rank, "mainsnak": {"snaktype": kind}});
+        assert!(best(&json!([c("normal", "value"), c("preferred", "novalue")])).is_empty());
+        assert_eq!(
+            best(&json!([c("normal", "value"), c("normal", "somevalue")])).len(),
+            1
+        );
+    }
     #[test]
     fn numbers_and_times() {
         for (a, b) in [

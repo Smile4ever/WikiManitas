@@ -19,7 +19,7 @@ pub fn skip(t: &Task, title: &str, text: &str) -> Result<Option<String>, String>
         return Ok(Some("Disambiguation page".into()));
     }
     if if t.ignore_nobots {
-        scan::in_use(text)
+        scan::in_use(text).is_some()
     } else {
         scan::blocked(text)
     } {

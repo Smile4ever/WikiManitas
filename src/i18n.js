@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { singular } from './singular.js';
+import { singular, singularEnglish } from './singular.js';
 // The ten most spoken languages (Ethnologue 2026), and Dutch, German, Italian, Japanese and Russian. The English text is the key.
 export const LANGUAGES = [['en', 'English'], ['nl', 'Nederlands'], ['de', 'Deutsch'], ['zh', '中文'], ['hi', 'हिन्दी'], ['es', 'Español'], ['ar', 'العربية'], ['fr', 'Français'], ['bn', 'বাংলা'], ['pt', 'Português'], ['id', 'Bahasa Indonesia'], ['ur', 'اردو'], ['ru', 'Русский'], ['ja', '日本語'], ['it', 'Italiano']];
 const LOCALES = { en: 'en-GB', nl: 'nl-BE', de: 'de-DE', zh: 'zh-CN', hi: 'hi-IN', es: 'es-ES', ar: 'ar', fr: 'fr-FR', bn: 'bn-BD', pt: 'pt-PT', id: 'id-ID', ur: 'ur-PK', ru: 'ru-RU', ja: 'ja-JP', it: 'it-IT' };
@@ -10,7 +10,7 @@ export let LOCALE = 'en-GB';
 let words = {};
 let patterns = [];
 
-const fill = (s, a) => (language === 'nl' ? singular(s, a) : s).replace(/\{(\d+)\}/g, (_, i) => a[i] ?? '');
+const fill = (s, a) => (language === 'nl' ? singular(s, a) : language === 'en' ? singularEnglish(s, a) : s).replace(/\{(\d+)\}/g, (_, i) => a[i] ?? '');
 /** Translates a text of the screens. Without a translation it stays English. */
 export const t = (k, ...a) => fill(words[k] || k, a);
 /** Text that ends up on Wikipedia and therefore stays Dutch. */
@@ -19,7 +19,8 @@ export const nl = (s) => s;
 export const asis = (s) => s;
 /** Translates a message from the core, which arrives with its values filled in: as a whole, or else per sentence. */
 export function tm(s, depth = 0) {
-  if (language === 'en' || typeof s !== 'string' || !s || depth > 3) return s;
+  if (typeof s !== 'string' || !s || depth > 3) return s;
+  if (language === 'en') return singularEnglish(s);
   if (words[s]) return words[s];
   for (const [r, k] of patterns) {
     const m = r.exec(s);

@@ -212,8 +212,8 @@ pub fn locate(text: &str) -> Vec<Sourcelink> {
         let Some(url) = fetch(&["url"]).filter(|u| u.starts_with("http")) else {
             continue;
         };
-        if fetch(&["archiefurl", "archiveurl", "archive-url"]).is_some()
-            || url.contains("web.archive.org")
+        if fetch(&["archiefurl", "archief-url", "archiveurl", "archive-url"]).is_some()
+            || is_archive(&url)
         {
             continue;
         }
@@ -229,7 +229,8 @@ pub fn locate(text: &str) -> Vec<Sourcelink> {
 }
 
 pub fn with_archive(template: &str, archive: &str, date: &str) -> String {
-    let inside = template.trim_end_matches('}').trim_end();
+    // Only its own brackets: the last value can end with a template as well.
+    let inside = template.strip_suffix("}}").unwrap_or(template).trim_end();
     // A multi-line template keeps its layout.
     let s = if template.contains('\n') { "\n" } else { " " };
     let slot = if template.contains('\n') { "\n" } else { "" };
@@ -444,6 +445,10 @@ mod tests {
         assert_eq!(
             (v[0].url.as_str(), v[0].accessed.as_str()),
             ("http://x.be/{{a|b}}", "3 mei 2009")
+        );
+        assert_eq!(
+            with_archive("{{Citeer web|url=u|titel={{x|T}}}}", "https://w/1", "1 mei 2010"),
+            "{{Citeer web|url=u|titel={{x|T}} |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}"
         );
         assert_eq!(
             with_archive("{{Citeer web|url=u}}", "https://w/1", "1 mei 2010"),
