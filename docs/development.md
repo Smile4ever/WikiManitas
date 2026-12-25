@@ -171,6 +171,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `quarry.rs` | Quarry: reading results, making queries, and its window |
 | `vandal.rs` | recent changes, risk score, AI view, reverting |
 | `links.rs`, `iabot.rs` | dead links and archived versions; InternetArchiveBot's window |
+| `sources.rs`, `wikidate.rs` | citation templates and their parameters per wiki; dates in the language of a wiki |
 | `check.rs` | looks over a text in the editor: markup, and what its links lead to |
 | `cite.rs` | a footnote from an address or number, with Citoid and the citation maps of the wiki |
 | `images.rs` | images on Wikimedia Commons |

@@ -1,9 +1,9 @@
 //! Standard corrections. `FIXES` lists them for the interface, `apply_fix` does the work.
-use super::categories::{cat_link, cat_re};
+use super::categories::{cat_link, cat_re, file_name};
 use super::{
-    ADDRESS, BOLD, CODED, COLON, DATE, ENTITY, ISBN, MISSPELT, OWN, REF, REFBLOK, REFNAME, TWICE,
+    ADDRESS, BOLD, CODED, COLON, ENTITY, ISBN, MISSPELT, OWN, REF, REFBLOK, REFNAME, TWICE,
 };
-use crate::{customs, scan, templates};
+use crate::{customs, scan, sources, templates, wikidate};
 use regex::{Captures, Regex};
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -63,13 +63,13 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         id: "dates",
-        name: "Dates: 03 Mei 2009 becomes 3 mei 2009",
+        name: "Dates: no zero in front of the day, and the usual capitals in names of months",
         short: "datumnotatie",
         cosmetic: false,
     },
     Fix {
         id: "citationdates",
-        name: "English dates in Citeer templates: 3 May 2009 becomes 2009-05-03",
+        name: "English dates in citation templates: 3 May 2009 becomes 2009-05-03",
         short: "datums in bronvermelding",
         cosmetic: false,
     },
@@ -87,7 +87,7 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         id: "duplicate_word",
-        name: "Remove double words such as 'de de'",
+        name: "Remove double words such as 'the the'",
         short: "dubbel woord weg",
         cosmetic: false,
     },
@@ -117,7 +117,8 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         id: "namespace",
-        name: "Translate English namespaces (File, Image, Category)",
+        name:
+            "Names of namespaces in the language of the wiki, instead of File, Image and Category",
         short: "naamruimten vertaald",
         cosmetic: true,
     },
@@ -160,7 +161,7 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         id: "ref_list",
-        name: "Add {{Appendix}} if there are footnotes without a list",
+        name: "Add a list of footnotes if the page has footnotes without one",
         short: "voetnotenlijst toegevoegd",
         cosmetic: false,
     },
@@ -245,9 +246,21 @@ lazy!(WHITE, r"\n{4,}");
 // Deliberately a short list: words such as 'dat dat' and 'die die' can be right.
 /// Only words that are never right twice in a row: "omdat het het grootste is" and "komt voor voor 1900" are fine.
 /// The first may not be the end of a longer word ("[[dorp]]en en"), the second not the start of one ("de de-escalatie").
-pub(super) static DUPLICATE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
-    fancy_regex::Regex::new(r"(?<![\w\]}>'’/-])(de|een|en)[ \t]+\1(?![\w'’/-])").unwrap()
+static DUPLICATE: LazyLock<HashMap<&str, fancy_regex::Regex>> = LazyLock::new(|| {
+    ["nl", "en", "fr", "es", "it", "pt", "pl", "sv", "ru", "id"]
+        .into_iter()
+        .map(|l| {
+            let words = customs::doubles(l).join("|");
+            let pattern = format!(r"(?<![\w\]}}>'’/-])({words})[ \t]+\1(?![\w'’/-])");
+            (l, fancy_regex::Regex::new(&pattern).unwrap())
+        })
+        .collect()
 });
+
+/// The language of the wiki this thread works for.
+fn language() -> String {
+    customs::language(&super::host()).into()
+}
 
 pub(super) fn replace(
     t: &str,
@@ -371,10 +384,10 @@ fn one_fix(id: &str, t: &str, title: &str) -> String {
         "hard_spaces" => tidy::hard_spaces(t),
         "dashes" => tidy::dashes(t),
         "refs_after" => tidy::refs_after(t),
-        "ref_list" => tidy::reference_list(t, &cat_re()),
+        "ref_list" => tidy::reference_list(t, &cat_re(), &super::host()),
         "bullets" => tidy::bullets(t),
         "english_dates" => tidy::english_dates(t),
-        "citations" => tidy::citations(t),
+        "citations" => tidy::citations(t, &language()),
         "order" => tidy::order(t, &cat_re()),
         "cat_space" => cat_space(t),
         "web_address" => web_address(t),
@@ -411,14 +424,11 @@ fn one_fix(id: &str, t: &str, title: &str) -> String {
         "br" => replace(t, &BR, false, |_| Some("<br />".into())),
         "links" => replace(t, &PIPE, false, simplify_link),
         "namespace" => replace(t, &NS, false, |c| {
-            Some(
-                if c[1].eq_ignore_ascii_case("category") {
-                    "[[Categorie:"
-                } else {
-                    "[[Bestand:"
-                }
-                .into(),
-            )
+            Some(if c[1].eq_ignore_ascii_case("category") {
+                cat_link("").trim_end_matches(']').into()
+            } else {
+                format!("[[{}:", file_name())
+            })
         }),
         "template_spaces" => crate::templates::even_spaces(t),
         "headings" => replace(t, &HEADING, false, |c| {
@@ -431,12 +441,13 @@ fn one_fix(id: &str, t: &str, title: &str) -> String {
         "duplicate_word" => duplicate_word(t),
         "duplicate_refs" => duplicate_refs(t),
         "sorting" => sorting(t),
-        "dates" => replace(t, &DATE, true, |c| {
-            let month = c[2].to_lowercase();
-            let day = c[1].parse::<u32>().ok().filter(|d| (1..=31).contains(d))?;
-            Some(format!("{day} {month} {}", &c[3]))
-        }),
-        "citationdates" => citationdates(t),
+        "dates" => {
+            let l = language();
+            wikidate::written(&l).map_or(t.into(), |re| {
+                replace(t, re, true, |c| wikidate::tidied(&l, c))
+            })
+        }
+        "citationdates" => citationdates(t, &language()),
         "duplicate_cat" => duplicate_cat(t),
         _ => t.into(),
     }
@@ -456,6 +467,11 @@ fn web_address(t: &str) -> String {
 /// Turns full addresses of Wikipedia into links. Not in templates and footnotes: there an address can be a source.
 fn wiki_address(t: &str) -> String {
     let m = scan::mask(t);
+    let host = super::host();
+    let own = match host.split('.').next() {
+        None | Some("") => "nl",
+        Some(x) => x,
+    };
     OWN.replace_all(t, |c: &Captures| {
         let as_it_was = || c[0].to_string();
         if m[c.get(0).unwrap().start()] {
@@ -465,7 +481,7 @@ fn wiki_address(t: &str) -> String {
         else {
             return as_it_was();
         };
-        let prefix = if language == "nl" {
+        let prefix = if language == own {
             if target.contains(':') {
                 ":".to_string()
             } else {
@@ -526,8 +542,11 @@ fn entities(t: &str) -> String {
 
 /// Removes the second of two equal words.
 fn duplicate_word(t: &str) -> String {
+    let Some(double) = DUPLICATE.get(language().as_str()) else {
+        return t.into();
+    };
     let m = scan::edit_mask(t, true);
-    DUPLICATE
+    double
         .replace_all(t, |c: &fancy_regex::Captures<str>| {
             let g = c.get(0).unwrap();
             if m[g.start()] {
@@ -677,10 +696,12 @@ pub(super) fn sorting(t: &str) -> String {
     }
     let out = replace(t, &re, false, |c| Some(cat_link(&c[1])));
     let b = cats[0].get(0).unwrap().start();
-    format!("{}{{{{DEFAULTSORT:{s}}}}}\n{}", &out[..b], &out[b..])
+    let name = customs::sort_name(&super::host());
+    format!("{}{{{{{name}:{s}}}}}\n{}", &out[..b], &out[b..])
 }
 
-pub(super) fn citationdates(t: &str) -> String {
+/// `language` is that of the wiki.
+pub(super) fn citationdates(t: &str, language: &str) -> String {
     lazy!(
         AND1,
         r"(?i)^(\d{1,2}) (january|february|march|april|may|june|july|august|september|october|november|december),? (\d{4})$"
@@ -712,21 +733,24 @@ pub(super) fn citationdates(t: &str) -> String {
     let mut spots = vec![];
     for s in templates::every(t)
         .iter()
-        .filter(|s| s.name.starts_with("Citeer") || s.name.starts_with("Cite "))
+        .filter(|s| sources::is_citation(language, &s.name))
     {
         for p in s.params.iter().filter(|p| {
-            // The Dutch templates know the English names as well.
+            // The templates know the English names as well. The German {{Literatur}} has capitals.
+            let name = if language == "nl" {
+                p.name.clone()
+            } else {
+                p.name.to_lowercase()
+            };
             [
-                "datum",
                 "date",
-                "bezochtdatum",
                 "accessdate",
                 "access-date",
-                "archiefdatum",
                 "archivedate",
                 "archive-date",
             ]
-            .contains(&p.name.as_str())
+            .contains(&name.as_str())
+                || sources::date_parameters(language).contains(&name.as_str())
         }) {
             let Some(b) = p.after_is else { continue };
             let raw = &t[b..p.end];
@@ -738,6 +762,8 @@ pub(super) fn citationdates(t: &str) -> String {
                     AND2.captures(w)
                         .and_then(|c| Some((c[3].parse().ok()?, month(&c[1])?, c[2].parse().ok()?)))
                 });
+            // Where the month has the same name, the date is right as it is.
+            let d = d.filter(|x| language == "nl" || !wikidate::same_as_english(language, x.1));
             if let Some(d) = d.and_then(|(j, m, d)| chrono::NaiveDate::from_ymd_opt(j, m, d)) {
                 let v = b + raw.len() - raw.trim_start().len();
                 spots.push((v..v + w.len(), d.to_string()));

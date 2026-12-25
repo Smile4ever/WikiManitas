@@ -13,10 +13,20 @@ pub fn language(host: &str) -> &str {
     }
 }
 
+/// Whether it is a Wikipedia. Other projects have other templates, also in the same language.
+pub fn is_wikipedia(host: &str) -> bool {
+    host.is_empty() || host.ends_with(".wikipedia.org")
+}
+
 /// Whether a correction fits the habits of a wiki. Unknown habits count as a no.
 pub fn suits(fix: &str, host: &str) -> bool {
     let l = language(host);
     match fix {
+        "wiki_address" => is_wikipedia(host),
+        "dates" => crate::wikidate::written(l).is_some(),
+        "citationdates" => is_wikipedia(host) && !crate::sources::date_parameters(l).is_empty(),
+        "duplicate_word" => !doubles(l).is_empty(),
+        "ref_list" => footnotes(host).is_some(),
         // Counted in 50 articles per wiki. In French, Polish, Russian and Japanese the footnote comes first; in German the place has a meaning.
         "refs_after" => ["en", "nl", "es", "pt", "sv", "ar", "id"].contains(&l),
         // French, Spanish and Italian write years with a hyphen, Russian with a long dash.
@@ -25,6 +35,114 @@ pub fn suits(fix: &str, host: &str) -> bool {
         ]
         .contains(&l),
         _ => true,
+    }
+}
+
+/// Words that are never right twice in a row, not even with a name or a clause behind them.
+/// German has none: "ein im im Jahr 1900 gebauten Haus" is right. In French "à la une une photo" is.
+pub fn doubles(language: &str) -> &'static [&'static str] {
+    match language {
+        "nl" => &["de", "een", "en"],
+        "en" => &["the", "an", "and"],
+        "fr" => &["les", "et", "dans"],
+        "es" => &["el", "los", "las", "en"],
+        "it" => &["il", "un", "nel"],
+        "pt" => &["os", "em"],
+        "pl" => &["się", "oraz"],
+        "sv" => &["och"],
+        "ru" => &["на", "для", "или"],
+        "id" => &["dan", "yang", "dari"],
+        _ => &[],
+    }
+}
+
+/// Where a wiki has its list of footnotes.
+pub struct Footnotes {
+    /// Empty if the template makes its own heading.
+    pub heading: &'static str,
+    pub list: &'static str,
+    /// Headings, in lower case, of the chapters that come after it.
+    pub before: &'static [&'static str],
+}
+/// The Dutch list has no heading and always comes at the end. None if the habits are not known.
+pub fn footnotes(host: &str) -> Option<Footnotes> {
+    if !is_wikipedia(host) {
+        return None;
+    }
+    let (heading, list, before): (_, _, &[&str]) = match language(host) {
+        "nl" => ("", "{{Appendix}}", &[]),
+        "en" => (
+            "References",
+            "{{Reflist}}",
+            &["further reading", "external links", "external link"],
+        ),
+        "de" => ("Einzelnachweise", "<references />", &[]),
+        "fr" => (
+            "Notes et références",
+            "{{Références}}",
+            &[
+                "annexes",
+                "voir aussi",
+                "bibliographie",
+                "liens externes",
+                "lien externe",
+            ],
+        ),
+        "es" => (
+            "Referencias",
+            "{{listaref}}",
+            &["bibliografía", "enlaces externos", "enlace externo"],
+        ),
+        "it" => (
+            "Note",
+            "<references/>",
+            &[
+                "bibliografia",
+                "voci correlate",
+                "altri progetti",
+                "collegamenti esterni",
+            ],
+        ),
+        "pt" => (
+            "",
+            "{{Referências}}",
+            &["bibliografia", "ligações externas"],
+        ),
+        "pl" => (
+            "Przypisy",
+            "{{Przypisy}}",
+            &["bibliografia", "linki zewnętrzne"],
+        ),
+        "sv" => ("Referenser", "<references/>", &["externa länkar"]),
+        "ru" => ("Примечания", "{{примечания}}", &["литература", "ссылки"]),
+        "ja" => (
+            "脚注",
+            "{{Reflist}}",
+            &["参考文献", "関連項目", "外部リンク"],
+        ),
+        "zh" => (
+            "参考资料",
+            "{{Reflist}}",
+            &["外部链接", "外部連結", "延伸阅读", "延伸閱讀"],
+        ),
+        "ar" => ("مراجع", "{{مراجع}}", &["وصلات خارجية"]),
+        "id" => ("Referensi", "{{Reflist}}", &["pranala luar"]),
+        _ => return None,
+    };
+    Some(Footnotes {
+        heading,
+        list,
+        before,
+    })
+}
+/// The name of DEFAULTSORT that articles of this wiki use.
+pub fn sort_name(host: &str) -> &'static str {
+    match language(host) {
+        "de" => "SORTIERUNG",
+        "es" => "ORDENAR",
+        "pl" => "SORTUJ",
+        "sv" => "STANDARDSORTERING",
+        _ => "DEFAULTSORT",
     }
 }
 
@@ -172,7 +290,7 @@ pub fn is_template(title: &str) -> bool {
     TEMPLATES.contains(&space(title).as_str())
 }
 /// Templates that mark a dead link.
-pub const DEAD_LINK: [&str; 15] = [
+pub const DEAD_LINK: [&str; 17] = [
     "dode link",
     "dead link",
     "verbroken link",
@@ -188,6 +306,18 @@ pub const DEAD_LINK: [&str; 15] = [
     "リンク切れ",
     "失效連結",
     "وصلة مكسورة",
+    "död länk",
+    "pranala mati",
+];
+/// Templates that show an archived version of the link in front of them.
+pub const ARCHIVED_LINK: [&str; 7] = [
+    "webarchive",
+    "wayback",
+    "webarchiv",
+    "lien archive",
+    "deprecated archive",
+    "архивировано",
+    "أرشيف الويب",
 ];
 /// Templates that show the list of footnotes.
 pub const FOOTNOTE_LIST: [&str; 13] = [
@@ -240,6 +370,18 @@ mod tests {
         assert!(is_deliberate("Mercure (homonymie)") && !is_deliberate("Mercure (planète)"));
     }
 
+    /// On the Dutch Wikipedia nothing is left out.
+    #[test]
+    fn every_fix_suits_dutch() {
+        for f in crate::rules::fixes::FIXES {
+            assert!(
+                suits(f.id, "") && suits(f.id, "nl.wikipedia.org"),
+                "{}",
+                f.id
+            );
+        }
+    }
+
     #[test]
     fn habits_per_wiki() {
         for (fix, host, yes) in [
@@ -250,6 +392,14 @@ mod tests {
             ("dashes", "de.wikipedia.org", true),
             ("dashes", "fr.wikipedia.org", false),
             ("br", "fr.wikipedia.org", true),
+            ("dates", "de.wikipedia.org", true),
+            ("dates", "ja.wikipedia.org", false),
+            ("citationdates", "en.wikipedia.org", false),
+            ("duplicate_word", "de.wikipedia.org", false),
+            ("duplicate_word", "en.wikipedia.org", true),
+            ("ref_list", "fi.wikipedia.org", false),
+            ("ref_list", "nl.wiktionary.org", false),
+            ("wiki_address", "commons.wikimedia.org", false),
         ] {
             assert_eq!(suits(fix, host), yes, "{fix} {host}");
         }

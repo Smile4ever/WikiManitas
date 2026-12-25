@@ -226,5 +226,6 @@ The same app and the same parts as on a computer, with these differences:
 | Writing to Wikidata, comparing an infobox | yes, with the most fields in 14 languages | yes |
 | Assessing, outdated sentences | yes | yes |
 | New articles, translating | every Wikipedia | yes |
-| Finding dead links itself, corrections for Dutch text | no | yes |
+| Finding and repairing dead links | yes, with the citation templates of 14 languages | yes |
+| Standard corrections | those that suit the wiki | yes |
 | Risk score for vandalism | Wikipedias only | yes |

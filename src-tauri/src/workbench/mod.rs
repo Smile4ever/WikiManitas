@@ -61,15 +61,11 @@ pub fn settings_for_task(s: &AppState, task: i64) -> Res<crate::db::Settings> {
     db.settings()?.for_wiki(&wiki)
 }
 
-/// Parts made only for the Dutch Wikipedia stay off elsewhere.
+/// The task with the names of the wiki, and without corrections that do not suit it.
 pub fn fitting(mut t: Task, i: &crate::db::Settings) -> Task {
-    t.dp_skip &= i.real_host() == "nl.wikipedia.org";
     t.host = i.real_host().to_string();
+    t.fixes.retain(|x| customs::suits(x, &t.host));
     if let Some(a) = &i.other {
-        t.fixes
-            .retain(|x| rules::EVERYWHERE.contains(&x.as_str()) && customs::suits(x, &t.host));
-        t.dead_links = false;
-        t.dead_links_plain = false;
         t.spaces = Some(rules::Spaces::new(&a.cat, &a.file));
     }
     // There, "gent" and "Gent" are two different pages.

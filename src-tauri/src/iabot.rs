@@ -236,6 +236,22 @@ mod tests {
             .as_str()
             .ends_with("?page=runbotqueue&wiki=nlwiki"));
         assert!(address(B, "nlwiki", &[]).is_err());
+        for (host, site) in [
+            ("de.wikipedia.org", "dewiki"),
+            ("zh-yue.wikipedia.org", "zh_yuewiki"),
+            ("commons.wikimedia.org", "commonswiki"),
+            ("fr.wiktionary.org", "frwiktionary"),
+        ] {
+            let other = crate::db::WikiChoice {
+                host: host.into(),
+                ..Default::default()
+            };
+            let settings = crate::db::Settings {
+                other: Some(other),
+                ..Default::default()
+            };
+            assert_eq!(settings.site(), site);
+        }
     }
     #[test]
     fn navigation() {

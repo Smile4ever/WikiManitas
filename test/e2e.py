@@ -679,11 +679,11 @@ def other_wikis():
     status = lambda t: a.wait("document.querySelector('[role=status]').innerText.includes(%s)" % json.dumps(t), t)
     empty = lambda: a.js("document.querySelector('.plus').click()") or time.sleep(.4)
     a.text("What do you want to do?"); a.fill(W, "+"); a.fill("Language code or address", "https://en.wikipedia.org.kwaad.com/"); a.click("Add"); a.text("This is not a Wikimedia wiki"); a.fill("Language code or address", "en"); a.shot("m0-toevoegen"); a.click("Add")
-    a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en gekozen"); a.text("Only on"); a.text(": en.wikipedia.org"); a.shot("m1-start-en")
-    assert a.js("return [...document.querySelectorAll('section li button')].filter(b=>b.disabled).length") == 4
+    a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en gekozen"); a.text(": en.wikipedia.org"); a.shot("m1-start-en")
+    assert a.js("return [...document.querySelectorAll('section li button')].filter(b=>b.disabled).length") == 0
     # task on enwiki
     a.pick("Bot edits"); a.click("New task"); a.fill("Category", "category:Work"); a.click("Get"); a.text("1 page found, 1 new")
-    a.click("2. Edits"); a.unfold(); a.text("Corrections for Dutch text and templates are not listed here"); t = a.js("return document.body.innerText"); assert "Tidy categories" in t and not [x for x in ("Replace identical sort keys", "Add {{Appendix}}", "Dates: 03 Mei") if x in t]
+    a.click("2. Edits"); a.unfold(); t = a.js("return document.body.innerText"); assert not [x for x in ("Tidy categories", "Replace identical sort keys", "Add a list of footnotes", "Skip disambiguation pages", "Add an archive link") if x not in t]
     a.click("Add rule"); a.fill("Find, rule 1", "teh"); a.fill("Replace with, rule 1", "the"); a.fill("Add, one per line", "New"); a.click("Save"); a.shot("m2-regels")
     a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.wait("document.querySelector('.tab[data-active=true] .wiki')?.innerText==='en'", "merk en"); a.text("Approve and publish", timeout=40); a.shot("m3-voorstel")
     a.click("Approve and publish"); a.text("Your bot is not approved on en.wikipedia.org"); assert a.edits() == []
@@ -697,7 +697,7 @@ def other_wikis():
     assert "wiki" not in ed() and ed()["text"] == "NL-tekst", ed()
     empty(); assert a.js("return document.querySelector('.wiki select').value") == "", "een nieuw tabblad begint op de standaardwiki"
     a.fill(W, "en.wikipedia.org"); a.pick("Edit a single page"); a.fill("Title or address", "https://fr.wikipedia.org/wiki/Gent"); a.click("Open page"); a.text("This address belongs to fr.wikipedia.org")
-    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait(T + "?.includes('Ghent')", "en-tekst"); a.shot("m5-pagina-en"); assert "Repair dead links" not in a.js("return document.body.innerText")
+    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait(T + "?.includes('Ghent')", "en-tekst"); a.shot("m5-pagina-en"); assert "Repair dead links" in a.js("return document.body.innerText")
     a.fill("New text of the page", "EN-text"); a.fill("Edit summary", "y"); a.click("Publish"); status("published")
     assert ed()["wiki"] == "en.wikipedia.org" and ed()["text"] == "EN-text" and "bot" not in ed(), ed()
     # vandalisme op twee wiki's, met dezelfde revisienummers

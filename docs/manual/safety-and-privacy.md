@@ -17,7 +17,7 @@ This chapter also covers backups.
 - Nothing is saved without a click, one page at a time. The only exception is "Save automatically", which you start yourself.
 - There is a pause between two edits, five seconds by default. You set it under "Publish".
 - If a page has changed in the meantime, nothing is saved and the proposal is calculated again. For a single page, the app combines both edits if they are in different places; you check the result and publish again.
-- Bot edits skip pages with `{{nobots}}` or `{{meebezig}}` (Dutch for "in use"), and on the Dutch Wikipedia also disambiguation pages. You can turn off the latter. For a single page, `{{meebezig}}` only gives you a warning.
+- Bot edits skip pages with `{{nobots}}` or `{{meebezig}}` (Dutch for "in use"), and also disambiguation pages. You can turn off the latter. For a single page, `{{meebezig}}` only gives you a warning.
 - Without an archived version, a dead link is not changed.
 
 **Against the AI**

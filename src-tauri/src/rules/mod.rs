@@ -189,6 +189,7 @@ pub fn fill_in(t: &Task, spot: &Regex, value: &dyn Fn(&regex::Captures) -> Optio
 pub struct Spaces {
     cat: Regex,
     catname: String,
+    filename: String,
     file: Vec<String>,
 }
 
@@ -211,6 +212,11 @@ impl Spaces {
                 .filter(|c| !c.trim().is_empty())
                 .cloned()
                 .unwrap_or_else(|| "Category".into()),
+            filename: file
+                .first()
+                .filter(|f| !f.trim().is_empty())
+                .cloned()
+                .unwrap_or_else(|| "File".into()),
             file: file
                 .iter()
                 .chain(cat)
@@ -220,7 +226,7 @@ impl Spaces {
     }
 }
 
-thread_local! { static HERE: std::cell::RefCell<Option<(Regex, String)>> = const { std::cell::RefCell::new(None) }; }
+thread_local! { static HERE: std::cell::RefCell<Option<(Regex, String, String)>> = const { std::cell::RefCell::new(None) }; }
 
 thread_local! { static HOST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
 
@@ -240,7 +246,9 @@ pub struct Temporary;
 impl Temporary {
     pub fn set(r: Option<&Spaces>, host: &str) -> Self {
         at(host);
-        HERE.with(|h| *h.borrow_mut() = r.map(|r| (r.cat.clone(), r.catname.clone())));
+        HERE.with(|h| {
+            *h.borrow_mut() = r.map(|r| (r.cat.clone(), r.catname.clone(), r.filename.clone()))
+        });
         scan::extra_media(r.map(|r| r.file.clone()).unwrap_or_default());
         Self
     }
@@ -253,7 +261,7 @@ impl Drop for Temporary {
     }
 }
 
-/// Fixed corrections that do not depend on Dutch or on nlwiki.
+/// Fixed corrections that do the same in every language. Whether one suits a wiki is in `customs::suits`.
 pub const EVERYWHERE: &[&str] = &[
     "external_link",
     "web_address",
@@ -366,8 +374,11 @@ impl Title<'_> {
             Some((r, n)) if !n.starts_with(' ') => (r, n),
             _ => ("", self.0),
         };
-        let today = crate::proposal::date_nl(chrono::Local::now().date_naive());
         let host = host();
+        let today = crate::wikidate::full(
+            crate::customs::language(&host),
+            chrono::Local::now().date_naive(),
+        );
         let (server, sub) = (
             format!("https://{host}"),
             name.rsplit_once('/').filter(|x| !x.1.is_empty()),
@@ -435,11 +446,6 @@ lazy!(
 );
 
 lazy!(ADDRESS, r"(?i)https?://[^\s\]|<>}]+");
-
-lazy!(
-    DATE,
-    r"(?i)\b(\d{1,2}) (januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december) (\d{4})\b"
-);
 
 lazy!(
     REF,

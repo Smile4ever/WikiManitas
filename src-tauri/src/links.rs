@@ -1,10 +1,12 @@
-//! Maintenance of dead links in {{Citeer web}}: check them and propose an archived version.
-use crate::proposal::date_nl;
-use crate::scan;
-use crate::source;
+//! Maintenance of dead links, in citation templates and outside them: check them and propose an archived version.
+//! Which templates and parameters a wiki has for that is in `sources.rs`.
+use crate::sources::{self, fold, Dead, Plain, Spelling, Style};
+use crate::{customs, scan, source, templates, wikidate};
+use chrono::NaiveDate;
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::LazyLock;
 use std::time::Duration;
 use url::Url;
@@ -16,8 +18,9 @@ static REFURL: LazyLock<Regex> = LazyLock::new(|| {
         .unwrap()
 });
 
+/// The beginning of any template with parameters.
 static START: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\{\{\s*(?:citeer|cite)[ _]web\s*\|").unwrap());
+    LazyLock::new(|| Regex::new(r"\{\{\s*([^{}|\n<>\[\]]{2,60}?)\s*\|").unwrap());
 
 const ARCHIVES: [&str; 9] = [
     "web.archive.org",
@@ -38,17 +41,21 @@ pub fn is_archive(url: &str) -> bool {
     })
 }
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Clone)]
 pub struct Sourcelink {
     pub begin: usize,
     pub end: usize,
+    /// The link with the template that marks it as dead, if there is one.
+    pub whole: Range<usize>,
+    /// The kind of citation template.
+    style: Option<&'static Style>,
     pub url: String,
     pub accessed: String,
     pub kind: Kind,
 }
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Kind {
-    /// {{Citeer web}}
+    /// A citation template, such as {{Citeer web}}
     Template,
     /// [https://... text]
     Brackets,
@@ -56,12 +63,57 @@ pub enum Kind {
     Address,
 }
 
+/// The link at `at` together with a template that marks it as dead: {{Enlace roto|1=[link]}} or [link] {{dead link}}.
+fn with_marker(
+    text: &str,
+    all: &[templates::Template],
+    at: Range<usize>,
+    url: &str,
+) -> Range<usize> {
+    let named =
+        |s: &templates::Template| customs::DEAD_LINK.contains(&s.name.to_lowercase().as_str());
+    let value = |p: &templates::Param| text[p.after_is.unwrap_or(p.begin)..p.end].trim();
+    let around = all[..all.partition_point(|s| s.begin < at.start)]
+        .iter()
+        .rfind(|s| s.end >= at.end && named(s));
+    if let Some(s) = around {
+        let first = s.params.iter().find(|p| p.name == "1");
+        if first
+            .is_some_and(|p| p.begin <= at.start && p.end >= at.end && value(p).len() == at.len())
+        {
+            return s.begin..s.end;
+        }
+    }
+    let rest = &text[at.end..];
+    let next = at.end + rest.len() - rest.trim_start_matches([' ', '\u{a0}']).len();
+    let behind = all
+        .get(all.partition_point(|s| s.begin < next))
+        .filter(|s| s.begin == next && named(s))
+        // With an address of its own it can belong to another link.
+        .filter(|s| s.params.iter().all(|p| p.name != "url" || value(p) == url));
+    behind.map_or(at.clone(), |s| at.start..s.end)
+}
+/// Whether an archived version stands right behind a link.
+fn archived_already(rest: &str) -> bool {
+    lazy!(
+        NEXT,
+        r"^[\s(]{0,4}(?:\{\{\s*([^{}|\n]{2,40}?)\s*[|}]|\[(https?://[^\s\[\]]+))"
+    );
+    NEXT.captures(rest).is_some_and(|c| {
+        c.get(1).is_some_and(|n| {
+            customs::ARCHIVED_LINK.contains(&n.as_str().replace('_', " ").to_lowercase().as_str())
+        }) || c.get(2).is_some_and(|u| is_archive(u.as_str()))
+    })
+}
+
 /// Links outside templates: between square brackets, or as the only content of a footnote.
-pub fn locate_plain(text: &str) -> Vec<Sourcelink> {
+pub fn locate_plain(text: &str, host: &str) -> Vec<Sourcelink> {
     let m = scan::edit_mask(text, false);
-    let mut templates: Vec<std::ops::Range<usize>> = vec![];
+    let all = templates::every(text);
+    let dutch = customs::language(host) == "nl";
+    let mut templates: Vec<Range<usize>> = vec![];
     // Only the outermost ones, so that they can be searched by position.
-    for s in crate::templates::every(text) {
+    for s in &all {
         if templates.last().is_none_or(|o| s.begin >= o.end) {
             templates.push(s.begin..s.end)
         }
@@ -78,6 +130,8 @@ pub fn locate_plain(text: &str) -> Vec<Sourcelink> {
             Sourcelink {
                 begin: g.start(),
                 end: g.end(),
+                whole: g.range(),
+                style: None,
                 url: c[1].into(),
                 accessed: c.get(2).map_or("", |x| x.as_str()).into(),
                 kind: Kind::Brackets,
@@ -88,12 +142,23 @@ pub fn locate_plain(text: &str) -> Vec<Sourcelink> {
             Sourcelink {
                 begin: g.start(),
                 end: g.end(),
+                whole: g.range(),
+                style: None,
                 url: g.as_str().into(),
                 accessed: String::new(),
                 kind: Kind::Address,
             }
         }))
-        .filter(|l| !m[l.begin] && !within(l.begin) && !ARCHIVES.iter().any(|a| l.url.contains(a)))
+        .filter(|l| !m[l.begin] && !ARCHIVES.iter().any(|a| l.url.contains(a)))
+        .filter_map(|mut l| {
+            // The Dutch Wikipedia puts the archive in place of the address, and keeps its marks.
+            if !dutch {
+                l.whole = with_marker(text, &all, l.begin..l.end, &l.url);
+            }
+            let free =
+                !within(l.begin) || (l.whole.start < l.begin && templates.contains(&l.whole));
+            (free && (dutch || !archived_already(&text[l.end..]))).then_some(l)
+        })
         .collect();
     v.sort_by_key(|l| l.begin);
     v
@@ -144,10 +209,10 @@ fn start_like(u: &Url) -> bool {
 
 /// A domain that is for sale has often had other owners since. Only a version from around the access date is
 /// certain enough; the newest one can be a parked page or a completely different site.
-fn from_then(date: &str, year: Option<&str>) -> bool {
-    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d{4}").unwrap());
-    let number = |s: &str| YEAR.find(s).and_then(|m| m.as_str().parse::<i32>().ok());
-    matches!((number(date), year.and_then(number)), (Some(a), Some(b)) if (a - b).abs() <= 1)
+fn from_then(date: NaiveDate, year: Option<&str>) -> bool {
+    use chrono::Datelike;
+    let asked = year.and_then(|y| y.parse::<i32>().ok());
+    asked.is_some_and(|y| (date.year() - y).abs() <= 1)
 }
 
 /// Parameters at the top level of one template.
@@ -180,8 +245,31 @@ fn parameters(s: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-pub fn locate(text: &str) -> Vec<Sourcelink> {
+/// Another address in the same template, for which the archived version could be as well.
+const PART: [&str; 7] = [
+    "chapterurl",
+    "contributionurl",
+    "sectionurl",
+    "entryurl",
+    "capítulourl",
+    "urlcapítulo",
+    "ссылкачасть",
+];
+
+/// Citation templates with an address and without an archived version.
+pub fn locate(text: &str, host: &str) -> Vec<Sourcelink> {
     let m = scan::edit_mask(text, false);
+    let dutch = customs::language(host) == "nl";
+    let all = if dutch {
+        vec![]
+    } else {
+        templates::every(text)
+    };
+    let known = |name: &str| {
+        let name = name.replace('_', " ").to_lowercase();
+        let mut styles = sources::styles(host).iter();
+        styles.find(|s| s.templates.contains(&name.as_str()))
+    };
     let mut out = vec![];
     // Where each {{ is closed, in one pass: otherwise every one that is not closed costs the whole text.
     let (b, mut open, mut ends, mut i) = (text.as_bytes(), vec![], HashMap::new(), 0);
@@ -200,7 +288,11 @@ pub fn locate(text: &str) -> Vec<Sourcelink> {
             _ => i += 1,
         }
     }
-    for g in START.find_iter(text).filter(|g| !m[g.start()]) {
+    for c in START.captures_iter(text) {
+        let g = c.get(0).unwrap();
+        let Some(style) = known(&c[1]).filter(|_| !m[g.start()]) else {
+            continue;
+        };
         // With {{{ the first two count as the brackets.
         let Some(end) = ends
             .get(&g.start())
@@ -212,45 +304,105 @@ pub fn locate(text: &str) -> Vec<Sourcelink> {
         let p = parameters(&text[g.end()..end - 2]);
         let fetch = |names: &[&str]| {
             p.iter()
-                .find(|(k, w)| names.contains(&k.as_str()) && !w.is_empty())
+                .find(|(k, w)| names.contains(&fold(k).as_str()) && !w.is_empty())
                 .map(|x| x.1.clone())
         };
-        let Some(url) = fetch(&["url"]).filter(|u| u.starts_with("http")) else {
+        let Some(url) = fetch(&[style.url]).filter(|u| u.starts_with("http")) else {
             continue;
         };
-        if fetch(&["archiefurl", "archief-url", "archiveurl", "archive-url"]).is_some()
-            || is_archive(&url)
-        {
+        let has_archive = style
+            .spellings
+            .iter()
+            .any(|s| fetch(&[&fold(s.archive)]).is_some());
+        if has_archive || fetch(style.archives).is_some() || is_archive(&url) {
             continue;
         }
+        let whole = if dutch {
+            g.start()..end
+        } else if fetch(&PART).is_some() || archived_already(&text[end..]) {
+            continue;
+        } else {
+            with_marker(text, &all, g.start()..end, &url)
+        };
         out.push(Sourcelink {
             begin: g.start(),
             end,
+            whole,
+            style: Some(style),
             url,
-            accessed: fetch(&["bezochtdatum", "accessdate", "access-date"]).unwrap_or_default(),
+            accessed: fetch(style.accessed).unwrap_or_default(),
             kind: Kind::Template,
         });
     }
     out
 }
 
-pub fn with_archive(template: &str, archive: &str, date: &str) -> String {
+/// How often a text gives this parameter.
+fn uses(text: &str, name: &str) -> usize {
+    if name.is_empty() {
+        return 0;
+    }
+    text.match_indices(name)
+        .filter(|(i, _)| {
+            text[..*i].trim_end().ends_with('|')
+                && text[i + name.len()..].trim_start().starts_with('=')
+        })
+        .count()
+}
+/// The spelling that the article uses most, or else the first one.
+fn spelling(text: &str, style: &'static Style) -> &'static Spelling {
+    let mut best = (&style.spellings[0], 0);
+    for s in style.spellings {
+        let n = uses(text, s.archive) + uses(text, s.dead.name());
+        if n > best.1 {
+            best = (s, n);
+        }
+    }
+    best.0
+}
+
+/// The template with an archived version of `d`. `page` is the whole article, `accessed` the example for the date.
+pub fn with_archive(
+    template: &str,
+    archive: &str,
+    d: NaiveDate,
+    style: &'static Style,
+    (page, host, accessed): (&str, &str, &str),
+) -> String {
+    let language = customs::language(host);
+    let names = spelling(page, style);
+    let words = |s: &str| {
+        if style.iso {
+            d.to_string()
+        } else {
+            wikidate::like(language, s, d)
+        }
+    };
+    let dead = match names.dead {
+        Dead::Word(n, _) if style.careful && uses(page, n) == 0 => None,
+        Dead::Word(n, v) => Some((n, v.to_string())),
+        Dead::Today(n) => {
+            let today = chrono::Local::now().date_naive();
+            Some((n, wikidate::like(language, accessed, today)))
+        }
+        Dead::Nothing => None,
+    };
+    let old: Vec<String> = style
+        .spellings
+        .iter()
+        .flat_map(|s| [fold(s.archive), fold(s.date), fold(s.dead.name())])
+        .collect();
     // An empty archiefurl or a dodeurl=nee that is there already would make them double.
     let mut template = template.to_string();
     let own = crate::templates::every(&template)
         .into_iter()
         .find(|s| s.begin == 0);
     for p in own.iter().flat_map(|s| s.params.iter().rev()) {
-        let name = p.name.to_lowercase().replace('-', "");
-        if [
-            "archiefurl",
-            "archiveurl",
-            "archiefdatum",
-            "archivedate",
-            "dodeurl",
-            "deadurl",
-        ]
-        .contains(&name.as_str())
+        let name = fold(&p.name);
+        if !name.is_empty()
+            && (old.contains(&name)
+                || style.archives.contains(&name.as_str())
+                || style.drop.contains(&name.as_str()))
         {
             template.replace_range(p.begin - 1..p.end, "");
         }
@@ -262,7 +414,9 @@ pub fn with_archive(template: &str, archive: &str, date: &str) -> String {
     let s = if template.contains('\n') { "\n" } else { " " };
     let slot = if template.contains('\n') { "\n" } else { "" };
     let archive = archive.replace('|', "%7C");
-    format!("{inside}{s}|archiefurl={archive}{s}|archiefdatum={date}{s}|dodeurl=ja{slot}}}}}")
+    let dead = dead.map_or(String::new(), |(n, v)| format!("{s}|{n}={v}"));
+    let (url, date, day) = (names.archive, names.date, words(accessed));
+    format!("{inside}{s}|{url}={archive}{s}|{date}={day}{dead}{slot}}}}}")
 }
 
 /// Ok(None) if there is no archived version, Err if the Internet Archive could not tell.
@@ -270,8 +424,7 @@ pub(crate) async fn archive(
     http: &reqwest::Client,
     url: &str,
     year: Option<&str>,
-    infull: bool,
-) -> Result<Option<(String, String)>, ()> {
+) -> Result<Option<(String, NaiveDate)>, ()> {
     let base = if cfg!(debug_assertions) {
         std::env::var("WIKIMANITAS_ARCHIVE").ok()
     } else {
@@ -287,29 +440,29 @@ pub(crate) async fn archive(
         .await
         .and_then(|r| r.error_for_status())
         .map_err(|_| ())?;
-    snapshot(&r.json().await.map_err(|_| ())?, infull)
+    snapshot(&r.json().await.map_err(|_| ())?)
 }
-fn snapshot(v: &Value, infull: bool) -> Result<Option<(String, String)>, ()> {
+fn snapshot(v: &Value) -> Result<Option<(String, NaiveDate)>, ()> {
     // During a failure it also answers with an empty list and an error.
     if !v["archived_snapshots"].is_object() || !v["error"].is_null() {
         return Err(());
     }
-    Ok(closest(&v["archived_snapshots"]["closest"], infull))
+    Ok(closest(&v["archived_snapshots"]["closest"]))
 }
-fn closest(s: &Value, infull: bool) -> Option<(String, String)> {
+fn closest(s: &Value) -> Option<(String, NaiveDate)> {
     let ts = s["timestamp"]
         .as_str()
         .filter(|t| t.len() >= 8 && t.is_ascii())?;
     if s["available"] != true || s["status"].as_str() != Some("200") {
         return None;
     }
-    let d = chrono::NaiveDate::parse_from_str(&ts[..8], "%Y%m%d").ok()?;
+    let d = NaiveDate::parse_from_str(&ts[..8], "%Y%m%d").ok()?;
     Some((
         s["url"].as_str().map(|u| {
             u.strip_prefix("http://")
                 .map_or(u.to_string(), |rest| format!("https://{rest}"))
         })?,
-        if infull { date_nl(d) } else { d.to_string() },
+        d,
     ))
 }
 
@@ -320,14 +473,14 @@ async fn exists(http: &reqwest::Client, url: &str, local: bool) -> bool {
         Ok(c) if (200..300).contains(&c.status) => !silently_gone(url, &c.to),
         // These say something about the visitor or the moment, not about the page.
         Ok(c) if !matches!(c.status, 401 | 403 | 405 | 406 | 408 | 429 | 500..=599) => false,
-        _ => matches!(archive(http, url, None, false).await, Ok(Some(_))),
+        _ => matches!(archive(http, url, None).await, Ok(Some(_))),
     }
 }
 /// The addresses for which the app found no page.
 pub async fn missing(urls: Vec<String>, local: bool) -> Vec<String> {
     let Ok(http) = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
-        .user_agent("WikiManitas link maintenance (nlwiki)")
+        .user_agent("WikiManitas link maintenance")
         .build()
     else {
         return urls;
@@ -352,14 +505,15 @@ pub async fn missing(urls: Vec<String>, local: bool) -> Vec<String> {
 enum Found {
     Good,
     /// Address and date of the archived version, and whether the link redirects silently.
-    Repaired(String, String, bool),
+    Repaired(String, NaiveDate, bool),
     NoneArchive,
     NoAnswer,
     ForSale,
     Quiet,
 }
 async fn check(http: &reqwest::Client, l: &Sourcelink, local: bool) -> Found {
-    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d\b").unwrap());
+    static YEAR: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d(?:\b|年)").unwrap());
     // Other errors can be temporary or block bots; we only report those.
     let (quiet, for_sale) = match source::condition(&l.url, local).await {
         Ok(c) if c.for_sale => (false, true),
@@ -368,14 +522,12 @@ async fn check(http: &reqwest::Client, l: &Sourcelink, local: bool) -> Found {
         Ok(_) => return Found::Good,
         Err(_) => return Found::Quiet,
     };
-    let year = YEAR.find(&l.accessed).map(|m| m.as_str().to_string());
-    // Same notation as the other date in the template; without an example the recommended YYYY-MM-DD.
-    let infull = l.accessed.chars().any(char::is_alphabetic);
+    let year = YEAR.find(&l.accessed).map(|m| m.as_str()[..4].to_string());
     if for_sale && year.is_none() {
         return Found::ForSale;
     }
-    match archive(http, &l.url, year.as_deref(), infull).await {
-        Ok(Some((_, d))) if for_sale && !from_then(&d, year.as_deref()) => Found::ForSale,
+    match archive(http, &l.url, year.as_deref()).await {
+        Ok(Some((_, d))) if for_sale && !from_then(d, year.as_deref()) => Found::ForSale,
         Ok(None) if for_sale => Found::ForSale,
         Err(()) => Found::NoAnswer,
         Ok(Some((a, d))) => Found::Repaired(a, d, quiet),
@@ -384,30 +536,89 @@ async fn check(http: &reqwest::Client, l: &Sourcelink, local: bool) -> Found {
         Ok(None) => Found::NoneArchive,
     }
 }
-/// The link `old` with the archived version `a` of date `d`.
-fn archived(l: &Sourcelink, old: &str, a: &str, d: &str) -> String {
+/// The moment of an archived version, from its address.
+fn stamp(archive: &str) -> Option<&str> {
+    lazy!(STAMP, r"^https?://web\.archive\.org/web/(\d{14})");
+    STAMP.captures(archive).map(|c| c.get(1).unwrap().as_str())
+}
+/// A link outside a template with the archive template of the wiki. None if the wiki replaces the address.
+fn with_template(
+    l: &Sourcelink,
+    page: &str,
+    host: &str,
+    safe: &str,
+    d: NaiveDate,
+) -> Option<String> {
+    let old = &page[l.begin..l.end];
+    let language = customs::language(host);
+    match (sources::plain(host), stamp(safe)) {
+        (Plain::Webarchive, _) => {
+            let day = match language {
+                "zh" | "id" => d.to_string(),
+                "en" if page.to_lowercase().contains("{{use mdy dates") => wikidate::american(d),
+                _ => wikidate::full(language, d),
+            };
+            Some(format!("{old} {{{{Webarchive|url={safe} |date={day}}}}}"))
+        }
+        (Plain::Wayback, Some(s)) => {
+            let url = l.url.replace('|', "%7C");
+            Some(format!("{old} {{{{Wayback|url={url} |date={s}}}}}"))
+        }
+        (Plain::Webarchiv, Some(s)) => {
+            let url = l.url.replace('|', "%7C");
+            let text = match l.kind {
+                Kind::Brackets => l.accessed.trim(),
+                _ => "",
+            };
+            // A | in the text would begin a new parameter, except inside a template of its own.
+            let text = match text {
+                "" => url.clone(),
+                t if t.contains("{{") => t.into(),
+                t => t.replace('|', "{{!}}"),
+            };
+            Some(format!(
+                "{{{{Webarchiv |url={url} |wayback={s} |text={text}}}}}"
+            ))
+        }
+        _ => None,
+    }
+}
+/// The link `l` in `page` with the archived version `a` of date `d`.
+fn archived(l: &Sourcelink, page: &str, host: &str, a: &str, d: NaiveDate) -> String {
+    let old = &page[l.begin..l.end];
     let safe = a
         .replace('|', "%7C")
         .replace('[', "%5B")
         .replace(']', "%5D");
+    if let Some(style) = l.style {
+        return with_archive(old, a, d, style, (page, host, &l.accessed));
+    }
+    if let Some(new) = with_template(l, page, host, &safe, d) {
+        return new;
+    }
     match l.kind {
-        Kind::Template => with_archive(old, a, d),
+        Kind::Template => old.into(),
         Kind::Brackets => format!("[{safe}{}", &old[1 + l.url.len()..]),
         Kind::Address => format!("[{safe} {}]", l.url),
     }
 }
 
-/// Returns the new text, the number of repaired links and notes.
+/// Returns the new text, the number of repaired links and notes. `host` is the wiki; empty is the Dutch Wikipedia.
 pub async fn repair(
+    host: &str,
     text: &str,
     templates: bool,
     plain: bool,
     local: bool,
 ) -> (String, usize, Vec<String>) {
     const MAX: usize = 60;
-    let mut every = if templates { locate(text) } else { vec![] };
+    let mut every = if templates {
+        locate(text, host)
+    } else {
+        vec![]
+    };
     if plain {
-        every.extend(locate_plain(text));
+        every.extend(locate_plain(text, host));
     }
     every.sort_by_key(|l| l.begin);
     let mut notes = vec![];
@@ -419,7 +630,7 @@ pub async fn repair(
     }
     let Ok(http) = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
-        .user_agent("WikiManitas link maintenance (nlwiki)")
+        .user_agent("WikiManitas link maintenance")
         .build()
     else {
         return (
@@ -447,8 +658,7 @@ pub async fn repair(
     for (l, r) in ready {
         match r {
             Found::Repaired(a, d, quiet) => {
-                let updated = archived(&l, &text[l.begin..l.end], &a, &d);
-                out.replace_range(l.begin..l.end, &updated);
+                out.replace_range(l.whole.clone(), &archived(&l, text, host, &a, d));
                 n += 1;
                 if quiet {
                     notes.push(format!("Redirects to a home or error page; check whether the source is really gone: {}", l.url));
@@ -470,32 +680,158 @@ mod tests {
     #[test]
     fn finds_and_fills_on() {
         let t = "a<ref>{{Citeer web |url=http://x.be/{{a|b}} |titel=[[A|B]] |bezochtdatum=3 mei 2009}}</ref> {{Citeer web|url=http://y.be|archiefurl=http://z}} <nowiki>{{Citeer web|url=http://n.be}}</nowiki> {{Citeer web|url=http://open";
-        let v = locate(t);
+        let v = locate(t, "");
         assert_eq!(v.len(), 1);
         assert_eq!(
             (v[0].url.as_str(), v[0].accessed.as_str()),
             ("http://x.be/{{a|b}}", "3 mei 2009")
         );
+        let fill = |t: &str| {
+            let d = NaiveDate::from_ymd_opt(2010, 5, 1).unwrap();
+            let style = &sources::styles("")[0];
+            with_archive(t, "https://w/1", d, style, (t, "", "3 mei 2009"))
+        };
         assert_eq!(
-            with_archive("{{Citeer web|url=u|titel={{x|T}}}}", "https://w/1", "1 mei 2010"),
+            fill("{{Citeer web|url=u|titel={{x|T}}}}"),
             "{{Citeer web|url=u|titel={{x|T}} |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}"
         );
         assert_eq!(
-            with_archive(
-                "{{Citeer web\n| url = u\n| archiefurl =\n| dodeurl = nee\n| titel = T\n}}",
-                "https://w/1",
-                "1 mei 2010"
-            ),
+            fill("{{Citeer web\n| url = u\n| archiefurl =\n| dodeurl = nee\n| titel = T\n}}"),
             "{{Citeer web\n| url = u\n| titel = T\n|archiefurl=https://w/1\n|archiefdatum=1 mei 2010\n|dodeurl=ja\n}}"
         );
         assert_eq!(
-            with_archive("{{Citeer web|url=u}}", "https://w/1", "1 mei 2010"),
+            fill("{{Citeer web|url=u}}"),
             "{{Citeer web|url=u |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}"
         );
     }
+    /// The first link of a page repaired, as `repair` does it.
+    fn first(host: &str, t: &str) -> String {
+        let a = "https://web.archive.org/web/20100503120000/http://a.be/x";
+        let d = NaiveDate::from_ymd_opt(2010, 5, 3).unwrap();
+        let mut all = locate(t, host);
+        all.extend(locate_plain(t, host));
+        let Some(l) = all.first() else {
+            return "(nothing)".into();
+        };
+        let mut out = t.to_string();
+        out.replace_range(l.whole.clone(), &archived(l, t, host, a, d));
+        out.replace(a, "A")
+    }
+    /// Every link of real articles, as if all of them were dead. `CORPUS` and `WIKI` as in `robust.rs`.
+    #[test]
+    #[ignore = "needs a file with articles"]
+    fn corpus_links() {
+        let file = std::env::var("CORPUS").expect("CORPUS");
+        let host = std::env::var("WIKI").map_or(String::new(), |w| format!("{w}.wikipedia.org"));
+        let all: Vec<(String, String)> =
+            serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let a = "https://web.archive.org/web/20100503120000/http://a.be/x";
+        let d = NaiveDate::from_ymd_opt(2010, 5, 3).unwrap();
+        let (mut n, mut bad) = (0, 0);
+        for (title, t) in &all {
+            let mut links = locate(t, &host);
+            links.extend(locate_plain(t, &host));
+            links.sort_by_key(|l| std::cmp::Reverse(l.begin));
+            let mut out = t.clone();
+            for l in &links {
+                let new = archived(l, t, &host, a, d);
+                n += 1;
+                if n % 40 == 1 {
+                    println!("  -{}\n  +{new}", &t[l.whole.clone()]);
+                }
+                if let Some(s) = templates::every(&new).first().filter(|_| l.style.is_some()) {
+                    let mut seen = std::collections::HashSet::new();
+                    let twice = |p: &&templates::Param| {
+                        !seen.insert(fold(&p.name)) && !t[l.begin..l.end].contains("||")
+                    };
+                    if let Some(p) = s.params.iter().find(twice) {
+                        bad += 1;
+                        println!("TWICE {}\t{title}\t{new}", p.name);
+                    }
+                }
+                out.replace_range(l.whole.clone(), &new);
+            }
+            let left = locate(&out, &host).len() + locate_plain(&out, &host).len();
+            if left > 0 {
+                bad += 1;
+                println!("LEFT {left}\t{title}");
+            }
+        }
+        println!("{bad} bad, {n} links in {} articles", all.len());
+    }
+    /// The templates come from articles of each wiki, made shorter.
+    #[test]
+    fn citation_templates_of_every_wiki() {
+        let today = wikidate::full("fr", chrono::Local::now().date_naive());
+        for (w, t, new) in [
+            ("en", "{{cite web|url=http://a.be/x|title=T|access-date=July 3, 2023|url-status=live}}",
+                "{{cite web|url=http://a.be/x|title=T|access-date=July 3, 2023 |archive-url=A |archive-date=May 3, 2010 |url-status=dead}}"),
+            ("en", "{{Cite news|url=http://a.be/x}} {{cite web|url=http://b.be|archiveurl=http://c.be|archivedate=1 May 2010}}",
+                "{{Cite news|url=http://a.be/x |archiveurl=A |archivedate=2010-05-03 |url-status=dead}} {{cite web|url=http://b.be|archiveurl=http://c.be|archivedate=1 May 2010}}"),
+            ("de", "{{Internetquelle |url=http://a.be/x |titel=T |abruf=2011-09-14}}",
+                "{{Internetquelle |url=http://a.be/x |titel=T |abruf=2011-09-14 |archiv-url=A |archiv-datum=2010-05-03 |offline=ja}}"),
+            ("fr", "{{Lien web |titre=T |url=http://a.be/x |consulté le=3 mars 2016}}",
+                &format!("{{{{Lien web |titre=T |url=http://a.be/x |consulté le=3 mars 2016 |archive-url=A |archive-date=3 mai 2010 |brisé le={today}}}}}")),
+            ("es", "{{Enlace roto|1={{Cita web|url=http://a.be/x |título=T |fechaacceso=21 de septiembre de 2010}} |2=http://a.be/x |bot=InternetArchiveBot }}.",
+                "{{Cita web|url=http://a.be/x |título=T |fechaacceso=21 de septiembre de 2010 |urlarchivo=A |fechaarchivo=3 de mayo de 2010 |deadurl=yes}}."),
+            ("it", "{{Cita web|url=http://a.be/x|titolo=T|accesso=8 dicembre 2012|urlmorto=no}}",
+                "{{Cita web|url=http://a.be/x|titolo=T|accesso=8 dicembre 2012 |urlarchivio=A |dataarchivio=3 maggio 2010 |urlmorto=sì}}"),
+            ("pt", "{{citar web|url=http://a.be/x|titulo=T|acessodata=9 de outubro de 2026}}{{Ligação inativa|1={{subst:DATA}} }}",
+                "{{citar web|url=http://a.be/x|titulo=T|acessodata=9 de outubro de 2026 |arquivourl=A |arquivodata=3 de maio de 2010 |urlmorta=sim}}"),
+            ("pt", "{{citar web|url=http://a.be/x|titulo=T|wayb=20100101000000}}", "(nothing)"),
+            ("pl", "{{Cytuj | url = http://a.be/x | tytuł = T | data dostępu = 11 października 2026}}",
+                "{{Cytuj | url = http://a.be/x | tytuł = T | data dostępu = 11 października 2026 |archiwum=A |zarchiwizowano=3 maja 2010}}"),
+            ("sv", "{{webbref |url= http://a.be/x |titel= T |hämtdatum= 24 september 2012 |arkivurl= |arkivdatum= }}",
+                "{{webbref |url= http://a.be/x |titel= T |hämtdatum= 24 september 2012 |arkivurl=A |arkivdatum=3 maj 2010}}"),
+            ("ru", "{{cite web|url=http://a.be/x|title=T|access-date=2016-01-29|lang=en}} {{Недоступная ссылка|date=2020-01|bot=InternetArchiveBot }}",
+                "{{cite web|url=http://a.be/x|title=T|access-date=2016-01-29|lang=en |archive-url=A |archive-date=2010-05-03 |url-status=dead}}"),
+            ("ru", "{{книга|автор=И|заглавие=Т|ссылка=http://a.be/x}}",
+                "{{книга|автор=И|заглавие=Т|ссылка=http://a.be/x |archive-url=A |archive-date=2010-05-03}}"),
+            ("ja", "{{Cite web |url=http://a.be/x |title=T |accessdate=2017年10月2日}}",
+                "{{Cite web |url=http://a.be/x |title=T |accessdate=2017年10月2日 |archive-url=A |archive-date=2010年5月3日 |url-status=dead}}"),
+            ("zh", "{{Cite web|title=T|url=http://a.be/x|accessdate=2021-09-15|dead-url=no}}",
+                "{{Cite web|title=T|url=http://a.be/x|accessdate=2021-09-15 |archive-url=A |archive-date=2010-05-03 |dead-url=yes}}"),
+            ("ar", "{{استشهاد ويب|مسار=http://a.be/x|عنوان=ت|تاريخ الوصول=3 سبتمبر 2019}}",
+                "{{استشهاد ويب|مسار=http://a.be/x|عنوان=ت|تاريخ الوصول=3 سبتمبر 2019 |مسار أرشيف=A |تاريخ أرشيف=3 مايو 2010 |حالة المسار=dead}}"),
+            ("id", "{{cite web|url=http://a.be/x|title=T|accessdate=12 Mei 2025}}",
+                "{{cite web|url=http://a.be/x|title=T|accessdate=12 Mei 2025 |archive-url=A |archive-date=3 Mei 2010 |url-status=dead}}"),
+            // A wiki the app does not know: only English names, and no status that the page does not use itself.
+            ("fi", "{{Cite web|url=http://a.be/x|title=T}}",
+                "{{Cite web|url=http://a.be/x|title=T |archive-url=A |archive-date=2010-05-03}}"),
+            ("fi", "{{Verkkoviite|osoite=http://a.be/x}}", "(nothing)"),
+            ("en", "{{cite book|url=http://a.be/x|chapter-url=http://b.be|title=T}}", "(nothing)"),
+        ] {
+            assert_eq!(first(&format!("{w}.wikipedia.org"), t), new, "{w}");
+        }
+    }
+    #[test]
+    fn archive_templates_of_every_wiki() {
+        for (w, t, new) in [
+            ("nl", "[http://a.be/x T] {{dode link}}", "[A T] {{dode link}}"),
+            ("en", "* [http://a.be/x T]{{dead link|date=May 2016}}", "* [http://a.be/x T] {{Webarchive|url=A |date=3 May 2010}}"),
+            ("en", "{{Use mdy dates|date=May 2016}} [http://a.be/x T]", "{{Use mdy dates|date=May 2016}} [http://a.be/x T] {{Webarchive|url=A |date=May 3, 2010}}"),
+            ("en", "[http://a.be/x T] {{Webarchive|url=https://web.archive.org/web/1/x |date=1 May 2010}}", "(nothing)"),
+            ("de", "<ref>[http://a.be/x ''T'' in: B]</ref>", "<ref>{{Webarchiv |url=http://a.be/x |wayback=20100503120000 |text=''T'' in: B}}</ref>"),
+            ("de", "[http://a.be/x T] ([https://web.archive.org/web/2010/http://a.be/x Memento])", "(nothing)"),
+            ("fr", "[http://a.be/x T]", "[A T]"),
+            ("es", "{{Enlace roto|1=[http://a.be/x T] |2=http://a.be/x |bot=B }}", "[http://a.be/x T] {{Wayback|url=http://a.be/x |date=20100503120000}}"),
+            ("it", "[http://a.be/x T]", "[http://a.be/x T] {{Webarchive|url=A |date=3 maggio 2010}}"),
+            ("pt", "[http://a.be/x T]", "[http://a.be/x T] {{Webarchive|url=A |date=3 de maio de 2010}}"),
+            ("pl", "[http://a.be/x T]", "[A T]"),
+            ("sv", "[http://a.be/x T] {{Död länk|datum=2026-06 |bot=B }}", "[http://a.be/x T] {{Wayback|url=http://a.be/x |date=20100503120000}}"),
+            ("ru", "<ref>http://a.be/x</ref>", "<ref>http://a.be/x {{Wayback|url=http://a.be/x |date=20100503120000}}</ref>"),
+            ("ja", "[http://a.be/x T]", "[http://a.be/x T] {{Webarchive|url=A |date=2010年5月3日}}"),
+            ("zh", "[http://a.be/x T]", "[http://a.be/x T] {{Webarchive|url=A |date=2010-05-03}}"),
+            ("ar", "[http://a.be/x T]", "[http://a.be/x T] {{Webarchive|url=A |date=3 مايو 2010}}"),
+            ("id", "[http://a.be/x T]", "[http://a.be/x T] {{Webarchive|url=A |date=2010-05-03}}"),
+            ("fi", "[http://a.be/x T]", "[A T]"),
+        ] {
+            assert_eq!(first(&format!("{w}.wikipedia.org"), t), new, "{w}");
+        }
+    }
     #[test]
     fn plain_links() {
-        let v = locate_plain("[http://a.be/x Titel 2009] <ref name=\"b/1\"> http://b.be/y </ref> {{X|[http://c.be z]}} [[http://d.be]] http://e.be [https://web.archive.org/web/1/x y] <ref>Zie http://f.be</ref> <!-- [http://g.be] -->");
+        let v = locate_plain("[http://a.be/x Titel 2009] <ref name=\"b/1\"> http://b.be/y </ref> {{X|[http://c.be z]}} [[http://d.be]] http://e.be [https://web.archive.org/web/1/x y] <ref>Zie http://f.be</ref> <!-- [http://g.be] -->", "");
         assert_eq!(
             v.iter()
                 .map(|l| (l.url.as_str(), l.kind))
@@ -510,22 +846,19 @@ mod tests {
     #[test]
     fn archive_out_of_order() {
         use serde_json::json;
+        assert_eq!(snapshot(&json!({"archived_snapshots": {}})), Ok(None));
         assert_eq!(
-            snapshot(&json!({"archived_snapshots": {}}), false),
-            Ok(None)
-        );
-        assert_eq!(
-            snapshot(
-                &json!({"archived_snapshots": {}, "error": {"code": "timeout"}}),
-                false
-            ),
+            snapshot(&json!({"archived_snapshots": {}, "error": {"code": "timeout"}})),
             Err(())
         );
-        assert_eq!(snapshot(&json!({"message": "busy"}), false), Err(()));
+        assert_eq!(snapshot(&json!({"message": "busy"})), Err(()));
         let v = json!({"archived_snapshots": {"closest": {"available": true, "status": "200", "timestamp": "20090601120000", "url": "http://w/1"}}});
         assert_eq!(
-            snapshot(&v, false),
-            Ok(Some(("https://w/1".into(), "2009-06-01".into())))
+            snapshot(&v),
+            Ok(Some((
+                "https://w/1".into(),
+                NaiveDate::from_ymd_opt(2009, 6, 1).unwrap()
+            )))
         );
     }
     #[tokio::test]
@@ -563,12 +896,12 @@ mod tests {
     #[test]
     fn version_from_then() {
         for (d, y, v) in [
-            ("1 juni 2009", Some("2009"), true),
+            ("2009-06-01", Some("2009"), true),
             ("2010-01-03", Some("2009"), true),
             ("2023-08-16", Some("2009"), false),
             ("2023-08-16", None, false),
         ] {
-            assert_eq!(from_then(d, y), v, "{d} {y:?}");
+            assert_eq!(from_then(d.parse().unwrap(), y), v, "{d} {y:?}");
         }
     }
     #[tokio::test]
@@ -584,7 +917,7 @@ mod tests {
             }
         });
         let t = format!("* [{url} Officiële website]");
-        let (text, n, notes) = repair(&t, true, true, true).await;
+        let (text, n, notes) = repair("", &t, true, true, true).await;
         assert_eq!((text, n), (t, 0));
         assert_eq!(notes, [format!("The domain is for sale. Look for an archived version from before that yourself: {url}")]);
     }

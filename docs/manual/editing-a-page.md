@@ -26,7 +26,7 @@
 4. Check the "Edit summary".
 5. Click "Publish", or press Ctrl+Enter.
 
-If the page does not exist yet, choose "Create new page". For an article on your default wiki the button is "Start new article", which opens [New article](new-article.md). After publishing, "Edit latest version" lets you carry on right away.
+If the page does not exist yet, choose "Create new page". For an article the button is "Start new article", which opens [New article](new-article.md). After publishing, "Edit latest version" lets you carry on right away.
 
 ## Draft, difference and preview
 
@@ -79,7 +79,7 @@ At the top you also see the number of words, links, footnotes, images and catego
 
 ## Repairing dead links
 
-"Repair dead links" checks the sources in the text and adds an archive link where one is needed. You get a message about links that you have to look at yourself. This only works on your default wiki. The rules are in [Choosing edits](choosing-edits.md).
+"Repair dead links" checks the sources in the text and adds an archive link where one is needed. You get a message about links that you have to look at yourself. The rules are in [Choosing edits](choosing-edits.md).
 
 ## Footnotes
 

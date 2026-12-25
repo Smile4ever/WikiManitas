@@ -13,6 +13,8 @@ WikiManitas was made for the Dutch Wikipedia. Now every part works on every Wiki
 - More wikis: mediawiki.org, Outreach, Wikimania and the wikis of the chapters. A page that you open from the browser adds its wiki to your list.
 - Write a new article on any wiki, and translate from any Wikipedia into the language of yours: links, categories, images, dates, footnotes and citation templates are converted, and the attribution follows the rules of that wiki.
 - Assess articles and look for outdated sentences on any wiki. Each wiki has its own categories and signal words.
+- Find and repair dead links on any wiki, with its own citation templates. Skipping disambiguation pages works everywhere too.
+- The standard corrections follow the habits of the wiki. A correction that may not be wanted there is not offered.
 - Wikidata: labels, descriptions, new items and comparing an infobox in the language of the wiki.
 - Edit summaries, the message after a revert and image links are in the language of the wiki. "Ask for a block" goes to the right page on 17 Wikipedias and Commons.
 - The button for a new message looks at the wikis of all open tabs.

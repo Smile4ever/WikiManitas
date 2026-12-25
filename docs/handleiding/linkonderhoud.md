@@ -11,7 +11,7 @@
 
 Plak titels, één per regel. Weet je niet welke, kies dan bij "Hoe wil je kiezen?" een manier:
 
-- "Al gemarkeerd met een dode link" (alleen op de Nederlandstalige en Engelstalige Wikipedia)
+- "Al gemarkeerd met een dode link" (op de veertien Wikipedia's waarvan de app de sjablonen kent)
 - "Willekeurige artikelen"
 - "Over een onderwerp"
 - "Uit een categorie en haar ondercategorieën"
@@ -28,7 +28,7 @@ Dezelfde hulp staat bij [Artikelen beoordelen](artikelen-beoordelen.md) en [Wiki
 2. Ze controleert de links en zoekt archiefversies bij de Wayback Machine.
 3. Je bekijkt en beoordeelt elke pagina, zoals bij [andere botwijzigingen](botwijzigingen.md#een-voorstel-beoordelen).
 
-Wat de app als dood ziet, en wat ze dan doet, staat bij [Dode links](bewerkingen-kiezen.md#dode-links). Dit werkt alleen op de standaardwiki, want de app kent de bronsjablonen van andere wiki's niet.
+Wat de app als dood ziet, en wat ze dan doet, staat bij [Dode links](bewerkingen-kiezen.md#dode-links). Dit werkt op elke wiki, met de bronsjablonen van die wiki.
 
 ## Met IABot
 

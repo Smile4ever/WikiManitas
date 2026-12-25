@@ -26,7 +26,7 @@
 4. Controleer de "Bewerkingssamenvatting".
 5. Klik op "Publiceren", of druk op Ctrl+Enter.
 
-Bestaat de pagina nog niet, dan kun je ze hier aanmaken met "Nieuwe pagina maken". Voor een artikel op je standaardwiki staat daar "Nieuw artikel beginnen", en dan ga je naar [Nieuw artikel](nieuw-artikel.md). Daarna kun je met "Nieuwste versie bewerken" meteen verder.
+Bestaat de pagina nog niet, dan kun je ze hier aanmaken met "Nieuwe pagina maken". Voor een artikel staat daar "Nieuw artikel beginnen", en dan ga je naar [Nieuw artikel](nieuw-artikel.md). Daarna kun je met "Nieuwste versie bewerken" meteen verder.
 
 ## Concept, verschil en voorbeeld
 
@@ -79,7 +79,7 @@ Bovenaan staat ook het aantal woorden, links, voetnoten, afbeeldingen en categor
 
 ## Dode links herstellen
 
-"Dode links herstellen" controleert de bronnen in de tekst en zet er een archieflink bij waar dat nodig is. Je krijgt meldingen over links die je zelf moet bekijken. Alleen op de standaardwiki. Zie [Dode links](bewerkingen-kiezen.md#dode-links) voor de regels.
+"Dode links herstellen" controleert de bronnen in de tekst en zet er een archieflink bij waar dat nodig is. Je krijgt meldingen over links die je zelf moet bekijken. Zie [Dode links](bewerkingen-kiezen.md#dode-links) voor de regels.
 
 ## Voetnoten
 

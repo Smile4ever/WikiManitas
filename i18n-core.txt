@@ -108,8 +108,6 @@ Repair double brackets around external links
 Remove space between punctuation and footnote
 Remove duplicate categories
 Merge identical footnotes
-Dates: 03 Mei 2009 becomes 3 mei 2009
-English dates in Citeer templates: 3 May 2009 becomes 2009-05-03
 Replace identical sort keys in all categories with DEFAULTSORT
 Repair faulty line breaks such as </br>
 Repair web addresses such as http//a.org and http://http://a.org
@@ -118,9 +116,7 @@ Write ISBN so that it becomes a link: ISBN-13: 978… becomes ISBN 978…
 Bold and italics in wikitext instead of <b> and <i>
 Ordinary characters instead of codes: &eacute; becomes é
 Readable links: [[Gent_(stad)]] becomes [[Gent (stad)]]
-Remove double words such as 'de de'
 Simplify links: [[Gent|Gent]] becomes [[Gent]]
-Translate English namespaces (File, Image, Category)
 Even out spaces around headings
 Even out spaces in templates with one parameter per line
 Remove superfluous blank lines and trailing spaces
@@ -223,7 +219,6 @@ Repair links and tags: [[Gent||stad]], [[ Gent ]], empty links and templates, <s
 Remove links of a page to itself
 Title in bold in the first sentence
 Footnotes after the full stop or comma
-Add {{Appendix}} if there are footnotes without a list
 Citation templates: remove empty double parameters, complete www. addresses
 Degree signs: 20 ºC becomes 20 °C
 External links as a list
@@ -496,7 +491,6 @@ This page does not exist:
 Enter the title or address of a page.
 {0} is being saved.
 This page has {0}: somebody else is working on it.
-The app can only repair dead links on your default wiki. Use IABot here.
 Write an instruction for the AI first.
 Texts of {0} pages cleared.
 Unknown status
@@ -612,3 +606,8 @@ Looking up categories on your wiki
 You can only translate articles for a Wikipedia.
 Choose another language than that of this wiki, for example en, de or fr.
 No article on this wiki yet, so no link: {0}.
+Dates: no zero in front of the day, and the usual capitals in names of months
+English dates in citation templates: 3 May 2009 becomes 2009-05-03
+Remove double words such as 'the the'
+Names of namespaces in the language of the wiki, instead of File, Image and Category
+Add a list of footnotes if the page has footnotes without one
