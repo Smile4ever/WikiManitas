@@ -533,7 +533,7 @@ def translating():
     a.click("AI draft for 2"); a.text("2 sections translated", timeout=60); a.text("Numbers from the source that are missing: 1972"); a.text("Numbers that are not in the source: 1973"); a.text("Links that are not in the source were removed: Nergens"); a.text("They are at the bottom of this section"); a.shot("x2-ontwerp")
     v = lambda k: a.js("return document.querySelector('[aria-label=\"Translation of " + k + "\"]').value"); t = v("Introduction"); print(t, "|", v("History")); assert "1950.<ref>{{Citeer web" in t and "bij Nergens." in t
     # in the sandbox it may be unfinished
-    a.fill("Title on Dutch", "Voorbeeldtram (Gent)"); a.click("Publish"); a.text("Gebruiker:Hoofd/Voorbeeldtram (Gent): published."); e = a.edits()[0]; print(e)
+    a.fill("Title on this wiki", "Voorbeeldtram (Gent)"); a.click("Publish"); a.text("Gebruiker:Hoofd/Voorbeeldtram (Gent): published."); e = a.edits()[0]; print(e)
     assert "[[:Categorie:Tram]]" in e["text"] and "{{Bronvermelding anderstalige Wikipedia|taal=en|titel=Example tram|oldid=4242|datum=" in e["text"] and "nog niet volledig nagekeken" in e["summary"] and "[[:en:Example tram]]" in e["summary"]
     assert a.js("return [...document.querySelectorAll('footer option')][1].disabled")
     a.fill("Translation of History", "== Geschiedenis ==\nDe lijn werd in 1972 met 5,5 km verlengd."); time.sleep(.6); a.js("[...document.querySelectorAll('article input[type=checkbox]')].forEach(x=>x.click())"); a.text("2 of 2 sections checked"); time.sleep(.6)

@@ -48,7 +48,6 @@ The footnotes have no list yet. Insert the outline.
 The introduction does not yet name the subject in bold, such as {0}.
 There is no category in it yet.
 The AI wrote its own footnotes; they were removed.
-No Dutch article yet, so no link: {0}.
 Numbers that are in none of the sources: {0}.
 {0} references to an unknown source were removed.
 A change did not match exactly and was left out: {0}
@@ -424,7 +423,6 @@ Stopped after {0} edits. {1}
 Enter a subject and a message.
 Test mode: the message was not placed.
 This is not the address of a Wikipedia.
-Choose another language than Dutch, for example en, de or fr.
 Enter the title or address of the source article.
 This is a redirect. Give the article itself.
 This article has no text to translate.
@@ -581,9 +579,6 @@ archive.org did not accept your keys. Check them in Settings, under AI.
 The Internet Archive gets too many requests from you right now. Try again later.
 The Internet Archive is still busy with this page after {0} minutes. Try again later.
 Reverting {0}
-Looking up links on the Dutch Wikipedia
-Looking up templates on the Dutch Wikipedia
-Looking up categories on the Dutch Wikipedia
 This file is not a readable .zip or .xpi.
 This extension is too large.
 The commands or checks in manifest.json are not right.
@@ -611,3 +606,9 @@ Wikipedia refused the edit: {0}
 Words in a Wiktionary do not have items on Wikidata.
 This is a dump of {0}. Choose one of {1}.
 {0} pages read, {1} found, {2}%
+Looking up links on your wiki
+Looking up templates on your wiki
+Looking up categories on your wiki
+You can only translate articles for a Wikipedia.
+Choose another language than that of this wiki, for example en, de or fr.
+No article on this wiki yet, so no link: {0}.
