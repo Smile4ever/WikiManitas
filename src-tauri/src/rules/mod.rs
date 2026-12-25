@@ -332,9 +332,7 @@ impl Default for Task {
             dp: false,
             dp_ai: false,
             dp_only: vec![],
-            skip_templates_over: ["Meebezig", "In gebruik", "Wiu", "Wiu2", "Nuweg"]
-                .map(String::from)
-                .to_vec(),
+            skip_templates_over: ["In use", "Under construction"].map(String::from).to_vec(),
             recent_hours: 0,
             min_chars: 0,
             max_chars: 0,
@@ -547,17 +545,17 @@ fn template_actions(t: &Task, title: &Title, u: &mut Outcome) {
             a.value.trim(),
         );
         let what = match a.action.as_str() {
-            "rename" => format!("sjabloon {s} → {w}"),
-            "remove" => format!("sjabloon {s} verwijderd"),
+            "rename" => format!("template {s} → {w}"),
+            "remove" => format!("template {s} removed"),
             // The template can be there already, and only get more parameters.
             "add" if templates::with_name(&u.text, &a.template).is_empty() => {
-                format!("sjabloon {s} toegevoegd")
+                format!("template {s} added")
             }
-            "add" => format!("sjabloon {s} aangevuld"),
-            "subst" => format!("sjabloon {s} gesubstitueerd"),
+            "add" => format!("template {s} completed"),
+            "subst" => format!("template {s} substituted"),
             "param_rename" => format!("{s}: {p} → {w}"),
-            "param_dropped" => format!("{s}: {p} verwijderd"),
-            _ => format!("{s}: {p} ingevuld"),
+            "param_dropped" => format!("{s}: {p} removed"),
+            _ => format!("{s}: {p} filled in"),
         };
         u.step(t2, what, "Template actions");
     }
@@ -568,7 +566,7 @@ fn sites(t: &Task, u: &mut Outcome) {
         let (t2, found) = unlink::unlink(&u.text, &t.unlink);
         u.step(
             t2,
-            format!("links naar {} verwijderd", found.join(", ")),
+            format!("removed links to {}", found.join(", ")),
             "Links to a site",
         );
     }
@@ -584,11 +582,11 @@ fn files(t: &Task, u: &mut Outcome) {
         u.step(
             t2,
             if updated.is_empty() {
-                format!("bestand {old} verwijderd")
+                format!("file {old} removed")
             } else if updated == "<!--" {
-                format!("bestand {old} in commentaar gezet")
+                format!("file {old} commented out")
             } else {
-                format!("bestand {old} → {updated}")
+                format!("file {old} → {updated}")
             },
             "Files",
         );
@@ -623,7 +621,7 @@ fn edit_categories(t: &Task, title: &Title, u: &mut Outcome) {
                     .then(|| cat_link(&format!("{updated}{}", c.get(2).map_or("", |m| m.as_str()))))
             })
         };
-        u.step(t2, format!("categorie {old} → {updated}"), "Categories");
+        u.step(t2, format!("category {old} → {updated}"), "Categories");
     }
     for c in dropped
         .iter()
@@ -631,7 +629,7 @@ fn edit_categories(t: &Task, title: &Title, u: &mut Outcome) {
         .filter(|c| !c.is_empty())
     {
         let t2 = category_removed(&u.text, &c);
-        u.step(t2, format!("categorie {c} verwijderd"), "Categories");
+        u.step(t2, format!("category {c} removed"), "Categories");
     }
     for c in t.category_added.iter() {
         // Behind | comes the sort key: Schrijver|%%key%%
@@ -641,7 +639,7 @@ fn edit_categories(t: &Task, title: &Title, u: &mut Outcome) {
         };
         if !c.is_empty() && !categories(&u.text).contains(&c) {
             let t2 = category_added(&u.text, &format!("{c}{key}"));
-            u.step(t2, format!("categorie {c} toegevoegd"), "Categories");
+            u.step(t2, format!("category {c} added"), "Categories");
         }
     }
     // In a template, the category could be all there was in it.
@@ -669,7 +667,7 @@ fn fixed_text(t: &Task, title: &Title, u: &mut Outcome) {
     let before = title.fill(t.prepend.trim());
     if !before.is_empty() && !u.text.contains(&before) {
         let t2 = format!("{before}\n{}", u.text);
-        u.step(t2, "tekst vooraan toegevoegd".into(), "Fixed text");
+        u.step(t2, "added text at the top".into(), "Fixed text");
     }
     let behind = title.fill(t.append.trim());
     if !behind.is_empty() && !u.text.contains(&behind) {
@@ -684,7 +682,7 @@ fn fixed_text(t: &Task, title: &Title, u: &mut Outcome) {
             if front.is_empty() { "" } else { "\n\n" },
             if rest.is_empty() { "" } else { "\n\n" }
         );
-        u.step(t2, "tekst achteraan toegevoegd".into(), "Fixed text");
+        u.step(t2, "added text at the end".into(), "Fixed text");
     }
 }
 

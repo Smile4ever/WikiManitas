@@ -1,4 +1,4 @@
-use crate::scan::{Find, FALLBACK_WORDS};
+use crate::scan::Find;
 use crate::{customs, signals};
 use rusqlite::{functions::FunctionFlags, params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -85,18 +85,31 @@ pub struct Settings {
     /// Continue with the paid API when a limit is reached.
     pub fallback_api: bool,
 }
+/// Categories and signal words to start with, in English or for the Dutch Wikipedia.
+fn starters(dutch: bool) -> (Vec<String>, Vec<String>) {
+    let (categories, language) = if dutch {
+        (["Informatica", "Mobiliteit"], "nl")
+    } else {
+        (["Computing", "Transport"], "en")
+    };
+    (
+        categories.map(String::from).to_vec(),
+        signals::words(language),
+    )
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            categories: vec!["Informatica".into(), "Mobiliteit".into()],
+            categories: starters(false).0,
             depth: 2,
             max_articles: 1000,
-            words: FALLBACK_WORDS.iter().map(|s| s.to_string()).collect(),
+            words: starters(false).1,
             sentences: BTreeMap::new(),
             per_round: 10,
             model: "claude-sonnet-5-6".into(),
             searches: 3,
-            api_url: "https://nl.wikipedia.org/w/api.php".into(),
+            api_url: "https://en.wikipedia.org/w/api.php".into(),
             user: String::new(),
             botflag: false,
             mainuser: String::new(),
@@ -146,11 +159,11 @@ impl SentenceChoice {
     /// What a wiki starts with: signal words in its language, and no categories, because those are different everywhere.
     fn fresh(host: &str, language: &str) -> Self {
         if host == DUTCH {
-            let i = Settings::default();
+            let (categories, words) = starters(true);
             return Self {
-                categories: i.categories,
-                depth: i.depth,
-                words: i.words,
+                categories,
+                depth: 2,
+                words,
             };
         }
         Self {
@@ -253,6 +266,16 @@ impl WikiChoice {
 }
 
 impl Settings {
+    /// What applied before the English Wikipedia became the default wiki.
+    pub(crate) fn dutch() -> Self {
+        let (categories, words) = starters(true);
+        Self {
+            categories,
+            words,
+            api_url: format!("https://{DUTCH}/w/api.php"),
+            ..Default::default()
+        }
+    }
     /// Fills in what the app knows about the default wiki.
     fn at_home(mut self) -> Self {
         self.other = None;
@@ -546,6 +569,13 @@ impl Db {
         if v > SCHEMA {
             return Err("This database was made by a newer version of WikiManitas. Install that version again.".into());
         }
+        let used: bool = c
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='item')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_error)?;
         c.execute_batch(
             "PRAGMA trusted_schema=OFF; PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS item(
@@ -613,6 +643,7 @@ impl Db {
         c.pragma_update(None, "user_version", SCHEMA)
             .map_err(db_error)?;
         let db = Self(c);
+        db.first_settings(used)?;
         if (1..3).contains(&v) {
             let home = db.settings()?.host();
             for table in ["item", "translation", "article", "publication"] {
@@ -624,6 +655,26 @@ impl Db {
                 .map_err(db_error)?;
         }
         Ok(db)
+    }
+    /// Whoever used the app without ever saving a setting was on the Dutch Wikipedia, and stays there.
+    /// A new database records its settings right away, so that the two can be told apart.
+    fn first_settings(&self, used: bool) -> Res<()> {
+        let saved: bool = self
+            .0
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM setting WHERE key='all')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_error)?;
+        if saved {
+            return Ok(());
+        }
+        self.save_settings(&if used {
+            Settings::dutch()
+        } else {
+            Settings::default()
+        })
     }
     pub fn settings(&self) -> Res<Settings> {
         let s: Option<String> = self
@@ -775,8 +826,8 @@ mod wikitests {
             botflag: true,
             wikis: vec![
                 WikiChoice {
-                    host: "en.wikipedia.org".into(),
-                    language: "en".into(),
+                    host: "de.wikipedia.org".into(),
+                    language: "de".into(),
                     ..Default::default()
                 },
                 WikiChoice {
@@ -788,9 +839,9 @@ mod wikitests {
         };
         assert_eq!(
             (i.site(), i.for_wiki("").unwrap().host()),
-            ("nlwiki".into(), "nl.wikipedia.org".into())
+            ("enwiki".into(), "en.wikipedia.org".into())
         );
-        let e = i.for_wiki("en.wikipedia.org").unwrap();
+        let e = i.for_wiki("de.wikipedia.org").unwrap();
         assert_eq!(
             (
                 e.host().as_str(),
@@ -798,7 +849,7 @@ mod wikitests {
                 e.wikilanguage(),
                 e.botflag
             ),
-            ("en.wikipedia.org", "enwiki", "en", false)
+            ("de.wikipedia.org", "dewiki", "de", false)
         );
         assert!(
             e.bot_allowed().is_err()
@@ -858,7 +909,7 @@ mod wikitests {
         let mut i = Settings {
             wikis: vec![WikiChoice::guess("de.wikipedia.org")],
             words: vec!["nu".into()],
-            ..Default::default()
+            ..Settings::dutch()
         };
         let de = |i: &Settings| i.for_wiki("de.wikipedia.org").unwrap().sentence_choice();
         assert_eq!(i.sentence_choice().words, ["nu"]);
@@ -937,6 +988,11 @@ mod wikitests {
         for _ in 0..2 {
             Db::open(&path).unwrap().set_value("a", "b").unwrap();
         }
+        // A new database is English, and stays that.
+        assert_eq!(
+            Db::open(&path).unwrap().settings().unwrap().host(),
+            "en.wikipedia.org"
+        );
         let d = Db::open(&path).unwrap();
         assert_eq!(d.value("a").unwrap().as_deref(), Some("b"));
         let same: bool =
@@ -944,7 +1000,7 @@ mod wikitests {
                 .unwrap();
         assert!(same);
         // A database of version 1 gets the new column and keeps its pages.
-        d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; ALTER TABLE item DROP COLUMN wiki; ALTER TABLE translation DROP COLUMN wiki; ALTER TABLE article DROP COLUMN wiki; ALTER TABLE publication DROP COLUMN wiki; INSERT INTO article(title) VALUES('Tram'); INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
+        d.0.execute_batch("DELETE FROM setting WHERE key='all'; ALTER TABLE page DROP COLUMN source_row; ALTER TABLE item DROP COLUMN wiki; ALTER TABLE translation DROP COLUMN wiki; ALTER TABLE article DROP COLUMN wiki; ALTER TABLE publication DROP COLUMN wiki; INSERT INTO article(title) VALUES('Tram'); INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
         drop(d);
         let d = Db::open(&path).unwrap();
         assert_eq!(
@@ -958,6 +1014,15 @@ mod wikitests {
             d.0.query_row("SELECT wiki FROM article", [], |r| r.get(0))
                 .unwrap();
         assert_eq!(wiki, DUTCH);
+        // Without saved settings, an older database was on the Dutch Wikipedia.
+        let old = d.settings().unwrap();
+        assert!(old.host() == DUTCH && old.words == starters(true).1);
+        let mut new = Settings {
+            api_url: Settings::default().api_url,
+            ..old.clone()
+        };
+        new.move_sentences(&old);
+        assert_eq!(new.words, starters(false).1);
         d.0.pragma_update(None, "user_version", SCHEMA + 1).unwrap();
         drop(d);
         assert!(Db::open(&path).err().unwrap().contains("newer version"));

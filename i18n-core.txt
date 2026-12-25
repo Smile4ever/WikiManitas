@@ -115,8 +115,8 @@ Turn full Wikipedia addresses in the text into ordinary links
 Write ISBN so that it becomes a link: ISBN-13: 978… becomes ISBN 978…
 Bold and italics in wikitext instead of <b> and <i>
 Ordinary characters instead of codes: &eacute; becomes é
-Readable links: [[Gent_(stad)]] becomes [[Gent (stad)]]
-Simplify links: [[Gent|Gent]] becomes [[Gent]]
+Readable links: [[Mercury_(planet)]] becomes [[Mercury (planet)]]
+Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]
 Even out spaces around headings
 Even out spaces in templates with one parameter per line
 Remove superfluous blank lines and trailing spaces
@@ -396,7 +396,7 @@ Sub-rules can be at most ten levels deep.
 Rule '{0}' is too heavy for this page
 Shorter than the minimum
 Longer than the maximum
-Contains {{nobots}} or {{meebezig}}
+Contains {{nobots}} or {{in use}}
 Contains the template {0}
 The condition is too heavy for this page
 Does not contain the required text

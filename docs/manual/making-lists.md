@@ -50,7 +50,7 @@ If the source finds more than your maximum, such a comparison would be wrong. Th
 | Source | What you get |
 |---|---|
 | "Category" | pages in a category, with subcategories if you like |
-| "Search" | what the wiki's own search finds. Everything that works there works here, such as `insource:"momenteel"` (Dutch for "currently") |
+| "Search" | what the wiki's own search finds. Everything that works there works here, such as `insource:"currently"` |
 | "Titles containing" | titles with a particular word |
 | "Titles starting with" | for example `List of` |
 | "Random articles" | a random selection |
@@ -211,7 +211,7 @@ If a page has several rows, the first one counts.
 
 A dump is a file with the text of all pages. You can search it without putting any load on the wiki, also with patterns that the wiki's search cannot handle.
 
-1. Choose "Database dump". "View Dutch Wikipedia dumps" opens the download page, <https://dumps.wikimedia.org/nlwiki/>. You need a file with "pages-articles" in its name. There is no need to unpack it.
+1. Choose "Database dump". "View the dumps of ..." opens the download page of your wiki, such as <https://dumps.wikimedia.org/enwiki/>. You need a file with "pages-articles" in its name. There is no need to unpack it.
 2. Click "Choose file".
 3. Fill in at least one condition, such as "Text contains" or "Title contains". With "Regular expressions" they are patterns.
 4. Click "Search dump". This can take a while.

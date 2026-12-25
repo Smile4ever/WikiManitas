@@ -3,7 +3,7 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
-## 0.16.1 (not released yet)
+## 0.17.0 (2026-12-25)
 
 ### Added
 
@@ -46,6 +46,12 @@ WikiManitas was made for the Dutch Wikipedia. Now every part works on every Wiki
 - Edit summaries, the message after a revert and image links are in the language of the wiki. "Ask for a block" goes to the right page on 17 Wikipedias and Commons.
 - The button for a new message looks at the wikis of all open tabs.
 - Fixed: "Link from other articles" after publishing a new article did not work.
+
+### English comes first
+
+- A new installation starts on the English Wikipedia, with English signal words and English templates to skip. If you already used WikiManitas, your settings stay as they are.
+- What an edit does is now shown in English in the review screen. Edit summaries on the wiki stay in the language of that wiki.
+- The examples in the English manual are in English.
 
 ### Fixed
 
@@ -137,7 +143,7 @@ Found by running every correction and check on 500 real articles, and by reading
 - "Check text" counts images on wikis in every language.
 - Questions such as "Yes, remove", with the explanation before them, and how long a page is protected were always in English. They are now in the language of the app.
 - Wrong translations corrected: Portuguese mixed two variants and two ways to address you, and Arabic, Italian, Japanese, Chinese, Dutch and other languages used more than one word or style for the same thing.
-- Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.
+- Showing more images, and assessing "london" and "London" at once, no longer lists the same one twice.
 - A new article about "Boom (plant)" starts with '''Boom''', and a category is added even if another one starts with the same word.
 
 ## 0.16.0 (2026-12-24)

@@ -64,7 +64,7 @@
 | Categories, files, text at the start or end | yes | yes |
 | Changing template parameters | with rules, a module or a plug-in | [template actions](choosing-edits.md#templates-and-files) |
 | Links to disambiguation pages | yes | yes, with a suggestion by the AI if you like |
-| Dead links | reports `{{Dead link}}` | checks links and adds an archived version, on the default wiki |
+| Dead links | reports `{{Dead link}}` | checks links and adds an archived version, on every wiki |
 | Module in C# or Visual Basic | yes | yes; on macOS and Linux with PowerShell installed. [Which ones work](coming-from-autowikibrowser.md#modules) |
 | External program | yes | yes |
 | Skipping pages | many conditions, also "the result looks the same" by comparing the HTML | nearly the same conditions. Cosmetic changes are recognised by their kind, not by comparing the HTML |

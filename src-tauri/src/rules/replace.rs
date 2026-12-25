@@ -106,7 +106,7 @@ pub(super) fn een_times(
             updated,
             n,
             if n > 0 {
-                "tekst aangepast".into()
+                "changed text".into()
             } else {
                 String::new()
             },

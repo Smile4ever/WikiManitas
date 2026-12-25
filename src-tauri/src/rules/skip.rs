@@ -23,7 +23,7 @@ pub fn skip(t: &Task, title: &str, text: &str) -> Result<Option<String>, String>
     } else {
         scan::blocked(text)
     } {
-        return Ok(Some("Contains {{nobots}} or {{meebezig}}".into()));
+        return Ok(Some("Contains {{nobots}} or {{in use}}".into()));
     }
     let avoid: Vec<String> = t
         .skip_templates_over

@@ -15,7 +15,7 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 
 | Setting | Explanation | Default |
 |---|---|---|
-| "Default wiki" | the wiki on which every new tab starts | nl.wikipedia.org |
+| "Default wiki" | the wiki on which every new tab starts | en.wikipedia.org |
 | "App language" | twenty languages, or "System language" | system |
 | "Single letters as shortcuts (G approves, A rejects)" | turn this off if you hit keys by accident | on |
 | "Colours in wikitext" | colour for templates, links and footnotes | on |
@@ -53,10 +53,10 @@ Keep the marks between braces, such as `{0}`: the app puts a title, a number or 
 
 | Setting | Explanation | Default |
 |---|---|---|
-| "Categories, one per line" | where the app searches | Informatica (computing), Mobiliteit (mobility) |
+| "Categories, one per line" | where the app searches | Computing, Transport |
 | "Subcategory levels" | 0 to 5 | 2 |
 | "Maximum number of articles" | 1 to 50,000, divided over the categories | 1000 |
-| "Signal words, one per line" | words that suggest an outdated sentence | eleven Dutch words and phrases |
+| "Signal words, one per line" | words that suggest an outdated sentence | ten English words and phrases, or eleven Dutch ones if the Dutch Wikipedia is your default wiki |
 
 These are for your default wiki. Every other wiki has its own: open *Outdated sentences* there and click "Change". The maximum number of articles is the same for all wikis.
 

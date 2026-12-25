@@ -136,6 +136,6 @@ The AI can sound convincing and still be wrong. Check every fact, number and quo
 
 ## The rules of your wiki
 
-You are responsible for what you publish, even if the AI proposed it. First check what your wiki allows. The Dutch Wikipedia has no consensus on AI texts; see `Wikipedia:AI en Wikipedia` there.
+You are responsible for what you publish, even if the AI proposed it. First check what your wiki allows. Many wikis have rules about AI texts.
 
 What exactly is sent to the AI is explained in [Safety and privacy](safety-and-privacy.md#what-goes-to-whom).

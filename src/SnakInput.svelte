@@ -19,7 +19,7 @@
     {:else}
       <label>{label || s.name}<input bind:value={s.input} oninput={touch} placeholder={EXAMPLE[s.datatype] ?? ''} spellcheck="false" /></label>
       {#if s.datatype === 'quantity'}<ItemPicker label="Unit (optional)" {language} placeholder="For example metre" bind:chosen={() => picked(s.unit, s.unit_name), (x) => { s.unit = x?.id ?? ''; s.unit_name = x?.label ?? ''; touch(); }} />{/if}
-      {#if s.datatype === 'monolingualtext'}<label class="code">Language code<input bind:value={s.language} oninput={touch} placeholder="nl" spellcheck="false" /></label>{/if}
+      {#if s.datatype === 'monolingualtext'}<label class="code">Language code<input bind:value={s.language} oninput={touch} placeholder="en" spellcheck="false" /></label>{/if}
       {#if early}<label class="checkrow"><input type="checkbox" bind:checked={s.julian} onchange={touch} /> Julian calendar</label>{/if}
     {/if}
   </div>

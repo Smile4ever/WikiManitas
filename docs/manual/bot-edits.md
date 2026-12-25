@@ -53,7 +53,7 @@ When you have handled the last proposal, the next round starts by itself. With A
 
 ## Reviewing a proposal
 
-The pages are on the left, the difference is on the right. Above the difference you see what was done, for example "definitif → definitief" (a misspelling of the Dutch word for "final", corrected).
+The pages are on the left, the difference is on the right. Above the difference you see what was done, for example "definately → definitely".
 
 | What do you want? | Do this |
 |---|---|

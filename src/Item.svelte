@@ -130,7 +130,7 @@
       <table class="links"><tbody>{#each w.links as k (k.site)}<tr><th scope="row">{k.site}</th><td><button class="link" onclick={() => call('open_web', { url: k.url })}>{k.title}</button></td>
         <td><button disabled={busy} aria-label="Edit {k.site}" onclick={() => (tab.s.link = { site: k.site, title: k.title, was: k.title })}>Edit</button> <Confirm label="Remove" yes="Yes, remove" disabled={busy} action={() => change('wd_link', { site: k.site, title: '', was: k.title })} /></td></tr>{/each}</tbody></table>
       {#if tab.s.link}<form class="line" onsubmit={(e) => { e.preventDefault(); change('wd_link', { ...tab.s.link, was: w.links.find((k) => k.site === tab.s.link.site.trim())?.title ?? '' }, () => (tab.s.link = null)); }}>
-        <label>Wiki<input bind:value={tab.s.link.site} placeholder="nlwiki" readonly={!!tab.s.link.was} spellcheck="false" /></label><label>Title of the page<input bind:value={tab.s.link.title} /></label>
+        <label>Wiki<input bind:value={tab.s.link.site} placeholder="enwiki" readonly={!!tab.s.link.was} spellcheck="false" /></label><label>Title of the page<input bind:value={tab.s.link.title} /></label>
         <button class="main" disabled={busy || !tab.s.link.site.trim() || !tab.s.link.title.trim()}>{test ? 'Save (test)' : 'Save'}</button><button type="button" onclick={() => (tab.s.link = null)}>Cancel</button></form>
       {:else}<p><button onclick={() => (tab.s.link = { site: '', title: '', was: '' })}>Add page</button></p>{/if}</details>
   {:else if loading}<p class="muted">Loading Wikidata</p>

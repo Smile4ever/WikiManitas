@@ -55,7 +55,7 @@ At "Show", choose "Skipped". Every page has a reason.
 | "Page does not exist" | check the title, or choose "Create them too" |
 | "This page already exists" | you chose to only create pages |
 | "Redirect", "Disambiguation page" | use "Replace redirects by their targets", or untick the option to skip them |
-| "Contains {{nobots}} or {{meebezig}}" | the page has one of these templates. Leave it alone |
+| "Contains {{nobots}} or {{in use}}" | the page has one of these templates. Leave it alone |
 | "Contains the template ..." | it is in your list of templates to skip |
 | "Edited only recently by ..." | try again later |
 | "Does not contain the required text", "Contains excluded text" | your conditions under "Skip pages" |

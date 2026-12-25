@@ -4,11 +4,11 @@
 
 ## Before you start
 
-In "Settings", under "Outdated sentences", you choose the categories in which the app searches. At first these are Informatica (computer science) and Mobiliteit (mobility). "Change" on this screen takes you straight there. That is about your default wiki.
+In "Settings", under "Outdated sentences", you choose the categories in which the app searches. At first these are Computing and Transport. "Change" on this screen takes you straight there. That is about your default wiki.
 
 Every other wiki has its own categories and signal words. "Change" on this screen shows them. There are no categories yet, so fill those in first.
 
-The **signal words** are there too, such as "momenteel" (currently), "onlangs" (recently) and "tot op heden" (to date). The app always finds sentences such as "zal in 2009" (will in 2009) and "anno 2010" (as of 2010).
+The **signal words** are there too, such as "currently", "recently" and "to date". The app always finds sentences such as "will in 2009" and "as of 2010".
 
 The app comes with signal words and such phrases for fourteen languages: Dutch, English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On a wiki in another language only the signal words you enter yourself count.
 

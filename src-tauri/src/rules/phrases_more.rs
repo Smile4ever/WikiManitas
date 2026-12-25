@@ -1,7 +1,7 @@
 //! The summaries of `phrases.rs` in sixteen more languages, in the same order. The last one is what comes before a list of corrected spellings.
 //! Written without somebody who speaks them; a correction is welcome.
 
-pub const COUNT: usize = 60;
+pub const COUNT: usize = 63;
 
 #[rustfmt::skip]
 pub const MORE: &[(&str, [&str; COUNT])] = &[
@@ -55,6 +55,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "вилучено шаблон {0}", // sjabloon {0} verwijderd
         "підставлено шаблон {0}", // sjabloon {0} gesubstitueerd
         "шаблон {0} → {1}", // sjabloon {0} → {1}
+        "додано шаблон {0}", // sjabloon {0} toegevoegd
+        "доповнено шаблон {0}", // sjabloon {0} aangevuld
+        "вилучено посилання на {0}", // links naar {0} verwijderd
         "вилучено файл {0}", // bestand {0} verwijderd
         "файл {0} закоментовано", // bestand {0} in commentaar gezet
         "файл {0} → {1}", // bestand {0} → {1}
@@ -117,6 +120,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "plantilla {0} eliminada", // sjabloon {0} verwijderd
         "plantilla {0} substituïda", // sjabloon {0} gesubstitueerd
         "plantilla {0} → {1}", // sjabloon {0} → {1}
+        "plantilla {0} afegida", // sjabloon {0} toegevoegd
+        "plantilla {0} completada", // sjabloon {0} aangevuld
+        "enllaços a {0} eliminats", // links naar {0} verwijderd
         "fitxer {0} eliminat", // bestand {0} verwijderd
         "fitxer {0} comentat", // bestand {0} in commentaar gezet
         "fitxer {0} → {1}", // bestand {0} → {1}
@@ -179,6 +185,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "odstraněna šablona {0}", // sjabloon {0} verwijderd
         "substituována šablona {0}", // sjabloon {0} gesubstitueerd
         "šablona {0} → {1}", // sjabloon {0} → {1}
+        "přidána šablona {0}", // sjabloon {0} toegevoegd
+        "doplněna šablona {0}", // sjabloon {0} aangevuld
+        "odstraněny odkazy na {0}", // links naar {0} verwijderd
         "odstraněn soubor {0}", // bestand {0} verwijderd
         "soubor {0} zakomentován", // bestand {0} in commentaar gezet
         "soubor {0} → {1}", // bestand {0} → {1}
@@ -241,6 +250,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "poistettu malline {0}", // sjabloon {0} verwijderd
         "substituoitu malline {0}", // sjabloon {0} gesubstitueerd
         "malline {0} → {1}", // sjabloon {0} → {1}
+        "lisätty malline {0}", // sjabloon {0} toegevoegd
+        "täydennetty malline {0}", // sjabloon {0} aangevuld
+        "poistettu linkit kohteeseen {0}", // links naar {0} verwijderd
         "poistettu tiedosto {0}", // bestand {0} verwijderd
         "tiedosto {0} kommentoitu pois", // bestand {0} in commentaar gezet
         "tiedosto {0} → {1}", // bestand {0} → {1}
@@ -303,6 +315,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "sablon törölve: {0}", // sjabloon {0} verwijderd
         "sablon beillesztve (subst): {0}", // sjabloon {0} gesubstitueerd
         "sablon: {0} → {1}", // sjabloon {0} → {1}
+        "sablon hozzáadva: {0}", // sjabloon {0} toegevoegd
+        "sablon kiegészítve: {0}", // sjabloon {0} aangevuld
+        "hivatkozások törölve ide: {0}", // links naar {0} verwijderd
         "fájl törölve: {0}", // bestand {0} verwijderd
         "fájl megjegyzésbe téve: {0}", // bestand {0} in commentaar gezet
         "fájl: {0} → {1}", // bestand {0} → {1}
@@ -365,6 +380,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "{0} şablonu kaldırıldı", // sjabloon {0} verwijderd
         "{0} şablonu yerine kondu", // sjabloon {0} gesubstitueerd
         "şablon {0} → {1}", // sjabloon {0} → {1}
+        "{0} şablonu eklendi", // sjabloon {0} toegevoegd
+        "{0} şablonu tamamlandı", // sjabloon {0} aangevuld
+        "{0} bağlantıları kaldırıldı", // links naar {0} verwijderd
         "{0} dosyası kaldırıldı", // bestand {0} verwijderd
         "{0} dosyası yoruma alındı", // bestand {0} in commentaar gezet
         "dosya {0} → {1}", // bestand {0} → {1}
@@ -427,6 +445,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "틀 제거: {0}", // sjabloon {0} verwijderd
         "틀 풀기: {0}", // sjabloon {0} gesubstitueerd
         "틀 {0} → {1}", // sjabloon {0} → {1}
+        "틀 추가: {0}", // sjabloon {0} toegevoegd
+        "틀 보완: {0}", // sjabloon {0} aangevuld
+        "링크 제거: {0}", // links naar {0} verwijderd
         "파일 제거: {0}", // bestand {0} verwijderd
         "파일 주석 처리: {0}", // bestand {0} in commentaar gezet
         "파일 {0} → {1}", // bestand {0} → {1}
@@ -489,6 +510,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "حذف الگوی {0}", // sjabloon {0} verwijderd
         "جایگزینی الگوی {0}", // sjabloon {0} gesubstitueerd
         "الگو {0} → {1}", // sjabloon {0} → {1}
+        "افزودن الگوی {0}", // sjabloon {0} toegevoegd
+        "تکمیل الگوی {0}", // sjabloon {0} aangevuld
+        "حذف پیوندها به {0}", // links naar {0} verwijderd
         "حذف پرونده {0}", // bestand {0} verwijderd
         "توضیح کردن پرونده {0}", // bestand {0} in commentaar gezet
         "پرونده {0} → {1}", // bestand {0} → {1}
@@ -551,6 +575,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "bỏ bản mẫu {0}", // sjabloon {0} verwijderd
         "thế bản mẫu {0}", // sjabloon {0} gesubstitueerd
         "bản mẫu {0} → {1}", // sjabloon {0} → {1}
+        "thêm bản mẫu {0}", // sjabloon {0} toegevoegd
+        "bổ sung bản mẫu {0}", // sjabloon {0} aangevuld
+        "bỏ liên kết đến {0}", // links naar {0} verwijderd
         "bỏ tập tin {0}", // bestand {0} verwijderd
         "đưa tập tin {0} vào chú giải ẩn", // bestand {0} in commentaar gezet
         "tập tin {0} → {1}", // bestand {0} → {1}
@@ -613,6 +640,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "format eliminat: {0}", // sjabloon {0} verwijderd
         "format substituit: {0}", // sjabloon {0} gesubstitueerd
         "format {0} → {1}", // sjabloon {0} → {1}
+        "format adăugat: {0}", // sjabloon {0} toegevoegd
+        "format completat: {0}", // sjabloon {0} aangevuld
+        "legături eliminate către {0}", // links naar {0} verwijderd
         "fișier eliminat: {0}", // bestand {0} verwijderd
         "fișier pus în comentariu: {0}", // bestand {0} in commentaar gezet
         "fișier {0} → {1}", // bestand {0} → {1}
@@ -675,6 +705,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "fjernet mal {0}", // sjabloon {0} verwijderd
         "substituerte mal {0}", // sjabloon {0} gesubstitueerd
         "mal {0} → {1}", // sjabloon {0} → {1}
+        "la til mal {0}", // sjabloon {0} toegevoegd
+        "fylte ut mal {0}", // sjabloon {0} aangevuld
+        "fjernet lenker til {0}", // links naar {0} verwijderd
         "fjernet fil {0}", // bestand {0} verwijderd
         "kommenterte ut fil {0}", // bestand {0} in commentaar gezet
         "fil {0} → {1}", // bestand {0} → {1}
@@ -737,6 +770,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "fjernede skabelon {0}", // sjabloon {0} verwijderd
         "substituerede skabelon {0}", // sjabloon {0} gesubstitueerd
         "skabelon {0} → {1}", // sjabloon {0} → {1}
+        "tilføjede skabelon {0}", // sjabloon {0} toegevoegd
+        "udfyldte skabelon {0}", // sjabloon {0} aangevuld
+        "fjernede links til {0}", // links naar {0} verwijderd
         "fjernede fil {0}", // bestand {0} verwijderd
         "udkommenterede fil {0}", // bestand {0} in commentaar gezet
         "fil {0} → {1}", // bestand {0} → {1}
@@ -799,6 +835,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "הסרת התבנית {0}", // sjabloon {0} verwijderd
         "הצבת התבנית {0}", // sjabloon {0} gesubstitueerd
         "תבנית {0} → {1}", // sjabloon {0} → {1}
+        "הוספת התבנית {0}", // sjabloon {0} toegevoegd
+        "השלמת התבנית {0}", // sjabloon {0} aangevuld
+        "הסרת קישורים אל {0}", // links naar {0} verwijderd
         "הסרת הקובץ {0}", // bestand {0} verwijderd
         "הפיכת הקובץ {0} להערה", // bestand {0} in commentaar gezet
         "קובץ {0} → {1}", // bestand {0} → {1}
@@ -861,6 +900,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "αφαίρεση προτύπου {0}", // sjabloon {0} verwijderd
         "αντικατάσταση (subst) προτύπου {0}", // sjabloon {0} gesubstitueerd
         "πρότυπο {0} → {1}", // sjabloon {0} → {1}
+        "προσθήκη προτύπου {0}", // sjabloon {0} toegevoegd
+        "συμπλήρωση προτύπου {0}", // sjabloon {0} aangevuld
+        "αφαίρεση συνδέσμων προς {0}", // links naar {0} verwijderd
         "αφαίρεση αρχείου {0}", // bestand {0} verwijderd
         "αρχείο {0} σε σχόλιο", // bestand {0} in commentaar gezet
         "αρχείο {0} → {1}", // bestand {0} → {1}
@@ -923,6 +965,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "премахнат шаблон {0}", // sjabloon {0} verwijderd
         "заместен шаблон {0}", // sjabloon {0} gesubstitueerd
         "шаблон {0} → {1}", // sjabloon {0} → {1}
+        "добавен шаблон {0}", // sjabloon {0} toegevoegd
+        "допълнен шаблон {0}", // sjabloon {0} aangevuld
+        "премахнати препратки към {0}", // links naar {0} verwijderd
         "премахнат файл {0}", // bestand {0} verwijderd
         "файл {0} поставен в коментар", // bestand {0} in commentaar gezet
         "файл {0} → {1}", // bestand {0} → {1}
@@ -985,6 +1030,9 @@ pub const MORE: &[(&str, [&str; COUNT])] = &[
         "odstránená šablóna {0}", // sjabloon {0} verwijderd
         "substituovaná šablóna {0}", // sjabloon {0} gesubstitueerd
         "šablóna {0} → {1}", // sjabloon {0} → {1}
+        "pridaná šablóna {0}", // sjabloon {0} toegevoegd
+        "doplnená šablóna {0}", // sjabloon {0} aangevuld
+        "odstránené odkazy na {0}", // links naar {0} verwijderd
         "odstránený súbor {0}", // bestand {0} verwijderd
         "súbor {0} zakomentovaný", // bestand {0} in commentaar gezet
         "súbor {0} → {1}", // bestand {0} → {1}

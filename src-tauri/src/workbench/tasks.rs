@@ -74,6 +74,20 @@ pub(super) fn task_rows(c: &rusqlite::Connection, host: &str) -> Res<Vec<TaskRow
         .collect()
 }
 
+/// The default list of templates to skip is English. Other wikis have other names for them.
+pub(super) fn starting(mut t: Task, language: &str) -> Task {
+    if t.skip_templates_over == Task::default().skip_templates_over {
+        t.skip_templates_over = match language {
+            "en" => return t,
+            "nl" => ["Meebezig", "In gebruik", "Wiu", "Wiu2", "Nuweg"]
+                .map(String::from)
+                .to_vec(),
+            _ => vec![],
+        };
+    }
+    t
+}
+
 #[tauri::command]
 pub fn task_new(
     state: State<AppState>,
@@ -83,17 +97,7 @@ pub fn task_new(
 ) -> Res<i64> {
     let db = state.db();
     let settings = db.settings()?.for_wiki(&wiki)?;
-    // The default list of templates to skip is Dutch.
-    let config = config.unwrap_or_else(|| {
-        if settings.other.is_some() {
-            Task {
-                skip_templates_over: vec![],
-                ..Default::default()
-            }
-        } else {
-            Task::default()
-        }
-    });
+    let config = starting(config.unwrap_or_default(), settings.wikilanguage());
     db.0.execute(
         "INSERT INTO task(name,config,wiki) VALUES(?1,?2,?3)",
         params![

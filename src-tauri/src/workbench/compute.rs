@@ -89,7 +89,7 @@ pub(super) async fn along_program(
         }
         if ran.text != now {
             did.push(if ran.summary.is_empty() {
-                "bewerkt met een script".into()
+                "edited with a script".into()
             } else {
                 ran.summary
             });
@@ -115,9 +115,9 @@ async fn repair_links(t: &Task, u: &mut rules::Outcome) {
     u.notes.extend(m);
     if n > 0 {
         u.actions.push(if n == 1 {
-            "archieflink voor 1 dode link".into()
+            "archive link for 1 dead link".into()
         } else {
-            format!("archieflinks voor {n} dode links")
+            format!("archive links for {n} dead links")
         });
         u.causes.push("Dead links".into());
         u.substantive = true;
@@ -234,6 +234,17 @@ fn unchanged(comment: &str, notes: &[String]) -> String {
     }
 }
 
+/// Why a page is skipped without calculating anything.
+fn before(t: &Task, p: &Page, r: &Round<'_>) -> Res<Option<String>> {
+    if let Some(reason) = rules::skip::skip(t, &p.title, &p.text)? {
+        return Ok(Some(reason));
+    }
+    if t.dp_skip && r.disambiguations.contains(&p.title) && !crate::scan::is_redirect(&p.text) {
+        return Ok(Some("Disambiguation page".into()));
+    }
+    Ok(too_recent(t, p, &r.account).then(|| format!("Edited only recently by {}", p.author)))
+}
+
 /// Makes the proposal for one page: program, rules, dead links, AI, disambiguation pages, and then whether to skip it.
 pub(super) async fn compute(
     t: &Task,
@@ -257,17 +268,8 @@ pub(super) async fn compute(
         t
     };
     let over = |reason: String, u| Ok(skipped(reason, u));
-    if let Some(r) = rules::skip::skip(t, &p.title, &p.text)? {
-        return over(r, Default::default());
-    }
-    if t.dp_skip && r.disambiguations.contains(&p.title) && !crate::scan::is_redirect(&p.text) {
-        return over("Disambiguation page".into(), Default::default());
-    }
-    if too_recent(t, p, &r.account) {
-        return over(
-            format!("Edited only recently by {}", p.author),
-            Default::default(),
-        );
+    if let Some(reason) = before(t, p, r)? {
+        return over(reason, Default::default());
     }
     let (classed, note);
     let t = if crate::classes::used(t) {

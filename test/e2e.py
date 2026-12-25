@@ -32,6 +32,9 @@ def stop(p):
     if WINDOWS: subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
     p.terminate()
 
+# The simulated wiki is Dutch; a new installation has English lists.
+DUTCH_LISTS = {"categories": ["Informatica", "Mobiliteit"], "words": ["momenteel", "op dit moment", "onlangs", "tegenwoordig"]}
+
 class App:
     last = None
     def __init__(s, begin="Bot edits", **inst):
@@ -39,7 +42,7 @@ class App:
         if WINDOWS: s.other_folder()
         shutil.rmtree(DATA, ignore_errors=True); os.makedirs(DATA)
         c = sqlite3.connect(DATA + "/wikimanitas.db"); c.execute("CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        c.execute("INSERT INTO setting VALUES('all',?)", [json.dumps({"api_url": MOCK + "/w/api.php", "user": "TestBot@x", "pause": 0, "risk_url": MOCK + "/risico", "wikidata_query": MOCK + "/sparql", "language": "en", "welcomed": True, **inst})]); c.commit(); c.close()
+        c.execute("INSERT INTO setting VALUES('all',?)", [json.dumps({"api_url": MOCK + "/w/api.php", "user": "TestBot@x", "pause": 0, "risk_url": MOCK + "/risico", "wikidata_query": MOCK + "/sparql", "language": "en", "welcomed": True, **DUTCH_LISTS, **inst})]); c.commit(); c.close()
         # On Windows, sys.executable can be a launcher; stopping that leaves the real server running, and the next one would share its port.
         s.mock = subprocess.Popen([sys.executable, HERE + "/mock_server.py", str(MOCK_PORT)], env={**os.environ, "PYTHONUTF8": "1"})
         s.drv = subprocess.Popen(["node", HERE + "/driver-windows.mjs", str(DRIVER_PORT), str(DEBUG_PORT)] if WINDOWS else [os.environ.get("TAURI_DRIVER", "tauri-driver"), "--port", str(DRIVER_PORT), "--native-port", str(DEBUG_PORT)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -121,7 +124,7 @@ def workbench():
     a.fill("Replace with, rule 1", "$1efinitief"); a.click("Save"); a.text("Task saved.")
     a.click("3. Review"); a.click("Calculate proposals"); a.text("6 pages processed, 3 with changes"); a.text("Approve and publish"); a.shot("4-beoordelen")
     st = dict(a.db("select title,status||':'||reason from page")); print(st)
-    assert st["Omleiding"] == "skipped:Redirect" and st["Bestaat niet"].endswith("does not exist") and "meebezig" in st["Bezig"]
+    assert st["Omleiding"] == "skipped:Redirect" and st["Bestaat niet"].endswith("does not exist") and "in use" in st["Bezig"]
     a.onkey("v"); a.wait("!!document.querySelector('iframe')?.srcdoc", "example"); a.shot("5-voorbeeld"); assert a.js("return document.title") == "Category: Werk – WikiManitas"; a.onkey("v")
     a.onkey("g"); a.text("Gent: published."); e = a.edits(); assert len(e) == 1, e
     t = e[0]["text"]; print(t, e[0]["summary"])
@@ -337,7 +340,7 @@ def plugins():
     a.click("2. Edits"); a.click("Add template action"); a.fill("Template action 1", "add"); a.fill("Template 1", "Infobox stad"); a.fill("Value 1", "inwoners=%%csv:inwoners%%"); a.fill("Remove links to these sites", "https://127.0.0.1/"); a.shot("pl2-edits")
     a.click("Save"); a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.text("2 pages processed, 1 with"); a.shot("pl3-review")
     new = a.db("select updated from page where title='Gent'")[0][0]; print(new); assert new.startswith("{{Infobox stad|inwoners=265.086}}\n'''Gent") and "127.0.0.1" not in new and "<ref>" not in new
-    a.click("Approve and publish"); a.text("Gent: published."); e = a.edits()[-1]; print(e["summary"]); assert "sjabloon Infobox stad toegevoegd" in e["summary"] and "links naar 127.0.0.1 verwijderd" in e["summary"]
+    a.text("template Infobox stad added"); a.click("Approve and publish"); a.text("Gent: published."); e = a.edits()[-1]; print(e["summary"]); assert "sjabloon Infobox stad toegevoegd" in e["summary"] and "links naar 127.0.0.1 verwijderd" in e["summary"]
     # pages with words from the spelling list
     a.newtab("Bot edits"); a.click("New task"); a.fill("Source", "typos"); a.fill("Wiki page with <Typo>", "Gebruiker:T/Typo"); a.click("Get"); a.text("2 pages found, 2 new"); a.shot("pl4-typos")
     # settings of Delinker come along, those of another plug-in are named

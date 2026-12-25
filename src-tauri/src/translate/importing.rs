@@ -249,7 +249,7 @@ mod tests {
     #[test]
     fn only_where_it_is_the_custom() {
         let db = Db::open(std::path::Path::new(":memory:")).unwrap();
-        let mut s = db.settings().unwrap();
+        let mut s = crate::db::Settings::dutch();
         s.mainuser = "A@b".into();
         let placed = Placed::new();
         assert!(of(&db, &s, 1, ("Ghent", "Gent"), &placed)

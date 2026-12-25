@@ -16,7 +16,7 @@
 
 Choose a way to search and click "Show subjects":
 
-- **"On a wish list"**: give a page with wanted articles, such as your own list (`Gebruiker:Naam/gewenst`, a page under your user page) or a page with requested articles, such as those under `Wikipedia:Gewenste artikelen` on the Dutch Wikipedia. For ten large Wikipedias the app suggests such pages; on others you type the title yourself. An ordinary article works too. You see which links have no article yet, under which heading they are, and in which other languages the article exists. Watch the capitals: `/gewenst` and `/Gewenst` are different pages.
+- **"On a wish list"**: give a page with wanted articles, such as your own list (`User:Name/wishlist`, a page under your user page) or a page with requested articles, such as those under `Wikipedia:Requested articles` on the English Wikipedia. For ten large Wikipedias the app suggests such pages; on others you type the title yourself. An ordinary article works too. You see which links have no article yet, under which heading they are, and in which other languages the article exists. Watch the capitals: `/wishlist` and `/Wishlist` are different pages.
 - **"In another language"**: search for a subject in another Wikipedia. You only see articles that do not exist on your wiki, with those in the most languages first. Choose one of the largest Wikipedias, or "Another language" and type its code, such as `cy`.
 - **"Most linked"**: the missing articles that most pages link to. Wikipedia refreshes this list a few times a month. The app leaves out what has been written in the meantime. Many of these links come from navigation boxes.
 

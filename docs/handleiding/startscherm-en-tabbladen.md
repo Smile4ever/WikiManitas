@@ -96,7 +96,7 @@ Klik op die bladwijzer terwijl je op een wikipagina staat. De eerste keer vraagt
 
 ## Andere wiki's
 
-Elk nieuw tabblad begint op je standaardwiki. Je kiest die bij "Instellingen", onder "Algemeen". In het begin is dat nl.wikipedia.org. Kies je een andere, dan blijven de tabbladen die open staan op hun eigen wiki.
+Elk nieuw tabblad begint op je standaardwiki. Je kiest die bij "Instellingen", onder "Algemeen". In het begin is dat en.wikipedia.org, de Engelstalige Wikipedia. Gebruikte je de app al, dan houd je de wiki die je had. Kies je een andere, dan blijven de tabbladen die open staan op hun eigen wiki.
 
 1. Kies op het startscherm bij "Wiki voor dit tabblad" een andere wiki, of "Andere wiki toevoegen".
 2. Vul bij "Taalcode of adres" een code in zoals `fr`, of een adres zoals `commons.wikimedia.org`.

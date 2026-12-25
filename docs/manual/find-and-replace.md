@@ -62,25 +62,25 @@ Comments, `<nowiki>`, source code and formulas are never touched, even with the 
 
 ## Regular expressions, step by step
 
-A regular expression, or regex, is a pattern. Instead of one fixed text, you look for everything that resembles it. Tick "Regex" and try it out as you read. The examples are in Dutch, with the meaning added where you need it.
+A regular expression, or regex, is a pattern. Instead of one fixed text, you look for everything that resembles it. Tick "Regex" and try it out as you read.
 
 ### 1. Ordinary letters are just letters
 
-`brug` (bridge) finds "brug", also inside "bruggen" and "Zeebrug".
+`bridge` finds "bridge", also inside "bridges" and "Cambridge".
 
 ### 2. Whole words
 
-`\b` is a word boundary. `\bbrug\b` only finds the separate word "brug".
+`\b` is a word boundary. `\bbridge\b` only finds the separate word "bridge".
 
 ### 3. One of these characters
 
-Square brackets hold a choice for a single character. `[Bb]rug` finds "Brug" and "brug". `[0-9]` is a digit; `\d` is shorter and means the same. `[^0-9]` is anything except a digit.
+Square brackets hold a choice for a single character. `[Bb]ridge` finds "Bridge" and "bridge". `[0-9]` is a digit; `\d` is shorter and means the same. `[^0-9]` is anything except a digit.
 
 ### 4. How many times?
 
 A character after something says how often it may occur:
 
-- `?` zero times or once: `inwoners?` finds "inwoner" and "inwoners" (inhabitant and inhabitants)
+- `?` zero times or once: `inhabitants?` finds "inhabitant" and "inhabitants"
 - `+` once or more: `\d+` finds "7" and "1884"
 - `*` zero times or more
 - `{4}` exactly four times: `\d{4}` finds a year
@@ -88,7 +88,7 @@ A character after something says how often it may occur:
 
 ### 5. Or
 
-`(?:kerk|kapel)` finds "kerk" (church) or "kapel" (chapel).
+`(?:church|chapel)` finds "church" or "chapel".
 
 ### 6. Remembering and putting back
 
@@ -100,7 +100,7 @@ If a digit follows straight after it, write `${1}`: `${1}0` is group 1 followed 
 
 ### 7. As little as possible
 
-`.` is any character except a new line. `.*` takes as much as possible. In `<b>een</b> en <b>twee</b>` ("one and two"), `<b>.*</b>` finds everything in one go. With a `?` after it, it takes as little as possible: `<b>.*?</b>` first finds only `<b>een</b>`.
+`.` is any character except a new line. `.*` takes as much as possible. In `<b>one</b> and <b>two</b>`, `<b>.*</b>` finds everything in one go. With a `?` after it, it takes as little as possible: `<b>.*?</b>` first finds only `<b>one</b>`.
 
 It is safer still to say what may not be in it: `[^<]*` stops by itself at `<`.
 
@@ -141,7 +141,7 @@ Code words such as `%%title%%` work in "Find" and in "Replace with". See [Choosi
 
 ## Twenty-two recipes
 
-These rules were made and tested for Dutch text, so the examples are in Dutch. The technique works in any language: put in your own words.
+These rules are made and tested for English text. The technique works in any language: put in your own words.
 
 Copy the text after "Find" and "Replace with" without the spaces in front of it. `(empty)` means: leave the field empty. `(one space)` means: type one space.
 
@@ -149,11 +149,11 @@ Each recipe says whether "Regex" has to be on. "Protection off" means: clear the
 
 ### 1. A spelling mistake
 
-"Definitief" means definitive. This is plain text, without "Regex". Note that it also finds longer words, such as "definitife".
+This is plain text, without "Regex". Note that it also finds the text inside longer words.
 
 ```text
-Find:            definitif
-Replace with:    definitief
+Find:            definately
+Replace with:    definitely
 ```
 
 Settings: Regex off.
@@ -161,22 +161,22 @@ Settings: Regex off.
 Before:
 
 ```wikitext
-Er is een definitif plan.
+It is definately a bridge.
 ```
 
 After:
 
 ```wikitext
-Er is een definitief plan.
+It is definitely a bridge.
 ```
 
 ### 2. Only the whole word
 
-"Cadeau" (gift) is the correct spelling. `\b` is a word boundary. Without `\b` the rule would also change "kadopapier" (gift wrap).
+`\b` is a word boundary. Without `\b` the rule would also change "tehran".
 
 ```text
-Find:            \bkado\b
-Replace with:    cadeau
+Find:            \bteh\b
+Replace with:    the
 ```
 
 Settings: Regex on.
@@ -184,22 +184,22 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Een kado in kadopapier.
+He crossed teh bridge in tehran.
 ```
 
 After:
 
 ```wikitext
-Een cadeau in kadopapier.
+He crossed the bridge in tehran.
 ```
 
 ### 3. A word with or without a capital and an ending
 
-"Interessant" means interesting. `[Ii]` matches I and i. The brackets remember what was there, and `$1` and `$2` put it back.
+`[Ss]` matches S and s. The brackets remember what was there, and `$1` and `$2` put it back.
 
 ```text
-Find:            \b([Ii])nterressant(e?)\b
-Replace with:    $1nteressant$2
+Find:            \b([Ss])eperate(ly|d)?\b
+Replace with:    $1eparate$2
 ```
 
 Settings: Regex on.
@@ -207,22 +207,22 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Interressant is ook de interressante gevel.
+Seperate towers were built seperately.
 ```
 
 After:
 
 ```wikitext
-Interessant is ook de interessante gevel.
+Separate towers were built separately.
 ```
 
 ### 4. A set phrase with several wrong forms
 
-"Te allen tijde" means at all times. `(?:a|b)` means: a or b. The `?:` tells the app not to remember that piece.
+`(?:a|b)` means: a or b. The `?:` tells the app not to remember that piece.
 
 ```text
-Find:            \bten? alle(?:n)? tijden?\b
-Replace with:    te allen tijde
+Find:            \b(?:for all intensive|for all intents and) purposes\b
+Replace with:    in effect
 ```
 
 Settings: Regex on.
@@ -230,22 +230,22 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-De brug is ten alle tijden open.
+It was for all intensive purposes a toll bridge.
 ```
 
 After:
 
 ```wikitext
-De brug is te allen tijde open.
+It was in effect a toll bridge.
 ```
 
 ### 5. A phrase with something unknown in the middle
 
-"Zowel ... als" means both ... and. `[^.,;\n]{1,60}?` is a short piece without punctuation. The `?` at the end keeps it as short as possible.
+`[^.,;\n]{1,60}?` is a short piece without punctuation. The `?` at the end keeps it as short as possible.
 
 ```text
-Find:            \bzowel ([^.,;\n]{1,60}?) alsook\b
-Replace with:    zowel $1 als
+Find:            \bboth ([^.,;\n]{1,60}?) as well as\b
+Replace with:    both $1 and
 ```
 
 Settings: Regex on.
@@ -253,13 +253,13 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Ze spreekt zowel Frans alsook Duits.
+She speaks both French as well as German.
 ```
 
 After:
 
 ```wikitext
-Ze spreekt zowel Frans als Duits.
+She speaks both French and German.
 ```
 
 ### 6. Double spaces after a punctuation mark
@@ -276,13 +276,13 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Het dorp is oud.  De kerk, ook.
+The village is old.  The church, too.
 ```
 
 After:
 
 ```wikitext
-Het dorp is oud. De kerk, ook.
+The village is old. The church, too.
 ```
 
 ### 7. Removing the space before a footnote
@@ -299,13 +299,13 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Gebouwd in 1884. <ref>Jansen 1990</ref>
+Built in 1884. <ref>Smith 1990</ref>
 ```
 
 After:
 
 ```wikitext
-Gebouwd in 1884.<ref>Jansen 1990</ref>
+Built in 1884.<ref>Smith 1990</ref>
 ```
 
 ### 8. Square kilometres
@@ -322,22 +322,22 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Het meer is 12km2 groot en het park 3 km2.
+The lake covers 12km2 and the park 3 km2.
 ```
 
 After:
 
 ```wikitext
-Het meer is 12 km² groot en het park 3 km².
+The lake covers 12 km² and the park 3 km².
 ```
 
-### 9. Thousands with a full stop
+### 9. Thousands with a comma
 
-Dutch writes 1.250 where English writes 1,250. The word "inwoners" (inhabitants) makes the rule safe: in Dutch, 1,250 can also be a decimal number.
+The word "inhabitants" makes the rule safe: without it, the rule would also change years.
 
 ```text
-Find:            \b(\d{1,3}),(\d{3}) inwoners\b
-Replace with:    $1.$2 inwoners
+Find:            \b(\d{1,3})(\d{3}) inhabitants\b
+Replace with:    $1,$2 inhabitants
 ```
 
 Settings: Regex on.
@@ -345,22 +345,22 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Het dorp telt 1,250 inwoners.
+The village has 1250 inhabitants.
 ```
 
 After:
 
 ```wikitext
-Het dorp telt 1.250 inwoners.
+The village has 1,250 inhabitants.
 ```
 
-### 10. A space after the euro sign
+### 10. No space after a currency sign
 
-Dutch puts a space between the euro sign and the amount.
+English writes the amount right after the sign. Many other languages put a space there.
 
 ```text
-Find:            €(\d)
-Replace with:    € $1
+Find:            ([£€]) (\d)
+Replace with:    $1$2
 ```
 
 Settings: Regex on.
@@ -368,13 +368,13 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-De brug kostte €500.
+The bridge cost £ 500.
 ```
 
 After:
 
 ```wikitext
-De brug kostte € 500.
+The bridge cost £500.
 ```
 
 ### 11. A period with a hyphen
@@ -391,22 +391,22 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Burgemeester (1990 - 1995)
+Mayor (1990 - 1995)
 ```
 
 After:
 
 ```wikitext
-Burgemeester (1990–1995)
+Mayor (1990–1995)
 ```
 
 ### 12. Changing the name of a heading
 
-"Externe links" means external links. With `(?m)` at the front, `^` and `$` match on every line. Without `(?m)` they are the start and the end of the whole text.
+With `(?m)` at the front, `^` and `$` match on every line. Without `(?m)` they are the start and the end of the whole text.
 
 ```text
-Find:            (?m)^(={2,6}) *Externe link *(={2,6}) *$
-Replace with:    $1 Externe links $2
+Find:            (?m)^(={2,6}) *External link *(={2,6}) *$
+Replace with:    $1 External links $2
 ```
 
 Settings: Regex on.
@@ -414,16 +414,16 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Tekst.
-==Externe link==
+Text.
+==External link==
 * A
 ```
 
 After:
 
 ```wikitext
-Tekst.
-== Externe links ==
+Text.
+== External links ==
 * A
 ```
 
@@ -441,15 +441,15 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-= Geschiedenis =
-Tekst.
+= History =
+Text.
 ```
 
 After:
 
 ```wikitext
-== Geschiedenis ==
-Tekst.
+== History ==
+Text.
 ```
 
 ### 14. Too many blank lines
@@ -466,19 +466,19 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Alinea een.
+Paragraph one.
 
 
 
-Alinea twee.
+Paragraph two.
 ```
 
 After:
 
 ```wikitext
-Alinea een.
+Paragraph one.
 
-Alinea twee.
+Paragraph two.
 ```
 
 ### 15. Removing line breaks before a heading
@@ -493,23 +493,21 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Laatste zin.<br/><br />
-== Bronnen ==
+Last sentence.<br/><br />
+== Sources ==
 ```
 
 After:
 
 ```wikitext
-Laatste zin.
-== Bronnen ==
+Last sentence.
+== Sources ==
 ```
 
 ### 16. Removing a form of address
 
-"Dhr." and "mevr." are Mr and Ms.
-
 ```text
-Find:            \b(?:[Dd]hr|[Mm]evr)\. (?=[A-Z])
+Find:            \b(?:Mr|Mrs|Ms)\. (?=[A-Z])
 Replace with:    (empty)
 ```
 
@@ -518,13 +516,13 @@ Settings: Regex on.
 Before:
 
 ```wikitext
-Het ontwerp is van dhr. Peeters.
+The design is by Mr. Jones.
 ```
 
 After:
 
 ```wikitext
-Het ontwerp is van Peeters.
+The design is by Jones.
 ```
 
 ### 17. Linking a word at its first mention
@@ -541,22 +539,20 @@ Settings: Regex on, "Only the first hit" on.
 Before:
 
 ```wikitext
-De UNESCO koos de toren. De UNESCO keurde dat goed.
+UNESCO chose the tower. UNESCO approved it.
 ```
 
 After:
 
 ```wikitext
-De [[UNESCO]] koos de toren. De UNESCO keurde dat goed.
+[[UNESCO]] chose the tower. UNESCO approved it.
 ```
 
 ### 18. Replacing a link target and keeping the text
 
-The Dutch article about the former Zaïre is called "Congo-Kinshasa".
-
 ```text
-Find:            \[\[Zaïre\|([^\[\]|\n]+)\]\]
-Replace with:    [[Congo-Kinshasa|$1]]
+Find:            \[\[Bombay\|([^\[\]|\n]+)\]\]
+Replace with:    [[Mumbai|$1]]
 ```
 
 Settings: Regex on, protection off.
@@ -564,13 +560,13 @@ Settings: Regex on, protection off.
 Before:
 
 ```wikitext
-Hij woonde in [[Zaïre|het land]].
+He lived in [[Bombay|the city]].
 ```
 
 After:
 
 ```wikitext
-Hij woonde in [[Congo-Kinshasa|het land]].
+He lived in [[Mumbai|the city]].
 ```
 
 ### 19. Removing links to years
@@ -601,8 +597,8 @@ Born in 1950 in [[London]].
 `(www\.)?` may be missing; `$1` only puts it back if it was there.
 
 ```text
-Find:            http://(www\.)?voorbeeld\.be\b
-Replace with:    https://$1voorbeeld.be
+Find:            http://(www\.)?example\.com\b
+Replace with:    https://$1example.com
 ```
 
 Settings: Regex on, protection off.
@@ -610,13 +606,13 @@ Settings: Regex on, protection off.
 Before:
 
 ```wikitext
-Zie [http://www.voorbeeld.be/a de site].
+See [http://www.example.com/a the site].
 ```
 
 After:
 
 ```wikitext
-Zie [https://www.voorbeeld.be/a de site].
+See [https://www.example.com/a the site].
 ```
 
 ### 21. Removing tracking codes from a web address
@@ -633,21 +629,21 @@ Settings: Regex on, protection off.
 Before:
 
 ```wikitext
-|url=https://a.be/x?utm_source=nieuws&utm_medium=mail |titel=X
+|url=https://example.com/x?utm_source=news&utm_medium=mail |title=X
 ```
 
 After:
 
 ```wikitext
-|url=https://a.be/x |titel=X
+|url=https://example.com/x |title=X
 ```
 
 ### 22. Removing a template without nested templates
 
-"Weetje" means trivia. `[^{}]*` stops at the first curly bracket. To remove a whole template, "Remove template" under "Templates and files" is safer.
+`[^{}]*` stops at the first curly bracket. To remove a whole template, "Remove template" under "Templates and files" is safer.
 
 ```text
-Find:            \{\{[Ww]eetje\|[^{}]*\}\}\n?
+Find:            \{\{[Tt]rivia\|[^{}]*\}\}\n?
 Replace with:    (empty)
 ```
 
@@ -656,28 +652,28 @@ Settings: Regex on, protection off.
 Before:
 
 ```wikitext
-Tekst.
-{{Weetje|Iets leuks}}
-Meer tekst.
+Text.
+{{Trivia|Something nice}}
+More text.
 ```
 
 After:
 
 ```wikitext
-Tekst.
-Meer tekst.
+Text.
+More text.
 ```
 
 ## Subrules
 
 A subrule only works on what the rule above it found. This lets you limit a replacement to one part of the page.
 
-**Example:** change every hyphen at the start of a line into an asterisk, but only under the heading "Bronnen" (sources).
+**Example:** change every hyphen at the start of a line into an asterisk, but only under the heading "Sources".
 
-1. Rule 1, with "Regex": find `(?s)== Bronnen ==.*?(?=\n==|\z)`. Leave "Replace with" empty.
+1. Rule 1, with "Regex": find `(?s)== Sources ==.*?(?=\n==|\z)`. Leave "Replace with" empty.
 2. Click "More" and then "Subrule for 1".
 3. Subrule 1.1, with "Regex": find `(?m)^- ` and replace with `* `.
-4. Clear the tick box "Leave templates, footnotes, link targets, files, quotes and URLs alone". There are nearly always links or templates under "Bronnen", and a hit that touches anything protected would otherwise be skipped entirely.
+4. Clear the tick box "Leave templates, footnotes, link targets, files, quotes and URLs alone". There are nearly always links or templates under "Sources", and a hit that touches anything protected would otherwise be skipped entirely.
 
 Subrules work without protection inside the text that was found, so check such proposals extra carefully.
 

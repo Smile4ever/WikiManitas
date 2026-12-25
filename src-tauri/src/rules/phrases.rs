@@ -1,5 +1,5 @@
 //! What the app itself writes in edit summaries, in the languages of the big Wikipedias.
-//! The rules describe their work in Dutch; the first column is that text, and {0} and {1} are the parts that change.
+//! The rules describe their work in English, the second column. Dutch comes first, because older versions wrote that: it is still understood. In both, {0} and {1} are the parts that change.
 //! A new description of a rule needs a line here. More languages are in `phrases_more.rs` and
 //! `phrases_further.rs`. Any other gets that of a related language, English, or what the user made of it (`wording.rs`).
 
@@ -47,7 +47,7 @@ const PHRASES: &[Phrase] = &[
     ("Engelse datums", ["date format", "Datumsformat", "format des dates", "formato de fechas", "formato delle date", "formato de datas", "format dat", "datumformat", "формат дат", "日付の書式", "日期格式", "تنسيق التواريخ", "format tanggal"]),
     ("opmaak categorieën", ["category layout", "Kategorien formatiert", "mise en forme des catégories", "formato de las categorías", "formattazione delle categorie", "formatação das categorias", "formatowanie kategorii", "formaterade kategorier", "оформление категорий", "カテゴリの書式", "分类格式", "تنسيق التصنيفات", "format kategori"]),
     ("categorieën onderaan", ["categories at the end", "Kategorien ans Ende", "catégories en fin de page", "categorías al final", "categorie in fondo", "categorias no fim", "kategorie na końcu", "kategorier sist", "категории в конце", "カテゴリを末尾に移動", "分类移至末尾", "التصنيفات في النهاية", "kategori di akhir"]),
-    ("whitespace", ["whitespace", "Leerraum", "espaces", "espacios", "spazi", "espaços", "odstępy", "blanktecken", "пробелы", "空白", "空白", "مسافات", "spasi"]),
+    ("witruimte aangepast", ["whitespace", "Leerraum", "espaces", "espacios", "spazi", "espaços", "odstępy", "blanktecken", "пробелы", "空白", "空白", "مسافات", "spasi"]),
     // The other steps of a task.
     ("witruimte aangepast", ["whitespace", "Leerraum", "espaces", "espacios", "spazi", "espaços", "odstępy", "blanktecken", "пробелы", "空白", "空白", "مسافات", "spasi"]),
     ("tekst aangepast", ["changed text", "Text geändert", "texte modifié", "texto modificado", "testo modificato", "texto alterado", "zmieniono tekst", "ändrade text", "изменён текст", "文章を変更", "修改文字", "تعديل النص", "mengubah teks"]),
@@ -68,6 +68,9 @@ const PHRASES: &[Phrase] = &[
     ("sjabloon {0} verwijderd", ["template {0} removed", "Vorlage {0} entfernt", "modèle {0} retiré", "plantilla {0} eliminada", "template {0} rimosso", "predefinição {0} removida", "usunięto szablon {0}", "tog bort mallen {0}", "удалён шаблон {0}", "テンプレート {0} を除去", "移除模板 {0}", "إزالة قالب {0}", "menghapus templat {0}"]),
     ("sjabloon {0} gesubstitueerd", ["template {0} substituted", "Vorlage {0} substituiert", "modèle {0} substitué", "plantilla {0} sustituida (subst)", "template {0} sostituito (subst)", "predefinição {0} substituída (subst)", "podstawiono szablon {0}", "substituerade mallen {0}", "подстановка шаблона {0}", "テンプレート {0} をsubst展開", "替换引用模板 {0}", "نسخ قالب {0}", "subst templat {0}"]),
     ("sjabloon {0} → {1}", ["template {0} → {1}", "Vorlage {0} → {1}", "modèle {0} → {1}", "plantilla {0} → {1}", "template {0} → {1}", "predefinição {0} → {1}", "szablon {0} → {1}", "mall {0} → {1}", "шаблон {0} → {1}", "テンプレート {0} → {1}", "模板 {0} → {1}", "قالب {0} → {1}", "templat {0} → {1}"]),
+    ("sjabloon {0} toegevoegd", ["template {0} added", "Vorlage {0} hinzugefügt", "modèle {0} ajouté", "plantilla {0} añadida", "template {0} aggiunto", "predefinição {0} adicionada", "dodano szablon {0}", "lade till mallen {0}", "добавлен шаблон {0}", "テンプレート {0} を追加", "添加模板 {0}", "إضافة قالب {0}", "menambahkan templat {0}"]),
+    ("sjabloon {0} aangevuld", ["template {0} completed", "Vorlage {0} ergänzt", "modèle {0} complété", "plantilla {0} completada", "template {0} completato", "predefinição {0} completada", "uzupełniono szablon {0}", "kompletterade mallen {0}", "дополнен шаблон {0}", "テンプレート {0} を補完", "补充模板 {0}", "استكمال قالب {0}", "melengkapi templat {0}"]),
+    ("links naar {0} verwijderd", ["removed links to {0}", "Links auf {0} entfernt", "liens vers {0} retirés", "eliminados enlaces a {0}", "rimossi collegamenti a {0}", "removidas ligações para {0}", "usunięto linki do {0}", "tog bort länkar till {0}", "удалены ссылки на {0}", "{0} へのリンクを除去", "移除指向 {0} 的链接", "إزالة الوصلات إلى {0}", "menghapus pranala ke {0}"]),
     ("bestand {0} verwijderd", ["file {0} removed", "Datei {0} entfernt", "fichier {0} retiré", "archivo {0} eliminado", "file {0} rimosso", "ficheiro {0} removido", "usunięto plik {0}", "tog bort filen {0}", "удалён файл {0}", "ファイル {0} を除去", "移除文件 {0}", "إزالة ملف {0}", "menghapus berkas {0}"]),
     ("bestand {0} in commentaar gezet", ["file {0} commented out", "Datei {0} auskommentiert", "fichier {0} mis en commentaire", "archivo {0} puesto en comentario", "file {0} commentato", "ficheiro {0} posto em comentário", "zakomentowano plik {0}", "kommenterade ut filen {0}", "закомментирован файл {0}", "ファイル {0} をコメントアウト", "注释掉文件 {0}", "تحويل ملف {0} إلى تعليق", "menjadikan berkas {0} komentar"]),
     ("bestand {0} → {1}", ["file {0} → {1}", "Datei {0} → {1}", "fichier {0} → {1}", "archivo {0} → {1}", "file {0} → {1}", "ficheiro {0} → {1}", "plik {0} → {1}", "fil {0} → {1}", "файл {0} → {1}", "ファイル {0} → {1}", "文件 {0} → {1}", "ملف {0} → {1}", "berkas {0} → {1}"]),
@@ -230,14 +233,17 @@ pub fn translate(action: &str, language: &str) -> String {
     PHRASES
         .iter()
         .enumerate()
-        .find_map(|(n, p)| values(p.0, action).map(|v| fill(written(n, language), &v)))
+        .find_map(|(n, p)| {
+            let found = values(p.1[0], action).or_else(|| values(p.0, action))?;
+            Some(fill(written(n, language), &found))
+        })
         .unwrap_or_else(|| action.into())
 }
 
 /// The summary for undoing somebody's edit, for a wiki that does not give its own text.
 pub fn undone(rev: i64, user: &str, language: &str) -> String {
     translate(
-        &format!("Wijziging {rev} door [[Speciaal:Bijdragen/{user}|{user}]] teruggedraaid"),
+        &format!("Undid revision {rev} by [[Special:Contributions/{user}|{user}]]"),
         language,
     )
 }

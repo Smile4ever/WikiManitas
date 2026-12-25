@@ -8,7 +8,7 @@
     ['assessment', 'Assess and improve articles', 'Find points to improve and solve them one by one'],
     ['article', 'New article', 'With AI chat, writing yourself or translating, all in one text'],
     ['wikidata', 'Wikidata', 'Link articles, add labels and descriptions'],
-    ['sentences', 'Outdated sentences', 'Have sentences such as "momenteel" updated'],
+    ['sentences', 'Outdated sentences', 'Have sentences such as "currently" updated'],
     ['log', 'Log', 'View or revert what you published'],
     ['chat', 'AI chat', 'Ask about articles, talk pages and users, and get proposals'],
   ];

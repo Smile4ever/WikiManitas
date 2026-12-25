@@ -390,7 +390,7 @@ pub(crate) async fn reverting(
     // No stop switch here: after a complaint you want to be able to revert.
     let short: String = format!(
         "{}: {summary}",
-        crate::rules::phrases::translate("Eigen bewerking teruggedraaid", settings.wikilanguage())
+        crate::rules::phrases::translate("Reverted own edit", settings.wikilanguage())
     )
     .chars()
     .take(480)

@@ -257,7 +257,7 @@ Onder "Pagina's overslaan" bepaal je welke pagina's niet aan de beurt komen.
 
 **Op tekst:** "Alleen als de pagina dit bevat" en "Niet als de pagina dit bevat". Daarbij horen drie vinkjes: of het reguliere expressies zijn, of hoofdletters tellen, en of de app in het resultaat zoekt in plaats van in de oude tekst.
 
-**Op sjabloon:** onder "Met een van deze sjablonen, één per regel" staan bij een nieuwe taak al Meebezig, In gebruik, Wiu, Wiu2 en Nuweg.
+**Op sjabloon:** onder "Met een van deze sjablonen, één per regel" staan bij een nieuwe taak op de Nederlandstalige Wikipedia al Meebezig, In gebruik, Wiu, Wiu2 en Nuweg, en op de Engelstalige "In use" en "Under construction".
 
 **Op grootte en tijd:** "Door iemand anders bewerkt in de laatste uren", "Korter dan (tekens)" en "Langer dan (tekens)". Nul betekent geen grens.
 

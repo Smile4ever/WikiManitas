@@ -20,7 +20,7 @@
 
 **Dead link.** A link to a web page that no longer exists.
 
-**Default wiki.** The wiki on which new tabs start, at first the Dutch Wikipedia. You choose it in Settings.
+**Default wiki.** The wiki on which new tabs start, at first the English Wikipedia. You choose it in Settings.
 
 **Disambiguation page.** A page that lists the meanings of a word. On the Dutch Wikipedia it contains `{{dp}}`.
 
@@ -50,7 +50,7 @@
 
 **Orphan.** A page that no other page links to.
 
-**Parameter.** A field of a template, such as `naam` (name) in `{{Infobox brug|naam=Sint-Michielsbrug}}`, a Dutch infobox for a bridge.
+**Parameter.** A field of a template, such as `name` in `{{Infobox bridge|name=Tower Bridge}}`.
 
 **Problem list.** A wiki page with a list of pages and what is wrong with them.
 

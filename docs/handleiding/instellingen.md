@@ -15,7 +15,7 @@ Open ze met de knop rechtsboven, of zoek er een met Ctrl+P. Links kies je een gr
 
 | Instelling | Uitleg | Standaard |
 |---|---|---|
-| "Standaardwiki" | de wiki waarop elk nieuw tabblad begint | nl.wikipedia.org |
+| "Standaardwiki" | de wiki waarop elk nieuw tabblad begint | en.wikipedia.org |
 | "Taal van de app" | twintig talen, of "Taal van het systeem" | systeem |
 | "Losse letters als sneltoets (G keurt goed, A keurt af)" | zet dit uit als je per ongeluk toetsen raakt | aan |
 | "Kleuren in wikitekst" | kleur voor sjablonen, links en voetnoten | aan |
@@ -53,10 +53,10 @@ Laat de tekens tussen accolades staan, zoals `{0}`: daar zet de app een titel, e
 
 | Instelling | Uitleg | Standaard |
 |---|---|---|
-| "Categorieën, één per regel" | waar de app zoekt | Informatica, Mobiliteit |
+| "Categorieën, één per regel" | waar de app zoekt | Computing, Transport |
 | "Aantal niveaus ondercategorieën" | 0 tot 5 | 2 |
 | "Maximaal aantal artikelen" | 1 tot 50.000, verdeeld over de categorieën | 1000 |
-| "Signaalwoorden, één per regel" | woorden die op een verouderde zin wijzen | elf woorden |
+| "Signaalwoorden, één per regel" | woorden die op een verouderde zin wijzen | tien Engelse woorden, of elf Nederlandse als de Nederlandstalige Wikipedia je standaardwiki is |
 
 Deze zijn voor je standaardwiki. Elke andere wiki heeft eigen categorieën, niveaus en signaalwoorden: open daar *Verouderde zinnen* en klik op "Wijzigen". Het maximale aantal artikelen is voor alle wiki's hetzelfde.
 

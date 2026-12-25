@@ -226,15 +226,13 @@ import sys
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 text = sys.stdin.read()
-new = text.replace("definitif", "definitief")
+new = text.replace("definately", "definitely")
 if new == text:
-    print("skip: niets te doen", file=sys.stderr)
+    print("skip: nothing to do", file=sys.stderr)
 else:
     print("summary: spelling", file=sys.stderr)
 sys.stdout.write(new)
 ```
-
-This corrects a Dutch spelling mistake; "niets te doen" means "nothing to do".
 
 Program: `python`. Arguments: `"C:\scripts\edit.py" "%%title%%"`.
 
@@ -259,7 +257,7 @@ Under "Skip pages" you decide which pages are left out.
 
 **By text:** "Only if the page contains this" and "Not if the page contains this". Three boxes go with these: whether they are regular expressions, whether they are case sensitive, and whether the app looks in the result instead of the old text.
 
-**By template:** in a new task, "With one of these templates, one per line" already lists some templates of the Dutch Wikipedia: Meebezig and In gebruik (somebody is working on the page), Wiu and Wiu2 (work in progress) and Nuweg (nominated for speedy deletion).
+**By template:** in a new task, "With one of these templates, one per line" already lists "In use" and "Under construction". On the Dutch Wikipedia it lists the names used there, and on other wikis the list starts empty.
 
 **By size and time:** "Edited by someone else in the last hours", "Shorter than (characters)" and "Longer than (characters)". Zero means no limit.
 
@@ -277,13 +275,13 @@ Under "Skip pages" you decide which pages are left out.
 | "Skip if only capitals change" | |
 | "Skip pages in which Check text finds no mistakes" | to see only pages with mistakes in the markup |
 
-**Pages with `{{nobots}}`** are skipped. Only turn that off if you are allowed to. Pages with `{{meebezig}}` (Dutch for "in use") are always skipped.
+**Pages with `{{nobots}}`** are skipped. Only turn that off if you are allowed to. Pages with `{{in use}}`, or its name in several other languages, are always skipped.
 
 **Creating pages:** under "Pages that do not exist", choose "Create them too" or "Only create pages, skip existing ones". The text comes from "Text at the start" and "Text at the end".
 
 ## Summary
 
-Under "Edit summary" you write what will be shown with the edit on Wikipedia. `%%actions%%` becomes the list of changes made. If you leave the field as it is, it will say something like "definitif → definitief". You can combine the two: `Spelling: %%actions%%`. With "Mark as minor edit" every edit is minor.
+Under "Edit summary" you write what will be shown with the edit on Wikipedia. `%%actions%%` becomes the list of changes made. If you leave the field as it is, it will say something like "definately → definitely". You can combine the two: `Spelling: %%actions%%`. With "Mark as minor edit" every edit is minor.
 
 ## Trying out rules
 

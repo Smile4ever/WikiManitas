@@ -4,7 +4,7 @@
 
 ## Voor je begint
 
-Bij "Instellingen", onder "Verouderde zinnen", kies je in welke categorieën de app zoekt. Standaard staan daar Informatica en Mobiliteit. Met "Wijzigen" in dit scherm ga je er meteen heen. Dat gaat over je standaardwiki.
+Bij "Instellingen", onder "Verouderde zinnen", kies je in welke categorieën de app zoekt. Standaard staan daar Computing en Transport, of op de Nederlandstalige Wikipedia Informatica en Mobiliteit. Met "Wijzigen" in dit scherm ga je er meteen heen. Dat gaat over je standaardwiki.
 
 Elke andere wiki heeft eigen categorieën en signaalwoorden. Met "Wijzigen" in dit scherm zie je ze. Er staan nog geen categorieën, dus vul die eerst in.
 

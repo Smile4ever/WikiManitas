@@ -102,11 +102,11 @@ Made a mistake after all? Click "Revert" and then "Yes, revert on Wikipedia". Yo
 
 "Bot" sounds grand, but it is simply the same edit on several pages, which you approve one by one. Do this in test mode first too.
 
-The example corrects a spelling mistake on the Dutch Wikipedia: `definitif` should be `definitief` (definitive). On another wiki, choose a common mistake in your own language.
+The example corrects a spelling mistake: `definately` should be `definitely`. On a wiki in another language, choose a common mistake in that language.
 
 1. On the start screen, choose "Bot edits" and click "New task".
-2. In "1. List", choose "Search" as the "Source" and type a mistake between quotation marks, such as `insource:"definitif"`. Set "At most" to 10 and click "Get".
-3. Click "Choose edits". Under "Find and replace", click "Add rule". Enter `definitif` at "Find" and `definitief` at "Replace with". Click "Save".
+2. In "1. List", choose "Search" as the "Source" and type a mistake between quotation marks, such as `insource:"definately"`. Set "At most" to 10 and click "Get".
+3. Click "Choose edits". Under "Find and replace", click "Add rule". Enter `definately` at "Find" and `definitely` at "Replace with". Click "Save".
 4. Go to "3. Review" and click "Calculate proposals".
 5. Look at each difference. Click "Approve (test)" or "Reject".
 

@@ -64,7 +64,7 @@
 | Categorieën, bestanden, tekst vooraan of achteraan | ja | ja |
 | Sjabloonparameters wijzigen | met regels, een module of een plug-in | [sjabloonacties](bewerkingen-kiezen.md#sjablonen-en-bestanden) |
 | Links naar doorverwijspagina's | ja | ja, als je wilt met een voorstel van de AI |
-| Dode links | meldt `{{Dead link}}` | controleert links en voegt een archiefversie toe, op de standaardwiki |
+| Dode links | meldt `{{Dead link}}` | controleert links en voegt een archiefversie toe, op elke wiki |
 | Module in C# of Visual Basic | ja | ja; op macOS en Linux als PowerShell geïnstalleerd is. [Welke werken](overstappen-van-autowikibrowser.md#modules) |
 | Extern programma | ja | ja |
 | Pagina's overslaan | veel voorwaarden, ook "het resultaat ziet er gelijk uit" door de HTML te vergelijken | bijna dezelfde voorwaarden. Cosmetische wijzigingen herkent de app aan hun soort, niet door de HTML te vergelijken |

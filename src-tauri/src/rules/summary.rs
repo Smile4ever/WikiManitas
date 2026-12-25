@@ -14,9 +14,9 @@ pub fn short(s: &str, max: usize) -> String {
 pub(super) fn describe(old: &str, updated: &str) -> String {
     let short = |s: &str| short(s, 40);
     match (short(old), short(updated)) {
-        (o, n) if n.is_empty() && !o.is_empty() => format!("'{o}' verwijderd"),
-        (o, n) if o.is_empty() && !n.is_empty() => format!("'{n}' toegevoegd"),
-        (o, n) if o == n => "witruimte aangepast".into(),
+        (o, n) if n.is_empty() && !o.is_empty() => format!("'{o}' removed"),
+        (o, n) if o.is_empty() && !n.is_empty() => format!("'{n}' added"),
+        (o, n) if o == n => "whitespace".into(),
         (o, n) => format!("{o} → {n}"),
     }
 }

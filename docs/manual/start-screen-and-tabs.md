@@ -98,7 +98,7 @@ Click that bookmark on a wiki page. The first time, your browser asks whether it
 
 ## Other wikis
 
-Every new tab starts on your default wiki. You choose it in "Settings", under "General". At first it is nl.wikipedia.org, the Dutch Wikipedia. When you choose another one, the tabs that are open stay on their own wiki.
+Every new tab starts on your default wiki. You choose it in "Settings", under "General". At first it is en.wikipedia.org, the English Wikipedia. Whoever already used the app keeps the wiki they had. When you choose another one, the tabs that are open stay on their own wiki.
 
 1. On the start screen, at "Wiki for this tab", choose another wiki or "Add another wiki".
 2. At "Language code or address", enter a code such as `fr`, or an address such as `commons.wikimedia.org`.

@@ -88,7 +88,7 @@ At the top you also see the number of words, links, footnotes, images and catego
 3. Paste the web address of the source, or a DOI, ISBN or PMID.
 4. Click "Insert footnote".
 
-The app looks up the title, author and date and fills in the template your wiki uses, such as `{{Citeer web}}` or `{{Citeer boek}}` on the Dutch Wikipedia. **Always check the details:** not every site supplies them correctly.
+The app looks up the title, author and date and fills in the template your wiki uses, such as `{{Cite web}}` or `{{Cite book}}` on the English Wikipedia. **Always check the details:** not every site supplies them correctly.
 
 - If the source is already in the text, you get a short reference to that footnote. If the footnote has no name yet, the app gives it one.
 - If the page cannot be read, the app asks you for the title.
@@ -159,7 +159,7 @@ If you publish just after somebody else edited the page, nothing is lost.
 - **In different places:** the app puts both edits together in your text. Check it and publish again. The same happens when you reopen an unfinished page later.
 - **In the same words:** your text stays, and the difference compares it with the newest version. Take over what you want to keep.
 
-If the page contains `{{meebezig}}` (the "in use" template on the Dutch Wikipedia), you get a warning. Somebody else is working on it.
+If the page contains `{{in use}}`, you get a warning. Somebody else is working on it.
 
 ## What can go wrong?
 

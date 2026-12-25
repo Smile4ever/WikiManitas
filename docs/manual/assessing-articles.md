@@ -17,7 +17,7 @@ The form folds away when there are results. "Choose articles" opens it again.
 | Kind | What it is about |
 |---|---|
 | "Sources" | no footnotes at all, or paragraphs without a footnote |
-| "Outdated" | sentences with phrases such as "momenteel" (currently) or "zal in 2009" (will in 2009) |
+| "Outdated" | sentences with phrases such as "currently" or "will in 2009" |
 | "Maintenance" | templates with which others already asked for improvement |
 | "Introduction" | too short, or the subject is not in bold |
 | "Structure" | long paragraphs, or a long article with hardly any headings |

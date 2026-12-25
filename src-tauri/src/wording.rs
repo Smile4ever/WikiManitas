@@ -286,6 +286,6 @@ mod tests {
         for s in SCREENS {
             assert!(screens.contains(&format!("'{s}'")), "{s}");
         }
-        assert_eq!(texts("mt").len(), 64);
+        assert_eq!(texts("mt").len(), 67);
     }
 }

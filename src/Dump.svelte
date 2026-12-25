@@ -22,7 +22,7 @@
 </script>
 
 <form onsubmit={find}>
-  <label>Dump file<input bind:value={path} placeholder="nlwiki-…-pages-articles.xml.bz2" required /></label>
+  <label>Dump file<input bind:value={path} placeholder="enwiki-…-pages-articles.xml.bz2" required /></label>
   <p class="row"><button type="button" onclick={choose}>Choose file</button> <button type="button" class="link" onclick={() => call('open_address', { what: 'dumps', wiki })}>View the dumps of this wiki</button></p>
   {#if task !== null}
     <label>Text contains<input class="mono" bind:value={v.contains} /></label>

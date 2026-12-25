@@ -22,11 +22,11 @@ How do I...? Common tasks from start to finish. Use test mode the first time.
 
 ## 1. Correcting a spelling mistake on all pages
 
-The example is a Dutch word: "definitif" should be "definitief" (definitive).
+In the example, "definately" should be "definitely".
 
 1. Choose "Bot edits" and "New task".
-2. Source: "Search", with `insource:"definitif"`. Click "Get".
-3. Click "Choose edits" and add a rule: find `\bdefinitif\b`, replace with `definitief`, with "Regex" on.
+2. Source: "Search", with `insource:"definately"`. Click "Get".
+3. Click "Choose edits" and add a rule: find `\bdefinately\b`, replace with `definitely`, with "Regex" on.
 4. Under "Skip pages", tick "Skip if find and replace changed nothing". Click "Save".
 5. Go to "3. Review", click "Calculate proposals" and approve or reject each proposal.
 

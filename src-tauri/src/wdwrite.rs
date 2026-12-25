@@ -1578,7 +1578,7 @@ mod tests {
                     ..Default::default()
                 })
                 .into(),
-            ..Default::default()
+            ..crate::db::Settings::dutch()
         };
         let on = |w: &str| s.for_wiki(w).unwrap();
         assert_eq!(others(&s), "enwiki|dewiki|frwiki|eswiki");

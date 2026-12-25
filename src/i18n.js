@@ -13,7 +13,7 @@ let patterns = [];
 const fill = (s, a) => (language === 'nl' ? singular(s, a) : language === 'en' ? singularEnglish(s, a) : s).replace(/\{(\d+)\}/g, (_, i) => a[i] ?? '');
 /** Translates a text of the screens. Without a translation it stays English. */
 export const t = (k, ...a) => fill(words[k] || k, a);
-/** Text that ends up on Wikipedia and therefore stays Dutch. */
+/** Text that ends up on Wikipedia in the language of the wiki, and is therefore not translated. */
 export const nl = (s) => s;
 /** Text for the AI, which is never translated. */
 export const asis = (s) => s;

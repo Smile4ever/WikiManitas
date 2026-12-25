@@ -54,6 +54,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "уклоњен шаблон {0}", // sjabloon {0} verwijderd
         "супституисан шаблон {0}", // sjabloon {0} gesubstitueerd
         "шаблон {0} → {1}", // sjabloon {0} → {1}
+        "додат шаблон {0}", // sjabloon {0} toegevoegd
+        "допуњен шаблон {0}", // sjabloon {0} aangevuld
+        "уклоњене везе ка {0}", // links naar {0} verwijderd
         "уклоњена датотека {0}", // bestand {0} verwijderd
         "датотека {0} стављена у коментар", // bestand {0} in commentaar gezet
         "датотека {0} → {1}", // bestand {0} → {1}
@@ -116,6 +119,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "uklonjen predložak {0}", // sjabloon {0} verwijderd
         "supstituiran predložak {0}", // sjabloon {0} gesubstitueerd
         "predložak {0} → {1}", // sjabloon {0} → {1}
+        "dodan predložak {0}", // sjabloon {0} toegevoegd
+        "dopunjen predložak {0}", // sjabloon {0} aangevuld
+        "uklonjene poveznice na {0}", // links naar {0} verwijderd
         "uklonjena datoteka {0}", // bestand {0} verwijderd
         "datoteka {0} stavljena u komentar", // bestand {0} in commentaar gezet
         "datoteka {0} → {1}", // bestand {0} → {1}
@@ -178,6 +184,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "odstranjena predloga {0}", // sjabloon {0} verwijderd
         "nadomeščena predloga {0}", // sjabloon {0} gesubstitueerd
         "predloga {0} → {1}", // sjabloon {0} → {1}
+        "dodana predloga {0}", // sjabloon {0} toegevoegd
+        "dopolnjena predloga {0}", // sjabloon {0} aangevuld
+        "odstranjene povezave na {0}", // links naar {0} verwijderd
         "odstranjena datoteka {0}", // bestand {0} verwijderd
         "datoteka {0} dana v komentar", // bestand {0} in commentaar gezet
         "datoteka {0} → {1}", // bestand {0} → {1}
@@ -240,6 +249,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "pašalintas šablonas {0}", // sjabloon {0} verwijderd
         "įterptas šablono {0} turinys", // sjabloon {0} gesubstitueerd
         "šablonas {0} → {1}", // sjabloon {0} → {1}
+        "pridėtas šablonas {0}", // sjabloon {0} toegevoegd
+        "papildytas šablonas {0}", // sjabloon {0} aangevuld
+        "pašalintos nuorodos į {0}", // links naar {0} verwijderd
         "pašalintas failas {0}", // bestand {0} verwijderd
         "failas {0} užkomentuotas", // bestand {0} in commentaar gezet
         "failas {0} → {1}", // bestand {0} → {1}
@@ -302,6 +314,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "noņemta veidne {0}", // sjabloon {0} verwijderd
         "aizstāta veidne {0}", // sjabloon {0} gesubstitueerd
         "veidne {0} → {1}", // sjabloon {0} → {1}
+        "pievienota veidne {0}", // sjabloon {0} toegevoegd
+        "papildināta veidne {0}", // sjabloon {0} aangevuld
+        "noņemtas saites uz {0}", // links naar {0} verwijderd
         "noņemts fails {0}", // bestand {0} verwijderd
         "fails {0} ielikts komentārā", // bestand {0} in commentaar gezet
         "fails {0} → {1}", // bestand {0} → {1}
@@ -364,6 +379,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "eemaldatud mall {0}", // sjabloon {0} verwijderd
         "asendatud mall {0}", // sjabloon {0} gesubstitueerd
         "mall {0} → {1}", // sjabloon {0} → {1}
+        "lisatud mall {0}", // sjabloon {0} toegevoegd
+        "täiendatud mall {0}", // sjabloon {0} aangevuld
+        "eemaldatud lingid: {0}", // links naar {0} verwijderd
         "eemaldatud fail {0}", // bestand {0} verwijderd
         "fail {0} välja kommenteeritud", // bestand {0} in commentaar gezet
         "fail {0} → {1}", // bestand {0} → {1}
@@ -426,6 +444,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "eliminado o modelo {0}", // sjabloon {0} verwijderd
         "substituído o modelo {0}", // sjabloon {0} gesubstitueerd
         "modelo {0} → {1}", // sjabloon {0} → {1}
+        "engadido o modelo {0}", // sjabloon {0} toegevoegd
+        "completado o modelo {0}", // sjabloon {0} aangevuld
+        "eliminadas as ligazóns a {0}", // links naar {0} verwijderd
         "eliminado o ficheiro {0}", // bestand {0} verwijderd
         "ficheiro {0} posto en comentario", // bestand {0} in commentaar gezet
         "ficheiro {0} → {1}", // bestand {0} → {1}
@@ -488,6 +509,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "{0} txantiloia kenduta", // sjabloon {0} verwijderd
         "{0} txantiloia ordezkatuta", // sjabloon {0} gesubstitueerd
         "txantiloia {0} → {1}", // sjabloon {0} → {1}
+        "{0} txantiloia gehituta", // sjabloon {0} toegevoegd
+        "{0} txantiloia osatuta", // sjabloon {0} aangevuld
+        "estekak kenduta: {0}", // links naar {0} verwijderd
         "{0} fitxategia kenduta", // bestand {0} verwijderd
         "{0} fitxategia iruzkin gisa jarrita", // bestand {0} in commentaar gezet
         "fitxategia {0} → {1}", // bestand {0} → {1}
@@ -550,6 +574,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "forigita ŝablono {0}", // sjabloon {0} verwijderd
         "substituita ŝablono {0}", // sjabloon {0} gesubstitueerd
         "ŝablono {0} → {1}", // sjabloon {0} → {1}
+        "aldonita ŝablono {0}", // sjabloon {0} toegevoegd
+        "kompletigita ŝablono {0}", // sjabloon {0} aangevuld
+        "forigitaj ligiloj al {0}", // links naar {0} verwijderd
         "forigita dosiero {0}", // bestand {0} verwijderd
         "dosiero {0} metita en komenton", // bestand {0} in commentaar gezet
         "dosiero {0} → {1}", // bestand {0} → {1}
@@ -612,6 +639,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "sjabloon {0} verwyder", // sjabloon {0} verwijderd
         "sjabloon {0} vervang deur sy inhoud", // sjabloon {0} gesubstitueerd
         "sjabloon {0} → {1}", // sjabloon {0} → {1}
+        "sjabloon {0} bygevoeg", // sjabloon {0} toegevoegd
+        "sjabloon {0} aangevul", // sjabloon {0} aangevuld
+        "skakels na {0} verwyder", // links naar {0} verwijderd
         "lêer {0} verwyder", // bestand {0} verwijderd
         "lêer {0} in kommentaar geplaas", // bestand {0} in commentaar gezet
         "lêer {0} → {1}", // bestand {0} → {1}
@@ -674,6 +704,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "membuang templat {0}", // sjabloon {0} verwijderd
         "menggantikan templat {0} dengan kandungannya", // sjabloon {0} gesubstitueerd
         "templat {0} → {1}", // sjabloon {0} → {1}
+        "menambah templat {0}", // sjabloon {0} toegevoegd
+        "melengkapkan templat {0}", // sjabloon {0} aangevuld
+        "membuang pautan ke {0}", // links naar {0} verwijderd
         "membuang fail {0}", // bestand {0} verwijderd
         "menjadikan fail {0} sebagai komen", // bestand {0} in commentaar gezet
         "fail {0} → {1}", // bestand {0} → {1}
@@ -736,6 +769,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "साँचा {0} हटाया", // sjabloon {0} verwijderd
         "साँचा {0} प्रतिस्थापित किया", // sjabloon {0} gesubstitueerd
         "साँचा {0} → {1}", // sjabloon {0} → {1}
+        "साँचा {0} जोड़ा", // sjabloon {0} toegevoegd
+        "साँचा {0} पूरा किया", // sjabloon {0} aangevuld
+        "{0} की कड़ियाँ हटाईं", // links naar {0} verwijderd
         "चित्र {0} हटाया", // bestand {0} verwijderd
         "चित्र {0} को टिप्पणी में रखा", // bestand {0} in commentaar gezet
         "चित्र {0} → {1}", // bestand {0} → {1}
@@ -798,6 +834,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "টেমপ্লেট {0} অপসারণ", // sjabloon {0} verwijderd
         "টেমপ্লেট {0} সাবস্টিটিউট", // sjabloon {0} gesubstitueerd
         "টেমপ্লেট {0} → {1}", // sjabloon {0} → {1}
+        "টেমপ্লেট {0} যোগ", // sjabloon {0} toegevoegd
+        "টেমপ্লেট {0} সম্পূর্ণ করা হয়েছে", // sjabloon {0} aangevuld
+        "{0}-এর সংযোগ অপসারণ", // links naar {0} verwijderd
         "চিত্র {0} অপসারণ", // bestand {0} verwijderd
         "চিত্র {0} মন্তব্যে রাখা হয়েছে", // bestand {0} in commentaar gezet
         "চিত্র {0} → {1}", // bestand {0} → {1}
@@ -860,6 +899,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "ลบแม่แบบ {0}", // sjabloon {0} verwijderd
         "แทนที่แม่แบบ {0} ด้วยเนื้อหา", // sjabloon {0} gesubstitueerd
         "แม่แบบ {0} → {1}", // sjabloon {0} → {1}
+        "เพิ่มแม่แบบ {0}", // sjabloon {0} toegevoegd
+        "เติมข้อมูลแม่แบบ {0}", // sjabloon {0} aangevuld
+        "ลบลิงก์ไปยัง {0}", // links naar {0} verwijderd
         "ลบไฟล์ {0}", // bestand {0} verwijderd
         "ใส่ไฟล์ {0} ไว้ในความเห็น", // bestand {0} in commentaar gezet
         "ไฟล์ {0} → {1}", // bestand {0} → {1}
@@ -922,6 +964,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "прыбраны шаблон {0}", // sjabloon {0} verwijderd
         "падстаўлены шаблон {0}", // sjabloon {0} gesubstitueerd
         "шаблон {0} → {1}", // sjabloon {0} → {1}
+        "дададзены шаблон {0}", // sjabloon {0} toegevoegd
+        "дапоўнены шаблон {0}", // sjabloon {0} aangevuld
+        "прыбраны спасылкі на {0}", // links naar {0} verwijderd
         "прыбраны файл {0}", // bestand {0} verwijderd
         "файл {0} закаментаваны", // bestand {0} in commentaar gezet
         "файл {0} → {1}", // bestand {0} → {1}
@@ -984,6 +1029,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "отстранет шаблонот {0}", // sjabloon {0} verwijderd
         "заменет шаблонот {0} со содржината", // sjabloon {0} gesubstitueerd
         "шаблон {0} → {1}", // sjabloon {0} → {1}
+        "додаден шаблонот {0}", // sjabloon {0} toegevoegd
+        "дополнет шаблонот {0}", // sjabloon {0} aangevuld
+        "отстранети врски кон {0}", // links naar {0} verwijderd
         "отстранета податотеката {0}", // bestand {0} verwijderd
         "податотеката {0} ставена во коментар", // bestand {0} in commentaar gezet
         "податотека {0} → {1}", // bestand {0} → {1}
@@ -1046,6 +1094,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "u hoq stampa {0}", // sjabloon {0} verwijderd
         "u zëvendësua stampa {0}", // sjabloon {0} gesubstitueerd
         "stampa {0} → {1}", // sjabloon {0} → {1}
+        "u shtua stampa {0}", // sjabloon {0} toegevoegd
+        "u plotësua stampa {0}", // sjabloon {0} aangevuld
+        "u hoqën lidhjet te {0}", // links naar {0} verwijderd
         "u hoq skeda {0}", // bestand {0} verwijderd
         "skeda {0} u vu në koment", // bestand {0} in commentaar gezet
         "skeda {0} → {1}", // bestand {0} → {1}
@@ -1108,6 +1159,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "{0} şablonu silindi", // sjabloon {0} verwijderd
         "{0} şablonu məzmunu ilə əvəz edildi", // sjabloon {0} gesubstitueerd
         "şablon {0} → {1}", // sjabloon {0} → {1}
+        "{0} şablonu əlavə edildi", // sjabloon {0} toegevoegd
+        "{0} şablonu tamamlandı", // sjabloon {0} aangevuld
+        "keçidlər silindi: {0}", // links naar {0} verwijderd
         "{0} faylı silindi", // bestand {0} verwijderd
         "{0} faylı şərhə salındı", // bestand {0} in commentaar gezet
         "fayl {0} → {1}", // bestand {0} → {1}
@@ -1170,6 +1224,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "հեռացվել է {0} կաղապարը", // sjabloon {0} verwijderd
         "տեղադրվել է {0} կաղապարի պարունակությունը", // sjabloon {0} gesubstitueerd
         "կաղապար {0} → {1}", // sjabloon {0} → {1}
+        "ավելացվել է {0} կաղապարը", // sjabloon {0} toegevoegd
+        "լրացվել է {0} կաղապարը", // sjabloon {0} aangevuld
+        "հեռացվել են հղումները դեպի {0}", // links naar {0} verwijderd
         "հեռացվել է {0} պատկերը", // bestand {0} verwijderd
         "{0} պատկերը դրվել է մեկնաբանության մեջ", // bestand {0} in commentaar gezet
         "պատկեր {0} → {1}", // bestand {0} → {1}
@@ -1232,6 +1289,9 @@ pub const FURTHER: &[(&str, [&str; COUNT])] = &[
         "წაიშალა თარგი {0}", // sjabloon {0} verwijderd
         "ჩაისვა თარგის {0} შიგთავსი", // sjabloon {0} gesubstitueerd
         "თარგი {0} → {1}", // sjabloon {0} → {1}
+        "დაემატა თარგი {0}", // sjabloon {0} toegevoegd
+        "შეივსო თარგი {0}", // sjabloon {0} aangevuld
+        "წაიშალა ბმულები: {0}", // links naar {0} verwijderd
         "წაიშალა ფაილი {0}", // bestand {0} verwijderd
         "ფაილი {0} მოთავსდა კომენტარში", // bestand {0} in commentaar gezet
         "ფაილი {0} → {1}", // bestand {0} → {1}

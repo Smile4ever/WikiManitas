@@ -127,7 +127,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 
 - *Assess and improve articles*: paragraphs without a footnote, outdated sentences, a short introduction, long paragraphs, maintenance templates, a missing image, infobox, category or Wikidata item, and articles that no other article links to; optionally the AI's view of neutrality, structure and readability. Read the article below its points, and mark one that needs no change as all right to go to the next one
 - *New article*: AI chat, your own writing and translated sections in one text. Invented footnotes are removed, and numbers that are in no source are reported
-- Ideas for a new article: what is still missing on a wish list, such as your own or one of Wikipedia's, or articles in another language without a Dutch version, with those in the most languages first, or the missing articles that most pages link to
+- Ideas for a new article: what is still missing on a wish list, such as your own or one of Wikipedia's, or articles in another language that your wiki does not have, with those in the most languages first, or the missing articles that most pages link to
 - Translating, on Wikipedia and seven sister projects: links, categories, files and citation templates are converted without AI; you translate each section yourself or start from an AI draft, and tick it off after comparing it with the original
 - *Outdated sentences*: finds phrases like "currently" in your categories or a dump, and proposes an updated version. Each wiki has its own categories and signal words, with a starting list for fourteen languages
 
@@ -158,7 +158,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - Nothing is saved without a click, one page at a time, with an adjustable pause between bot edits. Only *Save automatically* in a task saves more pages after one click: up to a number you set, never with the AI, and it stops after three errors in a row
 - A page or item that changed in the meantime isn't overwritten
 - A message on your bot's talk page stops all saving until you mark it as read
-- Pages with `{{nobots}}` or `{{meebezig}}` (Dutch for "in use") are skipped
+- Pages with `{{nobots}}` or `{{in use}}` are skipped
 - Test mode publishes nothing
 - A backup every day, of which the last seven are kept; put one back in *Settings*. A damaged database is replaced by the last good copy
 - A failed save stays on the screen until it succeeds or you close the message
@@ -205,7 +205,7 @@ The same app and the same parts as on a computer, with these differences:
 
 ## Per wiki
 
-| Part | Any Wikimedia wiki | The wiki in *Settings* (normally nl.wikipedia.org) |
+| Part | Any Wikimedia wiki | The wiki in *Settings* (at first en.wikipedia.org) |
 |---|---|---|
 | Bot edits, vandalism, single pages, template help, InternetArchiveBot | yes | yes |
 | Wikidata values in the editor | yes | yes |

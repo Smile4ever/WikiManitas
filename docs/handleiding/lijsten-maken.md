@@ -211,7 +211,7 @@ Heeft een pagina meerdere rijen, dan telt de eerste.
 
 Een dump is een bestand met de tekst van alle pagina's. Daarin zoek je zonder de wiki te belasten, ook met patronen die de zoekfunctie niet aankan.
 
-1. Kies "Databasedump". Met "Dumps van nlwiki bekijken" open je de downloadpagina, <https://dumps.wikimedia.org/nlwiki/>. Je hebt een bestand nodig met "pages-articles" in de naam. Uitpakken is niet nodig.
+1. Kies "Databasedump". Met "Dumps van ... bekijken" open je de downloadpagina van je wiki, zoals <https://dumps.wikimedia.org/nlwiki/>. Je hebt een bestand nodig met "pages-articles" in de naam. Uitpakken is niet nodig.
 2. Klik op "Bestand kiezen".
 3. Vul minstens één voorwaarde in, zoals "Tekst bevat" of "Titel bevat". Met "Reguliere expressies" zijn het patronen.
 4. Klik op "Dump doorzoeken". Dat kan een tijd duren.

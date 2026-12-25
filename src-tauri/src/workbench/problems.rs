@@ -158,12 +158,12 @@ pub async fn problemlist_finish(state: State<'_, AppState>, id: i64, strike: boo
         });
     }
     let what = format!(
-        "{n} afgehandelde {} {}",
-        if n == 1 { "pagina" } else { "pagina's" },
+        "{n} done {} {}",
+        if n == 1 { "page" } else { "pages" },
         if strike {
-            "doorgestreept"
+            "struck through"
         } else {
-            "van de lijst gehaald"
+            "removed from the list"
         }
     );
     let summary = rules::phrases::translate(&what, settings.wikilanguage());

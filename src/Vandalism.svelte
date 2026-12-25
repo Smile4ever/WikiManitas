@@ -5,7 +5,6 @@
   import { tick, untrack } from 'svelte';
   import { aiOn, shared, say, runCommand, call, inField, letter } from './shared.svelte.js';
   import { open, refreshed } from './tabs.svelte.js';
-  import { hostOf } from './wiki.js';
   import { pagediff } from './pagediff.js';
   import { followLinks, previewPage } from './preview.js';
   import { noteAfterRevert, plain } from './summary.js';

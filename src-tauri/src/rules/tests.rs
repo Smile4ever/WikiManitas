@@ -8,13 +8,14 @@ use crate::templates;
 
 use super::*;
 /// Without the wider pattern this takes minutes. Rules on a big page are the slowest part of a task.
-/// Everything the app itself writes in a summary has an English text.
+/// Everything the app itself writes in a summary is English, and has a Dutch text for the Dutch Wikipedia.
+/// Descriptions of an older version were Dutch, and still work.
 #[test]
-fn no_dutch_in_summaries_of_other_wikis() {
+fn summaries_in_english_and_dutch() {
     for f in FIXES {
         assert!(
-            phrases::translate(f.short, "en") != f.short
-                || ["whitespace", "DEFAULTSORT"].contains(&f.short),
+            phrases::translate(f.short, "en") == f.short
+                && (phrases::translate(f.short, "nl") != f.short || f.short == "DEFAULTSORT"),
             "{}",
             f.short
         );
@@ -30,6 +31,7 @@ fn no_dutch_in_summaries_of_other_wikis() {
         ),
     ] {
         assert_eq!(phrases::translate(a, "en"), b);
+        assert_eq!(phrases::translate(b, "nl"), a);
     }
     // A list of footnotes is no footnote, and an empty parameter no table.
     assert!(summary::notes("a <references />", "a {{References}} {{x|}}").is_empty());
@@ -313,7 +315,8 @@ fn other_wiki() {
         "Un chien. [[Fichier:chat.jpg|vignette|x]]\n\n[[Catégorie:B|tri]]\n[[Catégorie:Nouveau]]\n"
     );
     assert_eq!(summary(&task, "T", &u.actions, "de"), "chat → chien; doppelte Kategorie entfernt; Kategorie A → B; Kategorie Vieux entfernt; Kategorie Nouveau hinzugefügt");
-    assert_eq!(summary(&task, "T", &u.actions, "nl"), u.actions.join("; "));
+    assert_eq!(summary(&task, "T", &u.actions, "en"), u.actions.join("; "));
+    assert_eq!(summary(&task, "T", &u.actions, "nl"), "chat → chien; dubbele categorie weg; categorie A → B; categorie Vieux verwijderd; categorie Nouveau toegevoegd");
     assert_eq!(summary(&task, "T", &u.actions, "en"), "chat → chien; removed duplicate category; category A → B; category Vieux removed; category Nouveau added");
     // After that, the home wiki applies again.
     assert_eq!(category_added("x", "Y"), "x\n\n[[Categorie:Y]]");
@@ -618,8 +621,10 @@ fn spelling_and_skipping() {
         ("gent is definitief", "spelling: definitif → definitief")
     );
     assert_eq!(
-        skip(&Task::default(), "T", "{{wiu|x}} a").unwrap().unwrap(),
-        "Contains the template Wiu"
+        skip(&Task::default(), "T", "{{under construction|x}} a")
+            .unwrap()
+            .unwrap(),
+        "Contains the template Under construction"
     );
     let t: Task = serde_json::from_str(
         r#"{"min_chars":null,"max_chars":2.6,"recent_hours":-1,"rules":[{"repeat":null}]}"#,
@@ -873,4 +878,48 @@ fn the_date_is_in_the_language_of_the_wiki() {
     at("ja.wikipedia.org");
     assert!(Title("T").fill("%%datum%%").contains('年'));
     at("");
+}
+/// Every recipe in the manual gives the result printed below it.
+#[test]
+fn recipes_in_the_manual() {
+    let page = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../docs/manual/find-and-replace.md"
+    ))
+    .unwrap()
+    .replace("\r\n", "\n");
+    let mut n = 0;
+    for r in page.split("\n### ").filter(|r| r.contains("\nFind:")) {
+        let line = |k: &str| {
+            let x = r.lines().find_map(|l| l.strip_prefix(k)).unwrap().trim();
+            match x {
+                "(empty)" => "",
+                "(one space)" => " ",
+                x => x,
+            }
+        };
+        let block = |k: &str| {
+            let x = &r[r.find(k).unwrap()..];
+            let x = &x[x.find("```wikitext\n").unwrap() + 12..];
+            &x[..x.find("\n```").unwrap()]
+        };
+        let settings = line("Settings:");
+        let t = Task {
+            rules: vec![Rule {
+                find: line("Find:").into(),
+                door: line("Replace with:").into(),
+                regex: settings.contains("Regex on"),
+                once: settings.contains("first hit"),
+                on: true,
+                casesensitive: true,
+                ..Default::default()
+            }],
+            protecting: !settings.contains("protection off"),
+            ..Default::default()
+        };
+        let u = apply(&t, "Example", block("Before:"), &[]);
+        assert_eq!(u.text, block("After:"), "{}", r.lines().next().unwrap());
+        n += 1;
+    }
+    assert_eq!(n, 22);
 }
