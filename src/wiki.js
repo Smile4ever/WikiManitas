@@ -7,5 +7,5 @@ export function languageOf(wiki) {
   if (!host.endsWith('.org')) return 'nl';
   const known = shared.inst?.wikis?.find((w) => w.host === host)?.language;
   const code = host.split('.')[0];
-  return known || (/^(test2?|simple|commons|meta|species|incubator)$/.test(code) ? 'en' : code);
+  return known || (/^(test2?|simple|commons|meta|species|incubator|outreach|foundation|wikimania|www)$/.test(code) ? 'en' : code);
 }

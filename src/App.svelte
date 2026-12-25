@@ -23,7 +23,8 @@
   import SinglePage from './SinglePage.svelte';
   import { fileIn, linkUnder } from './linkat.js';
   import { digit } from './shared.svelte.js';
-  import { tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short } from './tabs.svelte.js';
+  import { tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short, homeMoved } from './tabs.svelte.js';
+  import { hostOf } from './wiki.js';
 
   const tab = $derived(active());
   // The database was damaged, or comes from a newer version.
@@ -64,7 +65,7 @@
   $effect(() => {
     if (!hand) { message = null; return; }
     let old = false;
-    const ask = () => { if (!document.hidden) invoke('message').then((m) => { if (!old) message = m; }, () => {}); };
+    const ask = () => { if (!document.hidden) invoke('message', { wikis: [...new Set(['', ...tabs.list.map((t) => t.wiki)])] }).then((m) => { if (!old) message = m; }, () => {}); };
     ask();
     const h = setInterval(ask, 600_000);
     return () => { old = true; clearInterval(h); };
@@ -75,12 +76,13 @@
     const h = setInterval(checkUpdate, 3_600_000), off = listen('update', (e) => (shared.update = e.payload));
     return () => { clearInterval(h); off.then((f) => f()); };
   });
-  async function readMessage() { try { await invoke('message_read'); message = null; panel = ''; } catch (e) { say(e, true); } }
+  async function readMessage() { try { await invoke('message_read', { wiki: message.wiki }); message = null; panel = ''; } catch (e) { say(e, true); } }
   async function setMode(testmode) {
     try { await invoke('save_settings', { updated: { testmode } }); await loadInst(); say(''); panel = ''; } catch (e) { say(e, true); }
   }
   // On a phone there is no room at the side.
   const vertical = $derived(!!shared.inst?.welcomed && shared.inst.vertical_tabs && !(windowWidth <= 600));
+  async function stored() { const was = hostOf(''); await loadInst(); if (hostOf('') !== was) homeMoved(was, hostOf('')); }
   async function turn() { menu = null; await call('save_settings', { updated: { vertical_tabs: !shared.inst.vertical_tabs } }); await loadInst(); }
   // Width of the column with tabs. A matter of this window only, so it stays with the window.
   const [NARROW, WIDE] = [180, 420];
@@ -269,7 +271,7 @@
 {#if panel}<div class="anchor">{#if panel === 'tabs'}<div class="panel" class:start={vertical}><TabList side={vertical} done={() => (panel = '')} /></div>
 {:else}<div class="panel end">
   {#if panel === 'account'}<Accounts />
-  {:else if panel === 'message'}{#if message}<p>{message.who || 'Somebody'} wrote on your talk page{message.what ? `: ${message.what}` : '.'}</p><button class="main" onclick={() => { panel = ''; open('page', { title: message.title }, message.title, ''); }}>Open talk page</button> <button onclick={readMessage}>Mark as read</button>{/if}
+  {:else if panel === 'message'}{#if message}<p>{message.who || 'Somebody'} wrote on your talk page{message.what ? `: ${message.what}` : '.'}</p><button class="main" onclick={() => { panel = ''; open('page', { title: message.title }, message.title, message.wiki); }}>Open talk page</button> <button onclick={readMessage}>Mark as read</button>{/if}
   {:else if shared.inst.testmode}<p>Everything works, but nothing is published. What you already approved in test mode stays unpublished until you approve it again.</p><button class="main" onclick={() => setMode(false)}>Start publishing</button>
   {:else}<p>What you approve appears on Wikipedia right away.</p><button class="main" onclick={() => setMode(true)}>Switch to test mode</button>{/if}
   <button onclick={() => (panel = '')}>Close</button>
@@ -329,7 +331,7 @@
   {:else if tab.kind === 'translation'}<Translation {tab} />
   {:else if tab.kind === 'sentences'}<Sentences {tab} />
   {:else if tab.kind === 'log'}<Log />
-  {:else}<Settings inst={shared.inst} {say} stored={loadInst} />{/if}
+  {:else}<Settings inst={shared.inst} {say} {stored} />{/if}
 {/key}{/if}
 </div>
 </div>

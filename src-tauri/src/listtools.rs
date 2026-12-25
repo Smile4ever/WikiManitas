@@ -141,7 +141,7 @@ pub async fn checkwiki(api: &str, host: &str, number: &str, max: usize) -> Res<V
     let Ok(n) = number.trim().parse::<u32>() else {
         return Err("Enter the number of the error, for example 16.".into());
     };
-    let language = host.split('.').next().unwrap_or("nl");
+    let language = host.split('.').next().unwrap_or("nl").replace('-', "_");
     if !host.ends_with(".wikipedia.org") {
         return Err("Check Wikipedia only has lists for Wikipedia.".into());
     }

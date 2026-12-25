@@ -103,8 +103,14 @@ fn opened(link: &str, settings: &Settings) -> Opened {
 
 /// The pages that the browser asked for since the last time.
 #[tauri::command]
-pub fn pages_asked(state: State<AppState>, asked: State<Asked>) -> Res<Vec<Opened>> {
+pub async fn pages_asked(state: State<'_, AppState>, asked: State<'_, Asked>) -> Res<Vec<Opened>> {
     let links = std::mem::take(&mut *asked.0.lock().unwrap_or_else(|e| e.into_inner()));
+    // A wiki of Wikimedia that is new here is added first. A failure shows below, as an unknown wiki.
+    for (host, _) in links.iter().filter_map(|l| page(l)) {
+        if state.db().settings()?.for_wiki(&host).is_err() {
+            let _ = crate::preferences::add_wiki(&state, &host).await;
+        }
+    }
     let settings = state.db().settings()?;
     Ok(links.iter().map(|l| opened(l, &settings)).collect())
 }

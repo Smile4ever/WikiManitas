@@ -16,6 +16,10 @@ export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.
 const HOME_ONLY = ['settings', 'log'];
 
 const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki });
+/** Another default wiki was chosen: every tab stays on the wiki it was on. */
+export function homeMoved(was, now) {
+  for (const t of tabs.list) if (!HOME_ONLY.includes(t.kind)) t.wiki = t.wiki === '' ? was : t.wiki === now ? '' : t.wiki;
+}
 export function choose(id) { if (id !== tabs.active) { tabs.active = id; say(''); } }
 /** Opens a screen on the wiki of this tab. A new tab always starts on the home wiki. */
 export function open(kind, s = {}, name = NAMES[kind], wiki = kind === 'start' ? '' : tabWiki()) {

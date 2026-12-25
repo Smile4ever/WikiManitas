@@ -164,8 +164,11 @@ pub(crate) static UILANGUAGE: Mutex<String> = Mutex::new(String::new());
 /// Adds a Wikimedia wiki after checking that it exists. Returns its name.
 #[tauri::command]
 pub(crate) async fn wiki_add(state: State<'_, AppState>, wiki: String) -> Res<String> {
+    add_wiki(&state, &wiki).await
+}
+pub(crate) async fn add_wiki(state: &AppState, wiki: &str) -> Res<String> {
     let mut i = state.db().settings()?;
-    let host = db::wikihost(&wiki).ok_or("This is not a Wikimedia wiki. Give a language code such as en, or an address such as commons.wikimedia.org.")?;
+    let host = db::wikihost(wiki).ok_or("This is not a Wikimedia wiki. Give a language code such as en, or an address such as commons.wikimedia.org.")?;
     if host == i.host() || i.wikis.iter().any(|w| w.host == host) {
         return Ok(host);
     }
@@ -173,11 +176,16 @@ pub(crate) async fn wiki_add(state: State<'_, AppState>, wiki: String) -> Res<St
         .wikifacts()
         .await
         .map_err(|e| format!("{host} cannot be reached. {e}"))?;
-    i.wikis.push(db::WikiChoice {
-        host: host.clone(),
-        ..info
-    });
-    state.db().save_settings(&i)?;
+    // The answer took a while: something else may have been saved in the meantime.
+    let db = state.db();
+    i = db.settings()?;
+    if !i.wikis.iter().any(|w| w.host == host) {
+        i.wikis.push(db::WikiChoice {
+            host: host.clone(),
+            ..info
+        });
+        db.save_settings(&i)?;
+    }
     Ok(host)
 }
 

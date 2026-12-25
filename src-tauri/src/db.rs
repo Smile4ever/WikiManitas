@@ -162,13 +162,31 @@ pub fn wikihost(s: &str) -> Option<String> {
     if code(&s) && !s.contains("wiki") {
         return Some(format!("{}.wikipedia.org", s));
     }
+    // This one has no name in front, and only answers with www.
+    if s == "mediawiki.org" {
+        return Some("www.mediawiki.org".into());
+    }
     let d: Vec<&str> = s.split('.').collect();
+    // Chapters have the two letters of their country or language.
+    let chapter = |c: &str| c.len() == 2 && c.bytes().all(|b| b.is_ascii_lowercase());
     let good = d.len() == 3
         && d[2] == "org"
         && match d[1] {
             "wikipedia" | "wiktionary" | "wikiquote" | "wikibooks" | "wikisource" | "wikinews"
             | "wikivoyage" | "wikiversity" => code(d[0]),
-            "wikimedia" => ["commons", "meta", "species", "incubator"].contains(&d[0]),
+            "wikimedia" => {
+                chapter(d[0])
+                    || [
+                        "commons",
+                        "meta",
+                        "species",
+                        "incubator",
+                        "outreach",
+                        "foundation",
+                        "wikimania",
+                    ]
+                    .contains(&d[0])
+            }
             _ => false,
         };
     good.then_some(s)
@@ -184,7 +202,8 @@ impl WikiChoice {
         Self {
             host: host.into(),
             language: match code {
-                "commons" | "meta" | "species" | "incubator" | "test" | "test2" | "simple" => "en",
+                "commons" | "meta" | "species" | "incubator" | "outreach" | "foundation"
+                | "wikimania" | "www" | "test" | "test2" | "simple" => "en",
                 c => c,
             }
             .into(),
@@ -244,8 +263,14 @@ impl Settings {
     pub fn site(&self) -> String {
         let h = self.real_host();
         let (a, rest) = h.split_once('.').unwrap_or(("nl", ""));
-        let a = a.replace('-', "_");
+        let a = match a {
+            // The database kept the old name of this language.
+            "be-tarask" => "be_x_old".into(),
+            _ => a.replace('-', "_"),
+        };
         match rest.trim_end_matches(".org") {
+            "mediawiki" => "mediawikiwiki".into(),
+            "wikimedia" if a.len() == 2 => format!("{a}wikimedia"),
             "wikipedia" | "wikimedia" => format!("{a}wiki"),
             r => format!("{a}{r}"),
         }
@@ -437,7 +462,7 @@ impl Db {
              CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY, article INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, proposal TEXT NOT NULL DEFAULT '', base TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '[]', sources TEXT NOT NULL DEFAULT '[]');
              CREATE INDEX IF NOT EXISTS message_a ON message(article, id);
              CREATE TABLE IF NOT EXISTS publication(id INTEGER PRIMARY KEY, translation INTEGER NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, rev INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-               reverted INTEGER NOT NULL DEFAULT 0);
+               reverted INTEGER NOT NULL DEFAULT 0, wiki TEXT NOT NULL DEFAULT '');
              CREATE TABLE IF NOT EXISTS vandal(wiki TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL, title TEXT NOT NULL, user TEXT NOT NULL, decision TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', updated INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(wiki,rev));
              UPDATE page SET status='ready' WHERE status='saving';
              CREATE TABLE IF NOT EXISTS extension(id TEXT PRIMARY KEY, package BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, failures INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL DEFAULT '{}', log TEXT NOT NULL DEFAULT '');
@@ -450,7 +475,7 @@ impl Db {
         }
         // 3: sentences, translations and articles belong to a wiki, by the name of its server.
         if (1..3).contains(&v) {
-            for table in ["item", "translation", "article"] {
+            for table in ["item", "translation", "article", "publication"] {
                 c.execute_batch(&format!(
                     "ALTER TABLE {table} ADD COLUMN wiki TEXT NOT NULL DEFAULT ''"
                 ))
@@ -474,10 +499,13 @@ impl Db {
         let db = Self(c);
         if (1..3).contains(&v) {
             let home = db.settings()?.host();
-            for table in ["item", "translation", "article"] {
+            for table in ["item", "translation", "article", "publication"] {
                 db.0.execute(&format!("UPDATE {table} SET wiki=?1"), [&home])
                     .map_err(db_error)?;
             }
+            // An empty name meant the default wiki, which can now change.
+            db.0.execute("UPDATE vandal SET wiki=?1 WHERE wiki=''", [&home])
+                .map_err(db_error)?;
         }
         Ok(db)
     }
@@ -589,6 +617,8 @@ mod wikitests {
             ("commons.wikimedia.org", "commons.wikimedia.org"),
             ("nl.wiktionary.org", "nl.wiktionary.org"),
             ("zh-min-nan", "zh-min-nan.wikipedia.org"),
+            ("https://www.mediawiki.org/wiki/X", "www.mediawiki.org"),
+            ("be.wikimedia.org", "be.wikimedia.org"),
         ] {
             assert_eq!(wikihost(a).as_deref(), Some(b), "{a}");
         }
@@ -597,6 +627,7 @@ mod wikitests {
             "",
             "x",
             "wikipedia.org",
+            "gerrit.wikimedia.org",
             "en.wikipedia.org.kwaad.com",
             "kwaad.com",
             "en.wikipedia.com",
@@ -678,9 +709,19 @@ mod wikitests {
             [
                 along("commons.wikimedia.org"),
                 along("nl.wiktionary.org"),
-                along("zh-min-nan.wikipedia.org")
+                along("zh-min-nan.wikipedia.org"),
+                along("www.mediawiki.org"),
+                along("be.wikimedia.org"),
+                along("be-tarask.wikipedia.org"),
             ],
-            ["commonswiki", "nlwiktionary", "zh_min_nanwiki"]
+            [
+                "commonswiki",
+                "nlwiktionary",
+                "zh_min_nanwiki",
+                "mediawikiwiki",
+                "bewikimedia",
+                "be_x_oldwiki"
+            ]
         );
     }
     #[test]
@@ -697,7 +738,7 @@ mod wikitests {
                 .unwrap();
         assert!(same);
         // A database of version 1 gets the new column and keeps its pages.
-        d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; ALTER TABLE item DROP COLUMN wiki; ALTER TABLE translation DROP COLUMN wiki; ALTER TABLE article DROP COLUMN wiki; INSERT INTO article(title) VALUES('Tram'); INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
+        d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; ALTER TABLE item DROP COLUMN wiki; ALTER TABLE translation DROP COLUMN wiki; ALTER TABLE article DROP COLUMN wiki; ALTER TABLE publication DROP COLUMN wiki; INSERT INTO article(title) VALUES('Tram'); INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
         drop(d);
         let d = Db::open(&path).unwrap();
         assert_eq!(

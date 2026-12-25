@@ -26,6 +26,7 @@
   // Only what you changed yourself is put back: the rest may have been changed elsewhere.
   const begin = untrack(() => { const b = start(); return kept ? { ...b, ...kept, i: { ...b.i, ...kept.i } } : b; });
   let i = $state(begin.i);
+  const home = $derived(URL.canParse(i.api_url) ? i.api_url : inst.api_url);
   let cats = $state(begin.cats);
   let words = $state(begin.words);
   let key = $state(begin.key);
@@ -110,6 +111,7 @@
       <div data-section="general" hidden={view.section !== 'general'}>
         <fieldset>
           <legend>General</legend>
+          <label>Default wiki<select value={new URL(home).hostname} onchange={(e) => (i.api_url = `https://${e.currentTarget.value}/w/api.php`)}>{#each [...new Set([new URL(home).hostname, new URL(inst.api_url).hostname, ...i.wikis.map((w) => w.host)])] as h}<option value={h}>{h}</option>{/each}</select><span class="muted">Every new tab starts on this wiki. Add more wikis on the start screen.</span></label>
           <label>App language
             <select bind:value={i.language}><option value="">System language</option>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select>
           </label>

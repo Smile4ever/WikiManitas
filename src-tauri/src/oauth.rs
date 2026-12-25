@@ -43,6 +43,7 @@ pub fn base(api: &str) -> Res<String> {
     let ours = [
         "wikipedia.org",
         "wikimedia.org",
+        "mediawiki.org",
         "wikidata.org",
         "wiktionary.org",
         "wikiquote.org",
