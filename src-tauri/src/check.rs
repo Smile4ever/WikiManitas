@@ -596,10 +596,7 @@ fn hints(
     aside: &[bool],
     all: &[templates::Template],
 ) -> Vec<(usize, usize, String)> {
-    lazy!(
-        USER,
-        r"(?i)\[\[\s*:?\s*(?:(?:user|gebruiker|gebruikster)(?:[ _](?:talk|overleg)|overleg)?|benutzer(?:in)?(?:[ _]diskussion)?|(?:discussion[ _])?utilisat(?:eur|rice))\s*:[^\[\]\n]*\]\]"
-    );
+    lazy!(NAMED, r"\[\[\s*:?\s*([^:\[\]|\n]+:)[^\[\]\n]*\]\]");
     lazy!(LINKED, r"(?m)^={2,6}[^\n]*\[\[[^\n]*=[ \t]*\r?$");
     lazy!(NOWHERE, r"\[\[[ \t]*\|[^\[\]\n]*\]\]");
     lazy!(
@@ -608,7 +605,6 @@ fn hints(
     );
     let mut out = vec![];
     for (re, why) in [
-        (&*USER, "This link leads to a user page."),
         (&*LINKED, "There is a link in this heading."),
         (&*NOWHERE, "This link has no target."),
         (&*BARE, "This footnote is only an address."),
@@ -620,6 +616,14 @@ fn hints(
                 .map(|g| (g.start(), g.as_str().trim_end().len(), why.to_string())),
         );
     }
+    out.extend(
+        NAMED
+            .captures_iter(t)
+            .filter(|c| customs::is_user(&c[1]))
+            .filter_map(|c| c.get(0))
+            .filter(|g| !code[g.start()])
+            .map(|g| (g.start(), g.len(), "This link leads to a user page.".into())),
+    );
     out.extend(template_hints(t, all));
     out.extend(late_footnote(t, code, all));
     if let Some(g) = HEADING.find(t).filter(|g| {
@@ -635,6 +639,7 @@ fn hints(
         && !OPENING.captures_iter(t).any(|c| customs::is_category(&c[1]))
         // The template of a disambiguation page adds the category.
         && !templates::is_disambiguation(t)
+        && !customs::categories_by_template(&crate::rules::host())
     {
         out.push((t.len(), 0, "There is no category in the text.".into()));
     }
@@ -645,19 +650,10 @@ fn hints(
 /// Links marked as dead, and dates in a template that can be read in two ways.
 fn template_hints(t: &str, all: &[templates::Template]) -> Vec<Found> {
     lazy!(VAGUE, r"^\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4}|\d{2})\s*$");
+    let vague = customs::dates_can_be_vague(&crate::rules::host());
     let mut out = vec![];
     for s in all {
-        if [
-            "dode link",
-            "dead link",
-            "verbroken link",
-            "deadlink",
-            "toter link",
-            "lien brisé",
-            "lien mort",
-        ]
-        .contains(&s.name.to_lowercase().as_str())
-        {
+        if customs::DEAD_LINK.contains(&s.name.to_lowercase().as_str()) {
             out.push((
                 s.begin,
                 s.end - s.begin,
@@ -669,7 +665,7 @@ fn template_hints(t: &str, all: &[templates::Template]) -> Vec<Found> {
             // 03-04-2020 is another day in another country. With full stops the day always comes first.
             let Some(c) = VAGUE
                 .captures(&t[a..p.end])
-                .filter(|_| p.name.contains("dat"))
+                .filter(|_| p.name.contains("dat") && vague)
             else {
                 continue;
             };
@@ -701,17 +697,7 @@ fn late_footnote(t: &str, code: &[bool], all: &[templates::Template]) -> Option<
         })
         .chain(
             all.iter()
-                .filter(|s| {
-                    [
-                        "references",
-                        "reflist",
-                        "appendix",
-                        "referenties",
-                        "références",
-                        "références nombreuses",
-                    ]
-                    .contains(&s.name.to_lowercase().as_str())
-                })
+                .filter(|s| customs::FOOTNOTE_LIST.contains(&s.name.to_lowercase().as_str()))
                 .map(|s| s.end),
         )
         .max();

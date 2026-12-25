@@ -50,6 +50,9 @@ const NOTES = {
   nl: ['Je wijziging in', (t) => `Hallo, bedankt voor je bijdrage aan [[${t}]]. Ik heb ze teruggedraaid omdat `],
   en: ['Your edit to', (t) => `Hello, thank you for your contribution to [[${t}]]. I reverted it because `],
   de: ['Deine Bearbeitung in', (t) => `Hallo, danke für deinen Beitrag zu [[${t}]]. Ich habe ihn zurückgesetzt, weil `],
+  es: ['Tu edición en', (t) => `Hola, gracias por tu contribución a [[${t}]]. La he revertido porque `],
+  it: ['La tua modifica a', (t) => `Ciao, grazie per il tuo contributo a [[${t}]]. L’ho annullato perché `],
+  pt: ['A sua edição em', (t) => `Olá, agradeço a sua contribuição em [[${t}]]. Eu a reverti porque `],
   fr: ['Votre modification de', (t) => `Bonjour, merci pour votre contribution à [[${t}]]. Je l’ai annulée parce que `],
 };
 /** wiki: "de.wikipedia.org"; empty is the home wiki. Other languages get an English subject and no first sentence. */

@@ -229,7 +229,7 @@ pub fn at(host: &str) {
 }
 
 /// The wiki this thread works for; empty if nobody said so.
-pub(super) fn host() -> String {
+pub fn host() -> String {
     HOST.with(|h| h.borrow().clone())
 }
 

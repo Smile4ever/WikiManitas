@@ -53,6 +53,7 @@ pub mod listtools;
 pub mod problemlist;
 pub mod program;
 pub mod rules;
+pub mod sources;
 pub mod templatehelp;
 pub mod templates;
 pub mod tidy;

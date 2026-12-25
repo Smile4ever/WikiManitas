@@ -17,15 +17,28 @@ fn language(host: &str) -> &str {
 pub fn suits(fix: &str, host: &str) -> bool {
     let l = language(host);
     match fix {
-        // In French, Spanish and Italian the footnote comes first; in German the place has a meaning.
-        "refs_after" => ["en", "nl"].contains(&l),
+        // Counted in 50 articles per wiki. In French, Polish, Russian and Japanese the footnote comes first; in German the place has a meaning.
+        "refs_after" => ["en", "nl", "es", "pt", "sv", "ar", "id"].contains(&l),
         // French, Spanish and Italian write years with a hyphen, Russian with a long dash.
         "dashes" => [
-            "en", "nl", "de", "sv", "da", "no", "nn", "fi", "pl", "cs", "sk", "hu",
+            "en", "nl", "de", "sv", "da", "no", "nn", "fi", "pl", "cs", "sk", "hu", "ar",
         ]
         .contains(&l),
         _ => true,
     }
+}
+
+/// Stub templates belong below the categories, in 16 of 17 counted articles in English and 17 of 19 in Indonesian. Elsewhere above them.
+pub fn stubs_below(host: &str) -> bool {
+    ["en", "id"].contains(&language(host))
+}
+/// On the Italian Wikipedia templates such as {{Bio}} add most categories.
+pub fn categories_by_template(host: &str) -> bool {
+    language(host) == "it"
+}
+/// With slashes or hyphens, 03-04-2020 can be two days. Only where both ways of writing are used.
+pub fn dates_can_be_vague(host: &str) -> bool {
+    ["en", "nl"].contains(&language(host))
 }
 
 /// Whether the wiki makes this letter, right behind ]], part of the link. Only what is certain.
@@ -46,7 +59,7 @@ pub fn in_trail(host: &str, c: char) -> bool {
 }
 
 /// Namespace names on the wikis with the most articles, in lower case.
-const FILES: &[&str] = &[
+pub const FILES: [&str; 27] = [
     "bestand",
     "file",
     "afbeelding",
@@ -66,6 +79,7 @@ const FILES: &[&str] = &[
     "файл",
     "изображение",
     "berkas",
+    "gambar",
     "文件",
     "檔案",
     "ファイル",
@@ -74,7 +88,7 @@ const FILES: &[&str] = &[
     "চিত্র",
     "चित्र",
 ];
-const CATEGORIES: &[&str] = &[
+pub const CATEGORIES: [&str; 16] = [
     "categorie",
     "category",
     "kategorie",
@@ -149,7 +163,7 @@ pub fn is_category(title: &str) -> bool {
 /// A file or a category, on any wiki.
 pub fn is_media(title: &str) -> bool {
     let s = space(title);
-    [FILES, CATEGORIES].concat().contains(&s.as_str())
+    FILES.contains(&s.as_str()) || CATEGORIES.contains(&s.as_str())
 }
 pub fn is_user(title: &str) -> bool {
     USERS.contains(&space(title).as_str())
@@ -157,6 +171,40 @@ pub fn is_user(title: &str) -> bool {
 pub fn is_template(title: &str) -> bool {
     TEMPLATES.contains(&space(title).as_str())
 }
+/// Templates that mark a dead link.
+pub const DEAD_LINK: [&str; 15] = [
+    "dode link",
+    "dead link",
+    "verbroken link",
+    "deadlink",
+    "toter link",
+    "lien brisé",
+    "lien mort",
+    "enlace roto",
+    "ligação inativa",
+    "недоступная ссылка",
+    "martwy link",
+    "collegamento interrotto",
+    "リンク切れ",
+    "失效連結",
+    "وصلة مكسورة",
+];
+/// Templates that show the list of footnotes.
+pub const FOOTNOTE_LIST: [&str; 13] = [
+    "references",
+    "reflist",
+    "appendix",
+    "referenties",
+    "références",
+    "références nombreuses",
+    "references-small",
+    "listaref",
+    "referências",
+    "przypisy",
+    "примечания",
+    "مراجع",
+    "脚注リスト",
+];
 /// Whoever links to a title with this behind it wants the disambiguation page itself.
 pub fn is_deliberate(title: &str) -> bool {
     let t = title.to_lowercase();

@@ -64,7 +64,7 @@ Found by running every correction and check on 500 real articles, and by reading
 - Filling in a template: a value with an = in a parameter without a name is no longer taken for a name, the parameters after it keep their place, and a template of the same name inside it stays as it is.
 - Filling in a template puts it in the right place when you typed elsewhere in the text in the meantime.
 - The first title of a list from the web is also read when the file starts with a byte order mark.
-- On the French, German and other Wikipedias, footnotes are no longer moved behind the full stop and years keep their hyphen where that is the custom. Those corrections are only offered on wikis that want them.
+- On the French, German, Polish, Russian, Japanese and other Wikipedias, footnotes are no longer moved behind the full stop and years keep their hyphen where that is the custom. Those corrections are only offered on wikis that want them.
 - `{{SORTIERUNG:…}}`, `{{CLEFDETRI:…}}` and the names of `DEFAULTSORT` in other large languages are recognized everywhere.
 - German Wikipedia: `{{Personendaten}}` stays below the categories, also when a category is added.
 - Shortening links takes into account which letters each language glues to a link, such as `ß` in German and `ç` in French.
@@ -82,6 +82,11 @@ Found by running every correction and check on 500 real articles, and by reading
 - Translating: dates, centuries, measures, quotations, footnotes and links that the English, German or French Wikipedia writes with a template (`{{date|18|9|2002}}`, `{{s-|XIX}}`, `{{unité|35|km}}`, `{{sfn|…}}`) stay in the sentence. Before, the text lost them.
 - Translating: `{{Citation}}`, `{{Cite press release}}` and other sources are converted too, and a footnote that was written in a dropped infobox moves to its first use.
 - "Check text" no longer calls `03.04.2020` a date that can be read in two ways: with full stops the day comes first.
+- Checked on 50 real articles of each of the Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian Wikipedia:
+  - Stub templates stay above the categories where that is the custom.
+  - "Check text" knows the names of files, categories, user pages, disambiguation pages, footnote lists and dead link templates there.
+  - Translating an article from those languages keeps the sources, with their title, author, date and archive, footnotes made with `{{#tag:ref}}` or `{{r}}`, and the layout words of images.
+  - The message after a revert also starts in Spanish, Italian or Portuguese, and "Already marked with a dead link" also works in Spanish, Portuguese and Russian.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

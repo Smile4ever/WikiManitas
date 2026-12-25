@@ -210,7 +210,13 @@ pub fn even_spaces(t: &str) -> String {
         let lined_up = inside.len() * 3 > rows.len() * 2 && gaps.len() > 1;
         // From the name to the =. With another number of spaces in front, the = signs would no longer be lined up.
         let long = |a: usize, b: usize| t[a..b].chars().count();
-        let wide = inside.iter().map(|r| long(r.1, r.3 - 1)).max().unwrap_or(0);
+        // Where the name begins on its line. The | can be indented too.
+        let begins = |r: &(usize, usize, usize, usize, Option<usize>, usize)| {
+            let space = if lead { long(r.0, r.1) } else { 1 };
+            r.5.saturating_sub(long(r.0, r.3)) + space
+        };
+        let wide = inside.iter().map(|r| begins(r) + long(r.1, r.3 - 1));
+        let wide = wide.max().unwrap_or(0);
         if rows.is_empty() {
             continue;
         }
@@ -225,7 +231,7 @@ pub fn even_spaces(t: &str) -> String {
                 edits.push((
                     r.2,
                     r.3 - 1,
-                    " ".repeat(wide.saturating_sub(long(r.1, r.2)).max(1)),
+                    " ".repeat(wide.saturating_sub(begins(r) + long(r.1, r.2)).max(1)),
                 ));
             }
             if let Some(e) = r.4 {
@@ -259,6 +265,14 @@ pub fn is_disambiguation(t: &str) -> bool {
             "Desambiguação",
             "Ujednoznacznienie",
             "Неоднозначность",
+            "Förgrening",
+            "Disambiguasi",
+            "توضيح",
+            "Aimai",
+            "曖昧さ回避",
+            "人名の曖昧さ回避",
+            "消歧义",
+            "消歧義",
         ]
         .contains(&s.name.as_str())
     })
@@ -690,6 +704,9 @@ mod tests {
             even_spaces("{{A\n| a     = 1\n| lang  = 2\n|b      = 3\n}}"),
             "{{A\n| a      = 1\n| lang   = 2\n| b      = 3\n}}"
         );
+        // Lines that are indented differently.
+        let indented = "{{A\n |a     = 1\n  |lang = 2\n |bc    = 3\n |d     = 4\n}}";
+        assert_eq!(even_spaces(indented), indented);
         // A name that is longer than the column does not undo the column.
         assert_eq!(
             even_spaces("{{A\n| a    = 1\n| lang = 2\n| b    = \n| zeer lang = 3\n| c   = 4\n| de   = 5\n| f    = 6\n| g    = 7\n}}"),

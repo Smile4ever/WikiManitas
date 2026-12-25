@@ -295,12 +295,16 @@ fn corpus() {
     // WIKI=de or fr: the names and habits of that Wikipedia.
     let host = std::env::var("WIKI").map_or(String::new(), |w| format!("{w}.wikipedia.org"));
     let names = match host.get(..2) {
+        Some("en") | None => None,
         Some("de") => Some(rules::Spaces::new(&["Kategorie".into()], &["Datei".into()])),
         Some("fr") => Some(rules::Spaces::new(
             &["Catégorie".into()],
             &["Fichier".into()],
         )),
-        _ => None,
+        _ => Some(rules::Spaces::new(
+            &crate::customs::CATEGORIES.map(String::from),
+            &crate::customs::FILES.map(String::from),
+        )),
     };
     let _names = rules::Temporary::set(names.as_ref(), &host);
     let fits = |id: &str| {

@@ -104,6 +104,18 @@ fn unit(v: &Values) -> Option<String> {
     })
 }
 
+/// {{#tag:ref|text|name=x|group=y}} and {{refn|text}}.
+fn footnote(v: &Values) -> Option<String> {
+    let mut tag = String::from("<ref");
+    for (n, w) in ["name", "group"]
+        .iter()
+        .filter_map(|n| Some((n, v.named(&[n])?)))
+    {
+        tag += &format!(" {n}=\"{}\"", w.trim_matches('"'));
+    }
+    Some(format!("{tag}>{}</ref>", v.nr(1)?))
+}
+
 /// What the template shows. `None`: no template of this kind.
 pub fn shown(s: &Template, t: &str) -> Option<String> {
     let v = Values::new(s, t);
@@ -122,9 +134,23 @@ pub fn shown(s: &Template, t: &str) -> Option<String> {
         "s" | "s-" | "s2" | "s2-" | "s mini" | "s mini-" | "-s" | "-s-" | "-s2" | "-s2-" => {
             century(&name, &v)
         }
-        "unité" | "unité/2" => unit(&v),
+        "unité" | "unité/2" | "unidad" => unit(&v),
         "langx" => v.nr(2).map(String::from),
         "abréviation" | "abréviation discrète" | "refnec" => one(),
+        "esd" => Some(one().unwrap_or("&nbsp;".into())),
+        "nts" | "formatnum" => one(),
+        "n/a" => Some(one().unwrap_or("n.v.t.".into())),
+        "increase" => Some("▲".into()),
+        "decrease" => Some("▼".into()),
+        "nwrap" => Some(
+            v.nameless
+                .iter()
+                .filter(|x| !x.is_empty())
+                .copied()
+                .collect::<Vec<_>>()
+                .join("–"),
+        ),
+        "#tag:ref" => footnote(&v),
         "circa" | "c." | "ca." => Some(one().map_or("ca.".into(), |x| format!("ca. {x}"))),
         "as of" => one().map(|x| format!("as of {x}")),
         "numéro" | "n°" | "n°-" => Some(one().map_or("nr.".into(), |x| format!("nr. {x}"))),
@@ -137,6 +163,25 @@ pub fn shown(s: &Template, t: &str) -> Option<String> {
             Some(parts.join("-")).filter(|x| !x.is_empty())
         }
         "yes2" | "no2" | "écrit" => one(),
+        "..." => Some("[...]".into()),
+        // {{r|a|b}} uses the footnotes a and b.
+        "r" if !v.nameless.is_empty() => {
+            let use_of = |n: &&str| format!("<ref name=\"{n}\" />");
+            let all: Vec<String> = v
+                .nameless
+                .iter()
+                .filter(|n| !n.is_empty())
+                .map(use_of)
+                .collect();
+            Some(all.concat())
+        }
+        "siglo" => one().map(|x| format!("siglo {x}")),
+        // Birth and death at the start of an article: {{bd|1950年|5月3日|2000年|1月2日}}.
+        "bd" => {
+            let part = |n: usize| v.nr(n).unwrap_or("");
+            Some(format!("({}{}–{}{})", part(1), part(2), part(3), part(4)))
+        }
+        "生年月日と年齢" => Some(format!("{}年{}月{}日", v.nr(1)?, v.nr(2)?, v.nr(3)?)),
         "hnlms" => one().map(|x| format!("Zr.Ms. ''{x}''")),
         "ship" => Some(format!("{} ''{}''", v.nr(1)?, v.nr(2)?)),
         // {{18e|siècle}}
@@ -150,7 +195,9 @@ pub fn shown(s: &Template, t: &str) -> Option<String> {
         "\"" => one().map(quoted),
         // In English this is a source, in French a quotation.
         "citation" if v.named(&["title", "titre"]).is_none() => one().map(quoted),
-        "mul" | "in lang" if !v.nameless.is_empty() => Some(format!("({})", v.nameless.join(", "))),
+        "mul" | "in lang" | "w języku" if !v.nameless.is_empty() => {
+            Some(format!("({})", v.nameless.join(", ")))
+        }
         "hms" | "uss" => one().map(|x| format!("{} ''{x}''", name.to_uppercase())),
         x if LANGUAGES.contains(&x) && v.nameless.is_empty() => Some(format!("({x})")),
         x if x.starts_with("lang-") => one(),
@@ -161,15 +208,24 @@ pub fn shown(s: &Template, t: &str) -> Option<String> {
 /// The same for templates that could also exist on the Dutch Wikipedia: only for those that do not.
 pub fn instead(s: &Template, t: &str) -> Option<String> {
     let v = Values::new(s, t);
-    let page = v.named(&["p", "pp", "page", "pages"]);
+    let page = v.named(&["p", "pp", "page", "pages", "s"]);
     match s.name.to_lowercase().as_str() {
         "lien" => v
             .named(&["texte", "fr", "trad"])
             .or_else(|| v.nr(1))
             .map(String::from),
+        "нп3" | "нп5" | "iw" | "не переведено" | "не переведено 3" | "не переведено 5" => {
+            v.nr(2).or_else(|| v.nr(1)).map(String::from)
+        }
+        "flag" | "flagcountry" | "仮リンク" | "link-interwiki" | "le" => {
+            v.named(&["tekst"]).or_else(|| v.nr(1)).map(String::from)
+        }
+        // {{link-ja|title here|title there|text}}
+        x if x.starts_with("link-") => v.nr(3).or_else(|| v.nr(1)).map(String::from),
+        "tsl" | "link" => v.nr(3).or_else(|| v.nr(2)).map(String::from),
         "ill" | "interlanguage link" => v.named(&["lt"]).or_else(|| v.nr(1)).map(String::from),
-        "efn" | "note" => v.nr(1).map(|x| format!("<ref>{x}</ref>")),
-        x @ ("sfn" | "sfnp" | "harvsp" | "harvnb" | "harv") => {
+        "efn" | "note" | "refn" | "refnest" | "anmärkning" | "uwaga" => footnote(&v),
+        x @ ("sfn" | "sfnp" | "harvsp" | "harvnb" | "harv" | "odn") => {
             let who = v.nameless.join(" ");
             let text = page.map_or(who.clone(), |p| format!("{who}, p. {p}"));
             (!who.is_empty()).then(|| {
@@ -180,13 +236,15 @@ pub fn instead(s: &Template, t: &str) -> Option<String> {
                 }
             })
         }
-        "webarchive" | "webarchiv" => {
+        x @ ("webarchive" | "webarchiv" | "wayback") => {
             let url = v.named(&["url"])?;
-            let url = match v.named(&["wayback"]) {
+            let url = match v.named(&["wayback", if x == "wayback" { "date" } else { "" }]) {
                 Some(day) => format!("https://web.archive.org/web/{day}/{url}"),
                 None => url.into(),
             };
-            let text = v.named(&["title", "text"]).unwrap_or("archief");
+            let text = v
+                .named(&["title", "text", "título", "título"])
+                .unwrap_or("archief");
             Some(format!("[{url} {text}]"))
         }
         _ => None,
@@ -211,6 +269,7 @@ mod tests {
             ("{{unité|646.38|mètres}}", "646,38 mètres"),
             ("{{unité|5|km|2}}", "5 km²"),
             ("{{n°|06}}", "nr. 06"),
+            ("{{r|a|b}}", "<ref name=\"a\" /><ref name=\"b\" />"),
             ("{{citation|Heureux}}", "\"Heureux\""),
             ("{{mul|fr|en}}", "(fr, en)"),
             ("{{en}}", "(en)"),
@@ -226,6 +285,11 @@ mod tests {
         for (from, to) in [
             ("{{Lien|langue=ca|trad=Agència|fr=Agence}}", "Agence"),
             ("{{efn|1=See [[X]]}}", "<ref>See [[X]]</ref>"),
+            (
+                "{{refn|group=n|name=a|T}}",
+                "<ref name=\"a\" group=\"n\">T</ref>",
+            ),
+            ("{{link-ja|但馬御火浦|但馬}}", "但馬御火浦"),
             (
                 "{{sfn|Laforet|2014|p=235}}",
                 "<ref>Laforet 2014, p. 235</ref>",

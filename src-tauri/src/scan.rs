@@ -150,7 +150,7 @@ fn no_bots(t: &str) -> bool {
 pub fn in_use(t: &str) -> Option<String> {
     static BUSY: LazyLock<Regex> = LazyLock::new(|| {
         re(
-            r"(?i)\{\{\s*(mee[ _]?bezig|in[ _]?use|in[ _]bearbeitung|en[ _]travaux|en[ _]cours)\s*(?:\||\}\})",
+            r"(?i)\{\{\s*(mee[ _]?bezig|in[ _]?use|in[ _]bearbeitung|en[ _]travaux|en[ _]cours|en[ _]desarrollo|em[ _]edição|редактирую|工事中)\s*(?:\||\}\})",
         )
     });
     BUSY.captures(t).map(|c| format!("{{{{{}}}}}", &c[1]))

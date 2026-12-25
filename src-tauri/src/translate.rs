@@ -36,15 +36,24 @@ lazy!(
 lazy!(NUMBER, r"\d+(?:[.,\u{a0}\u{202f} ]\d{3})*(?:[.,]\d+)?");
 lazy!(
     CATEGORY,
-    r"(?i)\[\[\s*(?:category|kategorie|catégorie|categorie|categoría|categoria)\s*:\s*([^\]|\n]+)(?:\|[^\]\n]*)?\]\][ \t]*\n?"
+    &format!(
+        r"(?i)\[\[\s*(?:{})\s*:\s*([^\]|\n]+)(?:\|[^\]\n]*)?\]\][ \t]*\n?",
+        crate::customs::CATEGORIES.join("|")
+    )
 );
 lazy!(
     FILES,
-    r"(?i)\[\[\s*(?:file|image|datei|bild|fichier|archivo|immagine|ficheiro|imagem|imagen|bestand|afbeelding)\s*:\s*([^\[\]|\n]+)"
+    &format!(
+        r"(?i)\[\[\s*(?:{})\s*:\s*([^\[\]|\n]+)",
+        crate::customs::FILES.join("|")
+    )
 );
 lazy!(
     FILE,
-    r"(?i)^\s*(?:file|image|datei|bild|fichier|archivo|immagine|ficheiro|imagem|imagen|bestand|afbeelding)\s*:\s*(.+)$"
+    &format!(
+        r"(?i)^\s*(?:{})\s*:\s*(.+)$",
+        crate::customs::FILES.join("|")
+    )
 );
 
 /// Names taken from the source text, to look them up on nlwiki in one go.
@@ -131,7 +140,7 @@ fn cite_with(s: &templates::Template, t: &str) -> Option<&'static str> {
             "Citeer web"
         });
     }
-    cite(&s.name)
+    cite(&s.name).or_else(|| crate::sources::template(&s.name, has).and_then(cite))
 }
 fn cite(name: &str) -> Option<&'static str> {
     Some(match name.to_lowercase().as_str() {
@@ -188,7 +197,7 @@ fn param(kind: &str, p: &str) -> Option<&'static str> {
     })
 }
 
-const MONTHS: [[&str; 12]; 7] = [
+const MONTHS: [[&str; 12]; 12] = [
     [
         "january",
         "february",
@@ -287,6 +296,76 @@ const MONTHS: [[&str; 12]; 7] = [
         "novembro",
         "dezembro",
     ],
+    [
+        "stycznia",
+        "lutego",
+        "marca",
+        "kwietnia",
+        "maja",
+        "czerwca",
+        "lipca",
+        "sierpnia",
+        "września",
+        "października",
+        "listopada",
+        "grudnia",
+    ],
+    [
+        "januari",
+        "februari",
+        "mars",
+        "april",
+        "maj",
+        "juni",
+        "juli",
+        "augusti",
+        "september",
+        "oktober",
+        "november",
+        "december",
+    ],
+    [
+        "января",
+        "февраля",
+        "марта",
+        "апреля",
+        "мая",
+        "июня",
+        "июля",
+        "августа",
+        "сентября",
+        "октября",
+        "ноября",
+        "декабря",
+    ],
+    [
+        "januari",
+        "februari",
+        "maret",
+        "april",
+        "mei",
+        "juni",
+        "juli",
+        "agustus",
+        "september",
+        "oktober",
+        "november",
+        "desember",
+    ],
+    [
+        "يناير",
+        "فبراير",
+        "مارس",
+        "أبريل",
+        "مايو",
+        "يونيو",
+        "يوليو",
+        "أغسطس",
+        "سبتمبر",
+        "أكتوبر",
+        "نوفمبر",
+        "ديسمبر",
+    ],
 ];
 /// The number of a month, also shortened.
 pub(crate) fn month(s: &str) -> Option<u32> {
@@ -302,7 +381,12 @@ pub(crate) fn month(s: &str) -> Option<u32> {
 }
 /// Full dates become YYYY-MM-DD, as nlwiki asks in citation templates. A year or month stays.
 pub fn iso(w: &str) -> String {
+    lazy!(ASIAN, r"^(\d{4})年(\d{1,2})月(\d{1,2})日$");
     let w = w.trim();
+    if let Some(c) = ASIAN.captures(w) {
+        return iso(&format!("{}.{}.{}", &c[3], &c[2], &c[1]));
+    }
+    let w = w.trim_end_matches(" г.").trim_end_matches(" года");
     let parts: Vec<&str> = w
         .split([' ', ',', '.'])
         .filter(|x| !x.is_empty() && *x != "de")
@@ -316,7 +400,16 @@ pub fn iso(w: &str) -> String {
             n(a).unwrap_or(0),
         )),
         [a, b, j] => month(b)
-            .and_then(|m| Some((j.parse().ok()?, m, a.trim_end_matches("er").parse().ok()?)))
+            .and_then(|m| {
+                Some((
+                    j.parse().ok()?,
+                    m,
+                    a.trim_end_matches("er")
+                        .trim_end_matches(['º', '°'])
+                        .parse()
+                        .ok()?,
+                ))
+            })
             .or_else(|| month(a).and_then(|m| Some((j.parse().ok()?, m, b.parse().ok()?)))),
         _ => None,
     };
@@ -340,7 +433,7 @@ fn german_source(s: &templates::Template, t: &str) -> (bool, bool) {
     let book = given("isbn") || given("verlag") || given("auflage");
     (within && !book, within && book)
 }
-/// French sources can have the day, month and year apart.
+/// French, Italian and Russian sources can have the day, month and year apart.
 fn date_in_parts(s: &templates::Template, t: &str) -> Option<String> {
     let part = |name: &str| {
         s.params
@@ -349,8 +442,12 @@ fn date_in_parts(s: &templates::Template, t: &str) -> Option<String> {
             .filter_map(|p| Some(t[p.after_is?..p.end].trim()))
             .find(|w| !w.is_empty())
     };
-    let (m, y) = (part("mois")?, part("année")?);
-    let Some(d) = part("jour") else {
+    let any = |names: &[&str]| names.iter().find_map(|n| part(n));
+    let (m, y) = (
+        any(&["mois", "mes", "mese", "mês", "месяц"])?,
+        any(&["année", "año", "anno", "ano", "год"])?,
+    );
+    let Some(d) = any(&["jour", "día", "giorno", "dia", "день", "число"]) else {
         return m.parse::<u32>().is_err().then(|| format!("{m} {y}"));
     };
     Some(match m.parse::<u32>() {
@@ -364,9 +461,7 @@ fn quote(s: &templates::Template, t: &str, kind: &str, language: &str) -> String
     let kind = if article { "Citeer tijdschrift" } else { kind };
     let mut out: Vec<(&str, String)> = vec![];
     let mut co: std::collections::BTreeMap<u32, (String, String)> = Default::default();
-    // English templates call an address with an archive dead unless they say otherwise; German and French ones the other way round.
-    let english = s.name.to_lowercase().starts_with("cite");
-    let mut dead = (!english).then_some("nee");
+    let mut dead = crate::sources::alive_by_default(&s.name).then_some("nee");
     if let Some(d) = date_in_parts(s, t) {
         out.push(("datum", d));
     }
@@ -377,15 +472,18 @@ fn quote(s: &templates::Template, t: &str, kind: &str, language: &str) -> String
             continue;
         }
         let name = p.name.to_lowercase();
-        if name == "url-status" {
-            dead = Some(if w == "live" { "nee" } else { "ja" });
-            continue;
-        }
-        if ["offline", "brisé le"].contains(&name.as_str()) {
-            dead = Some("ja");
+        if let Some(d) = crate::sources::is_dead(&name, w) {
+            dead = Some(if d { "ja" } else { "nee" });
             continue;
         }
         let (stem, nr) = name.split_at(name.trim_end_matches(|c: char| c.is_ascii_digit()).len());
+        // "nombre2" is "first2", and "nome1" is "first".
+        let stem = crate::sources::parameter(stem, kind == "Citeer boek");
+        let name = if ["", "1"].contains(&nr) {
+            stem.to_string()
+        } else {
+            name.clone()
+        };
         if let (Ok(nr @ 2..), "last" | "first" | "author" | "nom" | "prénom" | "auteur") =
             (nr.parse::<u32>(), stem)
         {
@@ -478,9 +576,8 @@ fn measure(values: &[&str]) -> Option<String> {
 /// A footnote cannot contain another one: what is inside comes between brackets.
 /// `before` is the text in front of it, which can have an open footnote itself.
 fn one_footnote(before: &str, text: String) -> String {
-    let Some(inside) = text
-        .strip_prefix("<ref>")
-        .and_then(|x| x.strip_suffix("</ref>"))
+    let whole = text.strip_suffix("</ref>").and_then(|x| x.split_once('>'));
+    let Some((tag, inside)) = whole.filter(|x| x.0.starts_with("<ref") && !x.0.ends_with('/'))
     else {
         return text;
     };
@@ -501,7 +598,7 @@ fn one_footnote(before: &str, text: String) -> String {
     if open {
         inside.into_owned()
     } else {
-        format!("<ref>{inside}</ref>")
+        format!("{tag}>{inside}</ref>")
     }
 }
 /// Converts templates, from the outside in. What nlwiki does not have becomes a visible comment.
@@ -535,7 +632,7 @@ fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String
             if text.starts_with("{{") {
                 text
             } else {
-                convert_templates(&text, k, language, v)
+                one_footnote(&t[..s.begin], convert_templates(&text, k, language, v))
             }
         } else if SORT.is_match(&s.name) {
             format!(
@@ -551,13 +648,13 @@ fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String
                 ("convert" | "cvt", [_, _, ..]) if measure(&unnamed).is_some() => {
                     measure(&unnamed).unwrap_or_default()
                 }
-                ("reflist" | "references" | "références" | "references-small", _) => {
+                (list, _)
+                    if crate::customs::FOOTNOTE_LIST.contains(&list) && list != "appendix" =>
+                {
                     // The footnotes themselves can be in the list.
                     let own = s.params.iter().find_map(|p| {
-                        let text = &t[p.after_is?..p.end];
-                        (["refs", "références"].contains(&p.name.to_lowercase().as_str())
-                            && text.contains("<ref"))
-                        .then_some(text)
+                        let text = &t[p.after_is.unwrap_or(p.begin)..p.end];
+                        text.contains("<ref").then_some(text)
                     });
                     own.map_or("{{References}}".into(), |x| {
                         let inside = convert_templates(x.trim(), k, language, v);
@@ -679,10 +776,27 @@ fn options(s: &str) -> String {
     let english = |part: &str| -> Option<String> {
         let c = LINE.captures(part)?;
         let word = match (&c[1], c.get(2).is_some()) {
-            ("miniatur" | "vignette" | "miniatura" | "miniaturadeimagen" | "min", false) => "thumb",
-            ("rechts" | "droite" | "derecha" | "dcha" | "destra" | "direita", false) => "right",
-            ("links" | "gauche" | "izquierda" | "izq" | "sinistra" | "esquerda", false) => "left",
-            ("zentriert" | "centré" | "centrado" | "centro", false) => "center",
+            (
+                "miniatur" | "vignette" | "miniatura" | "miniaturadeimagen" | "miniaturadaimagem"
+                | "min" | "mały" | "miniatyr" | "мини" | "jmpl" | "サムネイル" | "تصغير" | "缩略图"
+                | "縮圖",
+                false,
+            ) => "thumb",
+            (
+                "rechts" | "droite" | "derecha" | "dcha" | "destra" | "direita" | "prawo" | "höger"
+                | "справа" | "ka" | "kanan" | "右" | "يمين",
+                false,
+            ) => "right",
+            (
+                "links" | "gauche" | "izquierda" | "izq" | "sinistra" | "esquerda" | "lewo"
+                | "vänster" | "слева" | "ki" | "kiri" | "左" | "يسار",
+                false,
+            ) => "left",
+            (
+                "zentriert" | "centré" | "centrado" | "centro" | "centruj" | "centrerad" | "центр"
+                | "pus" | "مركز",
+                false,
+            ) => "center",
             ("ohne" | "néant" | "ninguna" | "nessuno" | "nenhum", false) => "none",
             ("gerahmt" | "encadré" | "cadre" | "enmarcado" | "enmarcada" | "riquadrato", false) => {
                 "frame"
@@ -694,7 +808,7 @@ fn options(s: &str) -> String {
             ("rand" | "bordure" | "borde" | "bordo" | "borda", false) => "border",
             ("hochkant" | "redresse" | "verticale", _) => "upright",
             ("alternativtext" | "alternative", true) => "alt",
-            ("verweis" | "lien" | "enlace", true) => "link",
+            ("verweis" | "lien" | "enlace" | "وصلة", true) => "link",
             _ => return None,
         };
         Some(
@@ -713,7 +827,10 @@ fn galleries(t: &str) -> String {
     lazy!(GALLERY, r"(?is)<gallery\b[^>]*>.*?</gallery\s*>");
     lazy!(
         LINE,
-        r"(?im)^([ \t]*)(?:file|image|datei|bild|fichier|archivo|immagine|ficheiro|imagem|imagen|afbeelding)[ \t]*:[ \t]*"
+        &format!(
+            r"(?im)^([ \t]*)(?:{})[ \t]*:[ \t]*",
+            crate::customs::FILES.join("|")
+        )
     );
     GALLERY
         .replace_all(t, |c: &regex::Captures| {
@@ -1612,6 +1729,24 @@ mod tests {
             c("{{Citation|title=T|journal=J}}"),
             "{{Citeer tijdschrift |titel=T |tijdschrift=J |taal=en}}"
         );
+    }
+    #[test]
+    fn sources_of_other_wikis() {
+        for (l, from, to) in [
+            ("es", "{{Cita web|url=http://a.be|título=T|apellido1=P|nombre1=J|apellido2=Q|nombre2=K|fecha=3 de mayo de 2009|urlarchivo=http://b.be|deadurl=no}}",
+             "{{Citeer web |url=http://a.be |titel=T |achternaam=P |voornaam=J |datum=2009-05-03 |archiefurl=http://b.be |medeauteurs=K Q |taal=es |dodeurl=nee}}"),
+            ("it", "{{Cita web|url=http://a.be|titolo=T|accesso=1º maggio 2009|giorno=2|mese=marzo|anno=2008}}",
+             "{{Citeer web |datum=2008-03-02 |url=http://a.be |titel=T |bezochtdatum=2009-05-01 |taal=it}}"),
+            ("pl", "{{Cytuj|autor=A|tytuł=T|czasopismo=C|s=4|data=2009-05-03}}",
+             "{{Citeer tijdschrift |auteur=A |titel=T |tijdschrift=C |pp=4 |datum=2009-05-03 |taal=pl}}"),
+            ("ru", "{{книга|автор=А|заглавие=Т|издание=2-е|год=2009|ISBN=1}}",
+             "{{Citeer boek |auteur=А |titel=Т |editie=2-е |datum=2009 |isbn=1 |taal=ru}}"),
+            ("ja", "{{Cite web|title=T|date=2009年5月3日}}", "{{Citeer web |titel=T |datum=2009-05-03 |taal=ja}}"),
+            ("ru", "[[Файл:Ok.jpg|мини|слева|X]]", "[[Bestand:Ok.jpg|thumb|left|X]]"),
+            ("pl", "{{Przypisy|<ref name=\"a\">X</ref>}}", "<references>\n<ref name=\"a\">X</ref>\n</references>"),
+        ] {
+            assert_eq!(convert(from, &map(), l).0, to);
+        }
     }
     #[test]
     fn footnotes_in_the_list() {

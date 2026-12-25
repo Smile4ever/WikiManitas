@@ -479,7 +479,7 @@ pub fn order(t: &str, cat: &Regex) -> String {
 }
 fn in_order(t: &str, cat: &Regex) -> String {
     lazy!(COMMENT, r"<!--[^\n]*?-->");
-    // The English Wikipedia wants these under the categories.
+    // Some Wikipedias want these under the categories. Elsewhere they stay on the side where they are.
     lazy!(STUB, r"^\{\{[^{}|]*\b[Ss]tub\}\}$");
     let low = t.to_lowercase();
     if ["<noinclude", "<includeonly", "<onlyinclude"]
@@ -497,6 +497,7 @@ fn in_order(t: &str, cat: &Regex) -> String {
     let (mut body, mut sort, mut cats, mut wikis, mut pos) =
         (String::new(), vec![], vec![], vec![], 0);
     let (mut kinds, mut moved, mut stubs) = (vec![], false, vec![]);
+    let stubs_below = crate::customs::stubs_below(&crate::rules::host());
     for line in t.split_inclusive('\n') {
         let (from, one) = (pos, line.trim());
         pos += line.len();
@@ -521,7 +522,7 @@ fn in_order(t: &str, cat: &Regex) -> String {
         } else if INTERWIKI.is_match(bare) {
             wikis.push(one);
             4
-        } else if STUB.is_match(bare) {
+        } else if STUB.is_match(bare) && (stubs_below || kinds.contains(&2)) {
             stubs.push(one);
             3
         } else {

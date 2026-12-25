@@ -6,7 +6,7 @@
   import TitleInput from './TitleInput.svelte';
   // Suggests pages for someone who has no titles at hand, and adds them to `text`, one per line.
   let { wiki = '', text = $bindable(''), deadLinks = false, category = true } = $props();
-  const DEAD = { 'nl.wikipedia.org': nl('Template:Dode link'), 'en.wikipedia.org': nl('Template:Dead link'), 'de.wikipedia.org': nl('Template:Toter Link'), 'fr.wikipedia.org': nl('Template:Lien brisé') };
+  const DEAD = { 'nl.wikipedia.org': nl('Template:Dode link'), 'en.wikipedia.org': nl('Template:Dead link'), 'de.wikipedia.org': nl('Template:Toter Link'), 'fr.wikipedia.org': nl('Template:Lien brisé'), 'es.wikipedia.org': nl('Template:Enlace roto'), 'pt.wikipedia.org': nl('Template:Ligação inativa'), 'ru.wikipedia.org': nl('Template:Недоступная ссылка') };
   const host = untrack(() => wiki || (URL.canParse(shared.inst?.api_url ?? '') ? new URL(shared.inst.api_url).host : ''));
   // Kind, name, label of the text field, example, and whether to draw at random from what is found.
   const WAYS = untrack(() => [
