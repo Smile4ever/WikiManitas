@@ -70,7 +70,7 @@
 
 **SPARQL.** De taal voor zoekvragen op Wikidata.
 
-**Standaardwiki.** De wiki waarop nieuwe tabbladen beginnen, normaal de Nederlandstalige Wikipedia.
+**Standaardwiki.** De wiki waarop nieuwe tabbladen beginnen, in het begin de Nederlandstalige Wikipedia. Je kiest die bij Instellingen.
 
 **Subregel.** Een regel die alleen werkt op wat de regel erboven vond.
 

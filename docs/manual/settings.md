@@ -15,6 +15,7 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 
 | Setting | Explanation | Default |
 |---|---|---|
+| "Default wiki" | the wiki on which every new tab starts | nl.wikipedia.org |
 | "App language" | fifteen languages, or "System language" | system |
 | "Single letters as shortcuts (G approves, A rejects)" | turn this off if you hit keys by accident | on |
 | "Colours in wikitext" | colour for templates, links and footnotes | on |
@@ -85,7 +86,7 @@ Leave this alone unless you know why you are changing it.
 
 | Setting | Explanation |
 |---|---|
-| "API address" | determines your default wiki. Must start with `https` |
+| "API address" | the address of your default wiki. Choosing one under "General" fills it in. Must start with `https` |
 | "Client ID for logging in through the browser (OAuth)" | for your own OAuth app |
 | "Address of the risk service (Lift Wing)" | where the score for vandalism comes from |
 | "Address of the Wikidata query service" | for queries on Wikidata |

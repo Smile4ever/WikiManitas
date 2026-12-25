@@ -91,12 +91,12 @@ javascript:location.href='wikimanitas://open?url='+encodeURIComponent(location.h
 Click that bookmark on a wiki page. The first time, your browser asks whether it may open WikiManitas. The page opens in a new tab of the app, or in the tab where it is open already. If the app is closed, it starts.
 
 - It only opens the page. Nothing is saved until you do that yourself.
-- The wiki must be in your [list of wikis](#other-wikis). An item of Wikidata always opens, in the [item editor](wikidata.md#opening-a-whole-item).
+- A Wikimedia wiki that is not in your [list of wikis](#other-wikis) yet is added to it. An item of Wikidata always opens, in the [item editor](wikidata.md#opening-a-whole-item).
 - You need the installer for Windows, the app for macOS, or the `.deb` or `.rpm` for Linux. The browser does not find the AppImage, and this does not work on Android.
 
 ## Other wikis
 
-Every new tab starts on your default wiki. That is the wiki of the API address in the settings, normally nl.wikipedia.org, the Dutch Wikipedia.
+Every new tab starts on your default wiki. You choose it in "Settings", under "General". At first it is nl.wikipedia.org, the Dutch Wikipedia. When you choose another one, the tabs that are open stay on their own wiki.
 
 1. On the start screen, at "Wiki for this tab", choose another wiki or "Add another wiki".
 2. At "Language code or address", enter a code such as `fr`, or an address such as `commons.wikimedia.org`.
@@ -104,11 +104,9 @@ Every new tab starts on your default wiki. That is the wiki of the API address i
 
 Only Wikimedia wikis are accepted. The tab gets a mark, and the top right corner shows which wiki you publish on. The wiki belongs to the task or page itself and does not change afterwards. If you paste an address from a different wiki, the app refuses it.
 
-| Works on every wiki | Only on the default wiki |
-|---|---|
-| bot edits, fighting vandalism, single pages, template help, Wikidata values in the editor, IABot | new article, translating, assessing articles, adding labels on Wikidata, outdated sentences, repairing dead links yourself, corrections for Dutch text |
+Every part of the app works on every wiki, in the language of that wiki and with its templates. The app knows the customs of the big Wikipedias best: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On other wikis it leaves out what it is not sure of, such as a correction that may not be wanted there.
 
-Also:
+Good to know:
 
 - **Approval for a bot counts per wiki.** Bot edits on another wiki are only saved once you tick "My bot is approved here" in "Settings", under "Publish".
 - **Summaries** that the app makes are in the language of the wiki: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On a wiki in another language they are in English. You can always change them. When you revert vandalism, the app uses the standard text of that wiki.

@@ -159,7 +159,6 @@ You cannot revert this edit here. Do it on Wikidata itself.
 Wikidata did not confirm the revert. Check the history of the item.
 {0}: the revert failed, perhaps because of later edits. {1}
 Dates before 1583 are better added on Wikidata itself, with the right calendar.
-This number is unreadable. Write for example 265.086 or 12,5.
 Choose an item from the list.
 This property needs a unit. Add it on Wikidata itself.
 This is not a web address.
@@ -609,3 +608,6 @@ Cannot read the file: {0}
 Extensions only work on a computer.
 This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.
 Wikipedia refused the edit: {0}
+Words in a Wiktionary do not have items on Wikidata.
+This is a dump of {0}. Choose one of {1}.
+{0} pages read, {1} found, {2}%

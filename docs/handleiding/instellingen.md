@@ -15,6 +15,7 @@ Open ze met de knop rechtsboven, of zoek er een met Ctrl+P. Links kies je een gr
 
 | Instelling | Uitleg | Standaard |
 |---|---|---|
+| "Standaardwiki" | de wiki waarop elk nieuw tabblad begint | nl.wikipedia.org |
 | "Taal van de app" | vijftien talen, of "Taal van het systeem" | systeem |
 | "Losse letters als sneltoets (G keurt goed, A keurt af)" | zet dit uit als je per ongeluk toetsen raakt | aan |
 | "Kleuren in wikitekst" | kleur voor sjablonen, links en voetnoten | aan |
@@ -85,7 +86,7 @@ Laat dit met rust, tenzij je weet waarom je het verandert.
 
 | Instelling | Uitleg |
 |---|---|
-| "API-adres" | bepaalt je standaardwiki. Moet met `https` beginnen |
+| "API-adres" | het adres van je standaardwiki. Kies je er een onder "Algemeen", dan wordt dit ingevuld. Moet met `https` beginnen |
 | "Client-ID om je aan te melden via de browser (OAuth)" | voor je eigen OAuth-app |
 | "Adres van de risicodienst (Lift Wing)" | waar de score bij vandalisme vandaan komt |
 | "Adres van de zoekdienst van Wikidata" | voor zoekvragen op Wikidata |
