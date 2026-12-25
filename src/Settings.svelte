@@ -13,11 +13,15 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Accounts from './Accounts.svelte';
   import Confirm from './Confirm.svelte';
+  import Customs from './Customs.svelte';
+  import Wording from './Wording.svelte';
+  import Report from './Report.svelte';
   import ExtensionSettings from './ExtensionSettings.svelte';
   import Fold from './Fold.svelte';
   import { keyOf } from './models.js';
   import UpdateNotice from './UpdateNotice.svelte';
   import AiChoice from './AiChoice.svelte';
+  import { languageOf } from './wiki.js';
   import { shared, checkUpdate, isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
@@ -142,9 +146,13 @@
           <fieldset>
             <legend>Other wikis</legend>
             <p class="muted">Your accounts work on all Wikimedia wikis. Bot approval is per wiki: request it there first.</p>
-            {#each i.wikis.filter((w) => !URL.canParse(i.api_url) || w.host !== new URL(i.api_url).hostname) as w (w.host)}<p class="wiki"><strong>{w.host}</strong><label class="checkrow"><input type="checkbox" bind:checked={w.bot} aria-label="Bot is approved on {w.host}" /> My bot is approved here</label><button type="button" class="link" onclick={() => (i.wikis = i.wikis.filter((x) => x !== w))}>Remove</button></p>{/each}
+            {#each i.wikis.filter((w) => !URL.canParse(i.api_url) || w.host !== new URL(i.api_url).hostname) as w (w.host)}<p class="wiki"><strong>{w.host}</strong><label class="checkrow"><input type="checkbox" bind:checked={w.bot} aria-label="Bot is approved on {w.host}" /> My bot is approved here</label><button type="button" class="link" onclick={() => (i.wikis = i.wikis.filter((x) => x !== w))}>Remove</button></p>{#if view.section === 'publish' && inst.wikis.some((x) => x.host === w.host)}<p><Customs wiki={w.host} /></p>{/if}{/each}
           </fieldset>
         {/if}
+        <fieldset>
+          <legend>Edit summaries</legend>
+          {#if view.section === 'publish'}<Wording />{/if}
+        </fieldset>
       </div>
       <div data-section="sentences" hidden={view.section !== 'sentences'}>
         <fieldset>
@@ -155,7 +163,7 @@
             <label>Maximum number of articles<input type="number" min="1" max="50000" bind:value={i.max_articles} required /></label>
           </div>
           <label>Signal words, one per line<textarea rows="6" bind:value={words}></textarea></label>
-          <p class="muted">The app always finds sentences such as "zal in 2009" and "anno 2010".</p>
+          {#if languageOf('') === 'nl'}<p class="muted">The app always finds sentences such as "zal in 2009" and "anno 2010".</p>{/if}
         </fieldset>
       </div>
       <div data-section="ai" hidden={view.section !== 'ai'}>
@@ -258,6 +266,11 @@
             <p class="muted">Only a version that is signed by the makers of WikiManitas is installed. Your tasks and drafts stay.</p>{/if}
           <button type="button" disabled={busy} onclick={() => call(async () => { await checkUpdate(true); return shared.update.version ? `Version ${shared.update.version} is available.` : 'You have the newest version.'; })}>Check now</button>
           <UpdateNotice />
+        </fieldset>
+        <fieldset>
+          <legend>Does something not work?</legend>
+          <p class="muted">Opens a report on GitHub in your browser, with the version of the app filled in. You need an account on GitHub. The report is public; nothing is sent before you send it there.</p>
+          <Report link={false} />
         </fieldset>
       </div>
     </div>

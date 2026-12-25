@@ -1,5 +1,5 @@
 //! The edit summary, and warnings about a result.
-use super::{at, Task, Title};
+use super::{at, phrases::translate, Task, Title};
 
 pub fn short(s: &str, max: usize) -> String {
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -75,111 +75,14 @@ pub fn notes(old: &str, updated: &str) -> Vec<String> {
     v
 }
 
-/// What the app itself puts in a summary, in English for other wikis. Your own descriptions stay as they are.
-pub(super) fn english(a: &str) -> String {
-    // "… (3×)"
-    if let Some((what, times)) = a.rsplit_once(" (").filter(|x| {
-        x.1.strip_suffix("×)")
-            .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-    }) {
-        return format!("{} ({times}", english(what));
-    }
-    for (nl, en) in [
-        ("externe links hersteld", "fixed external links"),
-        ("spatie voor voetnoot weg", "removed space before footnote"),
-        ("dubbele categorie weg", "removed duplicate category"),
-        (
-            "dubbele voetnoten samengevoegd",
-            "merged duplicate references",
-        ),
-        ("webadressen hersteld", "repaired web addresses"),
-        ("HTML-opmaak als wikitekst", "HTML to wikitext"),
-        ("tekencodes vervangen", "replaced character codes"),
-        ("links leesbaar gemaakt", "readable links"),
-        ("regeleinden hersteld", "fixed line breaks"),
-        ("links vereenvoudigd", "simplified links"),
-        ("opmaak kopjes", "heading spacing"),
-        ("whitespace", "whitespace"),
-        ("witruimte aangepast", "whitespace"),
-        ("tekst aangepast", "changed text"),
-        ("spaties in sjablonen", "spaces in templates"),
-        (
-            "archieflink voor 1 dode link",
-            "archive link for 1 dead link",
-        ),
-        ("bewerkt met een script", "edited with a script"),
-        ("voetnotenlijst toegevoegd", "added list of footnotes"),
-        ("wikisyntaxis hersteld", "repaired wiki syntax"),
-        ("link naar zichzelf weg", "removed link to itself"),
-        ("titel vet", "title in bold"),
-        ("voetnoten na leesteken", "footnotes after punctuation"),
-        ("bronsjablonen hersteld", "repaired citation templates"),
-        ("gradentekens", "degree signs"),
-        ("externe links als lijst", "external links as a list"),
-        ("liggende streepjes", "en dashes"),
-        ("harde spaties", "non-breaking spaces"),
-        ("Engelse datums", "date format"),
-        ("opmaak categorieën", "category layout"),
-        ("categorieën onderaan", "categories at the end"),
-        ("tekst vooraan toegevoegd", "added text at the top"),
-        ("tekst achteraan toegevoegd", "added text at the end"),
-        ("tekst aangepast", "text changed"),
-    ] {
-        if a == nl {
-            return en.into();
-        }
-    }
-    let heading = a.split(' ').next().unwrap_or(a);
-    let rest = |r: &str| {
-        [
-            (" verwijderd", " removed"),
-            (" gesubstitueerd", " substituted"),
-            (" in commentaar gezet", " commented out"),
-            (" toegevoegd", " added"),
-            (" aangevuld", " completed"),
-        ]
-        .iter()
-        .find_map(|(n, e)| r.strip_suffix(n).map(|x| format!("{x}{e}")))
-        .unwrap_or_else(|| r.into())
-    };
-    let r = a.strip_prefix(heading).unwrap_or("").trim_start();
-    match heading {
-        "sjabloon" => format!("template {}", rest(r)),
-        "categorie" => format!("category {}", rest(r)),
-        "bestand" => format!("file {}", rest(r)),
-        "spelling:" => a.into(),
-        "links" if a.starts_with("links naar ") => a
-            .strip_prefix("links naar ")
-            .and_then(|x| x.strip_suffix(" verwijderd"))
-            .map_or_else(|| a.into(), |x| format!("removed links to {x}")),
-        "archieflinks" => a
-            .replacen("archieflinks voor", "archive links for", 1)
-            .replacen("dode links", "dead links", 1),
-        // What a rule took away or added: 'x' verwijderd
-        _ if a.starts_with('\'')
-            && (a.ends_with("' verwijderd") || a.ends_with("' toegevoegd")) =>
-        {
-            rest(a)
-        }
-        _ => a
-            .strip_suffix(" ingevuld")
-            .filter(|x| x.contains(": "))
-            .map(|x| format!("{x} filled in"))
-            .unwrap_or_else(|| if a.contains(": ") { rest(a) } else { a.into() }),
-    }
-}
-
-pub fn summary(t: &Task, title: &str, actions: &[String], other: bool) -> String {
+/// The summary of a task on a page. `language` is that of the wiki: the app's own descriptions follow it.
+pub fn summary(t: &Task, title: &str, actions: &[String], language: &str) -> String {
     at(&t.host);
-    let list = if other {
-        actions
-            .iter()
-            .map(|a| english(a))
-            .collect::<Vec<_>>()
-            .join("; ")
-    } else {
-        actions.join("; ")
-    };
+    let list = actions
+        .iter()
+        .map(|a| translate(a, language))
+        .collect::<Vec<_>>()
+        .join("; ");
     let base = if t.summary.trim().is_empty() {
         "%%actions%%".to_string()
     } else {

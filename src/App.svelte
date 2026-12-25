@@ -27,7 +27,9 @@
   import { fileIn, linkUnder } from './linkat.js';
   import { digit } from './shared.svelte.js';
   import { tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short, homeMoved } from './tabs.svelte.js';
-  import { hostOf } from './wiki.js';
+  import { hostOf, languageOf } from './wiki.js';
+  import { useWording } from './phrases.js';
+  import Report from './Report.svelte';
   import { PHONE } from './phone.js';
 
   const tab = $derived(active());
@@ -61,6 +63,15 @@
   // Every failed save can be the stop switch.
   $effect(() => { shared.text; shared.failed.length; look(); });
   async function clear() { try { await invoke('stopswitch_reset'); say('Saving works again.'); } catch (e) { say(e, true); } await look(); }
+  // The app learns the customs of a wiki that is not built in, once. If that fails it tries again next time.
+  const learned = new Set();
+  $effect(() => {
+    const wiki = tab?.wiki ?? '';
+    if (!tabs.ready || !shared.inst?.welcomed || learned.has(wiki)) return;
+    learned.add(wiki);
+    invoke('habits', { wiki, again: false }).catch(() => learned.delete(wiki));
+    invoke('wording', { wiki }).then((w) => useWording(languageOf(wiki), w), () => {});
+  });
   let help = $state(false);
   // What is open under the header: 'account' or 'mode'.
   let panel = $state('');
@@ -301,6 +312,7 @@
   {/if}
   <!-- Only messages: progress changes too often to read out. -->
   <span role="status" class={shared.error && !shared.busy ? 'error' : ''}>{shared.busy ? '' : shared.text}</span>
+  {#if shared.error && !shared.busy && shared.text}<Report text={shared.text} />{/if}
   {#if shared.saving}<span class="muted">{shared.saving} still to save</span>{/if}
 </div>
 
@@ -309,12 +321,14 @@
     <strong>Not saved: {shared.failed.length}</strong>
     <ul>{#each shared.failed as x (x.id)}<li>{tm(x.text)}</li>{/each}</ul>
     <button onclick={() => (shared.failed = [])}>Close</button>
+    <Report text={shared.failed.map((x) => tm(x.text)).join('\n')} />
   </div>
 {/if}
 {#if trouble}
   <div class="failed" class:fatal={trouble.fatal} role="alert">
     <span>{tm(trouble.text)}</span>
     {#if !trouble.fatal}<button onclick={() => { trouble = null; sessionStorage.setItem('trouble', '1'); }}>Close</button>{/if}
+    <Report text={tm(trouble.text)} />
   </div>
 {/if}
 {#if help}<Shortcuts letters={shared.inst?.letters ?? true} />{/if}

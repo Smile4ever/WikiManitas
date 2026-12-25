@@ -61,16 +61,16 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 - "Spatie tussen leesteken en voetnoot weghalen"
 - "Voetnoten na de punt of komma" ³
 - "Identieke voetnoten samenvoegen"
-- "{{Appendix}} toevoegen als er voetnoten zijn zonder lijst" ¹ ²
+- "Voetnotenlijst toevoegen als de pagina voetnoten zonder lijst heeft" ² ³
 - "Bronsjablonen: lege dubbele parameters weg, www.-adressen aanvullen"
-- "Engelse datums in Citeer-sjablonen: 3 May 2009 wordt 2009-05-03" ¹
-- "ISBN zo schrijven dat het een link wordt: ISBN-13: 978… wordt ISBN 978…" ¹
+- "Engelse datums in bronsjablonen: 3 May 2009 wordt 2009-05-03" ³
+- "ISBN zo schrijven dat het een link wordt: ISBN-13: 978… wordt ISBN 978…"
 
 **Tekst**
 
-- "Datums: 03 Mei 2009 wordt 3 mei 2009" ¹
+- "Datums: geen nul voor de dag, en de gewone hoofdletters in maandnamen" ³
 - "Engelse datums: 3rd of March 2009 wordt 3 March 2009" ²
-- "Dubbele woorden zoals 'de de' weghalen" ¹
+- "Dubbele woorden zoals 'de de' weghalen" ³
 - "Titel vet in de eerste zin" ²
 - "Gradentekens: 20 ºC wordt 20 °C"
 - "Perioden met een liggend streepje: 1990-1995 wordt 1990–1995" ² ³
@@ -79,7 +79,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 **Categorieën**
 
 - "Dubbele categorieën weghalen"
-- "Gelijke sorteersleutels in alle categorieën vervangen door DEFAULTSORT" (cosmetisch) ¹
+- "Gelijke sorteersleutels in alle categorieën vervangen door DEFAULTSORT" (cosmetisch)
 - "Categorieën opschonen: spaties, hoofdletters en sorteersleutels die DEFAULTSORT al geeft" (cosmetisch) ²
 - "Sorteersleutel en categorieën onderaan de pagina" (cosmetisch) ²
 
@@ -88,21 +88,25 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 - "Foute regeleinden zoals \</br> herstellen"
 - "Vet en cursief in wikitekst in plaats van \<b> en \<i>" (cosmetisch)
 - "Gewone tekens in plaats van codes: &amp;eacute; wordt é" (cosmetisch)
-- "Engelse naamruimten vertalen (File, Image, Category)" (cosmetisch) ¹
+- "Naamruimten in de taal van de wiki, in plaats van File, Image en Category" (cosmetisch)
 - "Spaties rond kopjes gelijkmaken" (cosmetisch)
 - "Spaties gelijktrekken in sjablonen met één parameter per regel" (cosmetisch)
 - "Overtollige witregels en spaties op regeleinden weghalen" (cosmetisch)
 
-¹ Alleen op de standaardwiki.
+¹ Alleen op Wikipedia's.
 ² Zit niet in de knop "Opmaak opruimen" van [Eén pagina bewerken](een-pagina-bewerken.md), omdat niet elke wiki dit wil. Je kiest het per taak.
-³ Alleen op wiki's waar dat de gewoonte is. Op de Franse Wikipedia bijvoorbeeld staat de voetnoot vóór de punt en krijgen jaartallen een koppelteken.
+³ Alleen op wiki's waar dat de gewoonte is en waarvan de app de taal kent. Op de Franse Wikipedia bijvoorbeeld staat de voetnoot vóór de punt en krijgen jaartallen een koppelteken. De lijst toont alleen wat bij de wiki van de taak past.
+
+De correcties volgen de wiki: 03 mei 2009 wordt 3 mei 2009 in het Nederlands en 3 Mei 2009 in het Indonesisch, en de voetnotenlijst is `{{Appendix}}` op de Nederlandstalige Wikipedia en "References" met `{{Reflist}}` op de Engelstalige. De app kent de gewoonten van de Wikipedia's in het Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch en Indonesisch. Op elke andere wiki leert de app de gewoontes als je die voor het eerst gebruikt: ze vraagt de wiki haar namen, en telt in vijftig artikelen hoe die voetnoten, datums en streepjes schrijven. Waar de artikelen het niet over eens zijn, laat ze weg.
 
 ## Dode links
 
-Onder "Vaste correcties" staan ook twee vinkjes voor dode links. Ze maken het berekenen trager en werken alleen op de standaardwiki.
+Onder "Vaste correcties" staan ook twee vinkjes voor dode links. Ze maken het berekenen trager en werken op elke wiki.
 
-- **In `{{Citeer web}}`:** het sjabloon krijgt een archieflink, een archiefdatum en `dodeurl=ja`.
-- **Gewone externe links:** links tussen vierkante haken en voetnoten met alleen een adres worden vervangen door een archieflink.
+- **In bronsjablonen:** het sjabloon krijgt een archieflink, een archiefdatum en, als de wiki dat heeft, de vermelding dat het adres dood is. De namen zijn die van de wiki, en de spelling en de datumnotatie die van het artikel: `archiefurl`, `archiefdatum` en `dodeurl=ja` in `{{Citeer web}}` op de Nederlandstalige Wikipedia, `archive-url`, `archive-date` en `url-status=dead` in `{{Cite web}}` op de Engelstalige.
+- **Gewone externe links:** links tussen vierkante haken en voetnoten met alleen een adres. Die krijgen het archiefsjabloon van de wiki, zoals `{{Webarchive}}`, `{{Wayback}}` of `{{Webarchiv}}`. Op de Nederlandstalige, Franstalige en Poolse Wikipedia komt de archieflink in de plaats van het adres.
+
+Kent de app de sjablonen van een wiki niet, dan herstelt ze alleen sjablonen met een Engelse naam, zoals `{{Cite web}}`, en gewone links. Een sjabloon dat de link als dood markeert, zoals `{{Dead link}}`, verdwijnt als er een archiefversie is, behalve op de Nederlandstalige Wikipedia.
 
 Wat telt als dood?
 
@@ -197,7 +201,7 @@ Codewoorden vervangt de app per pagina door een waarde. Ze werken in regels, cat
 | `%%namespace%%` | de naamruimte | Talk |
 | `%%key%%` | sorteersleutel, zoals "Einstein, Albert" | |
 | `%%server%%`, `%%servername%%`, `%%scriptpath%%` | adres van de wiki | |
-| `%%datum%%` | vandaag, zoals 3 mei 2026 | |
+| `%%datum%%` | vandaag, in de taal van de wiki, zoals 3 mei 2026 | |
 | `%%wikidata:P569%%` | waarde van Wikidata, met link | |
 | `%%wikidata:P569:text%%` | waarde van Wikidata, zonder link | |
 | `%%quarry:kolom%%` | waarde uit een resultaat van [Quarry](lijsten-maken.md#quarry) | |
@@ -257,7 +261,7 @@ Onder "Pagina's overslaan" bepaal je welke pagina's niet aan de beurt komen.
 
 **Op grootte en tijd:** "Door iemand anders bewerkt in de laatste uren", "Korter dan (tekens)" en "Langer dan (tekens)". Nul betekent geen grens.
 
-**Op soort pagina:** doorverwijzingen, doorverwijspagina's en "Pagina's zonder links overslaan". De eerste twee staan standaard aan.
+**Op soort pagina:** doorverwijzingen, doorverwijspagina's en "Pagina's zonder links overslaan". De eerste twee staan standaard aan. De wiki zelf zegt welke pagina's doorverwijspagina's zijn.
 
 **Op resultaat:**
 

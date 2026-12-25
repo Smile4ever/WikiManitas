@@ -5,6 +5,7 @@
   import { saving, say, call, inField, letter, isApproveKey } from './shared.svelte.js';
   import { alreadyOpen, closetab, open, refreshed, tabs } from './tabs.svelte.js';
   import { allRight } from './assess.js';
+  import { languageOf } from './wiki.js';
   import Points from './Points.svelte';
   import PageDetail from './PageDetail.svelte';
   import TitleInput from './TitleInput.svelte';
@@ -19,9 +20,9 @@
   const open_ = $derived(p && ['ready', 'trial'].includes(p.status));
   async function run(point, what) { helpBusy = true; await detail?.point(point, what); helpBusy = false; }
   /** The list in Assess articles this page came from. */
-  const assessed = $derived(p && !tab.wiki ? tabs.list.find((t) => t.kind === 'assessment' && t.s.rows?.some((r) => r.title === p.title)) : undefined);
+  const assessed = $derived(p ? tabs.list.find((t) => t.kind === 'assessment' && t.wiki === tab.wiki && t.s.rows?.some((r) => r.title === p.title)) : undefined);
   /** Nothing to change after all: back to the list, at the next article. What you typed stays as a draft. */
-  function fine() { allRight(assessed.s, p.title); open('assessment'); closetab(tab.id); }
+  function fine() { allRight(assessed.s, p.title); open('assessment', {}, undefined, tab.wiki); closetab(tab.id); }
   // Another screen can ask to open a tool right away.
   $effect(() => { if (detail && open_ && tab.s.help) { const h = tab.s.help; delete tab.s.help; if (h === 'ai') run(tab.s.points[0], h); else detail.point({}, h); } });
   // Another screen can ask to take one edit out of the text.
@@ -86,7 +87,7 @@
 
 {#if p}
   <div class="room"><main class:along={tab.s.points?.length}>{#key p}<PageDetail bind:this={detail} {p} single differs={(x) => { if (!!tab.s.changed !== x) tab.s.changed = x; }} {approve} {reverting} againOpen={() => begin(p.title, true, !p.old)} />{/key}
-    {#if tab.s.points?.length}<aside aria-label="Points to improve"><h2>Points to improve</h2><p class="muted">Still open: {tab.s.points.filter((x) => !x.ready).length}</p>{#if open_ && assessed}<p><button disabled={helpBusy} onclick={fine}>All right</button></p>{/if}<Points bind:points={tab.s.points} busy={helpBusy} run={open_ ? run : undefined} /></aside>{/if}</main></div>
+    {#if tab.s.points?.length}<aside aria-label="Points to improve"><h2>Points to improve</h2><p class="muted">Still open: {tab.s.points.filter((x) => !x.ready).length}</p>{#if open_ && assessed}<p><button disabled={helpBusy} onclick={fine}>All right</button></p>{/if}<Points language={languageOf(tab.wiki)} bind:points={tab.s.points} busy={helpBusy} run={open_ ? run : undefined} /></aside>{/if}</main></div>
 {:else if !tab.s.id}
   <section>
     <h2>Edit a single page</h2>
@@ -95,7 +96,7 @@
       <label>Title or address<TitleInput bind:value={title} wiki={tab.wiki} required autofocus /></label>
       <p><button class="main" disabled={loading || !title.trim()}>{loading ? 'Busy' : 'Open page'}</button></p>
     </form>
-    {#if missing}<p class="block">{missing} does not exist yet. {#if tab.wiki || missing.includes(':')}<button onclick={() => begin(missing, false, true)}>Create new page</button>{:else}<button onclick={() => open('article', { title: missing })}>Start new article</button>{/if}</p>{/if}
+    {#if missing}<p class="block">{missing} does not exist yet. {#if missing.includes(':')}<button onclick={() => begin(missing, false, true)}>Create new page</button>{:else}<button onclick={() => open('article', { title: missing })}>Start new article</button>{/if}</p>{/if}
     {#if unfinished.length}
       <h3>Unfinished</h3>
       <ul>{#each unfinished as t}<li><button class="link" data-page={t} onclick={() => begin(t)}>{t}</button></li>{/each}</ul>

@@ -107,7 +107,12 @@ async fn allowed(u: &Url, local: bool) -> bool {
 
 pub fn is_in_page(html: &str, quote: &str) -> bool {
     let c = normal(quote);
-    if c.split(' ').count() < 4 {
+    // Chinese and Japanese have no spaces: there the characters count.
+    let wide = c
+        .chars()
+        .filter(|c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{4e00}'..='\u{9fff}'))
+        .count();
+    if c.split(' ').count() < 4 && wide < 10 {
         return false;
     }
     let t = DROPPED.replace_all(html, " ");
@@ -378,6 +383,9 @@ mod tests {
         assert!(is_in_page(h, "De lijn telt 12 haltes sinds 2024"));
         assert!(!is_in_page(h, "De lijn telt 99 haltes sinds"));
         assert!(!is_in_page(h, "12 haltes"));
+        let h = "<p>新しい路線は2024年に開業した。</p>";
+        assert!(is_in_page(h, "新しい路線は2024年に開業"));
+        assert!(!is_in_page(h, "新しい路線"));
     }
     #[test]
     fn reads_one_page() {

@@ -1,6 +1,6 @@
 //! Reading pages: wikitext, HTML and facts about them.
 use super::{
-    continuation, full_addresses, page, style_address, Facts, Page, Res, Sourcearticle, Wiki,
+    continuation, full_addresses, page, style_address, Facts, Marks, Page, Res, Sourcearticle, Wiki,
 };
 use crate::scan::normal;
 use serde_json::Value;
@@ -67,6 +67,28 @@ impl Wiki {
         })
     }
 
+    /// Fifty random articles with footnotes, to count the customs of the wiki in.
+    pub async fn sample(&self) -> Res<Vec<String>> {
+        let v = self
+            .query(&[
+                ("action", "query"),
+                ("generator", "search"),
+                ("gsrsearch", "insource:\"/ref\""),
+                ("gsrsort", "random"),
+                ("gsrnamespace", "0"),
+                ("gsrlimit", "50"),
+                ("prop", "revisions"),
+                ("rvprop", "content"),
+                ("rvslots", "main"),
+            ])
+            .await?;
+        let pages = v["query"]["pages"].as_array().into_iter().flatten();
+        Ok(pages
+            .filter_map(|p| p["revisions"][0]["slots"]["main"]["content"].as_str())
+            .map(String::from)
+            .collect())
+    }
+
     /// Per title as given: its namespace, whether it is missing and whether it is a redirect. Titles of other wikis are not in the answer.
     pub async fn facts(&self, titles: &[String]) -> Res<std::collections::HashMap<String, Facts>> {
         let mut out = std::collections::HashMap::new();
@@ -104,6 +126,43 @@ impl Wiki {
             }
         }
         Ok(out)
+    }
+
+    /// Per title, as the wiki writes it: is it a disambiguation page, and does it have an image and a visible category,
+    /// also when a template adds them? For at most 50 titles.
+    pub async fn page_marks(
+        &self,
+        titles: &[String],
+    ) -> Res<std::collections::HashMap<String, Marks>> {
+        let together = titles.join("|");
+        let mut out: std::collections::HashMap<String, Marks> = Default::default();
+        let mut further: Vec<(String, String)> = vec![];
+        loop {
+            let mut q = vec![
+                ("action", "query"),
+                ("prop", "pageprops|categories"),
+                ("ppprop", "disambiguation|page_image|page_image_free"),
+                ("clshow", "!hidden"),
+                ("cllimit", "500"),
+                ("titles", together.as_str()),
+            ];
+            q.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+            let v = self.query(&q).await?;
+            for p in v["query"]["pages"].as_array().into_iter().flatten() {
+                let props = &p["pageprops"];
+                let m = out
+                    .entry(p["title"].as_str().unwrap_or("").into())
+                    .or_default();
+                m.disambiguation |= props.get("disambiguation").is_some();
+                m.image |=
+                    props.get("page_image").is_some() || props.get("page_image_free").is_some();
+                m.category |= p["categories"].as_array().is_some_and(|c| !c.is_empty());
+            }
+            further = continuation(&v);
+            if further.is_empty() {
+                return Ok(out);
+            }
+        }
     }
 
     /// Text of at most 50 titles. Missing pages are not in the answer.
@@ -285,8 +344,8 @@ impl Wiki {
         )
     }
 
-    /// Source article with its Dutch counterpart and Wikidata item, if they exist.
-    pub async fn sourcearticle(&self, title: &str) -> Res<Sourcearticle> {
+    /// Source article with its counterpart in the language `to` and its Wikidata item, if they exist.
+    pub async fn sourcearticle(&self, title: &str, to: &str) -> Res<Sourcearticle> {
         let v = self
             .read(&[
                 ("action", "query"),
@@ -295,14 +354,14 @@ impl Wiki {
                 ("redirects", "1"),
                 ("rvprop", "ids|content|timestamp|user"),
                 ("rvslots", "main"),
-                ("lllang", "nl"),
+                ("lllang", to),
                 ("ppprop", "wikibase_item"),
             ])
             .await?;
         let p = &v["query"]["pages"][0];
         let t = |x: &Value| x.as_str().unwrap_or("").to_string();
         Ok(Sourcearticle {
-            dutch: t(&p["langlinks"][0]["title"]),
+            existing: t(&p["langlinks"][0]["title"]),
             wikidata: t(&p["pageprops"]["wikibase_item"]),
             page: page(p)
                 .ok_or_else(|| format!("The article {title} does not exist in that language."))?,

@@ -93,12 +93,12 @@ javascript:location.href='wikimanitas://open?url='+encodeURIComponent(location.h
 Click that bookmark on a wiki page. The first time, your browser asks whether it may open WikiManitas. The page opens in a new tab of the app, or in the tab where it is open already. If the app is closed, it starts.
 
 - It only opens the page. Nothing is saved until you do that yourself.
-- The wiki must be in your [list of wikis](#other-wikis). An item of Wikidata always opens, in the [item editor](wikidata.md#opening-a-whole-item).
+- A Wikimedia wiki that is not in your [list of wikis](#other-wikis) yet is added to it. An item of Wikidata always opens, in the [item editor](wikidata.md#opening-a-whole-item).
 - You need the installer for Windows, the app for macOS, or the `.deb` or `.rpm` for Linux. The browser does not find the AppImage, and this does not work on Android.
 
 ## Other wikis
 
-Every new tab starts on your default wiki. That is the wiki of the API address in the settings, normally nl.wikipedia.org, the Dutch Wikipedia.
+Every new tab starts on your default wiki. You choose it in "Settings", under "General". At first it is nl.wikipedia.org, the Dutch Wikipedia. When you choose another one, the tabs that are open stay on their own wiki.
 
 1. On the start screen, at "Wiki for this tab", choose another wiki or "Add another wiki".
 2. At "Language code or address", enter a code such as `fr`, or an address such as `commons.wikimedia.org`.
@@ -106,21 +106,19 @@ Every new tab starts on your default wiki. That is the wiki of the API address i
 
 Only Wikimedia wikis are accepted. The tab gets a mark, and the top right corner shows which wiki you publish on. The wiki belongs to the task or page itself and does not change afterwards. If you paste an address from a different wiki, the app refuses it.
 
-| Works on every wiki | Only on the default wiki |
-|---|---|
-| AI chat, bot edits, fighting vandalism, single pages, template help, Wikidata values in the editor, IABot | new article, translating, assessing articles, adding labels on Wikidata, outdated sentences, repairing dead links yourself, corrections for Dutch text |
+Every part of the app works on every wiki, in the language of that wiki and with its templates. The app knows the customs of the big Wikipedias best: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On any other wiki the app learns the customs the first time you use it: it asks the wiki for its names, and counts in fifty of its articles how they write footnotes, dates and dashes. What the articles do not agree on is left out. What it learned is in "Settings", under "Publish", with a button to learn it again. The app looks again after half a year.
 
-Also:
+Good to know:
 
 - **Approval for a bot counts per wiki.** Bot edits on another wiki are only saved once you tick "My bot is approved here" in "Settings", under "Publish".
-- **Summaries** that the app makes are in English on another wiki. You can always change them. When you revert vandalism, the app uses the standard text of that wiki.
+- **Summaries** that the app makes are in the language of the wiki: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic, Indonesian, and 36 others. On a wiki in another language they are in a language that its readers understand, such as German on the Alemannic Wikipedia, or else in English. You can change that: see [Edit summaries in your language](settings.md#edit-summaries-in-your-language). When you revert vandalism, the app uses the standard text of that wiki.
 - **The risk score** for vandalism only exists for Wikipedias.
 
 ## Languages
 
-The app is available in English, Dutch, German, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian, Urdu, Russian, Japanese and Italian. Choose the language on the start screen or in "Settings". By default the app follows your system. Arabic and Urdu run from right to left; wikitext stays left to right.
+The app is available in English, Dutch, German, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian, Urdu, Russian, Japanese, Italian, Swedish, Polish, Ukrainian, Vietnamese and Persian. Choose the language on the start screen or in "Settings". By default the app follows your system. Arabic, Urdu and Persian run from right to left; wikitext stays left to right.
 
-On the default wiki, article text, summaries and messages to users are always in Dutch, whichever language you choose. The AI gives its explanations in the language of the app. The translations, except the Dutch one, were made with AI and have not been checked by native speakers. Messages from Wikipedia itself, and a few technical ones, can appear in English.
+Article text, summaries and messages to users are in the language of the wiki, whichever language you choose for the app. The AI gives its explanations in the language of the app. The translations, except the Dutch one, were made with AI and have not been checked by native speakers. Messages from Wikipedia itself, and a few technical ones, can appear in English.
 
 ## Accounts
 

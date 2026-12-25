@@ -1,12 +1,16 @@
 # Verouderde zinnen
 
-**Waarvoor?** "Momenteel telt de club 300 leden" klopte misschien in 2009. Dit onderdeel zoekt zulke zinnen en laat de AI een betere versie voorstellen: bijgewerkt met een bron, of tijdvast gemaakt. Het werkt alleen op de standaardwiki.
+**Waarvoor?** "Momenteel telt de club 300 leden" klopte misschien in 2009. Dit onderdeel zoekt zulke zinnen en laat de AI een betere versie voorstellen: bijgewerkt met een bron, of tijdvast gemaakt. Het werkt op elke wiki: kies de wiki op het startscherm.
 
 ## Voor je begint
 
-Bij "Instellingen", onder "Verouderde zinnen", kies je in welke categorieën de app zoekt. Standaard staan daar Informatica en Mobiliteit. Met "Wijzigen" in dit scherm ga je er meteen heen.
+Bij "Instellingen", onder "Verouderde zinnen", kies je in welke categorieën de app zoekt. Standaard staan daar Informatica en Mobiliteit. Met "Wijzigen" in dit scherm ga je er meteen heen. Dat gaat over je standaardwiki.
+
+Elke andere wiki heeft eigen categorieën en signaalwoorden. Met "Wijzigen" in dit scherm zie je ze. Er staan nog geen categorieën, dus vul die eerst in.
 
 De **signaalwoorden** staan daar ook, zoals "momenteel", "onlangs" en "tot op heden". Zinnen zoals "zal in 2009" en "anno 2010" vindt de app altijd.
+
+De app heeft signaalwoorden en zulke zinswendingen voor veertien talen: Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch en Indonesisch. Op een wiki in een andere taal tellen alleen de signaalwoorden die je zelf invult.
 
 ## Stap voor stap
 
@@ -21,7 +25,7 @@ Per zin zie je:
 - de uitleg van de AI
 - de bron met het citaat, als de AI er een vond
 
-Bij een bijgewerkte zin zoekt de app het citaat zelf op de bronpagina. Staat het er letterlijk, dan komt er een voetnoot bij. Staat het er niet, dan komt de zin bij "Twijfel", zonder voetnoot.
+Bij een bijgewerkte zin zoekt de app het citaat zelf op de bronpagina. Staat het er letterlijk, dan komt er een voetnoot bij, met het bronsjabloon van die wiki. Staat het er niet, dan komt de zin bij "Twijfel", zonder voetnoot.
 
 ## De lijsten
 
@@ -46,5 +50,8 @@ Met "Terug in de wachtrij" bied je een zin opnieuw aan. "Inzicht" toont per sign
 ## Wat kan er misgaan?
 
 - **"Er zijn geen kandidaten. Zoek eerst in de categorieën."** Begin met stap 1.
-- **Een categorie bestaat niet of is leeg.** Verbeter de naam bij de instellingen.
+- **"Vul eerst een categorie in."** Deze wiki heeft nog geen categorieën. Klik op "Wijzigen".
+- **Een categorie bestaat niet of is leeg.** Verbeter de naam met "Wijzigen".
+- **"Dit is een dump van ..."** Het dumpbestand hoort bij een andere wiki dan dit tabblad. Kies het juiste bestand.
+- **"Je bot heeft nog geen toestemming op ..."** Verouderde zinnen tellen als botbewerkingen. Bevestig bij de instellingen dat je bot daar toestemming heeft.
 - **"Je grens per ronde is bereikt".** Zie [AI gebruiken](ai-gebruiken.md#verbruik-en-kosten).

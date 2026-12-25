@@ -20,7 +20,7 @@
 
 **Dead link.** A link to a web page that no longer exists.
 
-**Default wiki.** The wiki on which new tabs start, normally the Dutch Wikipedia.
+**Default wiki.** The wiki on which new tabs start, at first the Dutch Wikipedia. You choose it in Settings.
 
 **Disambiguation page.** A page that lists the meanings of a word. On the Dutch Wikipedia it contains `{{dp}}`.
 

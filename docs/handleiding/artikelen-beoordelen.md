@@ -1,6 +1,6 @@
 # Artikelen beoordelen en verbeteren
 
-**Waarvoor?** Uitzoeken wat er aan een reeks artikelen beter kan, en dat punt per punt oplossen. De app geeft geen cijfer en controleert geen feiten. Dit onderdeel werkt alleen op de standaardwiki.
+**Waarvoor?** Uitzoeken wat er aan een reeks artikelen beter kan, en dat punt per punt oplossen. De app geeft geen cijfer en controleert geen feiten. Dit onderdeel werkt op elke wiki: kies de wiki op het startscherm.
 
 ## Stap voor stap
 
@@ -24,6 +24,14 @@ Het formulier klapt dicht als er resultaten zijn. "Artikelen kiezen" opent het w
 | "Ontbreekt" | afbeelding, infobox, categorie, koppeling met Wikidata, of links vanuit andere artikelen |
 | "Dode links" | als je dat aanvinkte |
 | "Opmaak" | fouten in de wikitekst |
+
+### Op andere wiki's
+
+De app kent de onderhoudssjablonen en de kopjes aan het einde van een artikel op de Wikipedia's in het Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch en Indonesisch. Wat ze niet zeker kan weten, laat ze weg. Je kunt daar dus een punt missen:
+
+- Een ontbrekende infobox meldt de app niet op de Italiaanse, Russische, Japanse en Chinese Wikipedia, waar veel infoboxen een eigen naam hebben, en ook niet op een Wikipedia in een andere taal.
+- Onderhoudssjablonen meldt de app niet op een Wikipedia in een andere taal.
+- Op een wiki die geen Wikipedia is, zoals WikiWoordenboek, kijkt de app niet naar voetnoten, inleiding, structuur, afbeelding en infobox.
 
 ### Met AI erbij
 

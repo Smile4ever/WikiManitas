@@ -75,8 +75,8 @@ TALK = [700, "TestBot", ""]
 PAG.update(WORK); PAG[791] = ["Overleg:Brugge", "== Bron ==\nWaar komt dit vandaan? An\n\n== Ander ==\nTekst"]; PAG[790] = ["Wikipedia:Wensen", "== Vervoer ==\n* [[Gent]]\n* [[Zweefbrug van X]] ([[:en:Example bridge]])\n* [[Oude tram]]"]; REV = {i: i * 100 + 9 for i in PAG}
 CATS["Categorie:Werk"] = ([11, 12, 13, 14, 15], [])
 # Other wikis, deliberately with the same titles, page numbers and revisions as above: only the address differs.
-OTHER = {"en.wikipedia.org": {11: ["Gent", "'''Ghent''' is teh city. [[File:teh.jpg|thumb|x]]\n\n[[Category:Old]]"]}, "fr.wikipedia.org": {11: ["Gent", "'''Gand''' est une ville."]}}
-SPACE = {"en.wikipedia.org": ("en", "Category", "File"), "fr.wikipedia.org": ("fr", "Catégorie", "Fichier")}
+OTHER = {"mt.wikipedia.org": {11: ["Gent", "Belt."]}, "en.wikipedia.org": {11: ["Gent", "'''Ghent''' is teh city. [[File:teh.jpg|thumb|x]]\n\n[[Category:Old]]"]}, "fr.wikipedia.org": {11: ["Gent", "'''Gand''' est une ville."]}, "fi.wikipedia.org": {11: ["Gent", "Kaupunki."]}, "de.wikipedia.org": {11: ["Gent", "Stadt."]}}
+SPACE = {"mt.wikipedia.org": ("mt", "Kategorija", "Stampa"), "en.wikipedia.org": ("en", "Category", "File"), "fr.wikipedia.org": ("fr", "Catégorie", "Fichier"), "fi.wikipedia.org": ("fi", "Luokka", "Tiedosto"), "de.wikipedia.org": ("de", "Kategorie", "Datei")}
 # Talk pages on enwiki, with their articles: a stub, one that only the model can judge, one with a class in the shell, and one rated by a project.
 RATED = {"Small": "A village.\n{{Belgium-geo-stub}}", "Talk:Small": "", "Grown": "A river.", "Talk:Grown": "{{Talk header}}", "Shelled": "A lake.", "Talk:Shelled": "{{WPBS|class=B|1=\n{{WikiProject Lakes}}\n}}",
          "Rated": "A hill.", "Talk:Rated": "{{WikiProject Hills|class=start}}"}
@@ -93,6 +93,24 @@ def other(host, p):
         if g("amlang") == "content": return {"error": {"code": "x", "info": "onbekende taal"}}
         r, u = g("amargs").split("|"); return {"query": {"allmessages": [{"name": "undo-summary", "content": f"Annulation de la modification {r} de {u}"}]}}
     if g("action") == "login" or g("meta") == "tokens" or g("list") in ("users", "recentchanges") or g("titles").startswith("User talk:") or g("action") == "parse": return q(p)
+    if g("action") == "templatedata" or g("prop") in ("revisions|langlinks|pageprops", "langlinks", "imageinfo"): return q(p)
+    if g("meta").startswith("siteinfo|allmessages"):  # the customs of a wiki that is not built in
+        names = lambda n, own, en: {str(n): {"id": n, "name": own, "canonical": en}}
+        month = "tammikuu helmikuu maaliskuu huhtikuu toukokuu kesäkuu heinäkuu elokuu syyskuu lokakuu marraskuu joulukuu".split(); asked = g("ammessages").split("|")
+        return {"query": {"general": {"lang": host.split(".")[0], "linktrail": "/^([a-zäö]+)(.*)$/sDu"}, "namespaces": {**names(2, "Käyttäjä", "User"), **names(6, "Tiedosto", "File"), **names(10, "Malline", "Template"), **names(14, "Luokka", "Category")}, "namespacealiases": [],
+                "magicwords": [{"name": "defaultsort", "aliases": ["AAKKOSTUS:", "DEFAULTSORT:"]}], "allmessages": [{"name": m, "content": month[i % 12] + ("n" if i > 11 else "")} for i, m in enumerate(asked)]}}
+    if g("action") == "expandtemplates": return {"expandtemplates": {"wikitext": "1\u00a0234|1\u00a0234\u00a0567,5"}}
+    if g("prop") == "redirects": return {"query": {"pages": [{"title": "Malline:Viitteet", "redirects": [{"title": "Malline:Reflist"}]}]}}
+    if g("generator") == "search": return {"query": {"pages": [{"revisions": [{"slots": {"main": {"content": "Alku.<ref>A</ref> 3. toukokuuta 2009.<ref>B</ref>\n\n== Lähteet ==\n{{Viitteet}}\n\n== Aiheesta muualla ==\n* X"}}}]}] * 50}}
+    # The German Wikipedia: a request, an administrator who imports, and a page that moves to the articles.
+    if g("titles") == "Wikipedia:Importwünsche": return {"query": {"pages": [{"pageid": 77, "title": g("titles"), "revisions": [{"revid": 1, "slots": {"main": {"content": "{{/Intro}}"}}}]}]}}
+    if g("list") == "logevents":
+        assert g("letitle") == "Benutzer:Hoofd/Example tram", p
+        return {"query": {"logevents": [{"user": "Admin", "params": {"count": 9, "interwiki_title": "en:Example tram"}}], "pages": [{"pageid": 88, "title": g("letitle"), "revisions": [{"revid": 8801, "user": "Admin"}]}]}}
+    if g("pageids") == "88": return {"curtimestamp": "2026-12-23T00:00:00Z", "query": {"pages": [{"pageid": 88, "revisions": [{"revid": 8801 + sum(e.get("pageid") == "88" for e in EDITS)}]}]}}
+    if g("action") == "move": assert g("token") == "C+\\" and g("assert") == "user"; EDITS.append({k: g(k) for k in ("from", "to", "reason")}); return {"move": {"from": g("from"), "to": g("to")}}
+    if g("action") == "edit" and g("title") == "Wikipedia:Importwünsche": assert g("assert") == "user" and g("nocreate"); EDITS.append({k: g(k) for k in ("title", "appendtext", "summary")}); return {"edit": {"result": "Success", "newrevid": 2}}
+    if g("action") == "edit" and g("pageid") == "88": EDITS.append({k: g(k) for k in ("pageid", "text", "summary", "baserevid")}); return {"edit": {"result": "Success", "newrevid": int(g("baserevid")) + 1}}
     if g("action") == "edit":
         assert g("token") == "C+\\" and g("assert") == "user"
         EDITS.append({"wiki": host, **{k: g(k) for k in ("pageid", "text", "summary", "bot", "undo") if k in p}})
@@ -104,6 +122,8 @@ def other(host, p):
     if g("prop") == "revisions" and "content" in g("rvprop"):
         return {"query": {"pages": [{"pageid": 11, "title": t, "revisions": [{"revid": AREV[host], "slots": {"main": {"content": pag[11][1]}}}]} if t == "Gent" else {"title": t, "missing": True} for t in g("titles").split("|")]}}
     if g("pageids"): return {"curtimestamp": "2026-12-23T00:00:00Z", "query": {"pages": [{"pageid": 11, "title": "Gent", "revisions": [{"revid": AREV[host], "slots": {"main": {"content": pag[11][1]}}}]}]}}
+    if g("list") == "allpages": return {"query": {"allpages": []}}
+    if g("prop") in ("revisions", "info") and g("titles"): return {"query": {"pages": [{"title": t, **({"pageid": 11, "ns": 0, "revisions": [{"revid": AREV[host]}]} if t == "Gent" else {"missing": True})} for t in g("titles").split("|")]}}
     return {"error": {"code": "x", "info": "onbekende vraag aan " + host}}
 def rev(pid, r): return PAG[pid][1] if r % 100 >= 4 else "Oude tekst zonder de zin."
 def wd(p):
@@ -321,6 +341,10 @@ def instruction(t):
         if "1972" in s: assert "tramlijn" in w["already_translated_for_terms"]; return {"translation": "== Geschiedenis ==\nDe lijn werd in 1973 met 5,5 km verlengd.", "doubts": ["'extended' kan ook 'uitgebreid' zijn."]}
         assert "[[Tram|tram]]" in s and "Nowhere" in s and "Local.png" not in s, s
         return {"translation": "De '''Voorbeeldtram''' is een tramlijn, een [[Tram|tram]] in [[Gent|Gent]], geopend in 1950.⟦1⟧ Hij heeft 12 haltes bij [[Nergens]].", "doubts": []}
+    if "Translate these edit summaries" in t:
+        w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; assert w["wiki"] == "mt.wikipedia.org" and w["code"] == "mt", w
+        # The second one loses its place, so the app must leave it out.
+        return {"texts": [{"nr": x["nr"], "text": "MT " + x["english"]} for x in w["texts"][2:]] + [{"nr": 1, "text": ""}, {"nr": 2, "text": "{9}"}]}
     if "Estimate the risks of these rules" in t:
         w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; r = w["rules"]; assert len(r) == 1 and r[0]["find"] == "net" and w["pages_looked_at"] == 2 and r[0]["pages_changed"] == 1, w
         assert "netjes" in r[0]["samples"][0]["before"] and "netwerkjes" in r[0]["samples"][0]["after"], w
@@ -455,7 +479,7 @@ class H(BaseHTTPRequestHandler):
             d = json.dumps({"type": "error", "error": {"type": "rate_limit_error", "message": "quota"}}).encode()
             self.send_response(429); self.send_header("x-should-retry", "false"); self.send_header("content-length", str(len(d))); self.end_headers(); return self.wfile.write(d)
         assert {t["name"] for t in b["tools"]} <= {"StructuredOutput", "DeferredToolPlaceholder", "WebSearch"} | {t["name"] for t in b["tools"] if t["name"].startswith("mcp__wikimanitas__")}, b["tools"]
-        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Estimate the risks" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", "") or "Answer the question of the editor" in x.get("text", ""))
+        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Translate these edit" in x.get("text", "") or "Estimate the risks" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", "") or "Answer the question of the editor" in x.get("text", ""))
         name = "StructuredOutput"
         if "Answer the question of the editor" in t:
             # What a tool gave back is text, or a list with text in it.

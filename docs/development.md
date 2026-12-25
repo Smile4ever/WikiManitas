@@ -118,7 +118,7 @@ The English text in the code is the key; while building, `i18n-plugin.js` collec
 - Text meant for the Dutch Wikipedia goes through `nl("…")` and is never translated; text for the AI goes through `asis("…")`.
 - `src/singular.js` turns "1 pagina's" into "1 pagina" in Dutch messages, and "1 pages" into "1 page" in English ones. Add a noun there when a new message counts something else.
 - To correct a translation, change only the text after the colon, and keep `{0}`, `{1}` and so on.
-- A new language: add its file in `src/languages/` and its code to `LANGUAGES` and `LOCALES` in `src/i18n.js`.
+- A new language: add its file in `src/languages/` and its code to `LANGUAGES` and `LOCALES` in `src/i18n.js`. Does it run from right to left? Add it to the list in `loadLanguage` too. Check that `language_name` in `src-tauri/src/assistant.rs` knows the code, so the AI answers in it.
 
 ## Logging in through the browser (OAuth)
 
@@ -154,7 +154,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `accounts.rs` | Wikipedia accounts: logging in, switching, passwords in the keychain |
 | `oauth.rs` | logging in through the browser: asking for permission and renewing it |
 | `workbench/` | tasks: `list.rs`, `compute.rs` (one proposal), `queue.rs` (a series, and saving automatically), `approve.rs`, `revert.rs`, `log.rs`, `ai.rs` and more |
-| `rules/` | text in, text out: `replace.rs`, `pattern.rs` (.NET patterns), `fixes.rs` (corrections), `categories.rs`, `skip.rs`, `importing.rs`, `summary.rs` |
+| `rules/` | text in, text out: `replace.rs`, `pattern.rs` (.NET patterns), `fixes.rs` (corrections), `categories.rs`, `skip.rs`, `importing.rs`, `summary.rs`, `phrases.rs` (summaries in the language of the wiki; those of the screens are in `src/phrases.js`) |
 | `tidy.rs` | more standard corrections, after the general fixes of AutoWikiBrowser |
 | `awb.rs` | reading an AutoWikiBrowser settings file |
 | `rules/unlink.rs` | removing links to a site, with their footnotes and list items |
@@ -174,6 +174,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `quarry.rs` | Quarry: reading results, making queries, and its window |
 | `vandal.rs` | recent changes, risk score, AI view, reverting |
 | `links.rs`, `iabot.rs` | dead links and archived versions; InternetArchiveBot's window |
+| `sources.rs`, `wikidate.rs` | citation templates and their parameters per wiki; dates in the language of a wiki |
 | `check.rs` | looks over a text in the editor: markup, and what its links lead to |
 | `cite.rs` | a footnote from an address or number, with Citoid and the citation maps of the wiki |
 | `images.rs` | images on Wikimedia Commons |
@@ -182,7 +183,9 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `ideas.rs` | subjects for new articles: wish lists and other languages |
 | `article.rs`, `translate.rs`, `assessment.rs` | new article, translating, assessing |
 | `wikidata.rs`, `wdwrite.rs`, `wditem.rs` | reading Wikidata; writing, reverting and comparing; one whole item, of which everything the user did not touch goes back unchanged |
+| `wdlang.rs` | Wikidata per language: codes, dates, numbers, footnotes, and which field of an infobox belongs to which property |
 | `sentences.rs`, `scan.rs`, `source.rs`, `proposal.rs` | outdated sentences and protected parts; checking quotes, footnotes and warnings |
+| `signals.rs`, `checklist.rs` | what differs per language: signal words, abbreviations and summaries; template and heading names for assessing |
 | `wiki/` | the MediaWiki API: `login.rs`, `lists.rs`, `pages.rs` (reading), `save.rs`, `history.rs`, `services.rs` |
 | `assistant.rs` | picks the AI route and keeps count of the usage |
 | `claude_code.rs`, `ai.rs`, `openai.rs` | the three AI routes: Claude Code, the API of Anthropic and that of OpenAI. `ai.rs` also has what the two APIs share |

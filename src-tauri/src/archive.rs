@@ -96,11 +96,11 @@ pub async fn find_or_save(url: &str) -> Result<Archived, String> {
         .user_agent("WikiManitas archive links")
         .build()
         .map_err(|e| e.to_string())?;
-    match links::archive(&http, &url, None, false).await {
+    match links::archive(&http, &url, None).await {
         Ok(Some((u, date))) => {
             return Ok(Archived {
                 url: for_wikitext(&u),
-                date,
+                date: date.to_string(),
                 existing: true,
             })
         }

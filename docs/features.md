@@ -90,7 +90,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - A message to the user, which you read and send yourself
 - Edit the page instead of reverting it; when the AI suggests a correction, one click has it worked out in the editor, where you choose what to apply and publish it
 - Thank a user for a good edit, with Wikipedia's own thanks
-- On the Dutch Wikipedia: a link to the page to ask for a block, when several of the user's last edits were reverted
+- On 17 Wikipedias and Commons: a link to the page to ask for a block, when several of the user's last edits were reverted
 - A warning when you already reverted the page within 24 hours
 
 ## Links
@@ -128,13 +128,13 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - *Assess and improve articles*: paragraphs without a footnote, outdated sentences, a short introduction, long paragraphs, maintenance templates, a missing image, infobox, category or Wikidata item, and articles that no other article links to; optionally the AI's view of neutrality, structure and readability. Read the article below its points, and mark one that needs no change as all right to go to the next one
 - *New article*: AI chat, your own writing and translated sections in one text. Invented footnotes are removed, and numbers that are in no source are reported
 - Ideas for a new article: what is still missing on a wish list, such as your own or one of Wikipedia's, or articles in another language without a Dutch version, with those in the most languages first, or the missing articles that most pages link to
-- Translating: links, categories, files and citation templates are converted without AI; you translate each section yourself or start from an AI draft, and tick it off after comparing it with the original
-- *Outdated sentences*: finds phrases like "currently" in your categories or a dump, and proposes an updated version
+- Translating, on Wikipedia and seven sister projects: links, categories, files and citation templates are converted without AI; you translate each section yourself or start from an AI draft, and tick it off after comparing it with the original
+- *Outdated sentences*: finds phrases like "currently" in your categories or a dump, and proposes an updated version. Each wiki has its own categories and signal words, with a starting list for fourteen languages
 
 ## Wikidata
 
 - Open a whole item, by name, by number or from the browser: labels, descriptions and other names in every language, statements with qualifiers, sources and rank, and the pages on wikis. Each change is an edit of its own that you can revert, and is refused if somebody else changed the same thing
-- Check a list of articles for a missing item, Dutch label or Dutch description, and fill them in line by line
+- Check a list of articles for a missing item, or a missing label or description in the language of the wiki, and fill them in line by line
 - See each value with its date and source, and insert it with the source as a footnote. "Imported from Wikipedia" doesn't count as a source
 - Compare an infobox with the item and choose which side to change
 - Add a statement with a date and a source from the article's footnotes. A source is required, except for images, "instance of", the official website and identifiers
@@ -209,7 +209,9 @@ The same app and the same parts as on a computer, with these differences:
 |---|---|---|
 | Bot edits, vandalism, single pages, template help, InternetArchiveBot | yes | yes |
 | Wikidata values in the editor | yes | yes |
-| Writing to Wikidata, comparing an infobox | no | yes |
-| Assessing, new articles, translating, outdated sentences | no | yes |
-| Finding dead links itself, corrections for Dutch text | no | yes |
+| Writing to Wikidata, comparing an infobox | yes, with the most fields in 14 languages | yes |
+| Assessing, outdated sentences | yes | yes |
+| New articles, translating | every Wikipedia | yes |
+| Finding and repairing dead links | yes, with the citation templates of 14 languages | yes |
+| Standard corrections | those that suit the wiki | yes |
 | Risk score for vandalism | Wikipedias only | yes |

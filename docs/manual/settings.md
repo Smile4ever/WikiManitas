@@ -15,7 +15,8 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 
 | Setting | Explanation | Default |
 |---|---|---|
-| "App language" | fifteen languages, or "System language" | system |
+| "Default wiki" | the wiki on which every new tab starts | nl.wikipedia.org |
+| "App language" | twenty languages, or "System language" | system |
 | "Single letters as shortcuts (G approves, A rejects)" | turn this off if you hit keys by accident | on |
 | "Colours in wikitext" | colour for templates, links and footnotes | on |
 | "Show the tabs in a column at the side" | | off |
@@ -37,6 +38,17 @@ See [Accounts](start-screen-and-tabs.md#accounts).
 
 If you added other wikis, they are listed here too. For each wiki, tick "My bot is approved here" if that is the case. "Remove" takes the wiki off your list.
 
+### Edit summaries in your language
+
+The app writes short summaries itself, such as "removed duplicate category". It has them in 50 languages. For any other language, or to improve them:
+
+1. At "Edit summaries", choose the wiki and open "Change the summaries".
+2. Write your own text next to the English one, or click "Let the AI translate them". What you wrote yourself stays.
+3. Read the translations. The AI leaves out what it does not know, but it can be wrong in a small language.
+4. Click "Save the summaries". They count for every wiki in that language.
+
+Keep the marks between braces, such as `{0}`: the app puts a title, a number or a name there. An empty field uses the grey text.
+
 ## Outdated sentences
 
 | Setting | Explanation | Default |
@@ -45,6 +57,8 @@ If you added other wikis, they are listed here too. For each wiki, tick "My bot 
 | "Subcategory levels" | 0 to 5 | 2 |
 | "Maximum number of articles" | 1 to 50,000, divided over the categories | 1000 |
 | "Signal words, one per line" | words that suggest an outdated sentence | eleven Dutch words and phrases |
+
+These are for your default wiki. Every other wiki has its own: open *Outdated sentences* there and click "Change". The maximum number of articles is the same for all wikis.
 
 ## AI
 
@@ -83,7 +97,7 @@ Leave this alone unless you know why you are changing it.
 
 | Setting | Explanation |
 |---|---|
-| "API address" | determines your default wiki. Must start with `https` |
+| "API address" | the address of your default wiki. Choosing one under "General" fills it in. Must start with `https` |
 | "Client ID for logging in through the browser (OAuth)" | for your own OAuth app |
 | "Address of the risk service (Lift Wing)" | where the score for vandalism comes from |
 | "Address of the Wikidata query service" | for queries on Wikidata |
@@ -105,3 +119,4 @@ With your own client ID you can [log in with the browser](getting-started.md#log
 - "Show the welcome screens again"
 - "Look on GitHub once a day for a newer version" (on by default)
 - "Check now"
+- "Report a problem": see [Troubleshooting](troubleshooting.md#the-app-itself)

@@ -30,7 +30,7 @@ ins { text-decoration: none; }
 .block { background: var(--surface); border: 1px solid var(--edge); border-radius: 7px; padding: 10px 13px; }
 .caution { background: var(--warning); }
 .mono { font: 14px/1.55 ui-monospace, Consolas, monospace; }
-/* Wikitext runs from left to right, also in an Arabic or Urdu screen. */
+/* Wikitext runs from left to right, also in an Arabic, Urdu or Persian screen. */
 [dir=rtl] :is(.mono:not([dir]), [lang=nl], input[type=password]) { direction: ltr; text-align: left; }
 [dir=rtl] :is(input, textarea):not(.mono, [lang=nl], [type=password]) { unicode-bidi: plaintext; }
 [dir=rtl] :is(select, button) { unicode-bidi: isolate; }

@@ -9,6 +9,8 @@
   import { pagediff } from './pagediff.js';
   import { followLinks, previewPage } from './preview.js';
   import { noteAfterRevert, plain } from './summary.js';
+  import { blockPage } from './phrases.js';
+  import { hostOf, languageOf } from './wiki.js';
   import Diff from './Diff.svelte';
   import Confirm from './Confirm.svelte';
   let { tab: given } = $props();
@@ -35,6 +37,8 @@
   // Somebody edited on: you can still judge the edit itself.
   const judge = $derived(!missed || newer?.state === 'edited');
   const row = $derived(s.rows.find((r) => r.rev === s.chosen));
+  // Where you ask for a block; empty on a wiki where the app does not know the page.
+  const askBlock = $derived(row ? blockPage(hostOf(tab.wiki), row.without_account) : '');
   const verdict = $derived(s.verdicts[s.chosen]);
   const suspicious = $derived(s.rows.filter((r) => (r.risk ?? 0) * 100 >= s.limit && !s.verdicts[r.rev]));
   const pct = (r) => (r.risk === null ? '?' : `${Math.round(r.risk * 100)}%`);
@@ -107,8 +111,7 @@
     d = null; missed = ''; newer = null; different = null;
     if (!r) return;
     let old = false;
-    // A test server counts as the Dutch Wikipedia.
-    const dutch = /^(?:nl\.wikipedia\.org|[^.]+|[\d.]+)$/.test(hostOf(tab.wiki));
+    const dutch = languageOf(tab.wiki) === 'nl';
     summary = !dutch ? '' : nl(`Wijziging door [[Speciaal:Bijdragen/${r.user}|${r.user}]] teruggedraaid`);
     // Another wiki has its own standard text, in its own language.
     if (!dutch) invoke('vandal_summary', { wiki: tab.wiki, rev: r.rev, user: r.user }).then((x) => { if (!old && !summary) summary = x; }, () => {});
@@ -220,7 +223,7 @@
     next(r.rev);
     say('');
     tab.s.last = { title: r.title, rev: r.rev };
-    const { heading, text } = noteAfterRevert(tab.wiki, r.title);
+    const { heading, text } = noteAfterRevert(languageOf(tab.wiki), r.title);
     // `start` is a sentence you still have to finish.
     if (o?.verdict !== 'vandalism') tab.s.messages.push({ rev: r.rev, user: r.user, title: r.title, start: o?.message ? '' : text, heading, open: false, text: o?.message || text });
   }
@@ -312,7 +315,7 @@
           {#if about.blocked}<strong class="error">Blocked</strong>{/if}
           {#if about.since}<span class:mark={fresh}>Account since {new Date(about.since).toLocaleDateString(LOCALE, { dateStyle: 'medium' })}</span>{/if}
           {#if about.reverted}<span class:mark={about.reverted * 4 >= about.recent}>Reverted: {about.reverted} of the last {about.recent} edits</span>{/if}
-          {#if !tab.wiki && !about.blocked && about.reverted > 1}<button class="link" title="Opens the page for requests to administrators in your browser" onclick={() => call('open_wiki', { wiki: '', title: nl(`Wikipedia:Verzoekpagina voor moderatoren/${row.without_account ? 'TABlok' : 'RegBlok'}`), view: true })}>Ask for a block</button>{/if}
+          {#if askBlock && !about.blocked && about.reverted > 1}<button class="link" title="Opens the page for requests to administrators in your browser" onclick={() => call('open_wiki', { wiki: tab.wiki, title: askBlock, view: true })}>Ask for a block</button>{/if}
           {#if about.talk}<span>Talk page: <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: asis(`User talk:${row.user}`), view: true })} dir="auto">{about.talk.length ? about.talk.join(' · ') : 'no subjects'}</button></span>{:else}<span class="muted">No talk page yet</span>{/if}
         </p>{/if}
         <p>Summary: {plain(row.summary) || 'none'}</p>

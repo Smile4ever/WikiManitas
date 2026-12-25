@@ -154,11 +154,6 @@ pub async fn single_help(
                 .map(String::from)
                 .collect()
         }
-        "links" if settings.other.is_some() => {
-            return Err(
-                "The app can only repair dead links on your default wiki. Use IABot here.".into(),
-            )
-        }
         "links" => (t.dead_links, t.dead_links_plain) = (true, true),
         "ai" if !instruction.trim().is_empty() => t.ai_instruction = instruction,
         _ => return Err("Write an instruction for the AI first.".into()),
@@ -188,7 +183,7 @@ pub async fn single_help(
         author: String::new(),
     };
     let round = Round {
-        other: settings.other.is_some(),
+        language: settings.wikilanguage().into(),
         ai,
         typos: vec![],
         account: String::new(),
@@ -196,6 +191,7 @@ pub async fn single_help(
         choices: Default::default(),
         wikidata: Default::default(),
         subjects: Default::default(),
+        disambiguations: Default::default(),
         earlier: vec![],
         conversation: recent(conversation),
         so_far,

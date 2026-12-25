@@ -39,7 +39,7 @@ const FIXES: [&str; 32] = [
     "dates",
     "citationdates",
 ];
-const PIECES: [&str; 74] = [
+const PIECES: [&str; 77] = [
     "[[",
     "]]",
     "{{",
@@ -114,22 +114,32 @@ const PIECES: [&str; 74] = [
     "<b>",
     "</i>",
     "&#8211;",
+    "{{Cita web|url=http://a.es|título=T}}",
+    "{{Enlace roto|1=",
+    "{{Webarchive|url=x}}",
 ];
 
 fn everything(t: &str) {
     let m = scan::mask(t);
     assert_eq!(m.len(), t.len());
-    scan::find(t, &["nu".into(), "momenteel".into()], 2026);
+    scan::find(t, &crate::signals::Local::dutch(&["nu", "momenteel"]), 2026);
+    for language in ["en", "de", "ja", "ar"] {
+        scan::find(t, &crate::signals::Local::of("x", language, &["nu"]), 2026);
+    }
     scan::edit_mask(t, true);
     scan::skip(t);
     check::check(t);
-    links::locate(t);
-    links::locate_plain(t);
-    links::with_archive(
-        t,
-        "https://web.archive.org/web/2020/http://a.be",
-        "2020-01-01",
-    );
+    for host in ["", "es.wikipedia.org", "xx.wikipedia.org"] {
+        links::locate(t, host);
+        links::locate_plain(t, host);
+        links::with_archive(
+            t,
+            "https://web.archive.org/web/2020/http://a.be",
+            chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+            &crate::sources::styles(host)[0],
+            (t, host, "3 May 2009"),
+        );
+    }
     disambig::choices(t, "Gent");
     disambig::plain(t);
     ideas::from_page(t);
@@ -141,7 +151,13 @@ fn everything(t: &str) {
     article::add_in(t, "Nieuw");
     let (plain, pieces) = article::to_marker(t);
     article::from_marker(&plain, &pieces, &[]);
-    assessment::measure("Gent", t, &["nu".into()], 2026, true);
+    assessment::measure(
+        "Gent",
+        t,
+        &crate::signals::Local::dutch(&["nu"]),
+        2026,
+        &assessment::Known::default(),
+    );
     source::readable(t);
     source::is_in_page(t, "Gent en meer");
     templates::file(t, "A.jpg", "B.jpg");
@@ -261,17 +277,24 @@ fn everything_long(t: &str) {
     timed!(
         t,
         scan::mask(t),
-        scan::find(t, &["nu".into()], 2026),
+        scan::find(t, &crate::signals::Local::dutch(&["nu"]), 2026),
         check::check(t),
-        links::locate(t),
-        links::locate_plain(t),
+        links::locate(t, ""),
+        links::locate(t, "es.wikipedia.org"),
+        links::locate_plain(t, "es.wikipedia.org"),
         disambig::choices(t, "Gent"),
         ideas::from_page(t),
         problemlist::read(t, "Kop"),
         article::checks(t, "Gent"),
         article::with_appendix(t, "x"),
         article::to_marker(t),
-        assessment::measure("Gent", t, &["nu".into()], 2026, true),
+        assessment::measure(
+            "Gent",
+            t,
+            &crate::signals::Local::dutch(&["nu"]),
+            2026,
+            &assessment::Known::default()
+        ),
         source::readable(t),
         templates::every(t),
         templates::file(t, "A.jpg", "B.jpg"),
@@ -287,6 +310,32 @@ fn everything_long(t: &str) {
     );
 }
 
+/// The names of categories and files on a wiki, as the app gets them from the wiki itself. None for the Dutch one.
+fn spaces(host: &str) -> Option<rules::Spaces> {
+    let (cat, file) = match host.get(..2)? {
+        "nl" => return None,
+        "de" => ("Kategorie", "Datei"),
+        "fr" => ("Catégorie", "Fichier"),
+        "es" => ("Categoría", "Archivo"),
+        "it" => ("Categoria", "File"),
+        "pt" => ("Categoria", "Ficheiro"),
+        "pl" => ("Kategoria", "Plik"),
+        "sv" => ("Kategori", "Fil"),
+        "ru" => ("Категория", "Файл"),
+        "zh" => ("Category", "File"),
+        "ar" => ("تصنيف", "ملف"),
+        "id" => ("Kategori", "Berkas"),
+        _ => ("Category", "File"),
+    };
+    let all = |own: &str, others: &[&str]| -> Vec<String> {
+        [own].iter().chain(others).map(|x| x.to_string()).collect()
+    };
+    Some(rules::Spaces::new(
+        &all(cat, &crate::customs::CATEGORIES),
+        &all(file, &crate::customs::FILES),
+    ))
+}
+
 /// What the checks and corrections do with real articles, to read through. `CORPUS` is a JSON file with `[title, text]`:
 /// `CORPUS=nl.json cargo test --lib corpus -- --ignored --nocapture`
 #[test]
@@ -297,22 +346,9 @@ fn corpus() {
     let short = |s: &str| s.replace('\n', "⏎").chars().take(160).collect::<String>();
     // WIKI=de or fr: the names and habits of that Wikipedia.
     let host = std::env::var("WIKI").map_or(String::new(), |w| format!("{w}.wikipedia.org"));
-    let names = match host.get(..2) {
-        Some("en") | None => None,
-        Some("de") => Some(rules::Spaces::new(&["Kategorie".into()], &["Datei".into()])),
-        Some("fr") => Some(rules::Spaces::new(
-            &["Catégorie".into()],
-            &["Fichier".into()],
-        )),
-        _ => Some(rules::Spaces::new(
-            &crate::customs::CATEGORIES.map(String::from),
-            &crate::customs::FILES.map(String::from),
-        )),
-    };
+    let names = spaces(&host);
     let _names = rules::Temporary::set(names.as_ref(), &host);
-    let fits = |id: &str| {
-        names.is_none() || rules::EVERYWHERE.contains(&id) && crate::customs::suits(id, &host)
-    };
+    let fits = |id: &str| crate::customs::suits(id, &host);
     for (title, t) in &all {
         let units: Vec<u16> = t.encode_utf16().collect();
         let seen = check::check(t);
@@ -397,12 +433,23 @@ fn corpus_holds() {
         };
         println!("{what}\t{title}\n  -{}\n  +{}", cut(a), cut(b));
     };
+    // Without WIKI every correction as on the Dutch Wikipedia, whatever the language of the articles.
+    let host = std::env::var("WIKI").map_or(String::new(), |w| format!("{w}.wikipedia.org"));
+    let _names = rules::Temporary::set(spaces(&host).as_ref(), &host);
+    let fits: Vec<&str> = FIXES
+        .into_iter()
+        .filter(|f| crate::customs::suits(f, &host))
+        .collect();
     let task = rules::Task {
-        fixes: FIXES.iter().map(|x| x.to_string()).collect(),
+        fixes: fits.iter().map(|x| x.to_string()).collect(),
+        spaces: spaces(&host),
+        host: host.clone(),
         ..Default::default()
     };
     for (title, t) in &all {
-        for f in FIXES {
+        // The first step of the task takes the names away when it is done.
+        let _names = rules::Temporary::set(spaces(&host).as_ref(), &host);
+        for f in fits.iter().copied() {
             let one = rules::fixes::apply_fix(f, t, title);
             let two = rules::fixes::apply_fix(f, &one, title);
             if one != two {

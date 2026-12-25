@@ -21,7 +21,7 @@
   const MOST = 10;
   async function load() {
     loading = true;
-    const r = await call('wd_whole', { id: tab.s.id, language });
+    const r = await call('wd_whole', { wiki: tab.wiki, id: tab.s.id, language });
     loading = false;
     if (!r) return;
     // A merged item goes on under another number.
@@ -40,8 +40,7 @@
     say(m);
   }
 
-  const home = $derived(/^https:\/\/([a-z-]+)\.wikipedia\.org/.exec(shared.inst?.api_url ?? '')?.[1] ?? 'nl');
-  const codes = $derived([...new Set([home, language, 'en', 'mul', ...tab.s.extra, ...Object.keys(tab.s.names), ...(every ? w?.names.map((n) => n.language) ?? [] : [])])]);
+  const codes = $derived([...new Set([...(w ? [w.home] : []), language, 'en', 'mul', ...tab.s.extra, ...Object.keys(tab.s.names), ...(every ? w?.names.map((n) => n.language) ?? [] : [])])]);
   const had = (l) => w.names.find((n) => n.language === l) ?? { language: l, label: '', description: '', aliases: [] };
   const shown = (l) => tab.s.names[l] ?? { label: had(l).label, description: had(l).description, aliases: had(l).aliases.join(' | ') };
   const type = (l, k, v) => (tab.s.names[l] = { ...shown(l), [k]: v });

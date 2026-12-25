@@ -11,7 +11,7 @@
 
 Paste titles, one per line. If you don't know which pages to take, pick a way under "How do you want to choose?":
 
-- "Already marked with a dead link" (only on the Dutch and English Wikipedia)
+- "Already marked with a dead link" (on the fourteen Wikipedias whose templates the app knows)
 - "Random articles"
 - "About a subject"
 - "From a category and its subcategories"
@@ -28,7 +28,7 @@ You find the same help in [Assessing articles](assessing-articles.md) and [Wikid
 2. It checks the links and looks for archived versions in the Wayback Machine.
 3. You look at each page and approve or reject it, as with [other bot edits](bot-edits.md).
 
-What the app sees as a dead link, and what it then does, is explained in [Choosing edits](choosing-edits.md). This only works on your default wiki, because the app does not know the citation templates of other wikis.
+What the app sees as a dead link, and what it then does, is explained in [Choosing edits](choosing-edits.md). It works on every wiki, with the citation templates of that wiki.
 
 ## Using IABot
 

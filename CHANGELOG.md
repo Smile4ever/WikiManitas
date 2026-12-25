@@ -25,6 +25,28 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - The manual compares WikiManitas and AutoWikiBrowser in tables.
 - Data from Quarry also works when removing or replacing categories, for files and in the edit summary.
 
+### Every part works on every wiki
+
+WikiManitas was made for the Dutch Wikipedia. Now every part works on every Wikimedia wiki, in its language and with its templates. The app knows the customs of 14 Wikipedias (English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian); any other wiki it learns.
+
+- The app learns the customs of a wiki it does not know: the names of namespaces, the list of footnotes and its heading, dates, numbers, dashes and the citation template. It counts in fifty articles, and leaves out what they do not agree on. You see the result in "Settings", under "Publish".
+- The app itself in five more languages: Swedish, Polish, Ukrainian, Vietnamese and Persian. That makes twenty. The texts were translated by AI; corrections by native speakers are welcome.
+- Edit summaries in 36 more languages, from Ukrainian and Catalan to Hindi, Thai, Georgian and Esperanto. A wiki in a language close to one of them gets that one.
+- For any other language, write the edit summaries yourself or let the AI translate them: "Settings", under "Publish". You can improve those of the app there too.
+- Report a problem: a button next to an error, and in "Settings" under "About WikiManitas", opens a report on GitHub with the message and the version filled in. You read it before you send it.
+- Translate between the languages of Wikivoyage, Wikibooks, Wikinews, Wikiquote, Wikisource, Wikiversity and Wiktionary too.
+- German Wikipedia: the app asks for the import of the history of your source, sees when it is there, puts your translation on top of it and moves that page to the articles.
+- Choose your default wiki in "Settings", under "General". Open tabs stay on their own wiki.
+- More wikis: mediawiki.org, Outreach, Wikimania and the wikis of the chapters. A page that you open from the browser adds its wiki to your list.
+- Write a new article on any wiki, and translate into its language: links, categories, images, dates, footnotes and citation templates are converted, and the attribution follows the rules of that wiki.
+- Assess articles and look for outdated sentences on any wiki. Each wiki has its own categories and signal words.
+- Find and repair dead links on any wiki, with its own citation templates. Skipping disambiguation pages works everywhere too.
+- The standard corrections follow the habits of the wiki. A correction that may not be wanted there is not offered.
+- Wikidata: labels, descriptions, new items and comparing an infobox in the language of the wiki.
+- Edit summaries, the message after a revert and image links are in the language of the wiki. "Ask for a block" goes to the right page on 17 Wikipedias and Commons.
+- The button for a new message looks at the wikis of all open tabs.
+- Fixed: "Link from other articles" after publishing a new article did not work.
+
 ### Fixed
 
 - Modules with `// reference: …\WikiFunctions.dll` work again. AutoWikiBrowser is a 32-bit program, and the app used 64 bits.
@@ -113,7 +135,9 @@ Found by running every correction and check on 500 real articles, and by reading
   - The message after a revert also starts in Spanish, Italian or Portuguese, and "Already marked with a dead link" also works in Spanish, Portuguese and Russian.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
-- Showing more images, and assessing "london" and "London" at once, no longer lists the same one twice.
+- Questions such as "Yes, remove", with the explanation before them, and how long a page is protected were always in English. They are now in the language of the app.
+- Wrong translations corrected: Portuguese mixed two variants and two ways to address you, and Arabic, Italian, Japanese, Chinese, Dutch and other languages used more than one word or style for the same thing.
+- Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.
 - A new article about "Boom (plant)" starts with '''Boom''', and a category is added even if another one starts with the same word.
 
 ## 0.16.0 (2026-12-24)

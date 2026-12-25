@@ -1,4 +1,5 @@
 //! Finds possibly outdated sentences in wikitext. No network, no AI.
+use crate::signals::{self, Local};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -62,6 +63,10 @@ static SHARED: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?i)\b(?:anno|stand van|stand per|situatie in|cijfers van)\s+(?:\w+\s+)?((?:19|20)\d\d)\b")
 });
 static YEAR: LazyLock<Regex> = LazyLock::new(|| re(r"\b(?:19|20)\d\d\b"));
+/// Chinese and Japanese have no spaces around a year.
+static YEAR_WIDE: LazyLock<Regex> = LazyLock::new(|| re(r"(?:19|20)\d\d年"));
+static QUOTES_WIDE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"「[^」\n]{1,400}」|『[^』\n]{1,400}』"));
 
 static CODE: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     let mut v = vec![re(r"(?s)<!--.*?-->")];
@@ -110,6 +115,19 @@ pub fn edit_mask(t: &str, strict: bool) -> Vec<bool> {
 }
 
 thread_local! { static MEDIA: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(vec![]) }; }
+/// Puts the names that were set back at the end, also if something goes wrong along the way.
+pub struct Media(Vec<String>);
+impl Media {
+    /// Until this is dropped, `mask` leaves links alone that begin with these names.
+    pub fn set(names: &[String]) -> Self {
+        Self(MEDIA.with(|m| std::mem::replace(&mut *m.borrow_mut(), names.to_vec())))
+    }
+}
+impl Drop for Media {
+    fn drop(&mut self) {
+        extra_media(std::mem::take(&mut self.0));
+    }
+}
 /// Names of namespaces on another wiki whose links are left alone.
 pub fn extra_media(names: Vec<String>) {
     MEDIA.with(|m| *m.borrow_mut() = names);
@@ -150,7 +168,7 @@ fn no_bots(t: &str) -> bool {
 pub fn in_use(t: &str) -> Option<String> {
     static BUSY: LazyLock<Regex> = LazyLock::new(|| {
         re(
-            r"(?i)\{\{\s*(mee[ _]?bezig|in[ _]?use|in[ _]bearbeitung|en[ _]travaux|en[ _]cours|en[ _]desarrollo|em[ _]edição|редактирую|工事中)\s*(?:\||\}\})",
+            r"(?i)\{\{\s*(mee[ _]?bezig|in[ _]?use|in[ _]bearbeitung|en[ _]travaux|en[ _]cours|en[ _]desarrollo|em[ _]edição|редактирую|工事中|en[ _]uso|wip|w[ _]edycji|تحرر)\s*(?:\||\}\})",
         )
     });
     BUSY.captures(t).map(|c| format!("{{{{{}}}}}", &c[1]))
@@ -290,7 +308,7 @@ const ABBREVIATIONS: &[&str] = &[
     "apr", "aug", "sept", "okt", "nov", "dec",
 ];
 
-fn is_abbreviation(before: &str) -> bool {
+fn is_abbreviation(before: &str, language: &str) -> bool {
     // Eight characters are too long for an abbreviation already.
     let near = before
         .char_indices()
@@ -302,12 +320,31 @@ fn is_abbreviation(before: &str) -> bool {
         .unwrap_or("")
         .to_lowercase();
     w.chars().count() == 1 && w.chars().all(char::is_alphabetic)
-        || ABBREVIATIONS.contains(&w.as_str())
+        || if language == "nl" {
+            ABBREVIATIONS.contains(&w.as_str())
+        } else {
+            signals::is_abbreviation(language, &w)
+        }
         || (w.contains('.') && w.len() <= 7 && !w.chars().any(|c| c.is_ascii_digit()))
 }
 
+/// Whether a sentence can begin with this character, after a full stop and a space.
+fn begins(c: char, language: &str) -> bool {
+    c.is_uppercase()
+        || c.is_ascii_digit()
+        || "['\"“„(".contains(c)
+        // Arabic, for example, has no capitals.
+        || language != "nl" && ("«¿¡".contains(c) || c.is_alphabetic() && !c.is_lowercase())
+}
+
 /// Boundaries of sentences within one line, in bytes of the full text.
-fn sentences(t: &str, m: &[bool], from: usize, until: usize) -> Vec<(usize, usize)> {
+fn sentences(
+    t: &str,
+    m: &[bool],
+    from: usize,
+    until: usize,
+    language: &str,
+) -> Vec<(usize, usize)> {
     let mut out = vec![];
     let mut begin = from;
     let cs: Vec<(usize, char)> = t[from..until]
@@ -315,10 +352,22 @@ fn sentences(t: &str, m: &[bool], from: usize, until: usize) -> Vec<(usize, usiz
         .map(|(i, c)| (i + from, c))
         .collect();
     let mut k = 0;
+    // A full stop within Chinese or Japanese quotation marks or brackets does not end the sentence around it.
+    let mut inside = 0usize;
     while k < cs.len() {
         let (i, c) = cs[k];
         k += 1;
-        if m[i] || !matches!(c, '.' | '!' | '?') || (c == '.' && is_abbreviation(&t[begin..i])) {
+        match c {
+            '「' | '『' | '（' => inside += 1,
+            '」' | '』' | '）' => inside = inside.saturating_sub(1),
+            _ => {}
+        }
+        // These need no space behind them.
+        let wide = matches!(c, '。' | '！' | '？') && inside == 0;
+        if m[i]
+            || !(wide || matches!(c, '.' | '!' | '?' | '؟' | '۔'))
+            || (c == '.' && is_abbreviation(&t[begin..i], language))
+        {
             continue;
         }
         let mut j = k;
@@ -327,13 +376,12 @@ fn sentences(t: &str, m: &[bool], from: usize, until: usize) -> Vec<(usize, usiz
         }
         let end = cs.get(j).map_or(until, |x| x.0);
         let ok = match cs.get(j) {
+            _ if wide => true,
             None => true,
             Some((_, w)) if w.is_whitespace() => {
                 match cs[j..].iter().find(|x| !x.1.is_whitespace()) {
                     None => true,
-                    Some((p, n)) => {
-                        m[*p] || n.is_uppercase() || n.is_ascii_digit() || "['\"“„(".contains(*n)
-                    }
+                    Some((p, n)) => m[*p] || begins(*n, language),
                 }
             }
             _ => false,
@@ -391,29 +439,99 @@ pub fn skip(text: &str) -> bool {
     blocked(text) || is_redirect(text) || crate::templates::is_disambiguation(text)
 }
 
-pub fn find(text: &str, words: &[String], year_now: i32) -> Vec<Find> {
+/// Score of an expectation for a year that is over, and of a situation in a year long ago.
+const EXPECTED: i64 = 90;
+const DATED: i64 = 75;
+
+/// What makes this sentence seem outdated: the score, and where the signal is. `clear` tells whether a place counts.
+fn signal(
+    sentence: &str,
+    local: &Local,
+    word: Option<&Regex>,
+    year_now: i32,
+    clear: impl Fn(usize) -> bool,
+) -> Option<(i64, usize, usize)> {
+    let mut best: Option<(i64, usize, usize)> = None;
+    let mut take = |s: i64, x: usize, y: usize| {
+        if best.is_none_or(|(o, _, _)| s > o) {
+            best = Some((s, x, y));
+        }
+    };
+    let other = signals::patterns(&local.language);
+    let (future, dated) = if local.is_dutch() {
+        (
+            std::slice::from_ref(&*FUTURE),
+            std::slice::from_ref(&*SHARED),
+        )
+    } else {
+        other.map_or((&[][..], &[][..]), |p| (&p.future[..], &p.dated[..]))
+    };
+    for c in future.iter().flat_map(|r| r.captures_iter(sentence)) {
+        let (g, j) = (c.get(0).unwrap(), c.get(1).unwrap());
+        let year: i32 = j.as_str().parse().unwrap_or(9999);
+        if clear(g.start())
+            && clear(j.start())
+            && year < year_now
+            && !signals::in_the_past(&local.language, &sentence[..g.start()])
+        {
+            take(EXPECTED, g.start(), g.end());
+        }
+    }
+    for c in dated.iter().flat_map(|r| r.captures_iter(sentence)) {
+        let g = c.get(0).unwrap();
+        let year: i32 = c[1].parse().unwrap_or(9999);
+        if clear(g.start()) && year <= year_now - 3 {
+            take(DATED, g.start(), g.end());
+        }
+    }
+    let years = if signals::no_spaces(&local.language) {
+        &*YEAR_WIDE
+    } else {
+        &*YEAR
+    };
+    for g in word.iter().flat_map(|w| w.find_iter(sentence)) {
+        if clear(g.start()) {
+            let old = years.captures_iter(sentence).any(|c| {
+                let x = c.get(0).unwrap();
+                let year = x.as_str().trim_end_matches('年').parse::<i32>();
+                clear(x.start()) && year.unwrap_or(9999) <= year_now - 5
+            });
+            take(if old { 65 } else { 50 }, g.start(), g.end());
+        }
+    }
+    best
+}
+
+/// The sentences that seem outdated, with the signal words and customs of the wiki.
+pub fn find(text: &str, local: &Local, year_now: i32) -> Vec<Find> {
     if skip(text) {
         return vec![];
     }
+    let _names = (!local.is_dutch()).then(|| Media::set(&local.media));
     let mut m = mask(text);
-    let alt: Vec<String> = words
-        .iter()
-        .map(|w| w.trim())
-        .filter(|w| !w.is_empty())
-        .map(regex::escape)
-        .collect();
     // The same words for every page of a dump: building this takes longer than reading a page.
     thread_local! { static WORD: std::cell::RefCell<Option<Regex>> = const { std::cell::RefCell::new(None) }; }
-    let source = format!(r"(?i)\b(?:{})\b", alt.join("|"));
-    let word = (!alt.is_empty()).then(|| {
+    let word = signals::word_pattern(local).map(|source| {
         WORD.take()
             .filter(|w| w.as_str() == source)
             .unwrap_or_else(|| re(&source))
     });
-    for x in QUOTES.find_iter(text) {
+    let wide = signals::no_spaces(&local.language).then_some(&*QUOTES_WIDE);
+    for x in std::iter::once(&*QUOTES)
+        .chain(wide)
+        .flat_map(|r| r.find_iter(text))
+    {
         // Only literal quotes; HTML attributes are already inside a block.
         m[x.range()].fill(true);
     }
+    // Other scripts take more bytes for a letter.
+    let length = |s: &str| {
+        if local.is_dutch() {
+            s.len()
+        } else {
+            s.chars().count()
+        }
+    };
     let mut out = vec![];
     let mut pos = 0;
     for line in text.split_inclusive('\n') {
@@ -425,43 +543,12 @@ pub fn find(text: &str, words: &[String], year_now: i32) -> Vec<Find> {
             continue;
         }
         let from = start + (r.len() - plain.len());
-        for (a, b) in sentences(text, &m, from, start + r.len()) {
+        for (a, b) in sentences(text, &m, from, start + r.len(), &local.language) {
             let sentence = text[a..b].trim_end();
-            if sentence.len() < 25 || sentence.len() > 1500 {
+            if sentence.len() < 25 || length(sentence) > 1500 {
                 continue;
             }
-            let clear = |i: usize| !m[a + i];
-            let mut best: Option<(i64, usize, usize)> = None;
-            let mut take = |s: i64, x: usize, y: usize| {
-                if best.is_none_or(|(o, _, _)| s > o) {
-                    best = Some((s, x, y));
-                }
-            };
-            for c in FUTURE.captures_iter(sentence) {
-                let (g, j) = (c.get(0).unwrap(), c.get(1).unwrap());
-                let j_: i32 = j.as_str().parse().unwrap_or(9999);
-                if clear(g.start()) && clear(j.start()) && j_ < year_now {
-                    take(90, g.start(), g.end());
-                }
-            }
-            for c in SHARED.captures_iter(sentence) {
-                let g = c.get(0).unwrap();
-                let j: i32 = c[1].parse().unwrap_or(9999);
-                if clear(g.start()) && j <= year_now - 3 {
-                    take(75, g.start(), g.end());
-                }
-            }
-            if let Some(w) = &word {
-                for g in w.find_iter(sentence) {
-                    if clear(g.start()) {
-                        let old = YEAR.find_iter(sentence).any(|x| {
-                            clear(x.start())
-                                && x.as_str().parse::<i32>().unwrap_or(9999) <= year_now - 5
-                        });
-                        take(if old { 65 } else { 50 }, g.start(), g.end());
-                    }
-                }
-            }
+            let best = signal(sentence, local, word.as_ref(), year_now, |i| !m[a + i]);
             if let Some((score, x, y)) = best {
                 out.push(Find {
                     sentence: sentence.into(),
@@ -481,14 +568,7 @@ pub fn find(text: &str, words: &[String], year_now: i32) -> Vec<Find> {
 mod tests {
     use super::*;
     fn z(t: &str) -> Vec<Find> {
-        find(
-            t,
-            &FALLBACK_WORDS
-                .iter()
-                .map(|s| s.to_string())
-                .collect::<Vec<_>>(),
-            2026,
-        )
+        find(t, &Local::dutch(FALLBACK_WORDS), 2026)
     }
 
     #[test]

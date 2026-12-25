@@ -15,7 +15,7 @@
 - Er wordt alleen opgeslagen na een klik, één pagina tegelijk. De enige uitzondering is "Automatisch opslaan", dat je zelf start.
 - Tussen twee bewerkingen zit een pauze, standaard vijf seconden. Je stelt ze in onder "Publiceren".
 - Is een pagina intussen gewijzigd, dan wordt er niets opgeslagen en wordt het voorstel opnieuw berekend. Bij één pagina voegt de app beide bewerkingen samen als ze op verschillende plaatsen staan; jij kijkt na en publiceert opnieuw.
-- Botwijzigingen slaan pagina's met `{{nobots}}` of `{{meebezig}}` over, en op de Nederlandstalige Wikipedia ook doorverwijspagina's. Dat laatste kun je uitzetten. Bij één pagina krijg je bij `{{meebezig}}` alleen een waarschuwing.
+- Botwijzigingen slaan pagina's met `{{nobots}}` of `{{meebezig}}` over, en ook doorverwijspagina's. Dat laatste kun je uitzetten. Bij één pagina krijg je bij `{{meebezig}}` alleen een waarschuwing.
 - Zonder archiefversie verandert er niets aan een dode link.
 
 **Tegen de AI**

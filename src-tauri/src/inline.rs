@@ -1,6 +1,6 @@
 //! Small templates inside sentences of the English, German and French Wikipedia, such as {{date|18|9|2002}} and {{s-|XIX}}.
 //! A translation needs what they show; leaving them out would drop dates and numbers from the text.
-use crate::templates::Template;
+use crate::{templates::Template, translate::target::Words};
 
 const FRENCH_MONTHS: [&str; 12] = [
     "janvier",
@@ -90,9 +90,9 @@ fn century(name: &str, v: &Values) -> Option<String> {
     };
     (!all.is_empty()).then(|| format!("{}{word}{before}", all.join(" et ")))
 }
-/// {{unité|646.38|mètres}}, with a comma as in Dutch.
-fn unit(v: &Values) -> Option<String> {
-    let n = v.nr(1)?.replace('.', ",");
+/// {{unité|646.38|mètres}}, with the decimal sign of the other language.
+fn unit(v: &Values, to: &Words) -> Option<String> {
+    let n = v.nr(1)?.replace('.', to.decimal);
     let power = match v.nr(3) {
         Some("2") => "²",
         Some("3") => "³",
@@ -117,7 +117,7 @@ fn footnote(v: &Values) -> Option<String> {
 }
 
 /// What the template shows. `None`: no template of this kind.
-pub fn shown(s: &Template, t: &str) -> Option<String> {
+pub fn shown_for(s: &Template, t: &str, to: &Words) -> Option<String> {
     let v = Values::new(s, t);
     let name = s.name.to_lowercase();
     let one = || v.nr(1).map(String::from);
@@ -134,12 +134,12 @@ pub fn shown(s: &Template, t: &str) -> Option<String> {
         "s" | "s-" | "s2" | "s2-" | "s mini" | "s mini-" | "-s" | "-s-" | "-s2" | "-s2-" => {
             century(&name, &v)
         }
-        "unité" | "unité/2" | "unidad" => unit(&v),
+        "unité" | "unité/2" | "unidad" => unit(&v, to),
         "langx" => v.nr(2).map(String::from),
         "abréviation" | "abréviation discrète" | "refnec" => one(),
         "esd" => Some(one().unwrap_or("&nbsp;".into())),
         "nts" | "formatnum" => one(),
-        "n/a" => Some(one().unwrap_or("n.v.t.".into())),
+        "n/a" => Some(one().unwrap_or(to.none.into())),
         "increase" => Some("▲".into()),
         "decrease" => Some("▼".into()),
         "nwrap" => Some(
@@ -151,9 +151,13 @@ pub fn shown(s: &Template, t: &str) -> Option<String> {
                 .join("–"),
         ),
         "#tag:ref" => footnote(&v),
-        "circa" | "c." | "ca." => Some(one().map_or("ca.".into(), |x| format!("ca. {x}"))),
+        "circa" | "c." | "ca." => {
+            Some(one().map_or(to.circa.into(), |x| format!("{} {x}", to.circa)))
+        }
         "as of" => one().map(|x| format!("as of {x}")),
-        "numéro" | "n°" | "n°-" => Some(one().map_or("nr.".into(), |x| format!("nr. {x}"))),
+        "numéro" | "n°" | "n°-" => {
+            Some(one().map_or(to.number.into(), |x| format!("{} {x}", to.number)))
+        }
         "p." | "p.-" => one().map(|x| format!("p. {x}")),
         "e" | "er" => Some("e".into()),
         "isbn" | "issn" => one().map(|x| format!("{} {x}", name.to_uppercase())),
@@ -182,7 +186,10 @@ pub fn shown(s: &Template, t: &str) -> Option<String> {
             Some(format!("({}{}–{}{})", part(1), part(2), part(3), part(4)))
         }
         "生年月日と年齢" => Some(format!("{}年{}月{}日", v.nr(1)?, v.nr(2)?, v.nr(3)?)),
-        "hnlms" => one().map(|x| format!("Zr.Ms. ''{x}''")),
+        "hnlms" => one().map(|x| {
+            let before = if to.code == "nl" { "Zr.Ms." } else { "HNLMS" };
+            format!("{before} ''{x}''")
+        }),
         "ship" => Some(format!("{} ''{}''", v.nr(1)?, v.nr(2)?)),
         // {{18e|siècle}}
         x if x
@@ -205,8 +212,8 @@ pub fn shown(s: &Template, t: &str) -> Option<String> {
     }
 }
 
-/// The same for templates that could also exist on the Dutch Wikipedia: only for those that do not.
-pub fn instead(s: &Template, t: &str) -> Option<String> {
+/// The same for templates that could also exist on the other wiki: only for those that do not.
+pub fn instead_for(s: &Template, t: &str, to: &Words) -> Option<String> {
     let v = Values::new(s, t);
     let page = v.named(&["p", "pp", "page", "pages", "s"]);
     match s.name.to_lowercase().as_str() {
@@ -244,7 +251,7 @@ pub fn instead(s: &Template, t: &str) -> Option<String> {
             };
             let text = v
                 .named(&["title", "text", "título", "título"])
-                .unwrap_or("archief");
+                .unwrap_or(to.archive);
             Some(format!("[{url} {text}]"))
         }
         _ => None,
@@ -254,6 +261,28 @@ pub fn instead(s: &Template, t: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::translate::target::Target;
+
+    fn shown(s: &Template, t: &str) -> Option<String> {
+        shown_for(s, t, Target::dutch().words)
+    }
+    fn instead(s: &Template, t: &str) -> Option<String> {
+        instead_for(s, t, Target::dutch().words)
+    }
+
+    #[test]
+    fn small_templates_in_another_language() {
+        for (from, to, want) in [
+            ("{{unité|646.38|mètres}}", "en", "646.38 mètres"),
+            ("{{circa|1350}}", "fr", "vers 1350"),
+            ("{{n°|6}}", "de", "Nr. 6"),
+            ("{{hnlms|X}}", "en", "HNLMS ''X''"),
+        ] {
+            let s = &crate::templates::every(from)[0];
+            let got = shown_for(s, from, Target::named(to).words);
+            assert_eq!(got.as_deref(), Some(want), "{from}");
+        }
+    }
 
     #[test]
     fn small_templates_become_text() {

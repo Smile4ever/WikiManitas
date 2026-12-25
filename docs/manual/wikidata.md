@@ -19,13 +19,15 @@
 - A **label** is the name in one language. A **description** is a short explanation, such as "capital of the United Kingdom".
 - A **statement** is a piece of data: a property (P569, date of birth) with a value.
 
-You can only write to Wikidata from your default wiki. It always happens one item at a time, after a click.
+This works on every wiki. The wiki of the tab decides the language: on the French Wikipedia you fill in French labels and descriptions, and you see dates and numbers the French way. Saving always happens one item at a time, after a click.
+
+Words in a Wiktionary have no items on Wikidata, so you cannot link them.
 
 ## Checking a list of articles
 
 1. Choose "Wikidata" on the start screen. Paste titles, have them suggested or take them from a task. At most 500 at a time.
 2. Click "Check on Wikidata".
-3. You see which articles have no item, no Dutch label or no Dutch description. Under "Show" you choose "Where something is missing" or "All pages".
+3. You see which articles have no item, no label or no description in the language of the wiki. Under "Show" you choose "Where something is missing" or "All pages".
 4. Fill in what is missing and click "Save". Enter saves the line and goes to the next one.
 
 If you want help with the descriptions, click the button for an AI description. Read each suggestion and save it yourself. A description is short (at most 250 characters), usually starts with a lower-case letter and has no full stop at the end.
@@ -34,7 +36,7 @@ If you check again, what you typed but have not saved yet is kept.
 
 ## Linking or making a new item
 
-If it says "Not linked to Wikidata.", click "Find item". The app searches by name in Dutch and English, and for the same title in four other Wikipedias.
+If it says "Not linked to Wikidata.", click "Find item". The app searches by name in the language of the wiki and in English, and for the same title in four other Wikipedias.
 
 - **If the right item is there**, click "Link". First make sure that it really is about the same subject.
 - **If it does not exist yet**, say what it is under "The new item is a", such as a human, municipality or film. Fill in a description, click "Create new item" and confirm with "Yes, does not exist yet".
@@ -50,12 +52,20 @@ Click "Compare infobox" in the list, or "Wikidata" in the editor and then "Compa
 
 A difference does not mean that Wikidata is right. Check the source.
 
+The app knows the usual names of fields in Dutch, English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. It also recognises a field with exactly the name of a property that the item has. It leaves out fields it is not sure about. So on other wikis you see fewer fields, and on the Italian Wikipedia the template `Bio` is not compared.
+
+"Check yourself" means that the app cannot read the value, for example a date in a language it does not know, or a number in another unit.
+
+Outside the Dutch Wikipedia, a number goes into the infobox without a separator for thousands and without a footnote, because many templates count with it.
+
 ## Adding a statement
 
 1. Click "Add statement".
 2. Choose a "Property", for example population, and fill in the value.
 3. Choose a "Source" from the footnotes of the article, or "Other address".
 4. Click "Add to Wikidata".
+
+Write numbers the way your wiki does: `265.086` on the Dutch Wikipedia, `265,086` on the English one. `265086` always works.
 
 A source is required, except for images, "instance of", the official website and identifiers. Wikipedia and Wikidata themselves do not count as a source.
 
@@ -93,7 +103,7 @@ Only on Wikidata itself: decades and centuries, dates before our era, lexemes, m
 
 ## Putting values into an article
 
-**By hand.** The "Wikidata" button in the editor shows each value with its date and source. Click a value to insert it. "With footnote" puts the source into the article too. "Imported from Wikipedia" does not count as a source.
+**By hand.** The "Wikidata" button in the editor shows each value with its date and source. Click a value to insert it. "With footnote" puts the source into the article too, with the citation template of the wiki. If the app does not know that template, it writes the address and the title. "Imported from Wikipedia" does not count as a source.
 
 **In many articles.** In a task, `%%wikidata:P569%%` as a template value fills in that piece of data. See [Choosing edits](choosing-edits.md).
 
@@ -107,7 +117,7 @@ You can revert an edit to an existing item from the [Log](log.md).
 
 ## What can go wrong?
 
-- **"This date is unreadable."** Write for example 1950-05-03, 1950-05 or 1950. A date in words works too, such as 3 May 1950.
-- **"This number is unreadable."** Write for example 265086 or 12.5, without a sign for thousands. If it can mean two things, such as 265,086, the app asks.
+- **"This date is unreadable."** Write for example 1950-05-03, 1950-05 or 1950. A date in words works too, such as 3 May 1950, if the app knows the months in the language of the wiki.
+- **"This number is unreadable."** Write for example 265086 or 12.5, without a sign for thousands. If it can mean two things in the language of the wiki, the app asks.
 - **"This is already on Wikidata".** There is nothing to do.
 - **"The query took too long or failed."** Make the conditions stricter or lower the maximum.

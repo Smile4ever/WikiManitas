@@ -1,5 +1,5 @@
 <script>
-  import { LOCALE, nl } from './i18n.js';
+  import { LOCALE } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
   import { call, say } from './shared.svelte.js';
@@ -7,6 +7,8 @@
   import { pagediff } from './pagediff.js';
   import { undoEdit } from './undo.js';
   import { plain } from './summary.js';
+  import { momentIn, phrase } from './phrases.js';
+  import { languageOf } from './wiki.js';
   import Confirm from './Confirm.svelte';
   import Diff from './Diff.svelte';
   // Earlier versions of a page: what each edit changed, and a way back. `use` puts a text in the editor; nothing is saved here.
@@ -47,13 +49,15 @@
       if (chosen === e && now === withNow) rows = withNow ? pagediff(is, text) : pagediff(was, is);
     } catch (x) { if (chosen === e) { rows = []; say(x, true); } }
   }
-  const time = (e, language = LOCALE, dateStyle = 'medium') => new Date(e.time).toLocaleString(language, { dateStyle, timeStyle: 'short' });
+  const time = (e) => new Date(e.time).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' });
+  /** The edit summary, in the language of the wiki. */
+  const why = (what, e) => phrase(languageOf(wiki), what, momentIn(languageOf(wiki), e.time), e.user);
   /** The text of a version, or nothing after telling what went wrong. */
   const attempt = (rev) => read(rev).catch((x) => say(x, true));
   async function restore() {
     const e = chosen, t = await attempt(e.rev);
     if (t === undefined) return;
-    if ((await use(t, nl(wiki ? `restored the version of ${time(e, 'en')} by ${e.user}` : `versie van ${time(e, 'nl')} door ${e.user} teruggezet`))) !== false) say('The older version is in the editor. Check the difference before you publish.');
+    if ((await use(t, why('restored', e))) !== false) say('The older version is in the editor. Check the difference before you publish.');
   }
   async function undo(e = chosen) {
     const b = before(e);
@@ -61,7 +65,7 @@
     if (is === undefined) return;
     const t = undoEdit(text, was, is);
     if (t === null) return say('This edit cannot be undone by itself, because the same lines changed later on.', true);
-    if ((await use(t, nl(wiki ? `undid the edit of ${time(e, 'en')} by ${e.user}` : `bewerking van ${time(e, 'nl')} door ${e.user} ongedaan gemaakt`), true)) !== false) say('The edit is undone in the editor. Check the difference before you publish.');
+    if ((await use(t, why('undid', e), true)) !== false) say('The edit is undone in the editor. Check the difference before you publish.');
   }
 </script>
 
@@ -71,7 +75,7 @@
   <div class="history">
     <nav aria-label="History">
       <ul>{#each edits as e (e.rev)}<li><button aria-current={e === chosen} onclick={() => choose(e)}>
-        <span class="top"><strong>{time(e, LOCALE, 'short')}</strong><span class={['size', e.diff < -500 && 'error']}>{e.diff > 0 ? '+' : ''}{e.diff.toLocaleString(LOCALE)}</span></span>
+        <span class="top"><strong>{time(e)}</strong><span class={['size', e.diff < -500 && 'error']}>{e.diff > 0 ? '+' : ''}{e.diff.toLocaleString(LOCALE)}</span></span>
         <span dir="auto">{e.user || 'Hidden user'}</span>
         {#if plain(e.summary)}<span class="muted" dir="auto">{plain(e.summary)}</span>{/if}
       </button></li>{/each}</ul>

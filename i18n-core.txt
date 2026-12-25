@@ -48,7 +48,6 @@ The footnotes have no list yet. Insert the outline.
 The introduction does not yet name the subject in bold, such as {0}.
 There is no category in it yet.
 The AI wrote its own footnotes; they were removed.
-No Dutch article yet, so no link: {0}.
 Numbers that are in none of the sources: {0}.
 {0} references to an unknown source were removed.
 A change did not match exactly and was left out: {0}
@@ -109,8 +108,6 @@ Repair double brackets around external links
 Remove space between punctuation and footnote
 Remove duplicate categories
 Merge identical footnotes
-Dates: 03 Mei 2009 becomes 3 mei 2009
-English dates in Citeer templates: 3 May 2009 becomes 2009-05-03
 Replace identical sort keys in all categories with DEFAULTSORT
 Repair faulty line breaks such as </br>
 Repair web addresses such as http//a.org and http://http://a.org
@@ -118,10 +115,8 @@ Turn full Wikipedia addresses in the text into ordinary links
 Write ISBN so that it becomes a link: ISBN-13: 978… becomes ISBN 978…
 Bold and italics in wikitext instead of <b> and <i>
 Ordinary characters instead of codes: &eacute; becomes é
-Readable links: [[Mercury_(planet)]] becomes [[Mercury (planet)]]
-Remove double words such as 'de de'
-Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]
-Translate English namespaces (File, Image, Category)
+Readable links: [[Gent_(stad)]] becomes [[Gent (stad)]]
+Simplify links: [[Gent|Gent]] becomes [[Gent]]
 Even out spaces around headings
 Even out spaces in templates with one parameter per line
 Remove superfluous blank lines and trailing spaces
@@ -159,7 +154,6 @@ You cannot revert this edit here. Do it on Wikidata itself.
 Wikidata did not confirm the revert. Check the history of the item.
 {0}: the revert failed, perhaps because of later edits. {1}
 Dates before 1583 are better added on Wikidata itself, with the right calendar.
-This number is unreadable. Write for example 265.086 or 12,5.
 Choose an item from the list.
 This property needs a unit. Add it on Wikidata itself.
 This is not a web address.
@@ -225,7 +219,6 @@ Repair links and tags: [[Mercury||planet]], [[ Mercury ]], empty links and templ
 Remove links of a page to itself
 Title in bold in the first sentence
 Footnotes after the full stop or comma
-Add {{Appendix}} if there are footnotes without a list
 Citation templates: remove empty double parameters, complete www. addresses
 Degree signs: 20 ºC becomes 20 °C
 External links as a list
@@ -424,8 +417,6 @@ Stopped after {0} edits. {1}
 {0} changes assessed by the AI.{1}
 Enter a subject and a message.
 Test mode: the message was not placed.
-This is not the address of a Wikipedia.
-Choose another language than Dutch, for example en, de or fr.
 Enter the title or address of the source article.
 This is a redirect. Give the article itself.
 This article has no text to translate.
@@ -499,7 +490,6 @@ This page does not exist:
 Enter the title or address of a page.
 {0} is being saved.
 This page has {0}: somebody else is working on it.
-The app can only repair dead links on your default wiki. Use IABot here.
 Write an instruction for the AI first.
 Texts of {0} pages cleared.
 Unknown status
@@ -582,9 +572,6 @@ archive.org did not accept your keys. Check them in Settings, under AI.
 The Internet Archive gets too many requests from you right now. Try again later.
 The Internet Archive is still busy with this page after {0} minutes. Try again later.
 Reverting {0}
-Looking up links on the Dutch Wikipedia
-Looking up templates on the Dutch Wikipedia
-Looking up categories on the Dutch Wikipedia
 This file is not a readable .zip or .xpi.
 This extension is too large.
 The commands or checks in manifest.json are not right.
@@ -624,3 +611,30 @@ This spelling list has no words that the wiki can search for.
 The class {0} is an estimate by a model of Wikimedia. Check it.
 Reading the articles of these talk pages
 Wikimedia's model for classes does not answer. Try again later.
+Words in a Wiktionary do not have items on Wikidata.
+This is a dump of {0}. Choose one of {1}.
+{0} pages read, {1} found, {2}%
+Looking up links on your wiki
+Looking up templates on your wiki
+Looking up categories on your wiki
+Choose another language than that of this wiki, for example en, de or fr.
+No article on this wiki yet, so no link: {0}.
+Dates: no zero in front of the day, and the usual capitals in names of months
+English dates in citation templates: 3 May 2009 becomes 2009-05-03
+Remove double words such as 'the the'
+Names of namespaces in the language of the wiki, instead of File, Image and Category
+Add a list of footnotes if the page has footnotes without one
+This wiki has no versions in other languages to translate from.
+This is not the address of a {0}.
+Log in first.
+You already asked for this import.
+{0} already has a request for {1}.
+Test mode: the request was not placed.
+The request is on {0}.
+Ask for the import first.
+The history is not there yet.
+The history is there.
+Somebody changed {0} after the import. Look at that page first.
+Your translation is on {0}, but that page was not moved. {1}
+Keep the marks between braces, and at most 200 characters: {0}
+The AI does not know this language well enough.

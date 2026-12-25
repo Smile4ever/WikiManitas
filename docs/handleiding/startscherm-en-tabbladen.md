@@ -91,12 +91,12 @@ javascript:location.href='wikimanitas://open?url='+encodeURIComponent(location.h
 Klik op die bladwijzer terwijl je op een wikipagina staat. De eerste keer vraagt je browser of hij WikiManitas mag openen. De pagina opent in een nieuw tabblad van de app, of in het tabblad waar ze al open is. Is de app dicht, dan start ze.
 
 - Er wordt alleen een pagina geopend. Er wordt niets opgeslagen tot je dat zelf doet.
-- De wiki moet in je [lijst met wiki's](#andere-wikis) staan. Een item van Wikidata opent altijd, in de [itemeditor](wikidata.md#een-heel-item-openen).
+- Een wiki van Wikimedia die nog niet in je [lijst met wiki's](#andere-wikis) staat, wordt eraan toegevoegd. Een item van Wikidata opent altijd, in de [itemeditor](wikidata.md#een-heel-item-openen).
 - Je hebt het installatieprogramma voor Windows, de app voor macOS, of de `.deb` of `.rpm` voor Linux nodig. De AppImage vindt de browser niet, en op Android werkt dit niet.
 
 ## Andere wiki's
 
-Elk nieuw tabblad begint op je standaardwiki. Dat is de wiki van het API-adres bij de instellingen, normaal nl.wikipedia.org.
+Elk nieuw tabblad begint op je standaardwiki. Je kiest die bij "Instellingen", onder "Algemeen". In het begin is dat nl.wikipedia.org. Kies je een andere, dan blijven de tabbladen die open staan op hun eigen wiki.
 
 1. Kies op het startscherm bij "Wiki voor dit tabblad" een andere wiki, of "Andere wiki toevoegen".
 2. Vul bij "Taalcode of adres" een code in zoals `fr`, of een adres zoals `commons.wikimedia.org`.
@@ -104,21 +104,19 @@ Elk nieuw tabblad begint op je standaardwiki. Dat is de wiki van het API-adres b
 
 Alleen wiki's van Wikimedia worden aanvaard. Het tabblad krijgt een merkje, en rechtsboven staat op welke wiki je publiceert. De wiki hoort bij de taak of pagina zelf en verandert niet meer. Plak je een adres van een andere wiki, dan weigert de app dat.
 
-| Werkt op elke wiki | Alleen op de standaardwiki |
-|---|---|
-| AI-chat, botwijzigingen, vandalismebestrijding, losse pagina's, sjabloonhulp, Wikidata-gegevens in de editor, IABot | nieuw artikel, vertalen, artikelen beoordelen, labels op Wikidata aanvullen, verouderde zinnen, zelf dode links herstellen, correcties voor Nederlandse tekst |
+Elk onderdeel van de app werkt op elke wiki, in de taal van die wiki en met haar sjablonen. De gewoontes van de grote Wikipedia's kent de app het best: Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch en Indonesisch. Op elke andere wiki leert de app de gewoontes als je die voor het eerst gebruikt: ze vraagt de wiki haar namen, en telt in vijftig artikelen hoe die voetnoten, datums en streepjes schrijven. Waar de artikelen het niet over eens zijn, laat ze weg. Wat ze leerde, staat bij "Instellingen", onder "Publiceren", met een knop om opnieuw te leren. Na een half jaar kijkt de app opnieuw.
 
-Verder:
+Goed om te weten:
 
 - **Toestemming voor een bot geldt per wiki.** Botwijzigingen op een andere wiki worden pas opgeslagen als je bij "Instellingen", onder "Publiceren", "Mijn bot heeft hier toestemming" aanvinkt.
-- **Samenvattingen** die de app maakt, zijn op een andere wiki in het Engels. Je kunt ze altijd aanpassen. Bij het terugdraaien van vandalisme gebruikt de app de standaardtekst van die wiki.
+- **Samenvattingen** die de app maakt, zijn in de taal van de wiki: Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch, Indonesisch, en 36 andere talen. Op een wiki in nog een andere taal zijn ze in een taal die de lezers daar begrijpen, zoals Duits op de Alemannische Wikipedia, en anders in het Engels. Dat kun je veranderen: zie [Samenvattingen in je eigen taal](instellingen.md#samenvattingen-in-je-eigen-taal). Bij het terugdraaien van vandalisme gebruikt de app de standaardtekst van die wiki.
 - **De risicoscore** bij vandalisme bestaat alleen voor Wikipedia's.
 
 ## Talen
 
-De app bestaat in het Engels, Nederlands, Duits, Chinees, Hindi, Spaans, Arabisch, Frans, Bengaals, Portugees, Indonesisch, Urdu, Russisch, Japans en Italiaans. Kies de taal op het startscherm of bij "Instellingen". Standaard volgt de app je systeem. Arabisch en Urdu lopen van rechts naar links; wikitekst blijft van links naar rechts.
+De app bestaat in het Engels, Nederlands, Duits, Chinees, Hindi, Spaans, Arabisch, Frans, Bengaals, Portugees, Indonesisch, Urdu, Russisch, Japans, Italiaans, Zweeds, Pools, Oekraïens, Vietnamees en Perzisch. Kies de taal op het startscherm of bij "Instellingen". Standaard volgt de app je systeem. Arabisch, Urdu en Perzisch lopen van rechts naar links; wikitekst blijft van links naar rechts.
 
-Op de standaardwiki zijn artikeltekst, samenvattingen en berichten aan gebruikers altijd Nederlands, welke taal je ook kiest. De uitleg van de AI volgt de taal van de app. De vertalingen zijn, behalve het Nederlands, met AI gemaakt en niet nagelezen door moedertaalsprekers. Meldingen van Wikipedia zelf en enkele technische kunnen in het Engels staan.
+Artikeltekst, samenvattingen en berichten aan gebruikers zijn in de taal van de wiki, welke taal je ook voor de app kiest. De uitleg van de AI volgt de taal van de app. De vertalingen zijn, behalve het Nederlands, met AI gemaakt en niet nagelezen door moedertaalsprekers. Meldingen van Wikipedia zelf en enkele technische kunnen in het Engels staan.
 
 ## Accounts
 

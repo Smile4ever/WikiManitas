@@ -186,9 +186,15 @@ pub fn task_delete(state: State<AppState>, id: i64) -> Res<()> {
     Ok(())
 }
 
+/// The standard corrections that suit a wiki.
 #[tauri::command]
-pub fn fixes(wiki: String) -> Vec<Value> {
-    rules::fixes::FIXES.iter().map(|x| json!({"id": x.id, "name": x.name, "everywhere": rules::EVERYWHERE.contains(&x.id) && crate::customs::suits(x.id, &wiki), "cosmetic": x.cosmetic})).collect()
+pub fn fixes(state: State<AppState>, wiki: String) -> Res<Vec<Value>> {
+    let host = state.db().settings()?.for_wiki(&wiki)?.real_host();
+    Ok(rules::fixes::FIXES
+        .iter()
+        .filter(|x| crate::customs::suits(x.id, &host))
+        .map(|x| json!({"id": x.id, "name": x.name, "cosmetic": x.cosmetic}))
+        .collect())
 }
 
 /// A task of WikiManitas (JSON), an AWB settings file or a list of <Typo> rules.

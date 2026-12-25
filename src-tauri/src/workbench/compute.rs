@@ -14,7 +14,7 @@ use crate::wiki::{Page, Wiki};
 use crate::{assistant::Assistant, links, quarry, state::AppState, Res};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tauri::State;
 
 pub(super) struct Computed {
@@ -30,8 +30,8 @@ pub(super) struct Computed {
 /// What is the same for every page of a run.
 pub(super) struct Round<'a> {
     pub(super) w: &'a Wiki,
-    /// Not the home wiki: summaries in English.
-    pub(super) other: bool,
+    /// Language of the wiki, for summaries.
+    pub(super) language: String,
     pub(super) ai: Option<Assistant>,
     pub(super) typos: Vec<Rule>,
     pub(super) account: String,
@@ -49,6 +49,8 @@ pub(super) struct Round<'a> {
     pub(super) wikidata: HashMap<String, crate::wikidata::Item>,
     /// The articles of the talk pages in this batch, if the task uses their class.
     pub(super) subjects: HashMap<String, crate::classes::Subject>,
+    /// Which pages of this batch the wiki itself calls a disambiguation page, if the task skips those.
+    pub(super) disambiguations: HashSet<String>,
 }
 
 pub(super) fn too_recent(t: &Task, p: &Page, account: &str) -> bool {
@@ -107,7 +109,8 @@ pub(super) async fn along_program(
 /// Puts archived versions behind the dead links.
 async fn repair_links(t: &Task, u: &mut rules::Outcome) {
     let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
-    let (text, n, m) = links::repair(&u.text, t.dead_links, t.dead_links_plain, local).await;
+    let (text, n, m) =
+        links::repair(&t.host, &u.text, t.dead_links, t.dead_links_plain, local).await;
     u.text = text;
     u.notes.extend(m);
     if n > 0 {
@@ -139,7 +142,7 @@ async fn ask_ai(
     u: &mut rules::Outcome,
 ) -> Res<ByAi> {
     let before_ai = u.actions.len();
-    let mut question = json!({"instruction": t.ai_instruction, "page": p.title, "today": chrono::Local::now().date_naive().to_string(), "wikitext": u.text, "summary_language": if r.other { "English" } else { "Dutch" }, "earlier_reviews": r.earlier, "problem_from_list": problem});
+    let mut question = json!({"instruction": t.ai_instruction, "page": p.title, "today": chrono::Local::now().date_naive().to_string(), "wikitext": u.text, "summary_language": crate::assistant::language_name(&r.language), "earlier_reviews": r.earlier, "problem_from_list": problem});
     if !r.conversation.is_empty() {
         question["conversation_so_far"] = json!(r.conversation);
     }
@@ -257,6 +260,9 @@ pub(super) async fn compute(
     if let Some(r) = rules::skip::skip(t, &p.title, &p.text)? {
         return over(r, Default::default());
     }
+    if t.dp_skip && r.disambiguations.contains(&p.title) && !crate::scan::is_redirect(&p.text) {
+        return over("Disambiguation page".into(), Default::default());
+    }
     if too_recent(t, p, &r.account) {
         return over(
             format!("Edited only recently by {}", p.author),
@@ -327,7 +333,7 @@ pub(super) async fn compute(
         t,
         &p.title,
         &[&u.actions[..before_ai], &by_ai.words].concat(),
-        r.other,
+        &r.language,
     );
     Ok(Computed {
         status: "ready",
@@ -452,7 +458,7 @@ pub async fn trial(
         over
     };
     Ok(
-        json!({"text": u.text, "actions": u.actions, "notes": u.notes, "skip": over, "summary": rules::summary::summary(&config, title, &u.actions, settings.other.is_some())}),
+        json!({"text": u.text, "actions": u.actions, "notes": u.notes, "skip": over, "summary": rules::summary::summary(&config, title, &u.actions, settings.wikilanguage())}),
     )
 }
 

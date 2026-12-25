@@ -54,7 +54,7 @@ async fn begin<'a>(
         Some(Assistant::new(settings, &state.workdir)?)
     };
     Ok(Round {
-        other: settings.other.is_some(),
+        language: settings.wikilanguage().into(),
         w,
         ai,
         typos: spelling_list(app, state, settings, &t.typo_page).await?,
@@ -71,6 +71,7 @@ async fn begin<'a>(
         choices: Default::default(),
         wikidata: Default::default(),
         subjects: Default::default(),
+        disambiguations: Default::default(),
     })
 }
 /// The spelling rules on this wiki page, from the database or else from the wiki.
@@ -172,6 +173,11 @@ pub(super) async fn propose(
         }
         let titles: Vec<String> = row.iter().map(|r| r.1.clone()).collect();
         let mut found: HashMap<String, Page> = w.pages(&titles).await?.into_iter().collect();
+        if t.dp_skip {
+            // Without an answer the template in the text still tells it.
+            let known = w.disambigpages(&titles).await.unwrap_or_default();
+            round.disambiguations = known.into_iter().flat_map(|(a, b)| [a, b]).collect();
+        }
         if crate::wikidata::used(&t) {
             report(app, "Fetching data from Wikidata".into(), 0, 0);
             round.wikidata =

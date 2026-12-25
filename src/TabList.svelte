@@ -19,10 +19,8 @@
   let work = $state.raw([]);
   invoke('tasks', { wiki }).then((r) => (work = [...work, ...r.map((t) => ({ name: t.name, what: NAMES.workbench, kind: 'workbench', s: { task: t.id } }))]), () => {});
   invoke('overview', { wiki }).then((r) => (work = [...work, ...r.single.map((title) => ({ name: title, what: 'Unfinished', kind: 'page', s: { title } }))]), () => {});
-  if (!wiki) {
-    invoke('articles').then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title, what: NAMES.article, kind: 'article', s: { id: x.id } }))]), () => {});
-    invoke('translations').then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title || x.source, what: NAMES.translation, kind: 'translation', s: { id: x.id } }))]), () => {});
-  }
+  invoke('articles', { wiki }).then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title, what: NAMES.article, kind: 'article', s: { id: x.id } }))]), () => {});
+  invoke('translations', { wiki }).then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title || x.source, what: NAMES.translation, kind: 'translation', s: { id: x.id } }))]), () => {});
   const places = [
     ...choices().map(([kind, name, what]) => ({ name, what, kind })),
     ...SECTIONS.map(([section, name]) => ({ name, what: NAMES.settings, kind: 'settings', section })),

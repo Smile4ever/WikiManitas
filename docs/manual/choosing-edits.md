@@ -61,16 +61,16 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 - "Remove space between punctuation and footnote"
 - "Footnotes after the full stop or comma" ³
 - "Merge identical footnotes"
-- "Add {{Appendix}} if there are footnotes without a list" ¹ ²
+- "Add a list of footnotes if the page has footnotes without one" ² ³
 - "Citation templates: remove empty double parameters, complete www. addresses"
-- "English dates in Citeer templates: 3 May 2009 becomes 2009-05-03" ¹
-- "Write ISBN so that it becomes a link: ISBN-13: 978… becomes ISBN 978…" ¹
+- "English dates in citation templates: 3 May 2009 becomes 2009-05-03" ³
+- "Write ISBN so that it becomes a link: ISBN-13: 978… becomes ISBN 978…"
 
 **Text**
 
-- "Dates: 03 Mei 2009 becomes 3 mei 2009" ¹
+- "Dates: no zero in front of the day, and the usual capitals in names of months" ³
 - "English dates: 3rd of March 2009 becomes 3 March 2009" ²
-- "Remove double words such as 'de de'" ¹
+- "Remove double words such as 'the the'" ³
 - "Title in bold in the first sentence" ²
 - "Degree signs: 20 ºC becomes 20 °C"
 - "Periods with a dash: 1990-1995 becomes 1990–1995" ² ³
@@ -79,7 +79,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 **Categories**
 
 - "Remove duplicate categories"
-- "Replace identical sort keys in all categories with DEFAULTSORT" (cosmetic) ¹
+- "Replace identical sort keys in all categories with DEFAULTSORT" (cosmetic)
 - "Tidy categories: spaces, capitals, and sort keys that DEFAULTSORT already gives" (cosmetic) ²
 - "Sort key and categories at the end of the page" (cosmetic) ²
 
@@ -88,21 +88,25 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 - "Repair faulty line breaks such as \</br>"
 - "Bold and italics in wikitext instead of \<b> and \<i>" (cosmetic)
 - "Ordinary characters instead of codes: &amp;eacute; becomes é" (cosmetic)
-- "Translate English namespaces (File, Image, Category)" (cosmetic) ¹
+- "Names of namespaces in the language of the wiki, instead of File, Image and Category" (cosmetic)
 - "Even out spaces around headings" (cosmetic)
 - "Even out spaces in templates with one parameter per line" (cosmetic)
 - "Remove superfluous blank lines and trailing spaces" (cosmetic)
 
-¹ Only on the default wiki, because these corrections are made for Dutch text and the templates of the Dutch Wikipedia.
+¹ Only on Wikipedias.
 ² Not included in the "Clean up markup" button of [Editing a single page](editing-a-page.md), because not every wiki wants this. You choose it for each task.
-³ Only on wikis where this is the custom. On the French Wikipedia, for example, the footnote comes before the full stop and years have a hyphen.
+³ Only on wikis where this is the custom and the app knows the language. On the French Wikipedia, for example, the footnote comes before the full stop and years have a hyphen. The list only shows what suits the wiki of the task.
+
+The corrections follow the wiki: 03 mei 2009 becomes 3 mei 2009 in Dutch and 3 Mei 2009 in Indonesian, and the list of footnotes is `{{Appendix}}` on the Dutch Wikipedia and "References" with `{{Reflist}}` on the English one. The app knows the customs of the Wikipedias in Dutch, English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On any other wiki the app learns the customs the first time you use it: it asks the wiki for its names, and counts in fifty of its articles how they write footnotes, dates and dashes. What the articles do not agree on is left out.
 
 ## Dead links
 
-"Standard corrections" also has two boxes for dead links. They make calculating slower and only work on the default wiki.
+"Standard corrections" also has two boxes for dead links. They make calculating slower and work on every wiki.
 
-- **In `{{Citeer web}}`** (the template for citing web pages on the Dutch Wikipedia): the template gets an archive link, an archive date and `dodeurl=ja`, which marks the address as dead.
-- **Plain external links:** links in square brackets and footnotes with only an address are replaced by an archive link.
+- **In citation templates:** the template gets an archive link, an archive date and, where the wiki has one, a mark that the address is dead. The names are those of the wiki, and the spelling and the notation of the date are those of the article: `archiefurl`, `archiefdatum` and `dodeurl=ja` in `{{Citeer web}}` on the Dutch Wikipedia, `archive-url`, `archive-date` and `url-status=dead` in `{{Cite web}}` on the English one.
+- **Plain external links:** links in square brackets and footnotes with only an address. These get the archive template of the wiki, such as `{{Webarchive}}`, `{{Wayback}}` or `{{Webarchiv}}`. On the Dutch, French and Polish Wikipedia, the archive link takes the place of the address.
+
+On a wiki whose templates the app does not know, it only repairs templates with an English name, such as `{{Cite web}}`, and plain links. A template that marks the link as dead, such as `{{Dead link}}`, disappears when there is an archived version, except on the Dutch Wikipedia.
 
 What counts as dead?
 
@@ -197,7 +201,7 @@ The app replaces keywords by a value for each page. They work in rules, categori
 | `%%namespace%%` | the namespace | Talk |
 | `%%key%%` | sort key, such as "Einstein, Albert" | |
 | `%%server%%`, `%%servername%%`, `%%scriptpath%%` | address of the wiki | |
-| `%%datum%%` | today's date in Dutch, such as 3 mei 2026 | |
+| `%%datum%%` | today's date in the language of the wiki, such as 3 mei 2026 | |
 | `%%wikidata:P569%%` | value from Wikidata, with a link | |
 | `%%wikidata:P569:text%%` | value from Wikidata, without a link | |
 | `%%quarry:column%%` | value from a [Quarry](making-lists.md#quarry) result | |
@@ -259,7 +263,7 @@ Under "Skip pages" you decide which pages are left out.
 
 **By size and time:** "Edited by someone else in the last hours", "Shorter than (characters)" and "Longer than (characters)". Zero means no limit.
 
-**By kind of page:** redirects, disambiguation pages and "Skip pages without links". The first two are on by default.
+**By kind of page:** redirects, disambiguation pages and "Skip pages without links". The first two are on by default. The wiki itself says which pages are disambiguation pages.
 
 **By result:**
 

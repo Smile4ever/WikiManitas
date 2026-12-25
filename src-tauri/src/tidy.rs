@@ -242,7 +242,7 @@ pub fn refs_after(t: &str) -> String {
 pub fn bullets(t: &str) -> String {
     lazy!(
         EXTERNAL,
-        r"(?i)^={2,3}\s*(?:externe links?|externe koppelingen?|external links?|weblinks?|liens? externes?|enlaces? externos?|ligaç(?:ão|ões) externas?)\s*={2,3}\s*$"
+        r"(?i)^={2,3}\s*(?:externe links?|externe koppelingen?|external links?|weblinks?|liens? externes?|enlaces? externos?|ligaç(?:ão|ões) externas?|collegament[io] estern[io]|link(?:i)? zewnętrzn[ey]|extern(?:a länkar| länk)|ссылки|外部リンク|外部[链連鏈][接結结]|وصلات خارجية|pranala luar)\s*={2,3}\s*$"
     );
     let m = scan::edit_mask(t, false);
     let blocks = templates::every(t);
@@ -319,12 +319,28 @@ pub fn english_dates(t: &str) -> String {
     })
 }
 /// In citation templates: empty parameters that are given twice or have no name, and an address without http.
-pub fn citations(t: &str) -> String {
+/// `language` is that of the wiki.
+pub fn citations(t: &str, language: &str) -> String {
+    const URLS: [&str; 13] = [
+        "url",
+        "archiefurl",
+        "archive-url",
+        "archiveurl",
+        "archiv-url",
+        "urlarchivo",
+        "urlarchivio",
+        "arquivourl",
+        "archiwum",
+        "arkivurl",
+        "ссылка",
+        "مسار",
+        "مسار أرشيف",
+    ];
     let mut spots: Vec<(std::ops::Range<usize>, String)> = vec![];
-    for s in templates::every(t).iter().filter(|s| {
-        let n = s.name.to_lowercase();
-        n.starts_with("citeer") || n.starts_with("cite ")
-    }) {
+    for s in templates::every(t)
+        .iter()
+        .filter(|s| s.name.starts_with("Citeer") || crate::sources::is_citation(language, &s.name))
+    {
         let filled: HashSet<&str> = s
             .params
             .iter()
@@ -344,7 +360,7 @@ pub fn citations(t: &str) -> String {
                     .trim_end_matches(if tail.is_empty() { '\0' } else { '\n' })
                     .len();
                 spots.push((from..p.end, tail.into()));
-            } else if ["url", "archiefurl", "archive-url", "archiveurl"].contains(&p.name.as_str())
+            } else if URLS.contains(&p.name.as_str())
                 && raw.trim().to_lowercase().starts_with("www.")
             {
                 let at = p.end - raw.trim_start().len();
@@ -429,12 +445,22 @@ pub fn before_categories(t: &str, cat: &Regex) -> usize {
         end = t[..line].trim_end().len();
     }
 }
-/// The list of footnotes on the Dutch Wikipedia, if the page has footnotes and no list.
-pub fn reference_list(t: &str, cat: &Regex) -> String {
-    lazy!(NOTE, r"(?i)<ref[\s>]");
+/// The list of footnotes where the wiki has it, if the page has footnotes and no list.
+pub fn reference_list(t: &str, cat: &Regex, host: &str) -> String {
+    lazy!(NOTE, r"(?i)<ref(?:[\s>][^<>]*|)>");
+    let Some(custom) = crate::customs::footnotes(host) else {
+        return t.into();
+    };
+    let dutch = crate::customs::language(host) == "nl";
     let m = scan::edit_mask(t, false);
     let low = t.to_lowercase();
-    if !NOTE.find_iter(t).any(|g| !m[g.start()])
+    // Footnotes in a group have a list of their own.
+    let notes: Vec<usize> = NOTE
+        .find_iter(t)
+        .filter(|g| !m[g.start()] && (dutch || !g.as_str().to_lowercase().contains("group")))
+        .map(|g| g.start())
+        .collect();
+    if notes.is_empty()
         || low.contains("<references")
         || low.contains("<noinclude")
         || low.contains("<includeonly")
@@ -450,9 +476,13 @@ pub fn reference_list(t: &str, cat: &Regex) -> String {
                 "voetnoten",
             ]
             .contains(&s.name.to_lowercase().as_str())
+                || (!dutch && has_list(&s.name))
         })
     {
         return t.into();
+    }
+    if !dutch {
+        return list_under_heading(t, cat, &custom, notes[notes.len() - 1]);
     }
     let at = footer(t, cat);
     // Under a heading of its own the list would seem to belong to that.
@@ -467,6 +497,84 @@ pub fn reference_list(t: &str, cat: &Regex) -> String {
     .trim_end()
     .to_string()
         + if t.ends_with('\n') { "\n" } else { "" }
+}
+/// Other templates that show footnotes. Rather one too many than a second list on the page.
+fn has_list(name: &str) -> bool {
+    let n = name.to_lowercase();
+    crate::customs::FOOTNOTE_LIST.contains(&n.as_str())
+        || crate::habits::is_list(&n)
+        || [
+            "reflist",
+            "notelist",
+            "refbox",
+            "refs",
+            "réf",
+            "refer",
+            "nota",
+            "note",
+            "källor",
+            "noter",
+            "fontes",
+            "przypis",
+            "примеч",
+            "مراجع",
+            "المراجع",
+            "脚注",
+            "注釈",
+            "出典",
+            "注释",
+            "注釋",
+            "参考",
+            "參考",
+            "catatan",
+        ]
+        .iter()
+        .any(|x| n.contains(x))
+}
+/// Whether a Chinese text is in traditional characters: counted in pairs of very common ones.
+fn traditional(t: &str) -> bool {
+    let count = |set: &str| t.chars().filter(|c| set.contains(*c)).count();
+    count("國學會為與對這個後時") > count("国学会为与对这个后时")
+}
+/// The list with its heading, in front of the chapters that come after it. `last` is where the last footnote is:
+/// a list above that gives an error.
+fn list_under_heading(
+    t: &str,
+    cat: &Regex,
+    custom: &crate::customs::Footnotes,
+    last: usize,
+) -> String {
+    let (mut pos, mut place) = (0, None);
+    for line in t.split_inclusive('\n') {
+        let one = line.trim();
+        if one.len() > 2 && one.starts_with('=') && one.ends_with('=') {
+            let name = one.trim_matches('=').trim().to_lowercase();
+            // The place for the list is there; why it is empty is not certain.
+            if !custom.heading.is_empty() && name == custom.heading.to_lowercase() {
+                return t.into();
+            }
+            let chapter = one.starts_with("==") && !one.starts_with("===");
+            if place.is_none() && pos > last && chapter && custom.before.contains(&name.as_str()) {
+                place = Some(pos);
+            }
+        }
+        pos += line.len();
+    }
+    let at = place.unwrap_or_else(|| footer(t, cat));
+    // Under a heading of its own the list would seem to belong to that.
+    if at <= last || in_heading(t[..at].trim_end()) {
+        return t.into();
+    }
+    let heading = match custom.heading {
+        "" => String::new(),
+        // Chinese articles are in one of two scripts.
+        "参考资料" if traditional(t) => "== 參考資料 ==\n".into(),
+        h => format!("== {h} ==\n"),
+    };
+    let (above, below) = (t[..at].trim_end(), t[at..].trim_start());
+    let gap = if below.is_empty() { "" } else { "\n\n" };
+    let new = format!("{above}\n\n{heading}{}{gap}{below}", custom.list);
+    new.trim_end().to_string() + if t.ends_with('\n') { "\n" } else { "" }
 }
 /// Sort key, categories and links to other languages at the end of the page, in that order.
 pub fn order(t: &str, cat: &Regex) -> String {
@@ -722,7 +830,7 @@ mod tests {
         all(bullets, &[("== Externe links ==\n[http://a.be A]\n* [http://b.be B]\n\n== X ==\n[http://c.be C]", "== Externe links ==\n* [http://a.be A]\n* [http://b.be B]\n\n== X ==\n[http://c.be C]")]);
         all(english_dates, &[("3rd of March 2009, on the 3rd March 2009, March 3rd 2009, March of 2009, 45th March 2009", "3 March 2009, on the 3rd March 2009, March 3, 2009, March 2009, 45th March 2009")]);
         all(
-            citations,
+            |t| citations(t, "nl"),
             &[
                 (
                     "{{Citeer web |url=www.a.be |titel=T |titel= || datum=}}",
@@ -747,7 +855,7 @@ mod tests {
             ("Tekst.\n[[Categorie:A]] [[Categorie:B]]", "Tekst.\n[[Categorie:A]] [[Categorie:B]]"),
             ("[[:Categorie:A]]\n{{x|\n[[Categorie:A]]\n}}\nTekst", "[[:Categorie:A]]\n{{x|\n[[Categorie:A]]\n}}\nTekst"),
         ]);
-        all(|t| reference_list(t, &cat()), &[
+        all(|t| reference_list(t, &cat(), ""), &[
             ("Zin.<ref>a</ref>\n\n{{Navigatie\n|x}}\n{{DEFAULTSORT:X}}\n[[Categorie:A]]", "Zin.<ref>a</ref>\n\n{{Appendix}}\n\n{{Navigatie\n|x}}\n{{DEFAULTSORT:X}}\n[[Categorie:A]]"),
             ("Zin.<ref>a</ref>", "Zin.<ref>a</ref>\n\n{{Appendix}}"), ("Zin.<ref>a</ref>\n<references />", "Zin.<ref>a</ref>\n<references />"), ("Zin.", "Zin."),
         ]);
@@ -794,7 +902,7 @@ mod tests {
             &["The Women's March of 2017 and the March of 1965"],
         );
         all(
-            |t| reference_list(t, &cat()),
+            |t| reference_list(t, &cat(), ""),
             &[
                 (
                     "A<ref>a</ref>\n{{Tabel|<ref>b</ref>}}\n[[Categorie:A]]",

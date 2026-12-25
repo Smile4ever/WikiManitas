@@ -31,6 +31,7 @@ pub mod oauth;
 pub mod pageaction;
 pub mod quarry;
 pub mod wditem;
+pub mod wdlang;
 pub mod wdwrite;
 pub mod wiki;
 pub mod wikidata;
@@ -50,6 +51,7 @@ pub mod bz2;
 pub mod customs;
 pub mod dump;
 pub mod dumpsearch;
+pub mod habits;
 pub mod inline;
 pub mod listtools;
 pub mod problemlist;
@@ -62,6 +64,8 @@ pub mod templates;
 pub mod tidy;
 pub mod typoscan;
 pub mod websearch;
+pub mod wikidate;
+pub mod wording;
 pub mod workbench;
 
 // The other screens
@@ -69,6 +73,7 @@ pub mod article;
 pub mod assessment;
 pub mod check;
 pub mod classes;
+pub mod checklist;
 pub mod disambig;
 pub mod ideas;
 pub mod sentences;
@@ -81,6 +86,7 @@ pub mod proposal;
 #[cfg(test)]
 mod robust;
 pub mod scan;
+pub mod signals;
 pub mod source;
 
 // The store of Android itself, encrypted with a key that never leaves the device. The functions have the same names.
@@ -131,6 +137,8 @@ pub fn run() {
             let (db, place) = backup::open(&map);
             app.manage(place);
             accounts::take_over(&db);
+            let _ = habits::load(&db);
+            let _ = wording::load(&db);
             app.manage(AppState {
                 db: Mutex::new(db),
                 busy: false.into(),
@@ -181,6 +189,8 @@ pub fn run() {
             preferences::settings,
             preferences::tabs,
             preferences::tabs_save,
+            preferences::sentence_choice,
+            preferences::sentence_choice_save,
             preferences::uilanguage,
             preferences::wiki_add,
             state::stop,
@@ -336,6 +346,13 @@ pub fn run() {
             sentences::sentences_insight,
             sentences::usage,
             sentences::verify,
+            habits::habits,
+            wording::wording,
+            wording::wording_ask,
+            wording::wording_save,
+            browser::report_problem,
+            translate::importing::translate_import_ask,
+            translate::importing::translate_import_check,
             translate::translate_ai,
             translate::translate_check,
             translate::translate_delete,

@@ -5,7 +5,7 @@ use super::queue::*;
 use super::removed::*;
 use super::single::*;
 use super::tasks::*;
-use crate::rules::{self};
+use crate::rules::{self, Task};
 use serde_json::{json, Value};
 
 #[test]
@@ -180,6 +180,27 @@ fn the_log_shows_one_kind() {
     );
     assert_eq!(titles(" gent ", "page"), ["Gent"]);
     assert!(titles("", "sentence").is_empty());
+    // A sentence and an article keep the wiki they were published on; Wikidata has no wiki.
+    d.0.execute_batch("INSERT INTO item(page_id,title,category,sentence,paragraph,signal,anchor,score,status,wiki) VALUES(1,'Ghent','A','x','x','x','x',1,'published','en.wikipedia.org'),(2,'Aalst','A','x','x','x','x',1,'published','nl.wikipedia.org');
+            UPDATE publication SET wiki='de.wikipedia.org'").unwrap();
+    let wikis = |kind: &str| {
+        let mut r: Vec<_> = log_lines(&d.0, "nl.wikipedia.org", "", kind)
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.title, r.wiki))
+            .collect();
+        r.sort();
+        r
+    };
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(
+        wikis("sentence"),
+        [pair("Aalst", ""), pair("Ghent", "en.wikipedia.org")]
+    );
+    assert_eq!(
+        [wikis("translation"), wikis("wikidata")],
+        [[pair("Gent (stad)", "de.wikipedia.org")], [pair("Q1", "")]]
+    );
     // Only another wiki than your own is named.
     let r = log_lines(&d.0, "nl.wikipedia.org", "", "page").unwrap();
     assert_eq!(
@@ -474,4 +495,31 @@ async fn live_history() {
     let w = crate::wiki::Wiki::new("https://nl.wikipedia.org/w/api.php", "").unwrap();
     let title = std::env::var("PAGE").unwrap_or("Hunebed".into());
     println!("{:#}", super::past::page_history(&w, &title).await);
+}
+/// A wiki other than the Dutch Wikipedia keeps dead links, disambiguation pages and what suits its language.
+#[test]
+fn a_task_on_another_wiki() {
+    let all = Task {
+        fixes: rules::fixes::FIXES.iter().map(|x| x.id.into()).collect(),
+        dead_links: true,
+        dead_links_plain: true,
+        ..Default::default()
+    };
+    let on = |host: &str| {
+        let other = crate::db::WikiChoice {
+            host: host.into(),
+            ..Default::default()
+        };
+        let settings = crate::db::Settings {
+            other: Some(other),
+            ..Default::default()
+        };
+        super::fitting(all.clone(), &settings)
+    };
+    let de = on("de.wikipedia.org");
+    assert!(de.dead_links && de.dead_links_plain && de.dp_skip);
+    let has = |t: &Task, id: &str| t.fixes.iter().any(|x| x == id);
+    assert!(has(&de, "dates") && has(&de, "ref_list") && !has(&de, "refs_after"));
+    let other = on("en.wiktionary.org");
+    assert!(has(&other, "dates") && !has(&other, "ref_list") && !has(&other, "links"));
 }

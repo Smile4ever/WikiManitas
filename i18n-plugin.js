@@ -4,12 +4,12 @@ import { parse } from 'svelte/compiler';
 import MagicString from 'magic-string';
 import { walk } from 'zimmerframe';
 
-const ATTR = new Set(['placeholder', 'title', 'aria-label', 'label', 'heading']);
+const ATTR = new Set(['placeholder', 'title', 'aria-label', 'label', 'heading', 'yes', 'note']);
 // Arguments of these functions are commands or search terms, not visible text. nl() marks text for Wikipedia, asis() text for the AI.
 const SILENT = new Set(['nl', 'invoke', 'call', 'runCommand', 'runLong', 'open', 'listen', 'querySelector', 'querySelectorAll', 'includes', 'startsWith', 'endsWith', 'split', 'join', 'replace', 'test', 'exec', 'match', 'letter', 'onkey', 'link', 'toLocaleString', 'toLocaleDateString', 'toLocaleTimeString', 'execCommand', 'getElementById']);
 const KEYNAME = /^(Enter|Escape|Tab|F\d+|Arrow\w+|INPUT.*|Ctrl\+.*|Alt\+.*|[A-Z])$/;
 // Single words without a capital that still end up in a sentence.
-const WORD = new Set(['pages', 'page', 'section', 'sections', 'none', ' (test)', ' (trial)', ' (cosmetic)', ', check', ', reverted', 'no summary', 'disambiguation link', 'disambiguation links']);
+const WORD = new Set(['pages', 'page', 'section', 'sections', 'none', ' (test)', ' (trial)', ' (cosmetic)', ', check', ', reverted', 'no summary', 'no subjects', 'disambiguation link', 'disambiguation links']);
 export const isLanguage = (s) => {
   const k = s.trim();
   if (!/\p{L}{2}/u.test(k) || KEYNAME.test(k) || /^[A-Z][a-z]+(pages|Redirects)$|^(Wanted|Unused|Uncategorized)[a-z]+$|^(Fewestrevisions|Withoutinterwiki)$|\{\{|^nlwiki-/.test(k) || /^(https?:|<|\.|#|%%|P\d+)/.test(k) || /[{};]\s*\w+\s*[:{]/.test(k)) return false;

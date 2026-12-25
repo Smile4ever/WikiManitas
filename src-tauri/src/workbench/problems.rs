@@ -166,19 +166,7 @@ pub async fn problemlist_finish(state: State<'_, AppState>, id: i64, strike: boo
             "van de lijst gehaald"
         }
     );
-    let summary = if settings.other.is_some() {
-        format!(
-            "{n} done page{} {}",
-            if n == 1 { "" } else { "s" },
-            if strike {
-                "struck through"
-            } else {
-                "removed from the list"
-            }
-        )
-    } else {
-        what.clone()
-    };
+    let summary = rules::phrases::translate(&what, settings.wikilanguage());
     let mut notes = rules::summary::notes(&p.text, &updated);
     if over > 0 {
         notes.push(format!(

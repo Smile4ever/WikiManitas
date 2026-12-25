@@ -142,7 +142,7 @@ def workbench():
     a.click("2. Edits"); a.click("Remove"); a.click("Yes, "); a.text("Task deleted."); assert a.db("select count(*) from task")[0][0] == 1
     # Without a task the tab shows all tasks; a task that is open elsewhere is not opened twice.
     a.wait("!!document.querySelector('.tasks')", "list of tasks"); assert "Bot edits" in a.tabs(), a.tabs(); n = len(a.tabs()); a.pick("Category: Werk"); assert "Bot edits" not in a.tabs() and len(a.tabs()) == n - 1, a.tabs()
-    a.click("All tasks"); a.pick("Category: Werk"); a.text("1. List"); a.shot("8-taken"); a.js("document.querySelector('.title button').click()"); a.fill("Name of the task", "Spelling"); a.js("document.querySelector('input.title').dispatchEvent(new FocusEvent('blur'))"); a.wait("document.querySelector('.tab[data-active=true] .name').innerText.trim()==='Spelling'", "renamed"); a.wait("document.title==='Spelling – WikiManitas'", "title of the window"); assert a.db("select name from task") == [("Spelling",)]
+    a.click("All tasks"); a.pick("Category: Werk"); a.text("1. List"); a.shot("8-taken"); a.js("document.querySelector('.title button').click()"); a.fill("Name of the task", "Spelling"); a.js("document.querySelector('input.title')?.dispatchEvent(new FocusEvent('blur'))"); a.wait("document.querySelector('.tab[data-active=true] .name').innerText.trim()==='Spelling'", "renamed"); a.wait("document.title==='Spelling – WikiManitas'", "title of the window"); assert a.db("select name from task") == [("Spelling",)]
     a.close()
 
 def automatic():
@@ -516,7 +516,7 @@ def data():
     a.fill("What to do with the results", "add"); a.click("Get list"); a.text("2 pages on the problem list, 1 new")
     a.click("2. Edits"); a.click("Add template action"); a.fill("Template 1", "X"); a.fill("Parameter 1", "inwoners"); a.fill("Value 1", "%%wikidata:P1082%%"); a.fill("Text at the end", "Land: %%wikidata:P17%%, %%quarry:aantal_links%% links"); a.click("Save"); a.click("3. Review"); a.click("Calculate proposals"); a.text("2 pages processed, 1 with"); a.text("Land: [[België]], 3 links")
     # labels and descriptions
-    a.newtab("Wikidata"); a.fill("Articles, one", "Gent\nDamme\nNergens"); a.click("Check on Wikidata"); a.text("3 pages checked: 2 without item, 0 without a Dutch label, 1 without a Dutch description."); a.click("AI description for 1"); a.text("1 description suggested", timeout=60); a.shot("q4-labels"); a.js("const i=document.querySelector('input[aria-label=\"Description of Gent\"]');i.focus();i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"); a.text("Q100: saved on Wikidata.")
+    a.newtab("Wikidata"); a.fill("Articles, one", "Gent\nDamme\nNergens"); a.click("Check on Wikidata"); a.text("3 pages checked: 2 without item, 0 without a label, 1 without a description."); a.click("AI description for 1"); a.text("1 description suggested", timeout=60); a.shot("q4-labels"); a.js("const i=document.querySelector('input[aria-label=\"Description of Gent\"]');i.focus();i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"); a.text("Q100: saved on Wikidata.")
     e = a.edits()[-1]; print(e); assert e["baserevid"] == "1000" and e["summary"] and json.loads(e["data"]) == {"descriptions": {"nl": {"language": "nl", "value": "stad in Oost-Vlaanderen, België"}}}
     a.click("Find item"); a.click("Link"); a.text("Q200: saved"); assert json.loads(a.edits()[-1]["data"])["sitelinks"]["nlwiki"]["title"] == "Damme"
     a.newtab("Log"); a.text("Dutch description: stad"); n = len(a.edits())
@@ -589,7 +589,7 @@ def translating():
     a.click("AI draft for 2"); a.text("2 sections translated", timeout=60); a.text("Numbers from the source that are missing: 1972"); a.text("Numbers that are not in the source: 1973"); a.text("Links that are not in the source were removed: Nergens"); a.text("They are at the bottom of this section"); a.shot("x2-ontwerp")
     v = lambda k: a.js("return document.querySelector('[aria-label=\"Translation of " + k + "\"]').value"); t = v("Introduction"); print(t, "|", v("History")); assert "1950.<ref>{{Citeer web" in t and "bij Nergens." in t
     # in the sandbox it may be unfinished
-    a.fill("Title on Dutch", "Voorbeeldtram (Gent)"); a.click("Publish"); a.text("Gebruiker:Hoofd/Voorbeeldtram (Gent): published."); e = a.edits()[0]; print(e)
+    a.fill("Title on this wiki", "Voorbeeldtram (Gent)"); a.click("Publish"); a.text("Gebruiker:Hoofd/Voorbeeldtram (Gent): published."); e = a.edits()[0]; print(e)
     assert "[[:Categorie:Tram]]" in e["text"] and "{{Bronvermelding anderstalige Wikipedia|taal=en|titel=Example tram|oldid=4242|datum=" in e["text"] and "nog niet volledig nagekeken" in e["summary"] and "[[:en:Example tram]]" in e["summary"]
     assert a.js("return [...document.querySelectorAll('footer option')][1].disabled")
     a.fill("Translation of History", "== Geschiedenis ==\nDe lijn werd in 1972 met 5,5 km verlengd."); time.sleep(.6); a.js("[...document.querySelectorAll('article input[type=checkbox]')].forEach(x=>x.click())"); a.text("2 of 2 sections checked"); time.sleep(.6)
@@ -629,11 +629,11 @@ def languages():
     a.newtab("Bot edits"); a.click("New task"); a.text("Get pages"); a.fill("Category", "Werk"); a.click("Get"); a.text("5 pages found, 5 new in the list."); a.shot("81-engels-lijst")
     a.newtab("Bot edits")
     a.js("document.querySelector('.plus').click()"); time.sleep(.4)
-    # One from right to left and one from left to right; i18n-keys.mjs checks that every language is complete.
-    for k, sentence in [("ar", "ماذا تريد أن تفعل؟"), ("nl", "Wat wil je doen?")]:
+    # Two from right to left and one from left to right; i18n-keys.mjs checks that every language is complete.
+    for k, sentence in [("ar", "ماذا تريد أن تفعل؟"), ("fa", "می‌خواهید چه کاری انجام دهید؟"), ("nl", "Wat wil je doen?")]:
         a.js("const e=document.querySelector('header select');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))", k)
         a.text(sentence); assert k == 'en' or 'Bot edits' not in a.tabs(), a.tabs(); a.shot("82-" + k)
-        assert a.js("return document.documentElement.dir") == ("rtl" if k == "ar" else "ltr"), k
+        assert a.js("return document.documentElement.dir") == ("rtl" if k in ("ar", "fa") else "ltr"), k
         assert a.js("return document.documentElement.scrollWidth<=innerWidth"), "too wide in " + k
     a.close()
 
@@ -736,11 +736,11 @@ def other_wikis():
     status = lambda t: a.wait("document.querySelector('[role=status]').innerText.includes(%s)" % json.dumps(t), t)
     empty = lambda: a.js("document.querySelector('.plus').click()") or time.sleep(.4)
     a.text("What do you want to do?"); a.fill(W, "+"); a.fill("Language code or address", "https://en.wikipedia.org.kwaad.com/"); a.click("Add"); a.text("This is not a Wikimedia wiki"); a.fill("Language code or address", "en"); a.shot("m0-toevoegen"); a.click("Add")
-    a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en gekozen"); a.text("Publishing on: en.wikipedia.org"); a.shot("m1-start-en")
+    a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en gekozen"); a.text(": en.wikipedia.org"); a.shot("m1-start-en")
     assert a.js("return [...document.querySelectorAll('section li button')].filter(b=>b.disabled).length") == 0
     # task on enwiki
     a.pick("Bot edits"); a.click("New task"); a.fill("Category", "category:Work"); a.click("Get"); a.text("1 page found, 1 new")
-    a.click("2. Edits"); a.unfold(); a.text("Corrections for Dutch text and templates are not listed here"); t = a.js("return document.body.innerText"); assert "Tidy categories" in t and not [x for x in ("Replace identical sort keys", "Add {{Appendix}}", "Dates: 03 Mei") if x in t]
+    a.click("2. Edits"); a.unfold(); t = a.js("return document.body.innerText"); assert not [x for x in ("Tidy categories", "Replace identical sort keys", "Add a list of footnotes", "Skip disambiguation pages", "Add an archive link") if x not in t]
     a.click("Add rule"); a.fill("Find, rule 1", "teh"); a.fill("Replace with, rule 1", "the"); a.fill("Add, one per line", "New"); a.click("Save"); a.shot("m2-regels")
     a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.wait("document.querySelector('.tab[data-active=true] .wiki')?.innerText==='en'", "merk en"); a.text("Approve and publish", timeout=40); a.shot("m3-voorstel")
     a.click("Approve and publish"); a.text("Your bot is not approved on en.wikipedia.org"); assert a.edits() == []
@@ -754,7 +754,7 @@ def other_wikis():
     assert "wiki" not in ed() and ed()["text"] == "NL-tekst", ed()
     empty(); assert a.js("return document.querySelector('.wiki select').value") == "", "een nieuw tabblad begint op de standaardwiki"
     a.fill(W, "en.wikipedia.org"); a.pick("Edit a single page"); a.fill("Title or address", "https://fr.wikipedia.org/wiki/Gent"); a.click("Open page"); a.text("This address belongs to fr.wikipedia.org")
-    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait(T + "?.includes('Ghent')", "en-tekst"); a.shot("m5-pagina-en"); assert "Repair dead links" not in a.js("return document.body.innerText")
+    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait(T + "?.includes('Ghent')", "en-tekst"); a.shot("m5-pagina-en"); assert "Repair dead links" in a.js("return document.body.innerText")
     a.fill("New text of the page", "EN-text"); a.fill("Edit summary", "y"); a.click("Publish"); status("published")
     assert ed()["wiki"] == "en.wikipedia.org" and ed()["text"] == "EN-text" and "bot" not in ed(), ed()
     # vandalisme op twee wiki's, met dezelfde revisienummers
@@ -768,6 +768,53 @@ def other_wikis():
     marker = lambda: a.js("return [...document.querySelectorAll('.tab .wiki')].map(b=>b.innerText.trim())")
     m = marker(); assert m == ["en", "en", "fr"], m
     time.sleep(.6); http("DELETE", a.u); time.sleep(1); a.start(); a.text("What do you want to do?"); a.wait("document.querySelectorAll('.tab .wiki').length===3", "tabbladen houden hun wiki"); a.close()
+
+def every_part():
+    """Every part opens on another wiki, and another default wiki leaves the open tabs where they are."""
+    a = App(begin=None, testmode=False, mainuser="Hoofd@x"); W = "Wiki for this tab"; body = lambda: a.js("return document.body.innerText")
+    there = lambda: a.js("return document.querySelector('.tab[data-active=true] .wiki')?.innerText.trim()??''")
+    a.fill(W, "+"); a.fill("Language code or address", "en"); a.click("Add"); a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en")
+    for n, part in enumerate(["Outdated sentences", "Assess and improve articles", "Wikidata", "Link maintenance", "New article"]):
+        if n: a.js("document.querySelector('.plus').click()"); time.sleep(.4); a.fill(W, "en.wikipedia.org")
+        a.pick(part); time.sleep(.8); a.shot(f"w{n}-en"); assert there() == "en" and not a.js("return document.querySelector('[role=status] .error, .status .error')?.innerText"), (part, there(), body()[:600])
+        assert "Dutch" not in body() and "Citeer" not in body(), (part, body())
+        if n == 0:
+            a.wait("[...document.querySelectorAll('textarea')].some(t=>t.value.includes('currently'))", "English signal words"); a.shot("w0-en-words")
+    a.fill("What is it about", "Testtram"); a.click("Write it myself"); a.wait("!!document.querySelector(\"[aria-label='Article text']\")", "article")
+    assert a.js("return document.querySelector(\"[aria-label='Article text']\").lang") == "en"
+    assert a.db("SELECT title,wiki FROM article") == [("Testtram", "en.wikipedia.org")], a.db("SELECT title,wiki FROM article")
+    # The English Wikipedia as the default one: its tabs lose their mark, the others keep the wiki they were on.
+    a.newtab("Bot edits"); a.click("Settings"); a.click("General"); a.fill("Default wiki", "en.wikipedia.org"); a.click("Save"); a.text("Settings saved.")
+    marks = a.js("return [...document.querySelectorAll('.tab .wiki')].map(b=>b.innerText.trim())"); print(marks); assert len(marks) == 1 and marks[0] != "en", marks
+    a.close()
+
+def customs():
+    """The app learns the customs of a wiki that is not built in; and the German import of a history, up to the article."""
+    a = App(begin=None, testmode=False, mainuser="Hoofd@x"); W = "Wiki for this tab"
+    add = lambda code: (a.fill(W, "+"), a.fill("Language code or address", code), a.click("Add"), a.wait(f"document.querySelector('.wiki select')?.value==='{code}.wikipedia.org'", code))
+    add("fi"); a.pick("Link maintenance"); time.sleep(1.5); a.click("Settings"); a.click("Publish"); a.text("Customs learned from 50 articles."); a.text("== Lähteet == {{Viitteet}}"); a.text("3. toukokuuta 2009"); a.shot("g1-learned")
+    assert len(a.db("select key from setting where key='habits fi.wikipedia.org'")) == 1
+    a.js("document.querySelector('.plus').click()"); time.sleep(.4); add("de"); a.pick("New article"); a.click("Separate translations"); a.fill("Address or title", "https://en.wikipedia.org/wiki/Example_tram"); a.click("Get source"); a.text("0 of 2 sections checked")
+    a.text("for the page Benutzer:Hoofd/Example tram"); a.click("Ask for the import"); a.click("Yes, place the request"); a.text("The request is on Wikipedia:Importwünsche."); e = a.edits()[-1]; print(e)
+    assert "|Fremdlemma=Example tram\n|Ziel=Benutzer:Hoofd/Example tram\n" in e["appendtext"]
+    a.shot("g2-asked"); a.click("Check whether it is there"); a.text("The app puts your translation on top"); a.shot("g3-there")
+    a.fill("Title on this wiki", "Beispielbahn"); a.fill("Translation of Introduction", "Die '''Beispielbahn''' ist eine Bahn von 1950."); a.fill("Translation of History", "== Geschichte ==\nSeit 1972.")
+    time.sleep(.6); a.click("Update"); a.text("Benutzer:Hoofd/Example tram: published."); assert (a.edits()[-1]["pageid"], a.edits()[-1]["baserevid"]) == ("88", "8801")
+    a.js("[...document.querySelectorAll('article input[type=checkbox]')].forEach(x=>x.click())"); a.text("2 of 2 sections checked"); time.sleep(.6)
+    a.js("const s=document.querySelector('footer select');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.3); a.click("Publish"); a.wait("document.querySelector('[role=status]').innerText.includes('Beispielbahn: published.')", "article")
+    e = a.edits()[-2:]; print(e); assert e[0]["baserevid"] == "8802" and (e[1]["from"], e[1]["to"]) == ("Benutzer:Hoofd/Example tram", "Beispielbahn")
+    assert "Ask for the import" not in a.js("return document.body.innerText"); a.shot("g4-article"); a.close()
+
+def own_summaries():
+    """Edit summaries in a language that the app does not know, and the button to report a problem."""
+    a = App(begin=None); W = "Wiki for this tab"
+    a.fill(W, "+"); a.fill("Language code or address", "mt"); a.click("Add"); a.wait("document.querySelector('.wiki select')?.value==='mt.wikipedia.org'", "mt")
+    a.click("Settings"); a.click("Publish"); a.text("The app has summaries in the language of this wiki."); a.fill("Wiki", "mt.wikipedia.org"); a.text("uses this language: English"); a.unfold()
+    a.fill("title in bold", "titlu"); a.click("Let the AI translate them"); a.text("The AI left out 2."); a.js("document.querySelector('.lines').scrollIntoView({block:'center'})"); a.shot("s1-asked")
+    a.fill("category {0} removed", "bla"); a.click("Save the summaries"); a.text("Keep the marks between braces"); a.text("Report a problem"); a.shot("s2-error")
+    a.fill("category {0} removed", "kategorija {0} mnehhija"); a.click("Save the summaries"); a.text("Edit summaries saved."); a.text("with your own words")
+    w = json.loads(a.db("select value from setting where key='wording mt'")[0][0]); print(len(w)); assert w["title in bold"] == "titlu" and w["category {0} removed"] == "kategorija {0} mnehhija" and w["spelling: "] == "MT spelling: "
+    a.click("About WikiManitas"); a.text("Does something not work?"); a.shot("s3-about"); a.close()
 
 def backups():
     """A backup put back from Settings, a damaged database, and one from a newer version."""
@@ -783,6 +830,8 @@ def backups():
     for x in ("-wal", "-shm"):
         if os.path.exists(db + x): os.remove(db + x)
     a.start(); a.text("was damaged. WikiManitas put back the backup of"); a.shot("reserve-2"); assert ("Leuven",) in a.db("select title from page"); a.click("Close"); assert "was damaged" not in a.js("return document.body.innerText")
+    # a question before something is replaced is in the language of the app
+    a.js("const e=document.querySelector('header select');e.value='nl';e.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Instellingen"); a.click("Opslag"); a.click("Deze reservekopie terugzetten"); a.text("Ja, vervang wat ik nu heb"); a.text("Wat je nu hebt, wordt ook een reservekopie.")
     # a newer version made it: the app says so and touches nothing
     time.sleep(.6); http("DELETE", a.u); time.sleep(1); c = sqlite3.connect(db); c.execute("PRAGMA user_version=99"); c.commit(); c.close()
     a.start(); a.wait("!!document.querySelector('.failed.fatal')", "the message, in the language of the system"); assert not a.js("return !!document.querySelector('header, .choices')"); a.shot("reserve-3"); a.close()
@@ -809,7 +858,7 @@ def reviewing():
 
 def welcome():
     """The welcome screens: language, account, AI model and test mode; then switching accounts and mode from the header."""
-    a = App(begin=None, user="", welcomed=False, language=""); a.wait("document.querySelectorAll('.languages button').length===15", "languages"); a.shot("w1-language"); a.click("Nederlands"); a.text("Stap 2 van 4")
+    a = App(begin=None, user="", welcomed=False, language=""); a.wait("document.querySelectorAll('.languages button').length===20", "languages"); a.shot("w1-language"); a.click("Nederlands"); a.text("Stap 2 van 4")
     a.click("Vorige"); a.click("English"); a.text("Log in to Wikipedia"); a.shot("w2-account")
     a.fill("Username", "Jan"); a.fill("App password", "secret"); a.click("Log in"); a.text("Use a bot password")
     a.fill("Username", "Jan@app"); a.fill("App password", "fout"); a.click("Log in"); a.text("Login failed")
@@ -951,7 +1000,7 @@ def handing_over():
     def again(u): t = time.time(); assert subprocess.run([APP, u], env=env, timeout=20).returncode == 0; print("handed over in", round(time.time() - t, 2))
     again(link("https://nl.m.wikipedia.org/w/index.php?title=Brugge&action=edit")); a.wait("[...document.querySelectorAll('.tab .name')].some(x=>x.innerText.trim()==='Brugge')", "second page"); n = len(a.tabs())
     again(link("https://nl.wikipedia.org/wiki/Gent")); a.wait("document.querySelector('.tab[data-active=true]').innerText.includes('Gent')", "back to the first page"); assert len(a.tabs()) == n, a.tabs()
-    again(link("https://de.wikipedia.org/wiki/Gent")); a.text("de.wikipedia.org is not in your list of wikis"); assert len(a.tabs()) == n
+    again(link("https://de.wikipedia.org/wiki/Gent")); a.wait("document.querySelector('.tab[data-active=true]').innerText.includes('Gent') && document.querySelectorAll('.tab').length === %d" % (n + 1), "a wiki that is new is added"); n += 1
     again(link("https://www.wikidata.org/wiki/Q100")); a.text("Open on Wikidata"); a.click("+"); n += 2
     again(link("https://example.org/wiki/Gent")); a.text("This is not the address of a page on a wiki."); assert len(a.tabs()) == n and a.edits() == []
     a.close()
@@ -991,7 +1040,7 @@ def screens():
     a.tab("Dead links"); a.text("Approve and publish"); a.close()
 
 # The longest ones first: then nothing long is left at the end, when the other places are empty.
-TESTS = [automatic, parity, comfort, editor, chatting, updates, extensions, screens, backups, data, sentences_all, other_wikis, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, parity, comfort, editor, chatting, updates, extensions, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 

@@ -12,7 +12,7 @@
   let { config = $bindable(), vies, wiki = '', first = [], id, listed, incoming = null, taken, summaries = [] } = $props();
   let fixes = $state([]);
   let test = $state({ title: 'Preview', text: '', out: null });
-  const known = call('fixes', { wiki }).then((r) => (fixes = (r ?? []).filter((f) => !wiki || f.everywhere)));
+  const known = call('fixes', { wiki }).then((r) => (fixes = r ?? []));
   onMount(typoInfo);
 
   const list = (field) => ({ get v() { return config[field].join('\n'); }, set v(s) { config[field] = s.split('\n'); vies(); } });
@@ -154,9 +154,8 @@
     <div class="checks">{#each fixes as f}
       <label class="checkrow"><input type="checkbox" checked={config.fixes.includes(f.id)} onchange={(e) => fix(f.id, e.target.checked)} /> {tm(f.name)}{f.cosmetic ? ' (cosmetic)' : ''}</label>
     {/each}</div>
-    {#if !wiki}<label class="checkrow"><input type="checkbox" bind:checked={config.dead_links} /> Add an archive link to dead links in {'{{Citeer web}}'} (slower)</label>
+    <label class="checkrow"><input type="checkbox" bind:checked={config.dead_links} /> Add an archive link to dead links in citation templates (slower)</label>
     <label class="checkrow"><input type="checkbox" bind:checked={config.dead_links_plain} /> Replace dead plain external links with an archive link (slower)</label>
-    {:else}<p class="muted">Corrections for Dutch text and templates are not listed here, because this is {wiki}. For dead links you can use IABot there.</p>{/if}
   </Fold>
 
   {#if aiOn() || config.ai_instruction.trim()}<Fold heading="AI instruction" used={!!config.ai_instruction.trim()}>
@@ -228,7 +227,7 @@
     </div>
     <p class="muted">Zero means no limit.</p>
     <label class="checkrow"><input type="checkbox" bind:checked={config.redirects_skip} /> Skip redirects</label>
-    {#if !wiki}<label class="checkrow"><input type="checkbox" bind:checked={config.dp_skip} /> Skip disambiguation pages</label>{/if}
+    <label class="checkrow"><input type="checkbox" bind:checked={config.dp_skip} /> Skip disambiguation pages</label>
     <label class="checkrow"><input type="checkbox" bind:checked={config.only_minor_skip} /> Skip if there are only minor or cosmetic changes</label>
     <label class="checkrow"><input type="checkbox" bind:checked={config.skip_fixes} /> Skip if there are only standard corrections</label>
     <label class="checkrow"><input type="checkbox" bind:checked={config.need_rule} /> Skip if find and replace changed nothing</label>

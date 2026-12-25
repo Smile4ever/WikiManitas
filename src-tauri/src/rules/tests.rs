@@ -11,9 +11,9 @@ use super::*;
 /// Everything the app itself writes in a summary has an English text.
 #[test]
 fn no_dutch_in_summaries_of_other_wikis() {
-    for f in FIXES.iter().filter(|f| EVERYWHERE.contains(&f.id)) {
+    for f in FIXES {
         assert!(
-            summary::english(f.short) != f.short
+            phrases::translate(f.short, "en") != f.short
                 || ["whitespace", "DEFAULTSORT"].contains(&f.short),
             "{}",
             f.short
@@ -29,7 +29,7 @@ fn no_dutch_in_summaries_of_other_wikis() {
             "archive links for 3 dead links",
         ),
     ] {
-        assert_eq!(summary::english(a), b);
+        assert_eq!(phrases::translate(a, "en"), b);
     }
     // A list of footnotes is no footnote, and an empty parameter no table.
     assert!(summary::notes("a <references />", "a {{References}} {{x|}}").is_empty());
@@ -312,7 +312,9 @@ fn other_wiki() {
         u.text,
         "Un chien. [[Fichier:chat.jpg|vignette|x]]\n\n[[Catégorie:B|tri]]\n[[Catégorie:Nouveau]]\n"
     );
-    assert_eq!(summary(&task, "T", &u.actions, true), "chat → chien; removed duplicate category; category A → B; category Vieux removed; category Nouveau added");
+    assert_eq!(summary(&task, "T", &u.actions, "de"), "chat → chien; doppelte Kategorie entfernt; Kategorie A → B; Kategorie Vieux entfernt; Kategorie Nouveau hinzugefügt");
+    assert_eq!(summary(&task, "T", &u.actions, "nl"), u.actions.join("; "));
+    assert_eq!(summary(&task, "T", &u.actions, "en"), "chat → chien; removed duplicate category; category A → B; category Vieux removed; category Nouveau added");
     // After that, the home wiki applies again.
     assert_eq!(category_added("x", "Y"), "x\n\n[[Categorie:Y]]");
 }
@@ -747,7 +749,7 @@ fn links_to_a_site_and_a_template_that_is_missing() {
         u.text,
         "{{Talk header}}\n{{WikiProject Food|class=stub}}\n\nx"
     );
-    let english = |x: &str| summary::summary(&t, "Talk:Coffee", &[x.to_string()], true);
+    let english = |x: &str| summary::summary(&t, "Talk:Coffee", &[x.to_string()], "en");
     assert!(
         english(&u.actions[0]).contains("removed links to spam.example"),
         "{:?}",
@@ -823,4 +825,52 @@ fn reads_the_rules_of_fronds() {
         v,
         [(r"\bteh\b", "the", true, "The"), ("a&b", "", false, "x")]
     );
+}
+/// The corrections for the language of the wiki, each on its own.
+#[test]
+fn corrections_in_the_language_of_the_wiki() {
+    let spaces = Spaces::new(&["Kategorie".into()], &["Datei".into()]);
+    for (w, id, old, new) in [
+        ("de", "dates", "Am 03. mai 2009.", "Am 3. Mai 2009."),
+        ("en", "dates", "On 03 may 2009, in May.", "On 3 May 2009, in May."),
+        ("fr", "dates", "Le 05 Août 2009.", "Le 5 août 2009."),
+        ("es", "dates", "El 03 de Mayo de 2009.", "El 3 de mayo de 2009."),
+        ("it", "dates", "Il 3 Maggio 2009.", "Il 3 maggio 2009."),
+        ("pt", "dates", "Em 03 de Maio de 2009.", "Em 3 de Maio de 2009."),
+        ("pl", "dates", "3 Maja 2009.", "3 maja 2009."),
+        ("sv", "dates", "Den 3 Maj 2009.", "Den 3 maj 2009."),
+        ("ru", "dates", "Была 03 Мая 2009 года.", "Была 3 мая 2009 года."),
+        ("id", "dates", "Pada 03 mei 2009.", "Pada 3 Mei 2009."),
+        ("ja", "dates", "2009年05月03日", "2009年05月03日"),
+        ("es", "citationdates", "{{Cita web|url=u|fecha=3 May 2009|título=May 3, 2009}}", "{{Cita web|url=u|fecha=2009-05-03|título=May 3, 2009}}"),
+        ("sv", "citationdates", "{{webbref|hämtdatum=24 september 2012|datum=26 May 2014}}", "{{webbref|hämtdatum=24 september 2012|datum=2014-05-26}}"),
+        ("zh", "ref_list", "中國<ref>b</ref>\n\n==外部連結==\n* x\n", "中國<ref>b</ref>\n\n== 參考資料 ==\n{{Reflist}}\n\n==外部連結==\n* x\n"),
+        ("de", "citationdates", "{{Literatur |Titel=T |Datum=May 3, 2009}}", "{{Literatur |Titel=T |Datum=2009-05-03}}"),
+        ("en", "duplicate_word", "In the the house an an had had.", "In the house an had had."),
+        ("fr", "duplicate_word", "Dans les les rues, nous nous levons.", "Dans les rues, nous nous levons."),
+        ("de", "duplicate_word", "In dem dem Haus.", "In dem dem Haus."),
+        ("de", "namespace", "[[File:A.jpg|thumb]] [[Category:B]]", "[[Datei:A.jpg|thumb]] [[Kategorie:B]]"),
+        ("de", "sorting", "x\n[[Kategorie:A|Gent]]\n[[Kategorie:B|Gent]]", "x\n{{SORTIERUNG:Gent}}\n[[Kategorie:A]]\n[[Kategorie:B]]"),
+        ("de", "wiki_address", "[https://de.wikipedia.org/wiki/Gent Gent] [https://nl.wikipedia.org/wiki/Gent Gent]", "[[Gent]] [[:nl:Gent|Gent]]"),
+        ("de", "citations", "{{Internetquelle |url=www.a.de |titel=T |titel=}}", "{{Internetquelle |url=http://www.a.de |titel=T }}"),
+        ("ru", "bullets", "== Ссылки ==\n[http://a.ru А]", "== Ссылки ==\n* [http://a.ru А]"),
+        ("en", "ref_list", "A<ref>b</ref>.\n\n== External links ==\n* x\n", "A<ref>b</ref>.\n\n== References ==\n{{Reflist}}\n\n== External links ==\n* x\n"),
+        ("de", "ref_list", "A<ref>b</ref>.\n\n== Weblinks ==\n* x\n\n[[Kategorie:A]]", "A<ref>b</ref>.\n\n== Weblinks ==\n* x\n\n== Einzelnachweise ==\n<references />\n\n[[Kategorie:A]]"),
+        // A footnote below the list would give an error, and here is a list already.
+        ("en", "ref_list", "A\n\n== External links ==\n* x<ref>b</ref>\n", "A\n\n== External links ==\n* x<ref>b</ref>\n\n== References ==\n{{Reflist}}\n"),
+        ("en", "ref_list", "A<ref>b</ref>\n\n== References ==\n", "A<ref>b</ref>\n\n== References ==\n"),
+        ("ja", "ref_list", "A<ref>b</ref>\n\n{{脚注ヘルプ}}", "A<ref>b</ref>\n\n{{脚注ヘルプ}}"),
+        ("en", "ref_list", "A<ref group=\"n\">b</ref>\n", "A<ref group=\"n\">b</ref>\n"),
+        ("fi", "ref_list", "A<ref>b</ref>\n", "A<ref>b</ref>\n"),
+    ] {
+        let _names = Temporary::set(Some(&spaces), &format!("{w}.wikipedia.org"));
+        assert_eq!(apply_fix(id, old, "T"), new, "{w} {id}");
+        assert_eq!(apply_fix(id, new, "T"), new, "{w} {id} twice");
+    }
+}
+#[test]
+fn the_date_is_in_the_language_of_the_wiki() {
+    at("ja.wikipedia.org");
+    assert!(Title("T").fill("%%datum%%").contains('年'));
+    at("");
 }

@@ -5,32 +5,44 @@ use crate::progress::report;
 use crate::state::AppState;
 use crate::wiki::{Storage, Wiki};
 use crate::Res;
-use crate::{ai, proposal, rules, scan, source, wiki, workbench};
+use crate::{ai, proposal, rules, scan, signals, source, wiki, workbench};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering::SeqCst;
 use tauri::{AppHandle, Emitter, State};
 
 #[tauri::command]
-pub(crate) fn list(state: State<AppState>, status: String) -> Res<Vec<Item>> {
-    state.db().list(&status, 500)
+pub(crate) fn list(state: State<AppState>, wiki: String, status: String) -> Res<Vec<Item>> {
+    let db = state.db();
+    let host = db.settings()?.for_wiki(&wiki)?.host();
+    db.list(&host, &status, 500)
 }
 
 #[tauri::command]
-pub(crate) fn counts(state: State<AppState>) -> Res<HashMap<String, i64>> {
-    state.db().counts()
+pub(crate) fn counts(state: State<AppState>, wiki: String) -> Res<HashMap<String, i64>> {
+    let db = state.db();
+    let host = db.settings()?.for_wiki(&wiki)?.host();
+    db.counts(&host)
 }
 
 #[tauri::command]
-pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>) -> Res<String> {
+pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>, wiki: String) -> Res<String> {
     let _busy = state.start()?;
-    let settings = state.db().settings()?;
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let (host, choice, local) = (
+        settings.host(),
+        settings.sentence_choice(),
+        settings.local(),
+    );
+    if choice.categories.is_empty() {
+        return Err("Enter a category first.".into());
+    }
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let year = chrono::Datelike::year(&chrono::Local::now());
     let (mut seen, mut updated, mut errors) = (HashSet::new(), 0, vec![]);
-    let n = settings.categories.len().max(1);
+    let n = choice.categories.len();
     // Each start category gets its own share, so that the first does not use up everything.
-    for (k, start) in settings.categories.iter().enumerate() {
+    for (k, start) in choice.categories.iter().enumerate() {
         let limit = settings.max_articles * (k + 1) / n;
         report(
             &app,
@@ -38,7 +50,7 @@ pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>) -> Res<Stri
             seen.len(),
             settings.max_articles,
         );
-        let cats = match wiki.categories(start, settings.depth, 1000).await {
+        let cats = match wiki.categories(start, choice.depth, 1000).await {
             Ok(c) => c,
             Err(e) => {
                 errors.push(e);
@@ -67,8 +79,9 @@ pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>) -> Res<Stri
                 };
                 for p in ps {
                     if seen.len() < limit && seen.insert(p.id) {
-                        for v in scan::find(&p.text, &settings.words, year) {
-                            updated += state.db().add_to(p.id, &p.title, start, &v)? as usize;
+                        for v in scan::find(&p.text, &local, year) {
+                            updated +=
+                                state.db().add_to(&host, p.id, &p.title, start, &v)? as usize;
                         }
                     }
                 }
@@ -95,10 +108,16 @@ pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>) -> Res<Stri
 pub(crate) async fn make_proposal(
     wiki: &Wiki,
     ai: &Assistant,
+    settings: &Settings,
     mut it: Item,
     earlier: &[serde_json::Value],
 ) -> Res<Item> {
     let today = chrono::Local::now().date_naive();
+    let language = settings.wikilanguage();
+    // Already filled in for when you write a new sentence yourself.
+    if it.summary.is_empty() && settings.other.is_some() {
+        it.summary = signals::summary(language, false).into();
+    }
     // The sentence may have disappeared by now, especially if it came from an older dump. That saves an AI question.
     let still = wiki
         .pages(std::slice::from_ref(&it.title))
@@ -124,7 +143,9 @@ pub(crate) async fn make_proposal(
         },
         earlier,
     );
-    let (o, origin) = ai.question(ai::SYSTEM, &question, &ai::schema()).await?;
+    let (o, origin) = ai
+        .question(&ai::system_for(settings), &question, &ai::schema())
+        .await?;
     let o: ai::Verdict =
         serde_json::from_value(o).map_err(|_| "The AI gave an unreadable answer")?;
     it.origin = origin.into();
@@ -139,12 +160,7 @@ pub(crate) async fn make_proposal(
     it.source_title = o.source_title.clone();
     it.source_quote = o.source_quote.clone();
     it.source_error = None;
-    it.summary = if o.kind == "date" {
-        "Verouderde formulering tijdvast gemaakt"
-    } else {
-        "Verouderde informatie bijgewerkt"
-    }
-    .into();
+    it.summary = signals::summary(language, o.kind == "date").into();
     let usable = !it.updated.is_empty() && it.updated != it.sentence;
     it.status = match o.verdict.as_str() {
         "timeless" => "timeless",
@@ -155,7 +171,9 @@ pub(crate) async fn make_proposal(
     if it.status != "timeless" && usable && o.kind == "refresh" {
         let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
         match source::verify(&it.source_url, &it.source_quote, local).await {
-            Ok(()) => it.updated.push_str(&proposal::footnote(&o, today)),
+            Ok(()) => it
+                .updated
+                .push_str(&proposal::footnote(&o, today, &settings.host())),
             Err(e) => {
                 it.source_error = Some(e);
                 it.status = "doubt".into();
@@ -166,15 +184,20 @@ pub(crate) async fn make_proposal(
 }
 
 #[tauri::command]
-pub(crate) async fn make_proposals(app: AppHandle, state: State<'_, AppState>) -> Res<String> {
+pub(crate) async fn make_proposals(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    wiki: String,
+) -> Res<String> {
     let _busy = state.start()?;
-    let settings = state.db().settings()?;
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let host = settings.host();
     let ai = Assistant::new(&settings, &state.workdir)?;
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
-    let row = state.db().list("candidate", settings.per_round)?;
+    let row = state.db().list(&host, "candidate", settings.per_round)?;
     let (total, mut good) = (row.len(), 0);
     let earlier = if settings.ai_learn {
-        state.db().sentence_examples()?
+        state.db().sentence_examples(&host)?
     } else {
         vec![]
     };
@@ -194,7 +217,7 @@ pub(crate) async fn make_proposals(app: AppHandle, state: State<'_, AppState>) -
             total,
         );
         let r = tokio::select! {
-            r = make_proposal(&wiki, &ai, it, &earlier) => r,
+            r = make_proposal(&wiki, &ai, &settings, it, &earlier) => r,
             // Stopping also breaks off a running request or subprocess.
             _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => continue,
         };
@@ -245,8 +268,8 @@ pub(crate) async fn approve(
     summary: String,
 ) -> Res<Item> {
     let _slot = state.saving.lock().await;
-    let settings = state.db().settings()?;
     let mut it = state.db().fetch(id)?;
+    let settings = state.db().settings()?.for_wiki(&it.wiki)?;
     if !matches!(
         it.status.as_str(),
         "proposal" | "doubt" | "trial" | "conflict"
@@ -270,6 +293,7 @@ pub(crate) async fn approve(
     if settings.testmode {
         it.status = "trial".into();
     } else {
+        settings.bot_allowed()?;
         state
             .verify_stopswitch(&settings, state.logged_in(&settings).await?.as_ref())
             .await?;
@@ -366,11 +390,7 @@ pub(crate) async fn reverting(
     // No stop switch here: after a complaint you want to be able to revert.
     let short: String = format!(
         "{}: {summary}",
-        if settings.other.is_some() {
-            "Reverted own edit"
-        } else {
-            "Eigen bewerking teruggedraaid"
-        }
+        crate::rules::phrases::translate("Eigen bewerking teruggedraaid", settings.wikilanguage())
     )
     .chars()
     .take(480)
@@ -397,7 +417,7 @@ pub(crate) async fn sentence_revert(state: State<'_, AppState>, id: i64) -> Res<
     let (Some(rev), true) = (it.revision.filter(|r| *r > 0), it.status == "published") else {
         return Err("Only a published edit can be reverted.".into());
     };
-    let settings = state.db().settings()?;
+    let settings = state.db().settings()?.for_wiki(&it.wiki)?;
     match reverting(&state, settings, it.page_id, rev, &it.summary, false).await? {
         Storage::Succeeded(r) => {
             it.status = "reverted".into();
@@ -443,11 +463,15 @@ pub(crate) fn usage(state: State<AppState>) -> Res<Vec<UsageRow>> {
 }
 
 #[tauri::command]
-pub(crate) fn sentences_insight(state: State<AppState>) -> Res<workbench::tasks::Insight> {
+pub(crate) fn sentences_insight(
+    state: State<AppState>,
+    wiki: String,
+) -> Res<workbench::tasks::Insight> {
     let db = state.db();
-    let mut q = db.0.prepare("SELECT signal,status,ai_new<>'',title,reject_reason FROM item WHERE status IN ('trial','published','rejected','reverted') ORDER BY changed DESC").map_err(|e| e.to_string())?;
+    let host = db.settings()?.for_wiki(&wiki)?.host();
+    let mut q = db.0.prepare("SELECT signal,status,ai_new<>'',title,reject_reason FROM item WHERE wiki=?1 AND status IN ('trial','published','rejected','reverted') ORDER BY changed DESC").map_err(|e| e.to_string())?;
     let rows = q
-        .query_map([], |r| {
+        .query_map([&host], |r| {
             Ok((
                 vec![r.get::<_, String>(0)?],
                 r.get(1)?,
@@ -483,7 +507,9 @@ pub(crate) fn open_link(app: AppHandle, state: State<AppState>, id: i64, what: S
     use tauri_plugin_opener::OpenerExt;
     let (it, i) = {
         let db = state.db();
-        (db.fetch(id)?, db.settings()?)
+        let it = db.fetch(id)?;
+        let settings = db.settings()?.for_wiki(&it.wiki)?;
+        (it, settings)
     };
     let base = i.api_url.replace("api.php", "index.php");
     let u = match (what.as_str(), it.revision) {

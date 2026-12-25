@@ -3,7 +3,7 @@ use crate::{
     db::Settings,
     scan,
     state::AppState,
-    templatehelp, templates, translate, wditem,
+    templatehelp, templates, translate, wditem, wdlang,
     wiki::{self, Wiki},
     wikidata::{self, Candidate, Fact},
     Res,
@@ -74,7 +74,7 @@ pub(crate) async fn read(settings: &Settings, id: &str, props: &str) -> Res<Valu
             ("action", "wbgetentities"),
             ("ids", id),
             ("props", props),
-            ("languages", "nl|en|mul"),
+            ("languages", &wdlang::chain(wdlang::of(settings)).join("|")),
         ])
         .await?;
     let e = v["entities"][id].clone();
@@ -85,23 +85,44 @@ pub(crate) async fn read(settings: &Settings, id: &str, props: &str) -> Res<Valu
     }
 }
 
+/// The entry in a Wiktionary is about a word, and those have no items. Its categories and help pages do.
+fn without_items(settings: &Settings, title: &str) -> Res<()> {
+    if settings.host().ends_with(".wiktionary.org") && !title.contains(':') {
+        return Err("Words in a Wiktionary do not have items on Wikidata.".into());
+    }
+    Ok(())
+}
+/// What the log calls a label or description in this language.
+fn logged(what: &str, language: &str) -> String {
+    match language {
+        "nl" => format!("Dutch {what}"),
+        l => format!("{what} ({l})"),
+    }
+}
+
 /// One edit on Wikidata, after a click: `label`, `description` or `connection` (the title of the article).
 /// `was` is what the user saw; if something else is there by now, nothing is overwritten.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn wd_set(
     state: State<'_, AppState>,
+    wiki: String,
     id: String,
     what: String,
     value: String,
     was: String,
 ) -> Res<String> {
-    let settings = state.db().settings()?.as_main_account();
+    let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
+    let language = wdlang::of(&settings);
     let w = value.trim();
     if !wikidata::is_item(&id) || w.is_empty() {
         return Err("Enter a value first.".into());
     }
     if w.chars().count() > 250 {
         return Err("Wikidata accepts at most 250 characters.".into());
+    }
+    if what == "connection" {
+        without_items(&settings, w)?;
     }
     if settings.testmode {
         return Ok(format!("Test mode: {id} was not changed."));
@@ -111,14 +132,14 @@ pub async fn wd_set(
     let e = read(&settings, &id, "info|labels|descriptions|sitelinks").await?;
     let (now, data, name) = match what.as_str() {
         "label" => (
-            wikidata::label_nl(&e),
-            json!({"labels": {"nl": {"language": "nl", "value": w}}}),
-            "Dutch label",
+            wikidata::own_label(&e, language),
+            json!({"labels": {language: {"language": language, "value": w}}}),
+            logged("label", language),
         ),
         "description" => (
-            wikidata::text(&e, "descriptions", "nl"),
-            json!({"descriptions": {"nl": {"language": "nl", "value": w}}}),
-            "Dutch description",
+            wikidata::text(&e, "descriptions", language),
+            json!({"descriptions": {language: {"language": language, "value": w}}}),
+            logged("description", language),
         ),
         "connection" => (
             e["sitelinks"][&site]["title"]
@@ -126,7 +147,7 @@ pub async fn wd_set(
                 .unwrap_or("")
                 .to_string(),
             json!({"sitelinks": {site.as_str(): {"site": site, "title": w}}}),
-            "link to",
+            "link to".into(),
         ),
         _ => return Err("Unknown edit".into()),
     };
@@ -149,20 +170,40 @@ pub async fn wd_set(
     Ok(format!("{id}: saved on Wikidata."))
 }
 
+/// Four Wikipedias that may have an article with the same title. For Wikivoyage and the like, first that of the same language.
+fn others(settings: &Settings) -> String {
+    let (host, own) = (settings.real_host(), settings.site());
+    let mut all: Vec<String> = ["enwiki", "dewiki", "frwiki", "eswiki", "nlwiki"]
+        .map(String::from)
+        .into();
+    if !host.ends_with(".wikipedia.org") && !host.ends_with(".wikimedia.org") {
+        let same = format!("{}wiki", settings.prefix().replace('-', "_"));
+        all.retain(|s| *s != same);
+        all.insert(0, same);
+    }
+    all.retain(|s| *s != own);
+    all.truncate(4);
+    all.join("|")
+}
 /// Possible existing items for an article without a link: by name in two languages, and through the same title on other Wikipedias.
 #[tauri::command]
-pub async fn wd_candidates(state: State<'_, AppState>, title: String) -> Res<Vec<Candidate>> {
-    let settings = state.db().settings()?;
+pub async fn wd_candidates(
+    state: State<'_, AppState>,
+    wiki: String,
+    title: String,
+) -> Res<Vec<Candidate>> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let own = wdlang::of(&settings);
     let c = wikidata::client(&settings)?;
     let name = crate::tidy::plain_name(&title).to_string();
     let mut out: Vec<Candidate> = vec![];
     let v = c
         .query(&[
             ("action", "wbgetentities"),
-            ("sites", "enwiki|dewiki|frwiki|eswiki"),
+            ("sites", &others(&settings)),
             ("titles", &title),
             ("props", "labels|descriptions|sitelinks"),
-            ("languages", "nl|en|mul"),
+            ("languages", &wdlang::chain(own).join("|")),
             ("sitefilter", &format!("{}|enwiki", settings.site())),
         ])
         .await;
@@ -173,27 +214,23 @@ pub async fn wd_candidates(state: State<'_, AppState>, title: String) -> Res<Vec
         .map(|x| x.1)
         .filter(|e| e.get("missing").is_none())
     {
-        let k = |a: String, b: String| if a.is_empty() { b } else { a };
-        // If it is already linked to another Dutch article, this cannot be the one.
+        // If it is already linked to another article of this wiki, this cannot be the one.
         if e["sitelinks"].get(settings.site().as_str()).is_some() {
             continue;
         }
         out.push(Candidate {
             id: e["id"].as_str().unwrap_or("").into(),
-            label: k(wikidata::label_nl(e), wikidata::text(e, "labels", "en")),
-            description: k(
-                wikidata::text(e, "descriptions", "nl"),
-                wikidata::text(e, "descriptions", "en"),
-            ),
+            label: wikidata::named(e, "labels", own),
+            description: wikidata::named(e, "descriptions", own),
         });
     }
-    for language in ["nl", "en"] {
+    for language in [own, "en"].iter().take(if own == "en" { 1 } else { 2 }) {
         let v = c
             .query(&[
                 ("action", "wbsearchentities"),
                 ("search", &name),
                 ("language", language),
-                ("uselang", "nl"),
+                ("uselang", own),
                 ("type", "item"),
                 ("limit", "8"),
             ])
@@ -220,11 +257,14 @@ pub async fn wd_candidates(state: State<'_, AppState>, title: String) -> Res<Vec
 #[tauri::command]
 pub async fn wd_new(
     state: State<'_, AppState>,
+    wiki: String,
     title: String,
     description: String,
     instance_of: String,
 ) -> Res<String> {
-    let settings = state.db().settings()?.as_main_account();
+    let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
+    let language = wdlang::of(&settings);
+    without_items(&settings, &title)?;
     if !wikidata::is_item(&instance_of) {
         return Err(
             "First choose what kind of subject this is, for example human or municipality.".into(),
@@ -252,9 +292,9 @@ pub async fn wd_new(
     // The addition in brackets belongs in the title, not in the label.
     let label = crate::tidy::plain_name(&title);
     let site = settings.site();
-    let mut d = json!({"labels": {"nl": {"language": "nl", "value": label}}, "sitelinks": {site.as_str(): {"site": site, "title": title}}, "claims": [statement("P31", &entity(&instance_of), None, None)]});
+    let mut d = json!({"labels": {language: {"language": language, "value": label}}, "sitelinks": {site.as_str(): {"site": site, "title": title}}, "claims": [statement("P31", &entity(&instance_of), None, None)]});
     if !description.trim().is_empty() {
-        d["descriptions"] = json!({"nl": {"language": "nl", "value": description.trim()}});
+        d["descriptions"] = json!({language: {"language": language, "value": description.trim()}});
     }
     let _slot = state.saving.lock().await;
     let v = saving(
@@ -337,17 +377,23 @@ pub(crate) fn date(s: &str) -> Option<(i32, u32, u32)> {
     static ISO: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(\d{4})-(\d{2})-(\d{2})\b").unwrap());
     static FULL: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?:\b(\d{1,2})(?:\.|er)?\s+(?:de\s+)?)?\b(\p{L}{3,})\s+(?:de\s+)?(\d{3,4})\b")
-            .unwrap()
+        Regex::new(
+            r"(?:\b(\d{1,2})(?:\.?[º°]|\.|er)?\s+(?:de\s+)?)?\b(\p{L}{3,})\s+(?:de\s+)?(\d{3,4})\b",
+        )
+        .unwrap()
     });
     // May 3, 1950
     static AMERICAN: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(\p{L}{3,})\s+(\d{1,2}),?\s+(\d{4})\b").unwrap());
     static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(\d{4})\b").unwrap());
+    // 1950年5月3日; 1950年代 is a decade.
+    static ASIAN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(\d{3,4})年(?:\s*(\d{1,2})月(?:(\d{1,2})日)?|[^代\d]|$)").unwrap()
+    });
     // "753 v.Chr." is not the year 753.
     static BEFORE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r"(?i)\d\s*(?:v\.?\s*chr\b|v\.?\s*c\.|b\.?\s*c\b|bce\b|voor christus|before christ)",
+            r"(?i)\d\s*(?:v\.?\s*chr\b|v\.?\s*c\.|b\.?\s*c\b|bce\b|voor christus|before christ|av\.?\s*j|a\.\s*c\.|p\.\s*n\.\s*e|f\.\s*kr|до\s+н|ق\.\s?م|(?-i:SM)\b)|前\s*\d+年",
         )
         .unwrap()
     });
@@ -361,6 +407,8 @@ pub(crate) fn date(s: &str) -> Option<(i32, u32, u32)> {
     };
     let d = if let Some(c) = ISO.captures(s) {
         (g(&c, 1) as i32, g(&c, 2), g(&c, 3))
+    } else if let Some(c) = ASIAN.captures(s) {
+        (g(&c, 1) as i32, g(&c, 2), g(&c, 3))
     } else if let Some((c, m)) = in_words(&FULL, s, 2) {
         (g(&c, 3) as i32, m, g(&c, 1))
     } else if let Some((c, m)) = in_words(&AMERICAN, s, 1) {
@@ -370,9 +418,59 @@ pub(crate) fn date(s: &str) -> Option<(i32, u32, u32)> {
     };
     chrono::NaiveDate::from_ymd_opt(d.0, d.1.max(1), d.2.max(1)).map(|_| d)
 }
-fn timevalue(s: &str) -> Res<Value> {
-    let (j, m, d) = wditem::day(s)
-        .or_else(|| date(s))
+/// 17.11.1988, with the day first in every language that writes it with full stops.
+fn dotted(s: &str) -> Option<(i32, u32, u32)> {
+    static R: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\b").unwrap());
+    let c = R.captures(s)?;
+    let n = |i: usize| c[i].parse::<u32>().ok();
+    let (y, m, d) = (n(3)? as i32, n(2)?, n(1)?);
+    chrono::NaiveDate::from_ymd_opt(y, m, d).map(|_| (y, m, d))
+}
+/// The first date in a text of this language. Outside Dutch, a date that the app reads only in part counts as unreadable.
+fn date_in(s: &str, language: &str) -> Option<(i32, u32, u32)> {
+    static PART: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d[./-]\d").unwrap());
+    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\d{4}\s*$").unwrap());
+    static ISO: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\s*\d{4}-\d{2}(?:-\d{2})?\s*$").unwrap());
+    if language == "nl" {
+        return date(s);
+    }
+    if YEAR.is_match(s) || ISO.is_match(s) {
+        return wditem::day(s);
+    }
+    dotted(s).or_else(|| {
+        // In another language, a word can be the name of another month.
+        date(s).filter(|d| wdlang::reads_dates(language) && (d.1 > 0 || !PART.is_match(s)))
+    })
+}
+/// The date in a template such as {{birth date|1950|5|3}} or {{fecha|3|5|1950}}.
+fn date_of_template(v: &str, language: &str) -> Option<(i32, u32, u32)> {
+    let number = |x: &str| x.parse::<u32>().ok();
+    let month = |x: &str| number(x).or_else(|| translate::month(x));
+    templates::every(v).iter().find_map(|s| {
+        let nameless = s.params.iter().filter(|p| p.after_is.is_none());
+        let a: Vec<&str> = nameless.map(|p| v[p.begin..p.end].trim()).collect();
+        let (y, m, d) = match a[..] {
+            [one] => return date_in(one, language).filter(|d| d.1 > 0),
+            [y, m, d, ..] if y.len() == 4 => (y, m, d),
+            // In English the month can come first, so there this would be a guess.
+            [d, m, y, ..] if y.len() == 4 && language != "en" => (y, m, d),
+            _ => return None,
+        };
+        let (y, m, d) = (number(y)? as i32, month(m)?, number(d)?);
+        chrono::NaiveDate::from_ymd_opt(y, m, d).map(|_| (y, m, d))
+    })
+}
+fn timevalue(s: &str, language: &str) -> Res<Value> {
+    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\d{4}年?\s*$").unwrap());
+    // Never a year alone out of a longer text: that may be a date the app does not understand.
+    let certain = |d: &(i32, u32, u32)| language == "nl" || d.1 > 0 || YEAR.is_match(s);
+    let (j, m, d) = (language == "nl")
+        .then_some(s)
+        .and_then(wditem::day)
+        .or_else(|| date_in(s, language))
+        .filter(certain)
         .ok_or("This date is unreadable. Write for example 1950-05-03, 1950-05 or 1950.")?;
     // Before 1583 it is uncertain which calendar is meant.
     if j < 1583 {
@@ -392,30 +490,13 @@ fn timevalue(s: &str) -> Res<Value> {
         json!({"type": "time", "value": {"time": format!("+{j:04}-{m:02}-{d:02}T00:00:00Z"), "timezone": 0, "before": 0, "after": 0, "precision": p, "calendarmodel": "http://www.wikidata.org/entity/Q1985727"}}),
     )
 }
-/// Dutch number: 265.086 is a whole number, 12,5 has a decimal. An error when in doubt.
-fn number(s: &str) -> Res<String> {
-    static R: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^(-?)(\d{1,3}(?:[. \u{a0}]\d{3})+|\d+)(?:,(\d+))?$").unwrap()
-    });
-    let c = R
-        .captures(s.trim())
-        .ok_or("This number is unreadable. Write for example 265.086 or 12,5.")?;
-    let whole: String = c[2].chars().filter(char::is_ascii_digit).collect();
-    Ok(format!(
-        "{}{whole}{}",
-        if &c[1] == "-" { "-" } else { "+" },
-        c.get(3)
-            .map_or(String::new(), |d| format!(".{}", d.as_str()))
-    ))
-}
-/// A number that the user typed. To an English reader 265,086 is a whole number, so that is not guessed.
-fn typed(s: &str) -> Res<String> {
-    static DOUBT: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^-?[1-9]\d{0,2},\d{3}$").unwrap());
-    if DOUBT.is_match(s) {
-        return wditem::amount(s);
-    }
-    number(s).or_else(|_| wditem::amount(s))
+/// A number that the user typed or that comes from the article. What this language puts between thousands is understood;
+/// 265,086 in Dutch or 265.086 in English could mean two things, so that is not guessed.
+fn typed(s: &str, language: &str) -> Res<String> {
+    let number = Some(s)
+        .filter(|s| !wdlang::doubtful(s, language))
+        .and_then(|s| wdlang::number(s, language));
+    number.map_or_else(|| wditem::amount(s), Ok)
 }
 pub(crate) fn entity(q: &str) -> Value {
     json!({"type": "wikibase-entityid", "value": {"entity-type": "item", "id": q}})
@@ -435,7 +516,7 @@ pub(crate) fn without_source(p: &str, datatype: &str) -> bool {
     datatype == "external-id" || datatype == "commonsMedia" || ["P31", "P856", "P373"].contains(&p)
 }
 
-fn build_value(p: &str, datatype: &str, s: &str) -> Res<Value> {
+fn build_value(p: &str, datatype: &str, s: &str, language: &str) -> Res<Value> {
     let s = s.trim();
     if s.is_empty() {
         return Err("Enter a value first.".into());
@@ -443,7 +524,7 @@ fn build_value(p: &str, datatype: &str, s: &str) -> Res<Value> {
     match datatype {
         "wikibase-item" if wikidata::is_item(s) => Ok(entity(s)),
         "wikibase-item" => Err("Choose an item from the list.".into()),
-        "time" => timevalue(s),
+        "time" => timevalue(s, language),
         "quantity" => {
             let unit = if WITHOUT_UNIT.contains(&p) {
                 "1".to_string()
@@ -453,18 +534,16 @@ fn build_value(p: &str, datatype: &str, s: &str) -> Res<Value> {
                     .map(|e| format!("http://www.wikidata.org/entity/{}", e.1))
                     .ok_or("This property needs a unit. Add it on Wikidata itself.")?
             };
-            Ok(json!({"type": "quantity", "value": {"amount": typed(s)?, "unit": unit}}))
+            Ok(json!({"type": "quantity", "value": {"amount": typed(s, language)?, "unit": unit}}))
         }
         "url" if url::Url::parse(s).is_ok_and(|u| matches!(u.scheme(), "http" | "https")) => {
             Ok(json!({"type": "string", "value": s}))
         }
         "url" => Err("This is not a web address.".into()),
-        "commonsMedia" => Ok(
-            json!({"type": "string", "value": s.split_once(':').filter(|x| ["bestand", "file", "afbeelding", "image"].contains(&x.0.trim().to_lowercase().as_str())).map_or(s, |x| x.1).trim().replace('_', " ")}),
-        ),
+        "commonsMedia" => Ok(json!({"type": "string", "value": wikidata::filename(s)})),
         "string" | "external-id" => Ok(json!({"type": "string", "value": s})),
         "monolingualtext" => {
-            Ok(json!({"type": "monolingualtext", "value": {"text": s, "language": "nl"}}))
+            Ok(json!({"type": "monolingualtext", "value": {"text": s, "language": language}}))
         }
         _ => Err("The app cannot add this kind of value. Do it on Wikidata itself.".into()),
     }
@@ -516,7 +595,7 @@ async fn property(settings: &Settings, p: &str, language: &str) -> Res<Property>
     .remove(p)
     .ok_or("First choose a property.")?;
     let datatype = e["datatype"].as_str().unwrap_or("").to_string();
-    let name = crate::wditem::best(&e, "labels", language);
+    let name = wikidata::named(&e, "labels", language);
     Ok(Property {
         name,
         unit: UNIT.iter().find(|e| e.0 == p).map_or("", |e| e.2).into(),
@@ -528,11 +607,13 @@ async fn property(settings: &Settings, p: &str, language: &str) -> Res<Property>
 #[tauri::command]
 pub async fn wd_property(
     state: State<'_, AppState>,
+    wiki: String,
     p: String,
     language: Option<String>,
 ) -> Res<Property> {
-    let settings = state.db().settings()?;
-    property(&settings, &p, language.as_deref().unwrap_or("nl")).await
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let language = language.as_deref().unwrap_or(settings.wikilanguage());
+    property(&settings, &p, wdlang::code(language)).await
 }
 
 /// A source has to be a web address, and not a wiki of Wikimedia itself. Without an address there is nothing to check.
@@ -570,10 +651,11 @@ async fn existing(settings: &Settings, er: &[&Value]) -> Res<Vec<String>> {
         .filter(|r| wikidata::is_item(r))
         .take(50)
         .collect();
+    let language = wdlang::of(settings);
     let names = if ids.is_empty() {
         HashMap::new()
     } else {
-        wikidata::entities(&wikidata::client(settings)?, &ids, "labels", "", "nl").await?
+        wikidata::entities(&wikidata::client(settings)?, &ids, "labels", "", language).await?
     };
     Ok(er
         .iter()
@@ -582,7 +664,7 @@ async fn existing(settings: &Settings, er: &[&Value]) -> Res<Vec<String>> {
             let r = wikidata::raw(&c["mainsnak"]["datavalue"]);
             let n = names
                 .get(&r)
-                .map(|x| wditem::best(x, "labels", "nl"))
+                .map(|x| wikidata::named(x, "labels", language))
                 .filter(|n| !n.is_empty())
                 .unwrap_or(r);
             let d = day_from(c);
@@ -601,6 +683,7 @@ const AL_EEN: &str = "There is already another value: ";
 #[allow(clippy::too_many_arguments)]
 pub async fn wd_add(
     state: State<'_, AppState>,
+    wiki: String,
     id: String,
     p: String,
     value: String,
@@ -610,16 +693,17 @@ pub async fn wd_add(
     also: bool,
     priority: bool,
 ) -> Res<String> {
-    let settings = state.db().settings()?.as_main_account();
+    let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
+    let language = wdlang::of(&settings);
     if !wikidata::is_item(&id) {
         return Err("First choose an item.".into());
     }
-    let e = property(&settings, &p, "nl").await?;
-    let w = build_value(&p, &e.datatype, &value)?;
+    let e = property(&settings, &p, language).await?;
+    let w = build_value(&p, &e.datatype, &value, language)?;
     let point = if when.trim().is_empty() {
         None
     } else {
-        Some(timevalue(&when)?)
+        Some(timevalue(&when, language)?)
     };
     let url = source_url.trim();
     if url.is_empty() && e.source_needed {
@@ -727,6 +811,8 @@ pub struct ListRow {
     choice: Vec<usize>,
     /// same, different, only_article, only_wikidata or unreadable
     outcome: String,
+    /// Whether a footnote can stand behind a value in this field.
+    footnote: bool,
 }
 #[derive(Serialize)]
 pub struct Comparison {
@@ -804,14 +890,42 @@ fn readable(t: &str) -> String {
         .trim_matches([',', ' '])
         .into()
 }
-fn first_number(s: &str) -> Option<f64> {
-    static R: LazyLock<Regex> = LazyLock::new(|| {
+/// What the first number in a text of this language can mean. Outside Dutch there may be two readings:
+/// writers do not all follow the habit of their language, and only a match with Wikidata counts.
+fn first_number(s: &str, language: &str) -> Vec<f64> {
+    static DUTCH: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"-?\d{1,3}(?:[. ]\d{3})+(?:,\d+)?|-?\d+(?:[.,]\d+)?").unwrap()
     });
-    number(R.find(s)?.as_str()).ok()?.parse().ok()
+    static R: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"-?\d{1,3}(?:[., ]\d{3})+\b(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?").unwrap()
+    });
+    let r = if language == "nl" { &DUTCH } else { &R };
+    let Some(n) = r.find(s).map(|m| m.as_str()) else {
+        return vec![];
+    };
+    let mut all = vec![wdlang::number(n, language)];
+    if language != "nl" {
+        all.push(wditem::amount(n).ok());
+        let parts: Vec<&str> = n.trim_start_matches('-').split(['.', ',', ' ']).collect();
+        if parts.len() > 1 && parts[1..].iter().all(|p| p.len() == 3) {
+            let sign = if n.starts_with('-') { "-" } else { "" };
+            all.push(Some(format!("{sign}{}", parts.concat())));
+        }
+    }
+    all.into_iter()
+        .flatten()
+        .filter_map(|x| x.parse().ok())
+        .collect()
+}
+/// The date in a field: that of a template if there is one, because then the text beside it says something else, such as the age.
+fn date_from(v: &str, plain: &str, language: &str) -> Option<(i32, u32, u32)> {
+    let template = (language != "nl")
+        .then_some(v)
+        .and_then(|v| date_of_template(v, language));
+    template.or_else(|| date_in(plain, language))
 }
 /// Does the value from the infobox match what Wikidata has as current?
-fn matches(datatype: &str, wiki: &str, w: &[&Fact]) -> bool {
+fn matches(datatype: &str, wiki: &str, w: &[&Fact], language: &str) -> bool {
     let plain = readable(wiki);
     let (low, targets) = (plain.to_lowercase(), translate::link_targets(wiki));
     let file = |s: &str| {
@@ -832,7 +946,7 @@ fn matches(datatype: &str, wiki: &str, w: &[&Fact]) -> bool {
             .to_string()
     };
     match datatype {
-        "time" => date(&plain).is_some_and(|(j, m, d)| {
+        "time" => date_from(wiki, &plain, language).is_some_and(|(j, m, d)| {
             w.iter().any(|x| {
                 // Compare down to the coarser of the two: 1950 fits 3 May 1950.
                 let r: Vec<u32> = x.raw.split('-').filter_map(|y| y.parse().ok()).collect();
@@ -841,7 +955,7 @@ fn matches(datatype: &str, wiki: &str, w: &[&Fact]) -> bool {
                     && r.get(2).is_none_or(|y| d == 0 || *y == d)
             })
         }),
-        "quantity" => first_number(&plain).is_some_and(|g| {
+        "quantity" => first_number(&plain, language).into_iter().any(|g| {
             w.iter().any(|x| {
                 x.raw
                     .parse::<f64>()
@@ -885,20 +999,23 @@ fn matches(datatype: &str, wiki: &str, w: &[&Fact]) -> bool {
 }
 
 /// An infobox is not always called that; then the first template with at least three recognised fields counts.
-fn infobox(every: &[templates::Template]) -> Option<&templates::Template> {
+fn infobox<'a>(
+    every: &'a [templates::Template],
+    language: &str,
+) -> Option<&'a templates::Template> {
     let known = |s: &templates::Template| {
         s.params
             .iter()
-            .filter(|p| !templatehelp::property(&p.name).is_empty())
+            .filter(|p| !wdlang::properties(&p.name, language).is_empty())
             .count()
     };
     every
         .iter()
-        .find(|s| s.name.to_lowercase().contains("infobox"))
+        .find(|s| wdlang::is_infobox(&s.name))
         .or_else(|| {
             every
                 .iter()
-                .find(|s| !s.name.starts_with("Citeer") && known(s) >= 3)
+                .find(|s| !wdlang::is_source(&s.name) && known(s) >= 3)
         })
 }
 /// Name, label and value of the fields in the article, plus fields the template has but that are missing here.
@@ -942,27 +1059,48 @@ async fn fields(
     }
     fields
 }
+/// The one property of this item with the same name as a field, in the language of the wiki.
+fn of_same_name(name: &str, label: &str, item: &wikidata::Item) -> Option<String> {
+    let (name, label) = (wdlang::plain(name), wdlang::plain(label));
+    let same = |u: &&wikidata::Statement| {
+        let n = wdlang::plain(&u.name);
+        !n.is_empty() && (n == name || n == label)
+    };
+    let mut all = item.statements.iter().filter(same);
+    all.next()
+        .filter(|_| all.next().is_none())
+        .map(|u| u.p.clone())
+}
 /// The fields that belong to a property on Wikidata, with that property.
-fn with_property(fields: Vec<(String, String, String)>, item: &wikidata::Item) -> Vec<Field> {
+fn with_property(
+    fields: Vec<(String, String, String)>,
+    item: &wikidata::Item,
+    language: &str,
+) -> Vec<Field> {
     let mut row = vec![];
     for (n, l, v) in fields {
-        let ps = templatehelp::property(&n);
-        // If the field has several properties, take the one the item has.
-        let Some(p) = ps
+        let ps = wdlang::properties(&n, language);
+        // If the field has several properties, take the one the item has. Outside Dutch the app does not guess the first one.
+        let first = ps
+            .first()
+            .filter(|_| !v.is_empty() && (language == "nl" || ps.len() == 1));
+        let p = ps
             .iter()
             .find(|p| item.statements.iter().any(|u| u.p == **p))
-            .or(if v.is_empty() { None } else { ps.first() })
-        else {
-            continue;
+            .or(first)
+            .map(|p| p.to_string());
+        let p = match p {
+            None if language != "nl" && ps.is_empty() => of_same_name(&n, &l, item),
+            p => p,
         };
-        if *p != "P625" {
-            row.push((n, l, v, *p));
+        if let Some(p) = p.filter(|p| p != "P625") {
+            row.push((n, l, v, p));
         }
     }
     row
 }
 /// Name, label and value of a field in the article, and its property on Wikidata.
-type Field = (String, String, String, &'static str);
+type Field = (String, String, String, String);
 fn datatype(props: &HashMap<String, Value>, p: &str) -> String {
     props
         .get(p)
@@ -970,22 +1108,52 @@ fn datatype(props: &HashMap<String, Value>, p: &str) -> String {
         .unwrap_or("")
         .to_string()
 }
+/// Outside Dutch: a date or number that the app cannot read, or with another unit than the field has. Then a difference says nothing.
+fn uncertain(datatype: &str, p: &str, v: &str, plain: &str, now: &[&Fact], language: &str) -> bool {
+    match datatype {
+        _ if language == "nl" => false,
+        "time" => date_from(v, plain, language).is_none(),
+        "quantity" => {
+            first_number(plain, language).is_empty() || !now.iter().all(|f| usual_unit(p, f))
+        }
+        _ => false,
+    }
+}
+/// The unit that fields for this property have, or none at all.
+fn usual_unit(p: &str, f: &Fact) -> bool {
+    f.unit.is_empty() || UNIT.iter().any(|u| u.0 == p && u.1 == f.unit)
+}
 /// `qs` are the items of the articles that the fields link to.
 fn list_row(
     (param, label, v, p): Field,
     item: &wikidata::Item,
     props: &HashMap<String, Value>,
     qs: &HashMap<String, String>,
+    language: &str,
 ) -> ListRow {
     let u = item.statements.iter().find(|u| u.p == p);
-    let (values, choice) = u.map_or((vec![], vec![]), |u| (u.values.clone(), u.choice.clone()));
+    let (mut values, choice) = u.map_or((vec![], vec![]), |u| (u.values.clone(), u.choice.clone()));
+    let dt = datatype(props, &p);
+    if dt == "quantity" && language != "nl" {
+        for f in values.iter_mut().filter(|f| usual_unit(&p, f)) {
+            f.wiki = wdlang::for_template(&f.raw, language);
+        }
+    }
     let now: Vec<&Fact> = if choice.is_empty() {
         values.iter().collect()
     } else {
         choice.iter().filter_map(|k| values.get(*k)).collect()
     };
-    let (dt, plain) = (datatype(props, p), readable(&v));
-    let outcome = outcome(&dt, &v, &plain, &now);
+    let mut plain = readable(&v);
+    if dt == "time" && language != "nl" {
+        if let Some((y, m, d)) = date_of_template(&v, language) {
+            plain = format!("{y:04}-{m:02}-{d:02}");
+        }
+    }
+    let outcome = match outcome(&dt, &v, &plain, &now, language) {
+        "different" | "same" if uncertain(&dt, &p, &v, &plain, &now, language) => "unreadable",
+        o => o,
+    };
     ListRow {
         q: first_link(&v)
             .and_then(|l| qs.get(&l).cloned())
@@ -993,13 +1161,15 @@ fn list_row(
         sources: sources(&v),
         article: if plain.is_empty() { v } else { plain },
         name: props
-            .get(p)
-            .map(|e| wikidata::text(e, "labels", "nl"))
+            .get(&p)
+            .map(|e| wikidata::text(e, "labels", language))
             .filter(|n| !n.is_empty())
-            .unwrap_or(p.into()),
+            .unwrap_or(p.clone()),
+        // Outside Dutch many templates count with a number, and a footnote would break that.
+        footnote: dt != "commonsMedia" && (dt != "quantity" || language == "nl"),
         param,
         label,
-        p: p.into(),
+        p,
         datatype: dt,
         values,
         choice,
@@ -1007,7 +1177,7 @@ fn list_row(
     }
 }
 /// `v` is the wikitext in the article and `plain` the same without markup; `now` is what Wikidata has.
-fn outcome(datatype: &str, v: &str, plain: &str, now: &[&Fact]) -> &'static str {
+fn outcome(datatype: &str, v: &str, plain: &str, now: &[&Fact], language: &str) -> &'static str {
     if v.is_empty() {
         "only_wikidata"
     } else if now.is_empty() {
@@ -1016,7 +1186,7 @@ fn outcome(datatype: &str, v: &str, plain: &str, now: &[&Fact]) -> &'static str 
         } else {
             "only_article"
         }
-    } else if matches(datatype, v, now) {
+    } else if matches(datatype, v, now, language) {
         "same"
     } else if plain.is_empty() {
         "unreadable"
@@ -1029,11 +1199,13 @@ fn outcome(datatype: &str, v: &str, plain: &str, now: &[&Fact]) -> &'static str 
 #[tauri::command]
 pub async fn wd_compare(
     s: State<'_, AppState>,
+    wiki: String,
     title: String,
     id: String,
     text: String,
 ) -> Res<Comparison> {
-    let settings = s.db().settings()?;
+    let settings = s.db().settings()?.for_wiki(&wiki)?;
+    let language = wdlang::of(&settings);
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let id = if wikidata::is_item(&id) {
         id
@@ -1044,7 +1216,7 @@ pub async fn wd_compare(
             .ok_or("This article is not linked to Wikidata yet.")?
     };
     let every = templates::every(&text);
-    let Some(sj) = infobox(&every) else {
+    let Some(sj) = infobox(&every, language) else {
         return Ok(Comparison {
             id,
             begin: 0,
@@ -1055,23 +1227,23 @@ pub async fn wd_compare(
         });
     };
     let c = wikidata::client(&settings)?;
-    let item = wikidata::fetch_item(&c, &id, &settings.site(), "nl").await?;
+    let item = wikidata::fetch_item(&c, &id, &settings.site(), language).await?;
     let fields = fields(&settings, sj, &text).await;
-    let row = with_property(fields, &item);
+    let row = with_property(fields, &item, language);
     let ps: Vec<String> = row
         .iter()
-        .map(|r| r.3.to_string())
+        .map(|r| r.3.clone())
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
     let props = if ps.is_empty() {
         HashMap::new()
     } else {
-        wikidata::entities(&c, &ps, "labels|datatype", "", "nl").await?
+        wikidata::entities(&c, &ps, "labels|datatype", "", language).await?
     };
     let targets: Vec<String> = row
         .iter()
-        .filter(|r| datatype(&props, r.3) == "wikibase-item")
+        .filter(|r| datatype(&props, &r.3) == "wikibase-item")
         .filter_map(|r| first_link(&r.2))
         .collect::<BTreeSet<_>>()
         .into_iter()
@@ -1082,10 +1254,14 @@ pub async fn wd_compare(
     } else {
         wiki.wikidata_ids(&targets).await?
     };
-    let rows = row
+    let mut rows: Vec<ListRow> = row
         .into_iter()
-        .map(|r| list_row(r, &item, &props, &qs))
+        .map(|r| list_row(r, &item, &props, &qs, language))
         .collect();
+    // Data for search engines on the German Wikipedia, which readers do not see.
+    if sj.name == "Personendaten" {
+        rows.iter_mut().for_each(|r| r.footnote = false);
+    }
     let u16 = |b: usize| text[..b].encode_utf16().count();
     Ok(Comparison {
         id,
@@ -1113,11 +1289,11 @@ mod tests {
             ("-3", "-3"),
             ("1.234", "+1234"),
         ] {
-            assert_eq!(number(a).unwrap(), b);
+            assert_eq!(wdlang::number(a, "nl").unwrap(), b);
         }
         // A point as a decimal separator is ambiguous: better an error than a factor of a thousand.
         for a in ["12.5", "1,234,567", "ca. 5", "", "1.23.456"] {
-            assert!(number(a).is_err(), "{a}");
+            assert!(wdlang::number(a, "nl").is_none(), "{a}");
         }
         assert_eq!(
             (
@@ -1135,7 +1311,7 @@ mod tests {
                 None
             )
         );
-        let t = timevalue("mei 1950").unwrap();
+        let t = timevalue("mei 1950", "nl").unwrap();
         assert_eq!(
             (
                 t["value"]["time"].as_str(),
@@ -1143,7 +1319,7 @@ mod tests {
             ),
             (Some("+1950-05-00T00:00:00Z"), Some(10))
         );
-        assert!(timevalue("3 mei 1302").is_err());
+        assert!(timevalue("3 mei 1302", "nl").is_err());
         for s in [
             "3 May 1950",
             "May 3, 1950",
@@ -1157,34 +1333,37 @@ mod tests {
             assert_eq!(date(t), None, "{t}");
         }
         assert_eq!(date("Gent 1950, mei 1951"), Some((1951, 5, 0)));
-        assert_eq!(timevalue("1950-05").unwrap()["value"]["precision"], 10);
-        assert_eq!(typed("265.086").unwrap(), "+265086");
-        assert_eq!(typed("12.5").unwrap(), "+12.5");
-        assert_eq!(typed("0,125").unwrap(), "+0.125");
-        assert!(typed("265,086").unwrap_err().contains("265086"));
+        assert_eq!(
+            timevalue("1950-05", "nl").unwrap()["value"]["precision"],
+            10
+        );
+        assert_eq!(typed("265.086", "nl").unwrap(), "+265086");
+        assert_eq!(typed("12.5", "nl").unwrap(), "+12.5");
+        assert_eq!(typed("0,125", "nl").unwrap(), "+0.125");
+        assert!(typed("265,086", "nl").unwrap_err().contains("265086"));
     }
     #[test]
     fn values_building() {
         assert!(
-            build_value("P19", "wikibase-item", "Gent").is_err()
-                && build_value("P2067", "quantity", "5").is_err()
-                && build_value("P625", "globe-coordinate", "1").is_err()
-                && build_value("P856", "url", "javascript:x").is_err()
+            build_value("P19", "wikibase-item", "Gent", "nl").is_err()
+                && build_value("P2067", "quantity", "5", "nl").is_err()
+                && build_value("P625", "globe-coordinate", "1", "nl").is_err()
+                && build_value("P856", "url", "javascript:x", "nl").is_err()
         );
         assert!(
-            build_value("P2046", "quantity", "156,2").unwrap()["value"]["unit"]
+            build_value("P2046", "quantity", "156,2", "nl").unwrap()["value"]["unit"]
                 .as_str()
                 .unwrap()
                 .ends_with("Q712226")
         );
         assert_eq!(
-            build_value("P18", "commonsMedia", "Bestand:Gent_1.jpg").unwrap()["value"],
+            build_value("P18", "commonsMedia", "Bestand:Gent_1.jpg", "nl").unwrap()["value"],
             "Gent 1.jpg"
         );
         let c = statement(
             "P1082",
-            &build_value("P1082", "quantity", "265.086").unwrap(),
-            Some(&timevalue("2024").unwrap()),
+            &build_value("P1082", "quantity", "265.086", "nl").unwrap(),
+            Some(&timevalue("2024", "nl").unwrap()),
             Some(("https://a.be", "Title")),
         );
         assert_eq!(c["mainsnak"]["datavalue"]["value"]["amount"], "+265086");
@@ -1205,28 +1384,29 @@ mod tests {
             wiki: wiki.into(),
             ..Default::default()
         };
+        let fits = |kind: &str, v: &str, w: &[&Fact]| matches(kind, v, w, "nl");
         let (d, g, q) = (
             w("1950-05-03", "", ""),
             w("265086", "", ""),
             w("Q1", "Gent", "[[Gent (stad)|Gent]]"),
         );
         assert!(
-            matches("time", "[[Gent]], [[3 mei]] [[1950]]", &[&d])
-                && matches("time", "1950", &[&d])
-                && !matches("time", "4 mei 1950", &[&d])
-                && !matches("time", "unknown", &[&d])
+            fits("time", "[[Gent]], [[3 mei]] [[1950]]", &[&d])
+                && fits("time", "1950", &[&d])
+                && !fits("time", "4 mei 1950", &[&d])
+                && !fits("time", "unknown", &[&d])
         );
         assert!(
-            matches("quantity", "265.086 (1 januari 2024)<ref>9</ref>", &[&g])
-                && !matches("quantity", "265.087", &[&g])
+            fits("quantity", "265.086 (1 januari 2024)<ref>9</ref>", &[&g])
+                && !fits("quantity", "265.087", &[&g])
         );
         assert!(
-            matches("wikibase-item", "[[Gent (stad)|De stad]]", &[&q])
-                && matches("wikibase-item", "gent", &[&q])
-                && !matches("wikibase-item", "[[Brugge]]", &[&q])
+            fits("wikibase-item", "[[Gent (stad)|De stad]]", &[&q])
+                && fits("wikibase-item", "gent", &[&q])
+                && !fits("wikibase-item", "[[Brugge]]", &[&q])
         );
         assert!(
-            !matches(
+            !fits(
                 "wikibase-item",
                 "[[Gent]]",
                 &[&q, &w("Q2", "Brugge", "Brugge")]
@@ -1234,15 +1414,188 @@ mod tests {
             "one of two is not enough"
         );
         assert!(
-            matches(
+            fits(
                 "commonsMedia",
                 "[[Bestand:A_b.jpg|200px]]",
                 &[&w("A b.jpg", "", "")]
-            ) && matches(
+            ) && fits(
                 "url",
                 "[https://www.gent.be/ site]",
                 &[&w("http://gent.be", "", "")]
             )
+        );
+    }
+    #[test]
+    fn dates_and_numbers_in_other_languages() {
+        for (s, l, d) in [
+            ("1º maggio 1950", "it", Some((1950, 5, 1))),
+            ("1er mai 1950", "fr", Some((1950, 5, 1))),
+            ("3 мая 1950 г.", "ru", Some((1950, 5, 3))),
+            ("17.11.1988", "ru", Some((1988, 11, 17))),
+            ("1950年 5月3日", "ja", Some((1950, 5, 3))),
+            ("1950年5月3日", "ja", Some((1950, 5, 3))),
+            ("1950年（75歳）", "ja", Some((1950, 0, 0))),
+            ("1950年代", "zh", None),
+            ("前221年", "zh", None),
+            ("753 av. J.-C.", "fr", None),
+            // Not May 1950 and not 1950: the app does not know these words or this order.
+            ("3. května 1950", "cs", None),
+            ("3. listopada 1950", "hr", None),
+            ("3/5/1950", "en", None),
+            ("1950-05-03", "cs", Some((1950, 5, 3))),
+        ] {
+            assert_eq!(date_in(s, l), d, "{s}");
+        }
+        for (s, l, d) in [
+            (
+                "{{birth date and age|df=yes|1950|5|3}}",
+                "en",
+                Some((1950, 5, 3)),
+            ),
+            (
+                "{{fecha|3|5|1950}}<br />(75 años)",
+                "es",
+                Some((1950, 5, 3)),
+            ),
+            (
+                "{{Date de naissance|21|août|1950}}",
+                "fr",
+                Some((1950, 8, 21)),
+            ),
+            ("{{birth-date|March 14, 1938}}", "en", Some((1938, 3, 14))),
+            ("{{birth date|3|5|1950}}", "en", None),
+            ("{{flag|Germany}} 1950", "en", None),
+        ] {
+            assert_eq!(date_of_template(s, l), d, "{s}");
+        }
+        assert!(
+            timevalue("3 květen 1950", "cs").is_err() && timevalue("about 1950", "en").is_err()
+        );
+        assert_eq!(timevalue("1950", "cs").unwrap()["value"]["precision"], 9);
+        assert_eq!(typed("265,086", "en").unwrap(), "+265086");
+        assert_eq!(typed("12.5", "de").unwrap(), "+12.5");
+        assert!(typed("265.086", "en").is_err() && typed("265,086", "fr").is_err());
+        assert_eq!(first_number("265.086 hab.", "es"), [265086.0]);
+        assert_eq!(
+            first_number("about 1,234,567 (2020)", "en"),
+            [1234567.0, 1234567.0]
+        );
+        let v = build_value("P1448", "monolingualtext", "Gand", "fr").unwrap();
+        assert_eq!(v["value"]["language"], "fr");
+        assert_eq!(
+            build_value("P18", "commonsMedia", "Fichier:A_b.jpg", "fr").unwrap()["value"],
+            "A b.jpg"
+        );
+    }
+    fn item(statements: Vec<(&str, &str, Fact)>) -> wikidata::Item {
+        let statements = statements
+            .into_iter()
+            .map(|(p, name, f)| wikidata::Statement {
+                p: p.into(),
+                name: name.into(),
+                values: vec![f],
+                choice: vec![0],
+            });
+        wikidata::Item {
+            id: "Q1".into(),
+            rev: 1,
+            label: String::new(),
+            description: String::new(),
+            label_and: String::new(),
+            description_and: String::new(),
+            nlwiki: String::new(),
+            languages: 0,
+            statements: statements.collect(),
+        }
+    }
+    #[test]
+    fn an_infobox_in_another_language() {
+        let t = "{{Cite web|url=a|title=b|author=c|publisher=d}}{{Infobox settlement|population_total=265,086|birth_date={{birth date|1950|5|3}}|country=[[Belgium]]|native_name=X|area_total_km2=1}}";
+        let every = templates::every(t);
+        let s = infobox(&every, "en").unwrap();
+        assert_eq!(s.name, "Infobox settlement");
+        let fields = |s: &templates::Template| -> Vec<(String, String, String)> {
+            s.params
+                .iter()
+                .map(|p| {
+                    (
+                        p.name.clone(),
+                        p.name.clone(),
+                        t[p.after_is.unwrap()..p.end].into(),
+                    )
+                })
+                .collect()
+        };
+        let f = |raw: &str, unit: &str| Fact {
+            raw: raw.into(),
+            text: raw.into(),
+            wiki: "shown".into(),
+            unit: unit.into(),
+            ..Default::default()
+        };
+        let i = item(vec![
+            ("P1082", "population", f("265087", "")),
+            ("P569", "date of birth", f("1950-05-03", "")),
+            ("P1705", "native name", f("X", "")),
+            ("P2046", "area", f("100", "Q35852")),
+        ]);
+        let rows = with_property(fields(s), &i, "en");
+        // For the country there are three properties and the item has none of them, so the app does not choose.
+        let ps: Vec<&str> = rows.iter().map(|r| r.3.as_str()).collect();
+        assert_eq!(ps, ["P1082", "P569", "P1705", "P2046"]);
+        let props: HashMap<String, Value> = [
+            ("P1082", "quantity"),
+            ("P569", "time"),
+            ("P1705", "string"),
+            ("P2046", "quantity"),
+        ]
+        .map(|(p, d)| (p.to_string(), json!({"datatype": d})))
+        .into();
+        let made: Vec<ListRow> = rows
+            .into_iter()
+            .map(|r| list_row(r, &i, &props, &HashMap::new(), "en"))
+            .collect();
+        let outcomes: Vec<&str> = made.iter().map(|r| r.outcome.as_str()).collect();
+        // The area on Wikidata is in hectares, so it cannot be compared with square kilometres.
+        assert_eq!(outcomes, ["different", "same", "same", "unreadable"]);
+        assert_eq!(
+            (made[0].values[0].wiki.as_str(), made[0].footnote),
+            ("265087", false)
+        );
+        assert_eq!(
+            (made[1].article.as_str(), made[1].footnote),
+            ("1950-05-03", true)
+        );
+        assert_eq!(made[3].values[0].wiki, "shown");
+    }
+    #[test]
+    fn the_wiki_decides() {
+        let s = crate::db::Settings {
+            wikis: ["fr.wikipedia.org", "fr.wikivoyage.org", "fr.wiktionary.org"]
+                .map(|h| crate::db::WikiChoice {
+                    host: h.into(),
+                    language: "fr".into(),
+                    ..Default::default()
+                })
+                .into(),
+            ..Default::default()
+        };
+        let on = |w: &str| s.for_wiki(w).unwrap();
+        assert_eq!(others(&s), "enwiki|dewiki|frwiki|eswiki");
+        assert_eq!(
+            others(&on("fr.wikipedia.org")),
+            "enwiki|dewiki|eswiki|nlwiki"
+        );
+        assert_eq!(
+            others(&on("fr.wikivoyage.org")),
+            "frwiki|enwiki|dewiki|eswiki"
+        );
+        assert!(without_items(&on("fr.wiktionary.org"), "chat").is_err());
+        assert!(without_items(&on("fr.wiktionary.org"), "Catégorie:Chats").is_ok());
+        assert!(without_items(&s, "Kat").is_ok());
+        assert_eq!(
+            (logged("label", "nl"), logged("label", "fr")),
+            ("Dutch label".into(), "label (fr)".into())
         );
     }
     #[test]
