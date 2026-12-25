@@ -1,8 +1,9 @@
 //! What the app itself writes in edit summaries, in the languages of the big Wikipedias.
 //! The rules describe their work in Dutch; the first column is that text, and {0} and {1} are the parts that change.
-//! A new description of a rule needs a line here. Sixteen more languages are in `phrases_more.rs`; any other gets English.
+//! A new description of a rule needs a line here. More languages are in `phrases_more.rs` and
+//! `phrases_further.rs`. Any other gets that of a related language, English, or what the user made of it (`wording.rs`).
 
-use super::phrases_more::MORE;
+use super::{phrases_further::FURTHER, phrases_more::MORE};
 
 const LANGUAGES: [&str; 13] = [
     "en", "de", "fr", "es", "it", "pt", "pl", "sv", "ru", "ja", "zh", "ar", "id",
@@ -100,23 +101,76 @@ const SPELLING: Phrase = (
     ],
 );
 
+/// Languages whose readers understand another one that has summaries, as the wikis themselves have it for their messages.
+/// Next to those of `wdlang::related`, which also counts for names.
+fn understood(language: &str) -> &'static str {
+    match language {
+        "ab" | "av" | "ba" | "ce" | "cv" | "inh" | "koi" | "krc" | "kv" | "lbe" | "lez" | "mdf"
+        | "mhr" | "mrj" | "myv" | "os" | "sah" | "tt" | "tyv" | "udm" | "xal" => "ru",
+        "rue" => "uk",
+        "be-tarask" => "be",
+        "bs" | "sh" => "hr",
+        "gag" => "tr",
+        "ltg" => "lv",
+        "sgs" => "lt",
+        "vro" => "et",
+        "glk" | "mzn" => "fa",
+        "yi" => "he",
+        "bh" | "bho" | "mai" | "awa" => "hi",
+        "bpy" => "bn",
+        "xmf" => "ka",
+        "hyw" => "hy",
+        "pnt" => "el",
+        "rup" => "ro",
+        "ay" | "gn" | "lad" | "nah" | "qu" => "es",
+        "mwl" => "pt",
+        "oc" => "ca",
+        "co" | "sc" => "it",
+        "frp" | "ht" | "ln" | "wo" => "fr",
+        "dsb" | "frr" | "hsb" | "pdc" | "rm" | "stq" => "de",
+        "fo" | "kl" => "da",
+        "srn" => "nl",
+        "ace" | "bug" | "map-bms" => "id",
+        "lzh" | "za" => "zh",
+        _ => "",
+    }
+}
 /// The first of these languages that the app has summaries in: the language itself, or one that its readers understand.
-fn known(language: &str) -> &str {
+pub fn known(language: &str) -> &'static str {
     let language = crate::wdlang::code(language);
-    std::iter::once(&language)
-        .chain(crate::wdlang::related(language))
-        .find(|l| **l == "nl" || LANGUAGES.contains(l) || MORE.iter().any(|m| m.0 == **l))
-        .copied()
+    std::iter::once(language)
+        .chain(crate::wdlang::related(language).iter().copied())
+        .chain([understood(language)])
+        .find_map(|l| {
+            let more = MORE.iter().chain(FURTHER).map(|m| m.0);
+            let mut all = LANGUAGES.into_iter().chain(["nl"]).chain(more);
+            all.find(|x| *x == l)
+        })
         .unwrap_or("en")
 }
 /// `n` is the place in `PHRASES`; the one behind the last is `SPELLING`.
 fn in_language(n: usize, language: &str) -> &'static str {
-    if let Some(m) = MORE.iter().find(|m| m.0 == language) {
+    if let Some(m) = MORE.iter().chain(FURTHER).find(|m| m.0 == language) {
         return m.1[n];
     }
+    let (dutch, texts) = PHRASES.get(n).unwrap_or(&SPELLING);
+    if language == "nl" {
+        return dutch;
+    }
     // English is the first column.
-    let column = LANGUAGES.iter().position(|l| *l == language).unwrap_or(0);
-    PHRASES.get(n).unwrap_or(&SPELLING).1[column]
+    texts[LANGUAGES.iter().position(|l| *l == language).unwrap_or(0)]
+}
+/// Every text in English, with the one in this language or a language that its readers understand.
+pub fn all(language: &str) -> Vec<(&'static str, &'static str)> {
+    let language = known(language);
+    (0..=PHRASES.len())
+        .map(|n| (in_language(n, "en"), in_language(n, language)))
+        .collect()
+}
+/// The text for a wiki in this language. What the user chose comes first.
+fn written(n: usize, language: &str) -> &'static str {
+    crate::wording::own(language, in_language(n, "en"))
+        .unwrap_or_else(|| in_language(n, known(language)))
 }
 
 /// Puts the values in the places {0} and {1}. In one pass, so a value may contain such a mark itself.
@@ -167,20 +221,16 @@ fn times(a: &str) -> Option<(&str, &str)> {
 
 /// A description by the app in the language of the wiki. Your own descriptions stay as they are.
 pub fn translate(action: &str, language: &str) -> String {
-    let language = known(language);
-    if language == "nl" {
-        return action.into();
-    }
     if let Some((what, times)) = times(action) {
         return format!("{} ({times}", translate(what, language));
     }
     if let Some(list) = action.strip_prefix(SPELLING.0) {
-        return format!("{}{list}", in_language(PHRASES.len(), language));
+        return format!("{}{list}", written(PHRASES.len(), language));
     }
     PHRASES
         .iter()
         .enumerate()
-        .find_map(|(n, p)| values(p.0, action).map(|v| fill(in_language(n, language), &v)))
+        .find_map(|(n, p)| values(p.0, action).map(|v| fill(written(n, language), &v)))
         .unwrap_or_else(|| action.into())
 }
 
@@ -201,7 +251,11 @@ mod tests {
     fn every_language_has_the_same_places() {
         assert_eq!(PHRASES.len() + 1, super::super::phrases_more::COUNT);
         for (n, (dutch, _)) in PHRASES.iter().enumerate() {
-            for language in LANGUAGES.iter().copied().chain(MORE.iter().map(|m| m.0)) {
+            for language in LANGUAGES
+                .iter()
+                .copied()
+                .chain(MORE.iter().chain(FURTHER).map(|m| m.0))
+            {
                 let text = in_language(n, language);
                 assert!(!text.is_empty(), "{language}: {dutch}");
                 for place in ["{0}", "{1}"] {
@@ -240,7 +294,10 @@ mod tests {
                 "удалено из списка обработанных страниц: 2",
             ),
             // A language without its own column, and a description by the user.
-            ("mt", "titel vet", "title in bold"),
+            ("ga", "titel vet", "title in bold"),
+            ("sr", "titel vet", "наслов подебљан"),
+            ("bs", "titel vet", "naslov podebljan"),
+            ("tt", "titel vet", "название выделено жирным"),
             ("tr", "titel vet", "başlık kalın yapıldı"),
             ("no", "categorie A verwijderd", "fjernet kategori A"),
             ("uk", "spelling: a → b", "правопис: a → b"),

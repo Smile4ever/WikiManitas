@@ -149,4 +149,4 @@ Een pagina met een waarschuwing wordt nooit automatisch opgeslagen.
 
 **Een melding staat in het Engels.** De vertaling ontbreekt dan nog. Vergelijk ze met de lijsten hierboven, of meld het op GitHub.
 
-**Staat je probleem er niet bij?** Meld het op de GitHub-pagina van WikiManitas. Zet erbij wat je deed, wat je zag en je versienummer (bij "Over WikiManitas"). Zet er geen wachtwoorden of sleutels in. Een veiligheidsprobleem meld je niet openbaar, maar via het tabblad Security.
+**Staat je probleem er niet bij?** Klik op "Probleem melden" naast de melding, of in "Instellingen" bij "Over WikiManitas". GitHub opent in je browser, met de melding en de versie al ingevuld. Schrijf erbij wat je deed en wat er misging, en verstuur het; je hebt een account op GitHub nodig. De melding is openbaar: kijk na of je de paginatitels erin wilt delen, en zet er geen wachtwoorden of sleutels in. Een veiligheidsprobleem meld je niet openbaar, maar via het tabblad Security.

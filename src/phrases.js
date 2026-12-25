@@ -33,13 +33,53 @@ const PHRASES = {
   el: { unlinked: 'αφαίρεση συνδέσμου {0}', solved: 'αποσαφήνιση: {0}', restored: 'επαναφορά έκδοσης {0} από {1}', undid: 'αναίρεση επεξεργασίας {0} από {1}' },
   bg: { unlinked: 'премахната препратка {0}', solved: 'пояснителни препратки: {0}', restored: 'възстановена версия на {1} ({0})', undid: 'отменена редакция на {1} ({0})' },
   sk: { unlinked: 'odstránený odkaz {0}', solved: 'rozlišovacie odkazy vyriešené: {0}', restored: 'obnovená verzia od {1} ({0})', undid: 'zrušená úprava od {1} ({0})' },
+  sr: { unlinked: 'уклоњена веза {0}', solved: 'вишезначне везе: {0}', restored: 'враћена верзија корисника {1} ({0})', undid: 'поништена измена корисника {1} ({0})' },
+  hr: { unlinked: 'uklonjena poveznica {0}', solved: 'višeznačne poveznice: {0}', restored: 'vraćena inačica suradnika {1} ({0})', undid: 'uklonjena izmjena suradnika {1} ({0})' },
+  sl: { unlinked: 'odstranjena povezava {0}', solved: 'razločitev: {0}', restored: 'obnovljena redakcija uporabnika {1} ({0})', undid: 'razveljavljeno urejanje uporabnika {1} ({0})' },
+  lt: { unlinked: 'pašalinta nuoroda {0}', solved: 'nuorodos į nuorodinius puslapius: {0}', restored: 'atkurta naudotojo {1} versija ({0})', undid: 'atšauktas naudotojo {1} keitimas ({0})' },
+  lv: { unlinked: 'noņemta saite {0}', solved: 'nozīmju atdalīšana: {0}', restored: 'atjaunota dalībnieka {1} versija ({0})', undid: 'atcelts dalībnieka {1} labojums ({0})' },
+  et: { unlinked: 'eemaldatud link {0}', solved: 'täpsustatud lingid: {0}', restored: 'taastatud versioon: {0}, {1}', undid: 'tühistatud muudatus: {0}, {1}' },
+  gl: { unlinked: 'eliminada a ligazón {0}', solved: 'homónimos: {0}', restored: 'restaurada a versión do {0} de {1}', undid: 'desfeita a edición do {0} de {1}' },
+  eu: { unlinked: '{0} esteka kenduta', solved: 'argipenak: {0}', restored: 'bertsioa leheneratuta: {0}, {1}', undid: 'aldaketa deseginda: {0}, {1}' },
+  eo: { unlinked: 'forigita ligilo {0}', solved: 'apartigilaj ligiloj: {0}', restored: 'restarigita versio de {1} ({0})', undid: 'malfarita redakto de {1} ({0})' },
+  af: { unlinked: 'skakel {0} verwyder', solved: 'dubbelsinnige skakels: {0}', restored: 'weergawe van {0} deur {1} herstel', undid: 'wysiging van {0} deur {1} ongedaan gemaak' },
+  ms: { unlinked: 'membuang pautan {0}', solved: 'nyahkekaburan: {0}', restored: 'memulihkan versi {0} oleh {1}', undid: 'membatalkan suntingan {0} oleh {1}' },
+  hi: { unlinked: 'कड़ी {0} हटाई', solved: 'बहुविकल्पी कड़ियाँ: {0}', restored: '{1} का अवतरण पुनर्स्थापित किया ({0})', undid: '{1} का संपादन पूर्ववत किया ({0})' },
+  bn: { unlinked: 'সংযোগ {0} অপসারণ', solved: 'দ্ব্যর্থতা নিরসন: {0}', restored: '{1}-এর সংস্করণ পুনরুদ্ধার ({0})', undid: '{1}-এর সম্পাদনা বাতিল ({0})' },
+  th: { unlinked: 'ลบลิงก์ {0}', solved: 'แก้ความกำกวม: {0}', restored: 'กู้คืนรุ่นของ {1} ({0})', undid: 'ย้อนการแก้ไขของ {1} ({0})' },
+  be: { unlinked: 'прыбрана спасылка {0}', solved: 'неадназначнасці: {0}', restored: 'адноўлена версія {1} ({0})', undid: 'адменена праўка {1} ({0})' },
+  mk: { unlinked: 'отстранета врска {0}', solved: 'појаснување: {0}', restored: 'вратена верзијата на {1} ({0})', undid: 'откажано уредувањето на {1} ({0})' },
+  sq: { unlinked: 'u hoq lidhja {0}', solved: 'kthjellime: {0}', restored: 'u rikthye versioni i {0} nga {1}', undid: 'u zhbë redaktimi i {0} nga {1}' },
+  az: { unlinked: '{0} keçidi silindi', solved: 'dəqiqləşdirmə: {0}', restored: '{1} tərəfindən edilmiş versiya bərpa edildi ({0})', undid: '{1} tərəfindən edilmiş redaktə geri qaytarıldı ({0})' },
+  hy: { unlinked: 'հեռացվել է {0} հղումը', solved: 'բազմիմաստ հղումներ՝ {0}', restored: 'վերականգնվել է {1} մասնակցի տարբերակը ({0})', undid: 'հետ է շրջվել {1} մասնակցի խմբագրումը ({0})' },
+  ka: { unlinked: 'წაიშალა ბმული {0}', solved: 'მრავალმნიშვნელოვანი ბმულები: {0}', restored: 'აღდგა {1}-ის ვერსია ({0})', undid: 'გაუქმდა {1}-ის ცვლილება ({0})' },
 };
-/** Norwegian has more than one code. */
-const known = (language) => (['no', 'nn'].includes(language) ? 'nb' : language);
-/** A summary in this language; English where the app does not know the language. */
-export const phrase = (language, what, ...values) => (PHRASES[known(language)] ?? PHRASES.en)[what].replace(/\{(\d)\}/g, (_, n) => values[n]);
-/** Date and time for such a summary. Wikipedia in Arabic uses the digits 0 to 9. */
-export const momentIn = (language, time) => new Date(time).toLocaleString(!PHRASES[known(language)] ? 'en' : language === 'ar' ? 'ar-u-nu-latn' : language, { dateStyle: 'medium', timeStyle: 'short' });
+// Per language what `wording` of the backend knows: which language stands in for it, and the texts of the user.
+const CHOSEN = {};
+/** From now on, summaries in this language use what the backend said about it. */
+export function useWording(language, { standard, lines }) {
+  const own = Object.keys(PHRASES.en).map((what) => [what, lines.find((l) => l.english === PHRASES.en[what])?.own]).filter((x) => x[1]);
+  CHOSEN[language] = { standard, own: Object.fromEntries(own) };
+}
+/** The language that stands in for this one. Norwegian has more than one code. */
+const known = (language) => CHOSEN[language]?.standard ?? (['no', 'nn'].includes(language) ? 'nb' : PHRASES[language] ? language : 'en');
+/** What the app has itself in a language for one of the English texts above; '' for any other text. */
+export function standardPhrase(language, english) {
+  const what = Object.keys(PHRASES.en).find((k) => PHRASES.en[k] === english);
+  return what ? (PHRASES[language] ?? PHRASES.en)[what] : '';
+}
+/** A summary in this language: your own text, that of the app, or English where the app does not know the language. */
+export const phrase = (language, what, ...values) => (CHOSEN[language]?.own[what] ?? PHRASES[known(language)][what]).replace(/\{(\d)\}/g, (_, n) => values[n]);
+/** Not every code of a wiki is a language code: zh-classical gives an error. */
+function computerKnows(language) {
+  try { return Intl.DateTimeFormat.supportedLocalesOf(language).length > 0; } catch { return false; }
+}
+/** Date and time for such a summary, in the language of its text. Your own text in a language that the computer does not know gets 2026-05-01 12:00. */
+export function momentIn(language, time) {
+  const own = Object.keys(CHOSEN[language]?.own ?? {}).length;
+  const l = own ? (computerKnows(language) ? language : 'sv') : known(language);
+  return new Date(time).toLocaleString(l.startsWith('ar') ? 'ar-u-nu-latn' : l, { dateStyle: l === 'sv' && own ? 'short' : 'medium', timeStyle: 'short' });
+}
 
 // The namespace and the word for a small image at the side, as most articles have them. Every wiki also knows File and thumb.
 const IMAGE = {

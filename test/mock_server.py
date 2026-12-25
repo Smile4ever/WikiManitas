@@ -75,8 +75,8 @@ TALK = [700, "TestBot", ""]
 PAG.update(WORK); PAG[790] = ["Wikipedia:Wensen", "== Vervoer ==\n* [[Gent]]\n* [[Zweefbrug van X]] ([[:en:Example bridge]])\n* [[Oude tram]]"]; REV = {i: i * 100 + 9 for i in PAG}
 CATS["Categorie:Werk"] = ([11, 12, 13, 14, 15], [])
 # Other wikis, deliberately with the same titles, page numbers and revisions as above: only the address differs.
-OTHER = {"en.wikipedia.org": {11: ["Gent", "'''Ghent''' is teh city. [[File:teh.jpg|thumb|x]]\n\n[[Category:Old]]"]}, "fr.wikipedia.org": {11: ["Gent", "'''Gand''' est une ville."]}, "fi.wikipedia.org": {11: ["Gent", "Kaupunki."]}, "de.wikipedia.org": {11: ["Gent", "Stadt."]}}
-SPACE = {"en.wikipedia.org": ("en", "Category", "File"), "fr.wikipedia.org": ("fr", "Catégorie", "Fichier"), "fi.wikipedia.org": ("fi", "Luokka", "Tiedosto"), "de.wikipedia.org": ("de", "Kategorie", "Datei")}
+OTHER = {"mt.wikipedia.org": {11: ["Gent", "Belt."]}, "en.wikipedia.org": {11: ["Gent", "'''Ghent''' is teh city. [[File:teh.jpg|thumb|x]]\n\n[[Category:Old]]"]}, "fr.wikipedia.org": {11: ["Gent", "'''Gand''' est une ville."]}, "fi.wikipedia.org": {11: ["Gent", "Kaupunki."]}, "de.wikipedia.org": {11: ["Gent", "Stadt."]}}
+SPACE = {"mt.wikipedia.org": ("mt", "Kategorija", "Stampa"), "en.wikipedia.org": ("en", "Category", "File"), "fr.wikipedia.org": ("fr", "Catégorie", "Fichier"), "fi.wikipedia.org": ("fi", "Luokka", "Tiedosto"), "de.wikipedia.org": ("de", "Kategorie", "Datei")}
 HIST = {7001: "Een\nTwee\nDrie", 7002: "Een\nTwee fout\nDrie", 7003: "Een\nTwee fout\nDrie\nVier"}
 AREV = {h: 1109 for h in OTHER}
 def other(host, p):
@@ -308,6 +308,10 @@ def instruction(t):
         if "1972" in s: assert "tramlijn" in w["already_translated_for_terms"]; return {"translation": "== Geschiedenis ==\nDe lijn werd in 1973 met 5,5 km verlengd.", "doubts": ["'extended' kan ook 'uitgebreid' zijn."]}
         assert "[[Tram|tram]]" in s and "Nowhere" in s and "Local.png" not in s, s
         return {"translation": "De '''Voorbeeldtram''' is een tramlijn, een [[Tram|tram]] in [[Gent|Gent]], geopend in 1950.⟦1⟧ Hij heeft 12 haltes bij [[Nergens]].", "doubts": []}
+    if "Translate these edit summaries" in t:
+        w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; assert w["wiki"] == "mt.wikipedia.org" and w["code"] == "mt", w
+        # The second one loses its place, so the app must leave it out.
+        return {"texts": [{"nr": x["nr"], "text": "MT " + x["english"]} for x in w["texts"][2:]] + [{"nr": 1, "text": ""}, {"nr": 2, "text": "{9}"}]}
     if "Estimate the risks of these rules" in t:
         w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; r = w["rules"]; assert len(r) == 1 and r[0]["find"] == "net" and w["pages_looked_at"] == 2 and r[0]["pages_changed"] == 1, w
         assert "netjes" in r[0]["samples"][0]["before"] and "netwerkjes" in r[0]["samples"][0]["after"], w
@@ -413,7 +417,7 @@ class H(BaseHTTPRequestHandler):
             d = json.dumps({"type": "error", "error": {"type": "rate_limit_error", "message": "quota"}}).encode()
             self.send_response(429); self.send_header("x-should-retry", "false"); self.send_header("content-length", str(len(d))); self.end_headers(); return self.wfile.write(d)
         assert {t["name"] for t in b["tools"]} <= {"StructuredOutput", "DeferredToolPlaceholder", "WebSearch", "mcp__wikimanitas__archive_url"}, b["tools"]
-        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Estimate the risks" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", ""))
+        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Translate these edit" in x.get("text", "") or "Estimate the risks" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", ""))
         o = instruction(t) or verdict(json.JSONDecoder().raw_decode(t[t.index("{"):])[0]["sentence"])
         ev = [{"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": b["model"], "content": [], "stop_reason": None, "usage": {"input_tokens": 100, "output_tokens": 1}}},
               {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "toolu_1", "name": "StructuredOutput", "input": {}}},

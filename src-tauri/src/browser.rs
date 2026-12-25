@@ -149,6 +149,49 @@ pub(crate) fn open_web(app: AppHandle, url: String) -> Res<()> {
         .map_err(|e| e.to_string())
 }
 
+/// The form on GitHub for a new report, filled in with what the makers need to know. Nothing about the user or the pages,
+/// except what is in the message on the screen; the user reads it there before sending.
+fn report(text: &str, wiki: &str, home: Option<&str>) -> Res<url::Url> {
+    let mut text: String = text.trim().chars().take(1500).collect();
+    // A path can have the name of the user in it.
+    if let Some(home) = home.filter(|h| h.len() > 3) {
+        text = text.replace(home, "~");
+    }
+    let title: String = text
+        .lines()
+        .next()
+        .unwrap_or("")
+        .chars()
+        .take(100)
+        .collect();
+    // A block of code keeps wikitext as it is; the marks around it may not be in the message.
+    let message = match text.replace("```", "` ` `") {
+        t if t.is_empty() => String::new(),
+        t => format!("### Message in the app\n\n```\n{t}\n```\n\n"),
+    };
+    let wiki = if wiki.is_empty() { "default" } else { wiki };
+    let body = format!(
+        "### What did you do?\n\n\n\n### What went wrong?\n\n\n\n{message}### Version\n\nWikiManitas {}, {} ({}), wiki: {wiki}\n\n<!-- This report is public. Leave out passwords and keys. -->\n",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    );
+    let address = update::RELEASES.replace("/releases", "/issues/new");
+    url::Url::parse_with_params(&address, [("title", title), ("body", body)])
+        .map_err(|_| "Unknown address".into())
+}
+
+/// Opens that form in the browser. Works without the database, because that can be the problem.
+#[tauri::command]
+pub(crate) fn report_problem(app: AppHandle, text: String, wiki: String) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME"));
+    let u = report(&text, &wiki, home.ok().as_deref())?;
+    app.opener()
+        .open_url(u.as_str(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
 pub(crate) fn stays(u: &url::Url) -> bool {
     match (u.scheme(), u.host_str()) {
         ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost")) => true,
@@ -156,5 +199,31 @@ pub(crate) fn stays(u: &url::Url) -> bool {
         ("about", _) => matches!(u.path(), "blank" | "srcdoc"),
         ("http", Some("localhost")) => cfg!(debug_assertions),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_report_has_the_message_and_no_path_of_the_user() {
+        let u = super::report(
+            "Failed: /home/jan/x.db\n```& more",
+            "fi.wikipedia.org",
+            Some("/home/jan"),
+        )
+        .unwrap();
+        assert!(u
+            .as_str()
+            .starts_with("https://github.com/Smile4ever/WikiManitas/issues/new?title="));
+        let q: std::collections::HashMap<_, _> = u.query_pairs().collect();
+        assert_eq!(q["title"], "Failed: ~/x.db");
+        assert!(
+            q["body"].contains("```\nFailed: ~/x.db\n` ` `& more\n```"),
+            "{}",
+            q["body"]
+        );
+        assert!(q["body"].contains("wiki: fi.wikipedia.org") && !u.as_str().contains("jan"));
+        let empty = super::report("", "", None).unwrap();
+        assert!(!empty.as_str().contains("Message"));
     }
 }

@@ -109,7 +109,7 @@ Every part of the app works on every wiki, in the language of that wiki and with
 Good to know:
 
 - **Approval for a bot counts per wiki.** Bot edits on another wiki are only saved once you tick "My bot is approved here" in "Settings", under "Publish".
-- **Summaries** that the app makes are in the language of the wiki: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic, Indonesian, Ukrainian, Catalan, Czech, Finnish, Hungarian, Turkish, Korean, Persian, Vietnamese, Romanian, Norwegian, Danish, Hebrew, Greek, Bulgarian and Slovak. On a wiki in another language they are in English, or in a language that its readers understand, such as German on the Alemannic Wikipedia. You can always change them. When you revert vandalism, the app uses the standard text of that wiki.
+- **Summaries** that the app makes are in the language of the wiki: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic, Indonesian, and 36 others. On a wiki in another language they are in a language that its readers understand, such as German on the Alemannic Wikipedia, or else in English. You can change that: see [Edit summaries in your language](settings.md#edit-summaries-in-your-language). When you revert vandalism, the app uses the standard text of that wiki.
 - **The risk score** for vandalism only exists for Wikipedias.
 
 ## Languages

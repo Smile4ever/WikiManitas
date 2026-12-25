@@ -38,6 +38,17 @@ See [Accounts](start-screen-and-tabs.md#accounts).
 
 If you added other wikis, they are listed here too. For each wiki, tick "My bot is approved here" if that is the case. "Remove" takes the wiki off your list.
 
+### Edit summaries in your language
+
+The app writes short summaries itself, such as "removed duplicate category". It has them in 50 languages. For any other language, or to improve them:
+
+1. At "Edit summaries", choose the wiki and open "Change the summaries".
+2. Write your own text next to the English one, or click "Let the AI translate them". What you wrote yourself stays.
+3. Read the translations. The AI leaves out what it does not know, but it can be wrong in a small language.
+4. Click "Save the summaries". They count for every wiki in that language.
+
+Keep the marks between braces, such as `{0}`: the app puts a title, a number or a name there. An empty field uses the grey text.
+
 ## Outdated sentences
 
 | Setting | Explanation | Default |
@@ -108,3 +119,4 @@ With your own client ID you can [log in with the browser](getting-started.md#log
 - "Show the welcome screens again"
 - "Look on GitHub once a day for a newer version" (on by default)
 - "Check now"
+- "Report a problem": see [Troubleshooting](troubleshooting.md#the-app-itself)

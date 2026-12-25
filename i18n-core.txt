@@ -621,3 +621,5 @@ The history is not there yet.
 The history is there.
 Somebody changed {0} after the import. Look at that page first.
 Your translation is on {0}, but that page was not moved. {1}
+Keep the marks between braces, and at most 200 characters: {0}
+The AI does not know this language well enough.

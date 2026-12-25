@@ -149,4 +149,4 @@ A page with a warning is never saved automatically.
 
 **A message is in English although you use another language.** It has not been translated yet. Look for it in the lists above, or report it on GitHub.
 
-**Is your problem not listed?** Report it on the GitHub page of WikiManitas. Say what you did, what you saw and which version you have (see "About WikiManitas"). Do not include passwords or keys. Do not report a security problem in public, but through the Security tab.
+**Is your problem not listed?** Click "Report a problem" next to the message, or in "Settings" under "About WikiManitas". GitHub opens in your browser with the message and the version filled in. Say what you did and what went wrong, and send it; you need an account on GitHub. The report is public: check whether you want to share the page titles in it, and leave out passwords and keys. Do not report a security problem in public, but through the Security tab.

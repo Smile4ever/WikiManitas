@@ -402,7 +402,7 @@ pub fn article(state: State<AppState>, id: i64) -> Res<Article> {
                     sources,
                     account: crate::preferences::account(&settings.as_main_account()),
                     space: to.words.user,
-                    new: to.words.new,
+                    new: to.new_summary(),
                     messages: vec![],
                     translations: vec![],
                 })

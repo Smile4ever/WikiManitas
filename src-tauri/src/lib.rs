@@ -61,6 +61,7 @@ pub mod templates;
 pub mod tidy;
 pub mod websearch;
 pub mod wikidate;
+pub mod wording;
 pub mod workbench;
 
 // The other screens
@@ -132,6 +133,7 @@ pub fn run() {
             app.manage(place);
             accounts::take_over(&db);
             let _ = habits::load(&db);
+            let _ = wording::load(&db);
             app.manage(AppState {
                 db: Mutex::new(db),
                 busy: false.into(),
@@ -335,6 +337,10 @@ pub fn run() {
             sentences::usage,
             sentences::verify,
             habits::habits,
+            wording::wording,
+            wording::wording_ask,
+            wording::wording_save,
+            browser::report_problem,
             translate::importing::translate_import_ask,
             translate::importing::translate_import_check,
             translate::translate_ai,

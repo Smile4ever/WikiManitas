@@ -38,6 +38,17 @@ Zie [Accounts](startscherm-en-tabbladen.md#accounts).
 
 Voegde je andere wiki's toe, dan staan ze hier ook. Per wiki vink je "Mijn bot heeft hier toestemming" aan als dat zo is. "Verwijderen" haalt de wiki uit je lijst.
 
+### Samenvattingen in je eigen taal
+
+De app schrijft zelf korte samenvattingen, zoals "dubbele categorie weg". Ze heeft die in 50 talen. Voor een andere taal, of om ze te verbeteren:
+
+1. Kies bij "Bewerkingssamenvattingen" de wiki en open "Samenvattingen aanpassen".
+2. Schrijf je eigen tekst naast de Engelse, of klik op "Laat de AI ze vertalen". Wat je zelf schreef, blijft staan.
+3. Lees de vertalingen na. De AI laat weg wat ze niet kent, maar kan zich in een kleine taal vergissen.
+4. Klik op "Samenvattingen opslaan". Ze gelden voor elke wiki in die taal.
+
+Laat de tekens tussen accolades staan, zoals `{0}`: daar zet de app een titel, een getal of een naam. Een leeg veld gebruikt de grijze tekst.
+
 ## Verouderde zinnen
 
 | Instelling | Uitleg | Standaard |
@@ -108,3 +119,4 @@ Met een eigen client-ID kun je je [via de browser aanmelden](aan-de-slag.md#aanm
 - "Welkomstschermen opnieuw tonen"
 - "Eén keer per dag op GitHub kijken of er een nieuwere versie is" (standaard aan)
 - "Nu kijken"
+- "Probleem melden": zie [Problemen oplossen](problemen-oplossen.md#de-app-zelf)

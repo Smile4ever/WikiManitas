@@ -748,6 +748,17 @@ def customs():
     e = a.edits()[-2:]; print(e); assert e[0]["baserevid"] == "8802" and (e[1]["from"], e[1]["to"]) == ("Benutzer:Hoofd/Example tram", "Beispielbahn")
     assert "Ask for the import" not in a.js("return document.body.innerText"); a.shot("g4-article"); a.close()
 
+def own_summaries():
+    """Edit summaries in a language that the app does not know, and the button to report a problem."""
+    a = App(begin=None); W = "Wiki for this tab"
+    a.fill(W, "+"); a.fill("Language code or address", "mt"); a.click("Add"); a.wait("document.querySelector('.wiki select')?.value==='mt.wikipedia.org'", "mt")
+    a.click("Settings"); a.click("Publish"); a.text("The app has summaries in the language of this wiki."); a.fill("Wiki", "mt.wikipedia.org"); a.text("uses this language: English"); a.unfold()
+    a.fill("title in bold", "titlu"); a.click("Let the AI translate them"); a.text("The AI left out 2."); a.js("document.querySelector('.lines').scrollIntoView({block:'center'})"); a.shot("s1-asked")
+    a.fill("category {0} removed", "bla"); a.click("Save the summaries"); a.text("Keep the marks between braces"); a.text("Report a problem"); a.shot("s2-error")
+    a.fill("category {0} removed", "kategorija {0} mnehhija"); a.click("Save the summaries"); a.text("Edit summaries saved."); a.text("with your own words")
+    w = json.loads(a.db("select value from setting where key='wording mt'")[0][0]); print(len(w)); assert w["title in bold"] == "titlu" and w["category {0} removed"] == "kategorija {0} mnehhija" and w["spelling: "] == "MT spelling: "
+    a.click("About WikiManitas"); a.text("Does something not work?"); a.shot("s3-about"); a.close()
+
 def backups():
     """A backup put back from Settings, a damaged database, and one from a newer version."""
     import sqlite3
@@ -970,7 +981,7 @@ def screens():
     a.tab("Dead links"); a.text("Approve and publish"); a.close()
 
 # The longest ones first: then nothing long is left at the end, when the other places are empty.
-TESTS = [automatic, parity, comfort, editor, updates, extensions, screens, backups, data, sentences_all, other_wikis, every_part, customs, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, parity, comfort, editor, updates, extensions, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 

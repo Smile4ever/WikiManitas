@@ -14,6 +14,8 @@
   import Accounts from './Accounts.svelte';
   import Confirm from './Confirm.svelte';
   import Customs from './Customs.svelte';
+  import Wording from './Wording.svelte';
+  import Report from './Report.svelte';
   import ExtensionSettings from './ExtensionSettings.svelte';
   import Fold from './Fold.svelte';
   import { keyOf } from './models.js';
@@ -147,6 +149,10 @@
             {#each i.wikis.filter((w) => !URL.canParse(i.api_url) || w.host !== new URL(i.api_url).hostname) as w (w.host)}<p class="wiki"><strong>{w.host}</strong><label class="checkrow"><input type="checkbox" bind:checked={w.bot} aria-label="Bot is approved on {w.host}" /> My bot is approved here</label><button type="button" class="link" onclick={() => (i.wikis = i.wikis.filter((x) => x !== w))}>Remove</button></p>{#if view.section === 'publish' && inst.wikis.some((x) => x.host === w.host)}<p><Customs wiki={w.host} /></p>{/if}{/each}
           </fieldset>
         {/if}
+        <fieldset>
+          <legend>Edit summaries</legend>
+          {#if view.section === 'publish'}<Wording />{/if}
+        </fieldset>
       </div>
       <div data-section="sentences" hidden={view.section !== 'sentences'}>
         <fieldset>
@@ -258,6 +264,11 @@
             <p class="muted">Only a version that is signed by the makers of WikiManitas is installed. Your tasks and drafts stay.</p>{/if}
           <button type="button" disabled={busy} onclick={() => call(async () => { await checkUpdate(true); return shared.update.version ? `Version ${shared.update.version} is available.` : 'You have the newest version.'; })}>Check now</button>
           <UpdateNotice />
+        </fieldset>
+        <fieldset>
+          <legend>Does something not work?</legend>
+          <p class="muted">Opens a report on GitHub in your browser, with the version of the app filled in. You need an account on GitHub. The report is public; nothing is sent before you send it there.</p>
+          <Report link={false} />
         </fieldset>
       </div>
     </div>

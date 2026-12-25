@@ -5,7 +5,7 @@ import { fileText } from '../src/filetext.js';
 import { linkAt } from '../src/linkat.js';
 import { placeNow } from '../src/place.js';
 import { noteAfterRevert } from '../src/summary.js';
-import { blockPage, imageLink, momentIn, phrase } from '../src/phrases.js';
+import { blockPage, imageLink, momentIn, phrase, standardPhrase, useWording } from '../src/phrases.js';
 import { singular, singularEnglish } from '../src/singular.js';
 
 test('one thing is singular', () => {
@@ -45,7 +45,19 @@ test('summaries of the screens are in the language of the wiki', () => {
   assert.equal(phrase('nl', 'unlinked', 'A'), 'link A weg');
   assert.equal(phrase('nl', 'restored', '1 mei', 'X'), 'versie van 1 mei door X teruggezet');
   assert.equal(phrase('en', 'solved', 'A, B'), 'disambiguated: A, B');
-  assert.equal(phrase('tr', 'undid', '1 May', 'X'), 'undid the edit of 1 May by X');
+  assert.equal(phrase('tr', 'unlinked', 'A'), 'A bağlantısı kaldırıldı');
+  assert.equal(phrase('mt', 'undid', '1 May', 'X'), 'undid the edit of 1 May by X');
+  // Your own words, and a language that stands in for another.
+  useWording('mt', { standard: 'en', lines: [{ english: 'unlinked {0}', own: 'ħolqa {0} mneħħija' }, { english: 'disambiguated: {0}', own: '' }] });
+  assert.equal(phrase('mt', 'unlinked', 'A'), 'ħolqa A mneħħija');
+  assert.equal(phrase('mt', 'solved', 'A'), 'disambiguated: A');
+  assert.equal(momentIn('zh-min-nan', '2026-05-01T12:00:00Z').slice(0, 3), 'May');
+  useWording('zh-min-nan', { standard: 'en', lines: [{ english: 'unlinked {0}', own: 'x {0}' }] });
+  assert.match(momentIn('zh-min-nan', '2026-05-01T12:00:00Z'), /^2026-05-01/);
+  useWording('bs', { standard: 'hr', lines: [] });
+  assert.equal(phrase('bs', 'unlinked', 'A'), 'uklonjena poveznica A');
+  assert.equal(standardPhrase('hr', 'unlinked {0}'), 'uklonjena poveznica {0}');
+  assert.equal(standardPhrase('hr', 'new article'), '');
   // A title with a dollar sign or a mark stays as it is.
   assert.equal(phrase('de', 'unlinked', '$& {1}'), 'Link $& {1} entfernt');
   for (const l of LANGUAGES) {

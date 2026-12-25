@@ -362,7 +362,7 @@ const WORDS: [Words; 14] = [
 
 /// Summaries for a new article, a partial and a whole translation in more languages. The rest of what the app writes there is learned.
 #[rustfmt::skip]
-const SUMMARIES: [(&str, [&str; 3]); 16] = [
+const SUMMARIES: [(&str, [&str; 3]); 36] = [
     ("uk", ["нова стаття", "частковий переклад {page}, версія {rev}", "Переклад {page}, версія {rev}"]),
     ("ca", ["article nou", "traduït parcialment de {page}, versió {rev}", "Traduït de {page}, versió {rev}"]),
     ("cs", ["nový článek", "částečně přeloženo z {page}, verze {rev}", "Přeloženo z {page}, verze {rev}"]),
@@ -379,7 +379,36 @@ const SUMMARIES: [(&str, [&str; 3]); 16] = [
     ("el", ["νέο λήμμα", "μερική μετάφραση από {page}, έκδοση {rev}", "Μετάφραση από {page}, έκδοση {rev}"]),
     ("bg", ["нова статия", "частичен превод от {page}, версия {rev}", "Превод от {page}, версия {rev}"]),
     ("sk", ["nový článok", "čiastočne preložené z {page}, verzia {rev}", "Preložené z {page}, verzia {rev}"]),
+    ("sr", ["нови чланак", "делимично преведено са {page}, верзија {rev}", "Преведено са {page}, верзија {rev}"]),
+    ("hr", ["novi članak", "djelomično prevedeno s {page}, inačica {rev}", "Prevedeno s {page}, inačica {rev}"]),
+    ("sl", ["nov članek", "delno prevedeno iz {page}, redakcija {rev}", "Prevedeno iz {page}, redakcija {rev}"]),
+    ("lt", ["naujas straipsnis", "iš dalies išversta iš {page}, versija {rev}", "Išversta iš {page}, versija {rev}"]),
+    ("lv", ["jauns raksts", "daļēji tulkots no {page}, versija {rev}", "Tulkots no {page}, versija {rev}"]),
+    ("et", ["uus artikkel", "osaliselt tõlgitud leheküljelt {page}, versioon {rev}", "Tõlgitud leheküljelt {page}, versioon {rev}"]),
+    ("gl", ["artigo novo", "traducido en parte de {page}, revisión {rev}", "Traducido de {page}, revisión {rev}"]),
+    ("eu", ["artikulu berria", "zati bat hemendik itzulita: {page}, {rev} berrikuspena", "Hemendik itzulita: {page}, {rev} berrikuspena"]),
+    ("eo", ["nova artikolo", "parte tradukita el {page}, versio {rev}", "Tradukita el {page}, versio {rev}"]),
+    ("af", ["nuwe artikel", "gedeeltelik vertaal vanaf {page}, weergawe {rev}", "Vertaal vanaf {page}, weergawe {rev}"]),
+    ("ms", ["rencana baharu", "sebahagiannya diterjemah daripada {page}, semakan {rev}", "Diterjemah daripada {page}, semakan {rev}"]),
+    ("hi", ["नया लेख", "{page} से आंशिक अनुवाद, अवतरण {rev}", "{page} से अनुवाद, अवतरण {rev}"]),
+    ("bn", ["নতুন নিবন্ধ", "{page} থেকে আংশিক অনূদিত, সংস্করণ {rev}", "{page} থেকে অনূদিত, সংস্করণ {rev}"]),
+    ("th", ["บทความใหม่", "แปลบางส่วนจาก {page} รุ่น {rev}", "แปลจาก {page} รุ่น {rev}"]),
+    ("be", ["новы артыкул", "частковы пераклад {page}, версія {rev}", "Пераклад {page}, версія {rev}"]),
+    ("mk", ["нова статија", "делумно преведено од {page}, преработка {rev}", "Преведено од {page}, преработка {rev}"]),
+    ("sq", ["artikull i ri", "përkthyer pjesërisht nga {page}, versioni {rev}", "Përkthyer nga {page}, versioni {rev}"]),
+    ("az", ["yeni məqalə", "qismən {page} səhifəsindən tərcümə edilib, versiya {rev}", "{page} səhifəsindən tərcümə edilib, versiya {rev}"]),
+    ("hy", ["նոր հոդված", "մասնակի թարգմանություն՝ {page}, տարբերակ {rev}", "Թարգմանություն՝ {page}, տարբերակ {rev}"]),
+    ("ka", ["ახალი სტატია", "ნაწილობრივ ითარგმნა გვერდიდან {page}, ვერსია {rev}", "ითარგმნა გვერდიდან {page}, ვერსია {rev}"]),
 ];
+/// Those three in this language, or one that its readers understand.
+pub fn summaries(language: &str) -> [&'static str; 3] {
+    let known = crate::rules::phrases::known(language);
+    let more = SUMMARIES.iter().find(|s| s.0 == known).map(|s| s.1);
+    more.unwrap_or_else(|| {
+        let w = WORDS.iter().find(|w| w.code == known).unwrap_or(&ENGLISH);
+        [w.new, w.part, w.whole]
+    })
+}
 /// The words for a wiki that is not in `WORDS`, with what the app learned about it. Stays in memory, once per wiki.
 fn learned(host: &str, language: &str) -> &'static Words {
     static MADE: Mutex<BTreeMap<String, &'static Words>> = Mutex::new(BTreeMap::new());
@@ -409,9 +438,7 @@ fn learned(host: &str, language: &str) -> &'static Words {
         outline: &[],
         ..*base
     };
-    if let Some((_, [new, part, whole])) = SUMMARIES.iter().find(|s| s.0 == code) {
-        (w.new, w.part, w.whole) = (new, part, whole);
-    }
+    [w.new, w.part, w.whole] = summaries(language);
     if let Some(k) = known {
         (w.file, w.category, w.user, w.sort) = (k.file(), k.category(), k.user(), k.sort());
         if k.signs().is_some() {
@@ -595,13 +622,22 @@ impl Target {
         text.replace("{rev}", &rev.to_string())
             .replace("{page}", &format!("[[:{language}:{source}]]"))
     }
+    /// One of the summaries: `n` is its place in `summaries`. What the user chose comes first.
+    fn chosen(&self, n: usize) -> &'static str {
+        let standard = [self.words.new, self.words.part, self.words.whole][n];
+        crate::wording::own(&self.language, summaries("en")[n]).unwrap_or(standard)
+    }
+    /// Summary for a new article.
+    pub fn new_summary(&self) -> &'static str {
+        self.chosen(0)
+    }
     /// Summary for an article that is a translation.
     pub fn whole(&self, language: &str, source: &str, rev: i64) -> String {
-        self.filled(self.words.whole, language, source, rev)
+        self.filled(self.chosen(2), language, source, rev)
     }
     /// The same if it is only a part.
     pub fn part(&self, language: &str, source: &str, rev: i64) -> String {
-        self.filled(self.words.part, language, source, rev)
+        self.filled(self.chosen(1), language, source, rev)
     }
     /// The line that credits the authors in the article itself, where that is the custom. Elsewhere the summary does.
     pub fn credit(&self, language: &str, source: &str, rev: i64, day: &str) -> String {
