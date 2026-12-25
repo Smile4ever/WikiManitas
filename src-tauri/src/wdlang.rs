@@ -396,6 +396,8 @@ const ENGLISH: Names = &[
     ("P106", "occupation"),
     ("P856", "website homepage"),
     ("P571", "founded foundation established inception"),
+    ("P571 P1619", "built yearbuilt"),
+    ("P1619", "opened openingdate"),
     ("P576", "dissolved defunct"),
     ("P112", "founder founders"),
     ("P159", "headquarters"),
@@ -950,6 +952,7 @@ mod tests {
         ] {
             assert_eq!(properties(field, l), [p], "{l} {field}");
         }
+        assert_eq!(properties("built", "en"), ["P571", "P1619"]);
         assert!(properties("geboortedatum", "en").is_empty());
         assert!(properties("birth_date2", "en").is_empty());
         // Names are looked up in the form that `plain` makes, and nothing is there twice.

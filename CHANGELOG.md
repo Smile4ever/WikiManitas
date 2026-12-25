@@ -3,6 +3,13 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.17.1 (not released yet)
+
+### Fixed
+
+- Fighting vandalism: a temporary account, such as ~2026-77, no longer shows "Account since" next to "without account".
+- Comparing an infobox with Wikidata: the fields "built", "year_built", "opened" and "opening_date" count again on wikis other than the Dutch Wikipedia.
+
 ## 0.17.0 (2026-12-25)
 
 ### Added

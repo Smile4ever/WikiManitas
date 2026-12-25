@@ -312,7 +312,7 @@
         {#if different}<ul class="block different">{#each different.filter((a) => a.rev !== row.rev) as a}<li><button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: a.title, diff: a.rev })}>{a.title}</button> <span class="muted">{a.diff > 0 ? '+' : ''}{a.diff} characters{a.reverted ? ', reverted' : ''}{plain(a.summary) ? `. ${plain(a.summary)}` : ''}</span></li>{:else}<li>No other changes in articles.</li>{/each}</ul>{/if}
         {#if about}<p class="about">
           {#if about.blocked}<strong class="error">Blocked</strong>{/if}
-          {#if about.since}<span class:mark={fresh}>Account since {new Date(about.since).toLocaleDateString(LOCALE, { dateStyle: 'medium' })}</span>{/if}
+          {#if about.since && !row.without_account}<span class:mark={fresh}>Account since {new Date(about.since).toLocaleDateString(LOCALE, { dateStyle: 'medium' })}</span>{/if}
           {#if about.reverted}<span class:mark={about.reverted * 4 >= about.recent}>Reverted: {about.reverted} of the last {about.recent} edits</span>{/if}
           {#if askBlock && !about.blocked && about.reverted > 1}<button class="link" title="Opens the page for requests to administrators in your browser" onclick={() => call('open_wiki', { wiki: tab.wiki, title: askBlock, view: true })}>Ask for a block</button>{/if}
           {#if about.talk}<span>Talk page: <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: asis(`User talk:${row.user}`), view: true })} dir="auto">{about.talk.length ? about.talk.join(' · ') : 'no subjects'}</button></span>{:else}<span class="muted">No talk page yet</span>{/if}
