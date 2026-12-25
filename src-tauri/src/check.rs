@@ -644,7 +644,7 @@ fn hints(
 
 /// Links marked as dead, and dates in a template that can be read in two ways.
 fn template_hints(t: &str, all: &[templates::Template]) -> Vec<Found> {
-    lazy!(VAGUE, r"^\s*(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\s*$");
+    lazy!(VAGUE, r"^\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4}|\d{2})\s*$");
     let mut out = vec![];
     for s in all {
         if [
@@ -666,7 +666,7 @@ fn template_hints(t: &str, all: &[templates::Template]) -> Vec<Found> {
         }
         for p in &s.params {
             let Some(a) = p.after_is else { continue };
-            // 03-04-2020 is another day in another country.
+            // 03-04-2020 is another day in another country. With full stops the day always comes first.
             let Some(c) = VAGUE
                 .captures(&t[a..p.end])
                 .filter(|_| p.name.contains("dat"))

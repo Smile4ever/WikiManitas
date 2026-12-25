@@ -224,6 +224,13 @@ fn space(title: &str) -> i32 {
         "overleg portaal" | "portal talk" => 101,
         "module" => 828,
         "overleg module" | "module talk" => 829,
+        s if crate::customs::is_user(title) => {
+            let talk = ["talk", "overleg", "disku", "discu", "discussion"];
+            2 + i32::from(talk.iter().any(|x| s.contains(x)))
+        }
+        _ if crate::customs::is_category(title) => 14,
+        _ if crate::customs::is_media(title) => 6,
+        _ if crate::customs::is_template(title) => 10,
         _ => 0,
     }
 }

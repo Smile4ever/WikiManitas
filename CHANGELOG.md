@@ -81,6 +81,7 @@ Found by running every correction and check on 500 real articles, and by reading
 - Translating: footnotes that are written in the list of footnotes itself are kept, and are no longer shown twice.
 - Translating: dates, centuries, measures, quotations, footnotes and links that the English, German or French Wikipedia writes with a template (`{{date|18|9|2002}}`, `{{s-|XIX}}`, `{{unité|35|km}}`, `{{sfn|…}}`) stay in the sentence. Before, the text lost them.
 - Translating: `{{Citation}}`, `{{Cite press release}}` and other sources are converted too, and a footnote that was written in a dropped infobox moves to its first use.
+- "Check text" no longer calls `03.04.2020` a date that can be read in two ways: with full stops the day comes first.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

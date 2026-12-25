@@ -141,7 +141,9 @@ pub fn bold_title(t: &str, title: &str) -> String {
         || scan::is_redirect(t)
         || templates::is_disambiguation(t)
         || name.starts_with("Lijst van ")
-        || name.starts_with("List of ")
+        || ["List of ", "Liste ", "Lista "]
+            .iter()
+            .any(|x| name.starts_with(x))
         || name.chars().all(|c| c.is_ascii_digit())
     {
         return t.into();
