@@ -58,10 +58,9 @@
     {/if}
   </div>
   <div>
-    {#if !tab.wiki}<h2>Check it yourself</h2>
+    <h2>Check it yourself</h2>
     <p>The app looks for dead links and an archived version. You approve each page.</p>
     <p><button class="main" disabled={!count || shared.busy} onclick={itself}>Find dead links</button></p>
-    {:else}<p class="block">Checking dead links yourself only works on your default wiki, because the app does not know the citation templates of {tab.wiki}.</p>{/if}
 
     <h2>InternetArchiveBot</h2>
     <p>IABot saves to Wikipedia itself, without a proposal first. It changes a single page under your own name; more pages go to its queue.</p>

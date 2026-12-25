@@ -79,7 +79,7 @@ Bovenaan staat ook het aantal woorden, links, voetnoten, afbeeldingen en categor
 
 ## Dode links herstellen
 
-"Dode links herstellen" controleert de bronnen in de tekst en zet er een archieflink bij waar dat nodig is. Je krijgt meldingen over links die je zelf moet bekijken. Alleen op de standaardwiki. Zie [Dode links](bewerkingen-kiezen.md#dode-links) voor de regels.
+"Dode links herstellen" controleert de bronnen in de tekst en zet er een archieflink bij waar dat nodig is. Je krijgt meldingen over links die je zelf moet bekijken. Zie [Dode links](bewerkingen-kiezen.md#dode-links) voor de regels.
 
 ## Voetnoten
 

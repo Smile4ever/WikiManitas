@@ -279,7 +279,7 @@
   {#if offered('commands').length}<button aria-expanded={panel === 'extensions'} onclick={() => (panel = panel === 'extensions' ? '' : 'extensions')}>Extensions</button>{/if}
   {#if help}
     <button disabled={!!busy || chat.busy} onclick={() => question('cleanup')}>{busy === 'cleanup' ? 'Busy' : 'Clean up markup'}</button>
-    {#if !wiki}<button disabled={!!busy || chat.busy} onclick={() => question('links')}>{busy === 'links' ? 'Checking links' : 'Repair dead links'}</button>{/if}
+    <button disabled={!!busy || chat.busy} onclick={() => question('links')}>{busy === 'links' ? 'Checking links' : 'Repair dead links'}</button>
     {#if ai}<button aria-expanded={chat.open} onclick={() => (chat.open = !chat.open)}>Ask AI</button>{/if}
   {/if}
 </div>

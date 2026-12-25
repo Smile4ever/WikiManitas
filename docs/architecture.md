@@ -117,7 +117,12 @@ The compiler refuses a command that keeps the lock in a variable over an `.await
 1. Add an entry to `FIXES` in `rules/fixes.rs`: `id`, `name` (for the screen), `short` (for the edit summary, in Dutch) and `cosmetic` (true if readers don't see the change).
 2. Add a branch with the same `id` to `apply_fix`.
 3. Add a test in `rules/tests.rs`: a text that must change, and one that looks like it but must stay the same. The second one matters most.
-4. Add the name to `i18n-core.txt` and to every file in `src/languages/`.
+4. Does it depend on the language or the customs of a wiki? Say in `suits` in `customs.rs` where it applies. What is not certain for a wiki counts as a no.
+5. Add the name to `i18n-core.txt` and to every file in `src/languages/`.
+
+### Add a citation template of a wiki
+
+`styles` in `sources.rs` says which templates of a wiki can hold an archived version, and with which parameters. Count real articles of that wiki before you add a name, and add an example to `citation_templates_of_every_wiki` in `links.rs`. Names of months are in `wikidate.rs`.
 
 ### Add a list source
 

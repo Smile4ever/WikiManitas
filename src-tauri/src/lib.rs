@@ -58,6 +58,7 @@ pub mod templatehelp;
 pub mod templates;
 pub mod tidy;
 pub mod websearch;
+pub mod wikidate;
 pub mod workbench;
 
 // The other screens

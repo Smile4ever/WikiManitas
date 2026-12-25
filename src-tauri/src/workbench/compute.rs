@@ -13,7 +13,7 @@ use crate::wiki::{Page, Wiki};
 use crate::{assistant::Assistant, links, quarry, state::AppState, Res};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tauri::State;
 
 pub(super) struct Computed {
@@ -44,6 +44,8 @@ pub(super) struct Round<'a> {
     pub(super) choices: tokio::sync::Mutex<HashMap<String, Vec<Choice>>>,
     /// Items of the pages in this batch, if the task uses data from Wikidata.
     pub(super) wikidata: HashMap<String, crate::wikidata::Item>,
+    /// Which pages of this batch the wiki itself calls a disambiguation page, if the task skips those.
+    pub(super) disambiguations: HashSet<String>,
 }
 
 pub(super) fn too_recent(t: &Task, p: &Page, account: &str) -> bool {
@@ -101,7 +103,8 @@ pub(super) async fn along_program(
 /// Puts archived versions behind the dead links.
 async fn repair_links(t: &Task, u: &mut rules::Outcome) {
     let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
-    let (text, n, m) = links::repair(&u.text, t.dead_links, t.dead_links_plain, local).await;
+    let (text, n, m) =
+        links::repair(&t.host, &u.text, t.dead_links, t.dead_links_plain, local).await;
     u.text = text;
     u.notes.extend(m);
     if n > 0 {
@@ -236,6 +239,9 @@ pub(super) async fn compute(
     let over = |reason: String, u| Ok(skipped(reason, u));
     if let Some(r) = rules::skip::skip(t, &p.title, &p.text)? {
         return over(r, Default::default());
+    }
+    if t.dp_skip && r.disambiguations.contains(&p.title) && !crate::scan::is_redirect(&p.text) {
+        return over("Disambiguation page".into(), Default::default());
     }
     if too_recent(t, p, &r.account) {
         return over(

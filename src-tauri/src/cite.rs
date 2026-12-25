@@ -1,6 +1,8 @@
 //! Makes a footnote from only a web address, DOI, ISBN or PMID. Wikimedia's Citoid service looks up the source;
 //! which template and parameters belong to it is something each wiki has laid down itself.
-use crate::{db::Settings, source, state::AppState, templatehelp, wiki::Wiki, Res};
+use crate::{
+    customs, db::Settings, source, sources, state::AppState, templatehelp, wiki::Wiki, Res,
+};
 use regex::Regex;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -303,6 +305,22 @@ fn without_template(found: &Map<String, Value>) -> String {
         .join(", ")
 }
 
+/// For a wiki that does not tell which parameters belong to a source: its template for web pages.
+fn undocumented(found: &Map<String, Value>, host: &str) -> Option<String> {
+    let has_address = found.get("url").and_then(Value::as_str) != Some("");
+    if !has_address || !found.contains_key("url") || !customs::is_wikipedia(host) {
+        return None;
+    }
+    let language = customs::language(host);
+    let (name, doc) = sources::web(language)?;
+    Some(templatehelp::build(
+        "",
+        name,
+        &values(found, &doc, language),
+        false,
+    ))
+}
+
 async fn make(settings: &Settings, what: &str, title: &str) -> Res<Cited> {
     let (what, web) = wanted(what).ok_or("Give a web address, DOI, ISBN or PMID.")?;
     if web
@@ -391,6 +409,9 @@ async fn make(settings: &Settings, what: &str, title: &str) -> Res<Cited> {
             });
         }
     }
+    if let Some(cite) = undocumented(&found, &settings.real_host()) {
+        return Ok(Cited { cite, url });
+    }
     Ok(Cited {
         cite: without_template(&found),
         url,
@@ -420,6 +441,74 @@ mod tests {
         let what = ["https://a.be/x".to_string()];
         assert!(known("a<ref name=\"n\">https://a.be/x</ref>", &what).is_some());
         assert!(known("a<ref group=\"n\" name=\"n\">https://a.be/x</ref>", &what).is_none());
+    }
+
+    #[test]
+    fn a_web_page_on_every_wiki() {
+        let found = json!({"title": "T", "url": "https://x.be/a", "websiteTitle": "X", "date": "2026-01-02", "accessDate": "2026-12-24", "language": "en", "author": [["Jan", "Jans"]]});
+        let f = |l: &str| undocumented(found.as_object().unwrap(), &format!("{l}.wikipedia.org"));
+        for (l, start, visit) in [
+            (
+                "de",
+                "{{Internetquelle |url=https://x.be/a |titel=T |autor=Jan Jans |werk=X",
+                "|abruf=2026-12-24",
+            ),
+            (
+                "fr",
+                "{{Lien web |url=https://x.be/a |titre=T |prénom1=Jan |nom1=Jans |site=X",
+                "|consulté le=2026-12-24",
+            ),
+            (
+                "es",
+                "{{Cita web |url=https://x.be/a |título=T |nombre=Jan |apellidos=Jans",
+                "|fechaacceso=2026-12-24",
+            ),
+            (
+                "it",
+                "{{Cita web |url=https://x.be/a |titolo=T |autore=Jan Jans |sito=X",
+                "|accesso=2026-12-24",
+            ),
+            (
+                "pt",
+                "{{Citar web |url=https://x.be/a |título=T |primeiro=Jan |ultimo=Jans",
+                "|acessodata=2026-12-24",
+            ),
+            (
+                "pl",
+                "{{Cytuj |url=https://x.be/a |tytuł=T |autor=Jan Jans |opublikowany=X",
+                "|data dostępu=2026-12-24",
+            ),
+            (
+                "sv",
+                "{{Webbref |url=https://x.be/a |titel=T |förnamn=Jan |efternamn=Jans",
+                "|hämtdatum=2026-12-24",
+            ),
+            (
+                "ru",
+                "{{cite web |url=https://x.be/a |title=T |first=Jan |last=Jans",
+                "|lang=en",
+            ),
+            (
+                "ja",
+                "{{Cite web |url=https://x.be/a |title=T",
+                "|access-date=2026-12-24",
+            ),
+            (
+                "ar",
+                "{{استشهاد بويب |مسار=https://x.be/a |عنوان=T",
+                "|تاريخ الوصول=2026-12-24",
+            ),
+            (
+                "id",
+                "{{Cite web |url=https://x.be/a |title=T",
+                "|access-date=2026-12-24",
+            ),
+        ] {
+            let c = f(l).unwrap();
+            assert!(c.starts_with(start) && c.contains(visit), "{l}: {c}");
+        }
+        // The Dutch Wikipedia documents its templates, and of others nothing is known.
+        assert_eq!((f("nl"), f("fi")), (None, None));
     }
 
     #[test]

@@ -150,11 +150,6 @@ pub async fn single_help(
                 .map(String::from)
                 .collect()
         }
-        "links" if settings.other.is_some() => {
-            return Err(
-                "The app can only repair dead links on your default wiki. Use IABot here.".into(),
-            )
-        }
         "links" => (t.dead_links, t.dead_links_plain) = (true, true),
         "ai" if !instruction.trim().is_empty() => t.ai_instruction = instruction,
         _ => return Err("Write an instruction for the AI first.".into()),
@@ -191,6 +186,7 @@ pub async fn single_help(
         w: &w,
         choices: Default::default(),
         wikidata: Default::default(),
+        disambiguations: Default::default(),
         earlier: vec![],
         conversation: recent(conversation),
         so_far,

@@ -5,7 +5,7 @@ use super::queue::*;
 use super::removed::*;
 use super::single::*;
 use super::tasks::*;
-use crate::rules::{self};
+use crate::rules::{self, Task};
 use serde_json::{json, Value};
 
 #[test]
@@ -474,4 +474,31 @@ async fn live_history() {
     let w = crate::wiki::Wiki::new("https://nl.wikipedia.org/w/api.php", "").unwrap();
     let title = std::env::var("PAGE").unwrap_or("Hunebed".into());
     println!("{:#}", super::past::page_history(&w, &title).await);
+}
+/// A wiki other than the Dutch Wikipedia keeps dead links, disambiguation pages and what suits its language.
+#[test]
+fn a_task_on_another_wiki() {
+    let all = Task {
+        fixes: rules::fixes::FIXES.iter().map(|x| x.id.into()).collect(),
+        dead_links: true,
+        dead_links_plain: true,
+        ..Default::default()
+    };
+    let on = |host: &str| {
+        let other = crate::db::WikiChoice {
+            host: host.into(),
+            ..Default::default()
+        };
+        let settings = crate::db::Settings {
+            other: Some(other),
+            ..Default::default()
+        };
+        super::fitting(all.clone(), &settings)
+    };
+    let de = on("de.wikipedia.org");
+    assert!(de.dead_links && de.dead_links_plain && de.dp_skip);
+    let has = |t: &Task, id: &str| t.fixes.iter().any(|x| x == id);
+    assert!(has(&de, "dates") && has(&de, "ref_list") && !has(&de, "refs_after"));
+    let other = on("en.wiktionary.org");
+    assert!(has(&other, "dates") && !has(&other, "ref_list") && !has(&other, "links"));
 }

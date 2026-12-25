@@ -411,8 +411,9 @@ pub async fn assess(
                 );
                 let local =
                     cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+                let host = settings.real_host();
                 let r = tokio::select! {
-                    r = links::repair(&p.text, true, true, local) => r,
+                    r = links::repair(&host, &p.text, true, true, local) => r,
                     _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
                 };
                 points.extend(linkpoints(r.1, &r.2));

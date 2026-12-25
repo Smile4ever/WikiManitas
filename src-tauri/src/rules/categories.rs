@@ -19,6 +19,15 @@ pub(super) fn cat_link(rest: &str) -> String {
     })
 }
 
+/// What files are called on this wiki.
+pub(super) fn file_name() -> String {
+    HERE.with(|h| {
+        h.borrow()
+            .as_ref()
+            .map_or("Bestand".into(), |x| x.2.clone())
+    })
+}
+
 /// A category link, in Dutch or English.
 pub(super) static CAT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\[\[\s*(?:categorie|category)\s*:\s*([^\]|\n]+?)\s*(\|[^\]\n]*)?\]\]").unwrap()
