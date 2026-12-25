@@ -285,8 +285,8 @@ impl Wiki {
         )
     }
 
-    /// Source article with its Dutch counterpart and Wikidata item, if they exist.
-    pub async fn sourcearticle(&self, title: &str) -> Res<Sourcearticle> {
+    /// Source article with its counterpart in the language `to` and its Wikidata item, if they exist.
+    pub async fn sourcearticle(&self, title: &str, to: &str) -> Res<Sourcearticle> {
         let v = self
             .read(&[
                 ("action", "query"),
@@ -295,14 +295,14 @@ impl Wiki {
                 ("redirects", "1"),
                 ("rvprop", "ids|content|timestamp|user"),
                 ("rvslots", "main"),
-                ("lllang", "nl"),
+                ("lllang", to),
                 ("ppprop", "wikibase_item"),
             ])
             .await?;
         let p = &v["query"]["pages"][0];
         let t = |x: &Value| x.as_str().unwrap_or("").to_string();
         Ok(Sourcearticle {
-            dutch: t(&p["langlinks"][0]["title"]),
+            existing: t(&p["langlinks"][0]["title"]),
             wikidata: t(&p["pageprops"]["wikibase_item"]),
             page: page(p)
                 .ok_or_else(|| format!("The article {title} does not exist in that language."))?,

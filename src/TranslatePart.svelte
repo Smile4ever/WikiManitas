@@ -5,7 +5,7 @@
   import { shared, say, isSaveKey } from './shared.svelte.js';
   import WikiText from './WikiText.svelte';
   import Confirm from './Confirm.svelte';
-  let { d = $bindable(), ai } = $props();
+  let { d = $bindable(), lang, ai } = $props();
   let check = $state([]);
   let open = $state(untrack(() => !d.checked));
   let saved = untrack(() => JSON.stringify([d.text, d.checked]));
@@ -41,8 +41,8 @@
   </header>
   {#if open}
     <div class="two">
-      <div><span class="muted">Source, with Dutch links</span><WikiText readonly rows={rows} aria-label="Source of {d.heading}" value={d.source} /></div>
-      <div><span class="muted">Translation</span><WikiText rows={rows} aria-label="Translation of {d.heading}" lang="nl" spellcheck="true" bind:value={d.text} oninput={() => (d.checked = false)} /></div>
+      <div><span class="muted">Source, with links to this wiki</span><WikiText readonly rows={rows} aria-label="Source of {d.heading}" value={d.source} /></div>
+      <div><span class="muted">Translation</span><WikiText rows={rows} aria-label="Translation of {d.heading}" {lang} dir={lang === 'nl' ? undefined : 'auto'} spellcheck="true" bind:value={d.text} oninput={() => (d.checked = false)} /></div>
     </div>
     <p class="row">
       {#if d.text.trim()}<Confirm label="Clear" yes={'Yes, clear'} action={empty} />

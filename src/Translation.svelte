@@ -8,13 +8,17 @@
   import { alreadyOpen, open } from './tabs.svelte.js';
   import Confirm from './Confirm.svelte';
   import TranslatePart from './TranslatePart.svelte';
+  import LanguageChoice from './LanguageChoice.svelte';
+  import TalkCredit from './TalkCredit.svelte';
+  import { exampleSource, IMPORTS, isDutchWikipedia, sourceLanguages } from './sourcelanguages.js';
+  import { hostOf, languageOf } from './wiki.js';
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
   const tab = untrack(() => given);
-  const LANGUAGES = [['en', 'English'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish'], ['it', 'Italian']];
+  const dutch = $derived(isDutchWikipedia(tab.wiki));
   let list = $state([]);
   let v = $state(null);
-  let updated = $state({ input: '', language: 'en' });
+  let updated = $state(untrack(() => ({ input: '', language: sourceLanguages(tab.wiki)[0][0] })));
   let sandbox = $state(untrack(() => tab.s.sandbox ?? true));
   let summary = $state(untrack(() => tab.s.summary ?? ''));
   let ownSummary = $state(untrack(() => tab.s.summary !== undefined));
@@ -23,7 +27,7 @@
   let busy = $state(false);
 
   async function load() {
-    if (!tab.s.id) { v = null; list = (await call('translations')) ?? []; return; }
+    if (!tab.s.id) { v = null; list = (await call('translations', { wiki: tab.wiki })) ?? []; return; }
     try {
       const r = await invoke('translation', { id: tab.s.id });
       v = r; tab.name = r.article ? r.source : r.title;
@@ -47,7 +51,7 @@
     if (shared.busy) return;
     shared.busy = true; shared.progress = null;
     let id;
-    try { id = await invoke('translate_new', { input: updated.input, language: updated.language, article: null }); say(''); } catch (x) { say(x, true); }
+    try { id = await invoke('translate_new', { wiki: tab.wiki, input: updated.input, language: updated.language, article: null }); say(''); } catch (x) { say(x, true); }
     shared.busy = false; shared.progress = null;
     if (id) choose(id);
   }
@@ -57,13 +61,14 @@
   const empty = $derived(v?.parts.filter((d) => !d.text.trim()) ?? []);
   const ready = $derived(v?.parts.filter((d) => d.checked && d.text.trim()).length ?? 0);
   const all = $derived(!!v && ready === v.parts.length);
-  const target = $derived(!v ? '' : sandbox ? nl(`Gebruiker:${v.account}/${v.title}`) : v.title);
+  const target = $derived(!v ? '' : sandbox ? nl(`${v.space}:${v.account}/${v.title}`) : v.title);
   const ai = $derived(v?.parts.some((d) => d.ai && d.text.trim()));
   $effect(() => {
     if (!v || ownSummary) return;
-    summary = nl(`Vertaald vanaf [[:${v.language}:${v.source}]], versie ${v.rev}${ai ? `; AI-ontwerp, ${all ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}` : ''}`);
+    // Only the Dutch Wikipedia expects a remark about AI.
+    summary = nl(`${v.credit}${ai && dutch ? `; AI-ontwerp, ${all ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}` : ''}`);
   });
-  const lost = $derived(!v ? [] : [['Links without a Dutch article, now plain text', v.losses.links], ['Templates that Dutch Wikipedia does not have', v.losses.templates], ['Categories without a Dutch equivalent', v.losses.categories], ['Images that are not on Commons', v.losses.files]].filter((x) => x[1].length));
+  const lost = $derived(!v ? [] : [['Links without an article on this wiki, now plain text', v.losses.links], ['Templates that this wiki does not have', v.losses.templates], ['Categories without an equivalent on this wiki', v.losses.categories], ['Images that are not on Commons', v.losses.files]].filter((x) => x[1].length));
   let titleTimer;
   function saveTitle() { clearTimeout(titleTimer); titleTimer = null; call('translate_title', { id: v.id, title: v.title }); }
   function title() { tab.name = v.title || 'Translation'; clearTimeout(titleTimer); titleTimer = setTimeout(saveTitle, 300); }
@@ -99,7 +104,7 @@
     await invoke('translate_title', { id: v.id, title: v.title }).catch(() => {});
     const r = await call('translate_publish', { id: v.id, sandbox, summary });
     busy = false;
-    if (r) { say(r); const n = await call('translation', { id: v.id }); if (n) v.placed = n.placed; }
+    if (r) { say(r); const n = await call('translation', { id: v.id }); if (n) { v.placed = n.placed; v.talk = n.talk; } }
   }
 </script>
 
@@ -108,24 +113,26 @@
 {#if v}
   <div class="role">
     <div class="heading">
-      {#if !v.article}<label class="title">Title on Dutch Wikipedia<input bind:value={v.title} oninput={title} /></label>{/if}
+      {#if !v.article}<label class="title">Title on this wiki<input bind:value={v.title} oninput={title} /></label>{/if}
       <p>Source: <button class="link" onclick={() => call('open_source', { language: v.language, rev: v.rev, wikidata: '' })}>{v.source}</button> ({v.language}). {ready} of {v.parts.length} sections checked.</p>
-      {#if v.existing}<p class="block caution">There is already a Dutch article: <button class="link" onclick={() => call('open_wiki', { title: v.existing, view: true })}>{v.existing}</button>. Better to expand that one.</p>{/if}
-      <p class="block">Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. Use an AI draft as a rough version, check the sources and rewrite where needed.</p>
+      {#if v.existing}<p class="block caution">There is already an article about this on this wiki: <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: v.existing, view: true })}>{v.existing}</button>. Better to expand that one.</p>{/if}
+      {#if hostOf(tab.wiki) === 'de.wikipedia.org'}<p class="block">German Wikipedia wants the history of the source imported before you publish a translation. Ask for it on <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: IMPORTS, view: true })}>{IMPORTS}</button>.</p>{/if}
+      <p class="block">{#if dutch}Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. Use an AI draft as a rough version, check the sources and rewrite where needed.{:else}Many Wikipedias restrict AI text, and some forbid it: read the rules of this wiki first. Use an AI draft as a rough version, check the sources and rewrite where needed.{/if}</p>
+      {#if v.talk && v.placed[v.title]}<TalkCredit title={v.title} lines={[v.talk]} />{/if}
       {#if lost.length}<details><summary>Not carried over</summary>{#each lost as [n, xs]}<p><strong>{n}:</strong> {xs.join(', ')}</p>{/each}</details>{/if}
       <p class="row">{#if empty.length}<button class="main" disabled={shared.busy} onclick={() => translateAi(empty.map((d) => d.id))}>AI draft for {empty.length} empty {empty.length === 1 ? 'section' : 'sections'}</button>{/if}<button disabled={busy || empty.length === v.parts.length} aria-pressed={!!example} onclick={showExample}>{example ? 'Close preview' : 'Preview'}</button></p>
     </div>
     {#if example}<iframe title="Preview of {v.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={example}></iframe>
-    {:else}{#each v.parts as d, n (d.id + (d.ai ? 'a' : ''))}<TranslatePart bind:d={v.parts[n]} ai={() => translateAi([d.id])} />{/each}{/if}
+    {:else}{#each v.parts as d, n (d.id + (d.ai ? 'a' : ''))}<TranslatePart lang={languageOf(tab.wiki)} bind:d={v.parts[n]} ai={() => translateAi([d.id])} />{/each}{/if}
   </div>
   {#if v.article}
-  <footer><button class="main" disabled={busy || !ready} onclick={toArticle}>Put checked sections into the article</button><span class="muted">The article gets the required attribution right away.</span></footer>
+  <footer><button class="main" disabled={busy || !ready} onclick={toArticle}>Put checked sections into the article</button><span class="muted">{#if dutch}The article gets the required attribution right away.{:else}The required attribution is added for you, in the article or in the summary.{/if}</span></footer>
   {:else}
   <footer>
     <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox under my user page</option><option value={false} disabled={!all}>Article{all ? '' : ' (check everything first)'}</option></select></label>
     <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
     <button class="main" disabled={busy || !summary.trim() || !v.title.trim() || empty.length === v.parts.length || (!sandbox && !all)} onclick={place}>{v.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
-    {#if v.placed[target]}<button onclick={() => call('open_wiki', { title: target, view: true })}>View</button>{/if}
+    {#if v.placed[target]}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: target, view: true })}>View</button>{/if}
     {#if v.placed[v.title] && v.wikidata}<button onclick={() => call('open_source', { language: '', rev: 0, wikidata: v.wikidata })}>Link on Wikidata</button>{/if}
     <span class="muted">{#if sandbox && !v.account}Log in to publish this in your sandbox.{:else}Becomes {target}{/if}</span>
   </footer>{/if}
@@ -133,8 +140,8 @@
   <section>
     <h2>Translate article</h2>
     <form onsubmit={begin}>
-      <label>Address or title of the source article<input bind:value={updated.input} required placeholder="https://en.wikipedia.org/wiki/..." /></label>
-      <label>Language, if you give a title<select bind:value={updated.language}>{#each LANGUAGES as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
+      <label>Address or title of the source article<input bind:value={updated.input} required placeholder={exampleSource(tab.wiki)} /></label>
+      <LanguageChoice label="Language, if you give a title" wiki={tab.wiki} bind:value={updated.language} />
       <p><button class="main" disabled={shared.busy || !updated.input.trim()}>Get source</button></p>
     </form>
     <p class="muted">The app converts links, categories, images and citation templates. After that you translate yourself, or ask for an AI draft per section.</p>
@@ -156,7 +163,7 @@
   .sam { flex: 1 1 320px; }
   section { overflow-y: auto; flex: 1; padding: 26px; border-top: 1px solid var(--edge); }
   section form, section > p { max-width: 520px; }
-  section label { display: block; margin-top: 10px; }
+  section :global(label) { display: block; margin-top: 10px; }
   section p { margin-top: 12px; }
   h2 { font-size: 21px; } h3 { font-size: 16px; margin-top: 24px; }
   ul { margin: 6px 0; padding-inline-start: 20px; } li { margin-top: 6px; }

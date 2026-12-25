@@ -1,6 +1,6 @@
 # Nieuw artikel
 
-**Waarvoor?** Van idee tot gepubliceerd artikel: een onderwerp vinden, bronnen verzamelen, schrijven, en publiceren in je kladblok of als artikel. Dit onderdeel werkt alleen op de standaardwiki.
+**Waarvoor?** Van idee tot gepubliceerd artikel: een onderwerp vinden, bronnen verzamelen, schrijven, en publiceren in je kladblok of als artikel. Het werkt op elke wiki: het artikel is voor de wiki van het tabblad. De opzet, de kopjes, de voetnoten en de tekst van de AI volgen de taal en de gewoonten van die wiki.
 
 - [Op zoek naar een onderwerp?](#op-zoek-naar-een-onderwerp)
 - [Beginnen](#beginnen)
@@ -10,14 +10,14 @@
 - [Publiceren](#publiceren)
 - [Daarna](#daarna)
 
-> De Nederlandstalige Wikipedia heeft geen overeenstemming over AI-teksten. Een artikel dat ermee geschreven is, kan verwijderd worden. Lees `Wikipedia:AI en Wikipedia` voor je begint. Je bent zelf verantwoordelijk voor wat je publiceert.
+> Veel Wikipedia's beperken AI-teksten, en sommige verbieden ze. De Nederlandstalige Wikipedia heeft er geen overeenstemming over: een artikel dat ermee geschreven is, kan verwijderd worden. Lees de regels van je wiki voor je begint (op de Nederlandstalige Wikipedia `Wikipedia:AI en Wikipedia`). Je bent zelf verantwoordelijk voor wat je publiceert.
 
 ## Op zoek naar een onderwerp?
 
 Kies een manier en klik op "Onderwerpen tonen":
 
-- **"Op een wenslijst"**: geef een pagina met gewenste artikelen, zoals je eigen lijst (`Gebruiker:Naam/gewenst`) of een pagina onder `Wikipedia:Gewenste artikelen`. Een gewoon artikel werkt ook. Je ziet welke links nog geen artikel hebben, onder welk kopje ze staan en in welke andere talen het artikel bestaat. Let op hoofdletters: `/gewenst` en `/Gewenst` zijn verschillende pagina's.
-- **"In een andere taal"**: zoek op een onderwerp in een andere Wikipedia. Je ziet alleen artikelen zonder Nederlandse versie, die in de meeste talen bovenaan. Je kunt kiezen uit Engels, Duits, Frans, Spaans en Italiaans.
+- **"Op een wenslijst"**: geef een pagina met gewenste artikelen, zoals je eigen lijst (`Gebruiker:Naam/gewenst`) of een pagina met gewenste artikelen, zoals die onder `Wikipedia:Gewenste artikelen`. Voor tien grote Wikipedia's stelt de app zulke pagina's voor; op andere typ je de titel zelf. Een gewoon artikel werkt ook. Je ziet welke links nog geen artikel hebben, onder welk kopje ze staan en in welke andere talen het artikel bestaat. Let op hoofdletters: `/gewenst` en `/Gewenst` zijn verschillende pagina's.
+- **"In een andere taal"**: zoek op een onderwerp in een andere Wikipedia. Je ziet alleen artikelen die op jouw wiki niet bestaan, die in de meeste talen bovenaan. Kies een van de grootste Wikipedia's, of een andere taal, waarvan je de code typt, zoals `cy`.
 - **"Meest gelinkt"**: de ontbrekende artikelen waarnaar de meeste pagina's linken. Wikipedia ververst die lijst enkele keren per maand. Wat intussen geschreven is, laat de app weg. Veel van die links komen uit navigatiesjablonen.
 
 Klik op een onderwerp om een artikel te beginnen, of op de knop om uit een andere taal te vertalen.
@@ -63,11 +63,12 @@ Zo houd je het betrouwbaar: voeg eerst goede bronnen toe, vraag dan een eerste v
 
 1. Kies bij "Publiceren als" "Kladblok" of "Artikel". Een kladblok is een pagina onder je eigen gebruikerspagina, waar je rustig verder kunt werken.
 2. Voor een artikel vink je eerst "Hele tekst nagekeken met de bronnen" aan.
-3. Controleer de samenvatting en klik op "Publiceren". Publiceer je later opnieuw, dan heet de knop "Bijwerken".
+3. Controleer de samenvatting en klik op "Publiceren". Zijn delen van het artikel vertaald, dan noemt de samenvatting de bron. Laat dat staan. Publiceer je later opnieuw, dan heet de knop "Bijwerken".
 
 ## Daarna
 
 - "Bekijken" opent de gepubliceerde pagina.
+- Op de Engelstalige Wikipedia noemt ook de overlegpagina van een vertaald artikel de bron. De app toont het sjabloon daarvoor; je zet het zelf op de overlegpagina.
 - "Koppelen op Wikidata" koppelt het artikel aan de andere talen.
 - "Linken vanuit andere artikelen" zoekt artikelen die de titel al noemen, en maakt een taak om die te linken.
 

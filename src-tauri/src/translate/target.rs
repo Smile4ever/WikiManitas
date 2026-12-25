@@ -1,0 +1,606 @@
+//! The wiki that a new article or a translation is for: its words, its names and how it writes sources.
+use super::cites::Style;
+use crate::{
+    db::{Db, Settings, WikiChoice},
+    state::AppState,
+    wiki::Wiki,
+    Res,
+};
+use regex::Regex;
+
+/// What the app itself writes in an article or a summary, in one language.
+pub struct Words {
+    pub code: &'static str,
+    /// Name of the namespaces.
+    pub file: &'static str,
+    pub category: &'static str,
+    pub user: &'static str,
+    pub sort: &'static str,
+    /// What shows the footnotes, and the heading above it. Without a heading the template makes one itself, or it is not known.
+    pub list: &'static str,
+    pub notes: &'static str,
+    /// Sections that come after the footnotes.
+    pub after: &'static [&'static str],
+    /// Between the subject and what it is: '''X''' is
+    pub is: &'static str,
+    pub outline: &'static [&'static str],
+    /// Summaries. {page} is the link to the source, {rev} its version.
+    pub new: &'static str,
+    pub part: &'static str,
+    pub whole: &'static str,
+    pub thousands: &'static str,
+    pub decimal: &'static str,
+    pub and: &'static str,
+    pub or: &'static str,
+    pub circa: &'static str,
+    pub number: &'static str,
+    pub none: &'static str,
+    pub archive: &'static str,
+}
+
+const NBSP: &str = "\u{a0}";
+/// Works on every wiki: MediaWiki itself knows the English names.
+const ENGLISH: Words = Words {
+    code: "en",
+    file: "File",
+    category: "Category",
+    user: "User",
+    sort: "DEFAULTSORT",
+    list: "{{Reflist}}",
+    notes: "References",
+    after: &["Further reading", "External links"],
+    is: " is ",
+    outline: &["History", "Characteristics"],
+    new: "new article",
+    part: "partly translated from {page}, revision {rev}; see its history for attribution",
+    whole: "Translated from {page}, revision {rev}; see its history for attribution",
+    thousands: ",",
+    decimal: ".",
+    and: " and ",
+    or: " or ",
+    circa: "c.",
+    number: "no.",
+    none: "–",
+    archive: "archive",
+};
+/// For a language that is not in the list: no heading in the wrong language.
+const OTHER: Words = Words {
+    code: "",
+    list: "<references />",
+    notes: "",
+    after: &[],
+    is: " ",
+    outline: &[],
+    ..ENGLISH
+};
+const WORDS: [Words; 14] = [
+    ENGLISH,
+    Words {
+        code: "nl",
+        file: "Bestand",
+        category: "Categorie",
+        user: "Gebruiker",
+        sort: "DEFAULTSORT",
+        list: "{{References}}",
+        notes: "",
+        after: &[],
+        is: " is ",
+        outline: &["Geschiedenis", "Kenmerken"],
+        new: "nieuw artikel",
+        part: "deels vertaald vanaf {page}",
+        whole: "Vertaald vanaf {page}, versie {rev}",
+        thousands: ".",
+        decimal: ",",
+        and: " en ",
+        or: " of ",
+        circa: "ca.",
+        number: "nr.",
+        none: "n.v.t.",
+        archive: "archief",
+    },
+    Words {
+        code: "de",
+        file: "Datei",
+        category: "Kategorie",
+        user: "Benutzer",
+        sort: "SORTIERUNG",
+        list: "<references />",
+        notes: "Einzelnachweise",
+        after: &[],
+        is: " ist ",
+        outline: &["Geschichte", "Merkmale"],
+        new: "neuer Artikel",
+        part: "teilweise übersetzt aus {page}, Version {rev}",
+        whole: "Übersetzt aus {page}, Version {rev}",
+        thousands: ".",
+        decimal: ",",
+        and: " und ",
+        or: " oder ",
+        circa: "ca.",
+        number: "Nr.",
+        archive: "Archiv",
+        ..ENGLISH
+    },
+    Words {
+        code: "fr",
+        file: "Fichier",
+        category: "Catégorie",
+        user: "Utilisateur",
+        list: "{{Références}}",
+        notes: "Notes et références",
+        after: &["Voir aussi", "Annexes", "Bibliographie", "Liens externes"],
+        is: " est ",
+        outline: &["Histoire", "Caractéristiques"],
+        new: "nouvel article",
+        part: "partiellement traduit de {page}, version {rev}",
+        whole: "Traduit de {page}, version {rev}",
+        thousands: NBSP,
+        decimal: ",",
+        and: " et ",
+        or: " ou ",
+        circa: "vers",
+        number: "n°",
+        archive: "archive",
+        ..ENGLISH
+    },
+    Words {
+        code: "es",
+        file: "Archivo",
+        category: "Categoría",
+        user: "Usuario",
+        list: "{{listaref}}",
+        notes: "Referencias",
+        after: &["Bibliografía", "Enlaces externos"],
+        is: " es ",
+        outline: &["Historia", "Características"],
+        new: "artículo nuevo",
+        part: "traducido parcialmente de {page}, versión {rev}",
+        whole: "Traducido de {page}, versión {rev}",
+        thousands: NBSP,
+        decimal: ",",
+        and: " y ",
+        or: " o ",
+        circa: "c.",
+        number: "n.º",
+        archive: "archivo",
+        ..ENGLISH
+    },
+    Words {
+        code: "it",
+        file: "File",
+        category: "Categoria",
+        user: "Utente",
+        list: "<references />",
+        notes: "Note",
+        after: &[
+            "Bibliografia",
+            "Voci correlate",
+            "Altri progetti",
+            "Collegamenti esterni",
+        ],
+        is: " è ",
+        outline: &["Storia", "Caratteristiche"],
+        new: "nuova voce",
+        part: "parzialmente tradotto da {page}, versione {rev}",
+        whole: "Tradotto da {page}, versione {rev}",
+        thousands: ".",
+        decimal: ",",
+        and: " e ",
+        or: " o ",
+        circa: "ca.",
+        number: "n.",
+        archive: "archivio",
+        ..ENGLISH
+    },
+    Words {
+        code: "pt",
+        file: "Ficheiro",
+        category: "Categoria",
+        user: "Usuário(a)",
+        // This template makes the heading itself.
+        list: "{{Referências}}",
+        notes: "",
+        after: &["Bibliografia", "Ligações externas"],
+        is: " é ",
+        outline: &["História", "Características"],
+        new: "novo artigo",
+        part: "parcialmente traduzido de {page}, versão {rev}",
+        whole: "Traduzido de {page}, versão {rev}",
+        thousands: ".",
+        decimal: ",",
+        and: " e ",
+        or: " ou ",
+        circa: "c.",
+        number: "n.º",
+        archive: "arquivo",
+        ..ENGLISH
+    },
+    Words {
+        code: "pl",
+        file: "Plik",
+        category: "Kategoria",
+        user: "Wikipedysta",
+        sort: "SORTUJ",
+        list: "{{Przypisy}}",
+        notes: "Przypisy",
+        after: &["Bibliografia", "Linki zewnętrzne"],
+        is: " – ",
+        outline: &["Historia", "Charakterystyka"],
+        new: "nowy artykuł",
+        part: "częściowo przetłumaczone z {page}, wersja {rev}",
+        whole: "Przetłumaczone z {page}, wersja {rev}",
+        thousands: NBSP,
+        decimal: ",",
+        and: " i ",
+        or: " lub ",
+        circa: "ok.",
+        number: "nr",
+        archive: "archiwum",
+        ..ENGLISH
+    },
+    Words {
+        code: "sv",
+        file: "Fil",
+        category: "Kategori",
+        user: "Användare",
+        sort: "STANDARDSORTERING",
+        list: "<references />",
+        notes: "Källor",
+        after: &["Externa länkar"],
+        is: " är ",
+        outline: &["Historia", "Beskrivning"],
+        new: "ny artikel",
+        part: "delvis översatt från {page}, version {rev}",
+        whole: "Översatt från {page}, version {rev}",
+        thousands: NBSP,
+        decimal: ",",
+        and: " och ",
+        or: " eller ",
+        circa: "ca",
+        number: "nr",
+        archive: "arkiv",
+        ..ENGLISH
+    },
+    Words {
+        code: "ru",
+        file: "Файл",
+        category: "Категория",
+        user: "Участник",
+        list: "{{примечания}}",
+        notes: "Примечания",
+        after: &["Литература", "Ссылки"],
+        is: " — ",
+        outline: &["История", "Описание"],
+        new: "новая статья",
+        part: "частичный перевод {page}, версия {rev}",
+        whole: "Перевод {page}, версия {rev}",
+        thousands: NBSP,
+        decimal: ",",
+        and: " и ",
+        or: " или ",
+        circa: "ок.",
+        number: "№",
+        archive: "архив",
+        ..ENGLISH
+    },
+    Words {
+        code: "ja",
+        file: "ファイル",
+        user: "利用者",
+        notes: "脚注",
+        after: &["参考文献", "関連項目", "外部リンク"],
+        is: "は、",
+        outline: &["概要", "歴史"],
+        new: "新規作成",
+        part: "{page}（oldid={rev}）の一部を翻訳",
+        whole: "{page}（oldid={rev}）を翻訳",
+        and: "と",
+        or: "または",
+        circa: "約",
+        archive: "アーカイブ",
+        ..ENGLISH
+    },
+    Words {
+        code: "zh",
+        notes: "参考资料",
+        after: &["外部链接", "外部連結"],
+        is: "是",
+        outline: &["历史", "特点"],
+        new: "新条目",
+        part: "部分翻译自{page}，版本{rev}",
+        whole: "翻译自{page}，版本{rev}",
+        and: "和",
+        or: "或",
+        circa: "约",
+        archive: "存档",
+        ..ENGLISH
+    },
+    Words {
+        code: "ar",
+        file: "ملف",
+        category: "تصنيف",
+        user: "مستخدم",
+        list: "{{مراجع}}",
+        notes: "مراجع",
+        after: &["وصلات خارجية", "روابط خارجية"],
+        is: " هو ",
+        outline: &["التاريخ", "الوصف"],
+        new: "مقالة جديدة",
+        part: "مترجمة جزئيًا من {page}، نسخة {rev}",
+        whole: "مترجمة من {page}، نسخة {rev}",
+        and: " و",
+        or: " أو ",
+        circa: "حوالي",
+        number: "رقم",
+        archive: "أرشيف",
+        ..ENGLISH
+    },
+    Words {
+        code: "id",
+        file: "Berkas",
+        category: "Kategori",
+        user: "Pengguna",
+        notes: "Referensi",
+        after: &["Bacaan lanjutan", "Pranala luar"],
+        is: " adalah ",
+        outline: &["Sejarah", "Karakteristik"],
+        new: "artikel baru",
+        part: "sebagian diterjemahkan dari {page}, revisi {rev}",
+        whole: "Diterjemahkan dari {page}, revisi {rev}",
+        thousands: ".",
+        decimal: ",",
+        and: " dan ",
+        or: " atau ",
+        circa: "ca.",
+        archive: "arsip",
+        ..ENGLISH
+    },
+];
+
+/// English names of languages, for the AI.
+const NAMES: [(&str, &str); 44] = [
+    ("nl", "Dutch"),
+    ("en", "English"),
+    ("de", "German"),
+    ("fr", "French"),
+    ("es", "Spanish"),
+    ("it", "Italian"),
+    ("pt", "Portuguese"),
+    ("pl", "Polish"),
+    ("sv", "Swedish"),
+    ("ru", "Russian"),
+    ("ja", "Japanese"),
+    ("zh", "Chinese"),
+    ("ar", "Arabic"),
+    ("id", "Indonesian"),
+    ("uk", "Ukrainian"),
+    ("vi", "Vietnamese"),
+    ("fa", "Persian"),
+    ("ca", "Catalan"),
+    ("tr", "Turkish"),
+    ("cs", "Czech"),
+    ("ko", "Korean"),
+    ("fi", "Finnish"),
+    ("hu", "Hungarian"),
+    ("ro", "Romanian"),
+    ("nb", "Norwegian (bokmål)"),
+    ("no", "Norwegian (bokmål)"),
+    ("nn", "Norwegian (nynorsk)"),
+    ("da", "Danish"),
+    ("he", "Hebrew"),
+    ("sr", "Serbian"),
+    ("hr", "Croatian"),
+    ("bg", "Bulgarian"),
+    ("sk", "Slovak"),
+    ("sl", "Slovenian"),
+    ("lt", "Lithuanian"),
+    ("lv", "Latvian"),
+    ("et", "Estonian"),
+    ("el", "Greek"),
+    ("hi", "Hindi"),
+    ("bn", "Bengali"),
+    ("ur", "Urdu"),
+    ("eu", "Basque"),
+    ("gl", "Galician"),
+    ("af", "Afrikaans"),
+];
+
+pub struct Target {
+    /// Code of the wiki in links between languages, such as "en" or "no".
+    pub code: String,
+    /// Code of the language itself.
+    pub language: String,
+    /// The Dutch Wikipedia has {{Appendix}} and other habits of its own.
+    pub dutch: bool,
+    pub words: &'static Words,
+    /// Every name of the namespace for categories that the wiki gave.
+    categories: Vec<String>,
+    pub style: Style,
+}
+impl Target {
+    /// The Dutch Wikipedia.
+    pub fn dutch() -> Self {
+        Self::new("nl.wikipedia.org", "nl", None)
+    }
+    /// `other` is None for the Dutch Wikipedia itself.
+    fn new(host: &str, language: &str, other: Option<&WikiChoice>) -> Self {
+        let dutch = other.is_none();
+        let words = WORDS
+            .iter()
+            .find(|w| w.code == language && (dutch || w.code != "nl"))
+            .unwrap_or(&OTHER);
+        // The templates of a Wiktionary can differ from those of the Wikipedia in that language.
+        let known = host.ends_with(".wikipedia.org") && (dutch || language != "nl");
+        Self {
+            code: host.split('.').next().unwrap_or("").into(),
+            language: language.into(),
+            dutch,
+            words,
+            categories: other.map(|o| o.cat.clone()).unwrap_or_default(),
+            style: if known {
+                Style::known(language).unwrap_or_default()
+            } else {
+                Style::default()
+            },
+        }
+    }
+    /// For tests: a Wikipedia by its language.
+    #[cfg(test)]
+    pub fn named(code: &str) -> Self {
+        let choice = WikiChoice::default();
+        Self::new(
+            &format!("{code}.wikipedia.org"),
+            code,
+            (code != "nl").then_some(&choice),
+        )
+    }
+    /// Whether the app knows the names of the namespaces of this Wikipedia.
+    pub fn is_built_in(code: &str) -> bool {
+        WORDS.iter().any(|w| w.code == code)
+    }
+    /// What is known without asking the wiki anything.
+    pub fn of(db: &Db, settings: &Settings) -> Res<Self> {
+        let host = settings.real_host();
+        let mut t = Self::new(&host, settings.wikilanguage(), settings.other.as_ref());
+        if t.style.is_empty() {
+            if let Some(kept) = db.value(&key(&host))? {
+                t.style = serde_json::from_str(&kept).unwrap_or_default();
+            }
+        }
+        Ok(t)
+    }
+    /// The same, and asks a wiki that is not built in once which templates it has for sources.
+    pub async fn learned(state: &AppState, settings: &Settings) -> Res<Self> {
+        let mut t = Self::of(&state.db(), settings)?;
+        if t.style.is_empty() {
+            let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+            // Without an answer, sources get no template; that is right on every wiki.
+            t.style = Style::learn(&wiki).await.unwrap_or_default();
+            if !t.style.is_empty() {
+                let text = serde_json::to_string(&t.style).map_err(crate::db::db_error)?;
+                state.db().set_value(&key(&settings.real_host()), &text)?;
+            }
+        }
+        Ok(t)
+    }
+    /// Name of the language in English, for the AI.
+    pub fn name(&self) -> String {
+        NAMES.iter().find(|x| x.0 == self.language).map_or_else(
+            || format!("the language with code {}", self.language),
+            |x| x.1.into(),
+        )
+    }
+    /// Name of the wiki, as in "enwiki".
+    pub fn site(&self) -> String {
+        format!("{}wiki", self.code.replace('-', "_"))
+    }
+    /// "Categorie:X" for a category without its namespace.
+    pub fn category(&self, name: &str) -> String {
+        format!("{}:{name}", self.words.category)
+    }
+    /// The start of a link that puts a page in a category; group 1 is the name with the colon.
+    pub fn category_link(&self) -> Regex {
+        let names: Vec<String> = crate::customs::CATEGORIES
+            .iter()
+            .map(|x| x.to_string())
+            .chain(self.categories.iter().map(|x| regex::escape(x)))
+            .collect();
+        let r = format!(r"(?i)\[\[\s*((?:{})\s*:)", names.join("|"));
+        Regex::new(&r).expect("escaped names")
+    }
+    /// Link to the source article in a summary.
+    fn filled(&self, text: &str, language: &str, source: &str, rev: i64) -> String {
+        text.replace("{rev}", &rev.to_string())
+            .replace("{page}", &format!("[[:{language}:{source}]]"))
+    }
+    /// Summary for an article that is a translation.
+    pub fn whole(&self, language: &str, source: &str, rev: i64) -> String {
+        self.filled(self.words.whole, language, source, rev)
+    }
+    /// The same if it is only a part.
+    pub fn part(&self, language: &str, source: &str, rev: i64) -> String {
+        self.filled(self.words.part, language, source, rev)
+    }
+    /// The line that credits the authors in the article itself, where that is the custom. Elsewhere the summary does.
+    pub fn credit(&self, language: &str, source: &str, rev: i64, day: &str) -> String {
+        let source = source.replace('=', "{{=}}");
+        match self.words.code {
+            "nl" => format!("* {{{{Bronvermelding anderstalige Wikipedia|taal={language}|titel={source}|oldid={rev}|datum={day}}}}}"),
+            "fr" => format!("{{{{Traduction/Référence|{language}|{source}|{rev}}}}}"),
+            "pt" => format!("{{{{Tradução/ref|{language}|{source}|{rev}}}}}"),
+            _ => String::new(),
+        }
+    }
+    /// Template for the talk page, where that is the custom. `own` is the first version here.
+    pub fn talk(&self, language: &str, source: &str, rev: i64, own: Option<i64>) -> String {
+        if self.words.code != "en" {
+            return String::new();
+        }
+        let own = own.map_or(String::new(), |r| format!("|insertversion={r}"));
+        format!(
+            "{{{{Translated page|{language}|{}|version={rev}{own}}}}}",
+            source.replace('=', "{{=}}")
+        )
+    }
+    /// Whether a sort key in one language is of use in this one: not if the letters differ.
+    pub fn sorts_like(&self, language: &str) -> bool {
+        self.dutch || letters(&self.language) == letters(language)
+    }
+}
+fn key(host: &str) -> String {
+    format!("cites {host}")
+}
+fn letters(language: &str) -> &str {
+    match language {
+        "ru" | "uk" | "be" | "be-tarask" | "bg" | "mk" | "sr" | "kk" | "ky" | "tt" | "ba"
+        | "cv" | "ce" | "mn" | "tg" => "cyrillic",
+        "ar" | "fa" | "ur" | "arz" | "ckb" | "ps" | "azb" | "sd" => "arabic",
+        "zh" | "zh-yue" | "yue" | "wuu" | "gan" | "zh-classical" => "chinese",
+        "ja" | "ko" | "he" | "el" | "hi" | "bn" | "ta" | "te" | "th" | "ka" | "hy" | "mr" => {
+            language
+        }
+        _ => "latin",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn words_per_wiki() {
+        let t = |c| Target::named(c);
+        assert_eq!(
+            t("de").whole("en", "X", 5),
+            "Übersetzt aus [[:en:X]], Version 5"
+        );
+        assert_eq!(
+            t("fi").part("en", "X", 5),
+            "partly translated from [[:en:X]], revision 5; see its history for attribution"
+        );
+        assert_eq!(
+            t("fr").credit("en", "A=B", 5, "x"),
+            "{{Traduction/Référence|en|A{{=}}B|5}}"
+        );
+        assert_eq!(
+            t("en").talk("de", "X", 5, Some(9)),
+            "{{Translated page|de|X|version=5|insertversion=9}}"
+        );
+        assert!(t("de").talk("en", "X", 5, None).is_empty());
+        assert_eq!(
+            (t("ja").name(), t("xx").name()),
+            ("Japanese".into(), "the language with code xx".into())
+        );
+        assert!(t("de").sorts_like("en") && !t("ja").sorts_like("en") && t("ru").sorts_like("uk"));
+        assert!(t("nl").sorts_like("ru"));
+    }
+
+    #[test]
+    fn a_dutch_wiki_that_is_not_the_wikipedia() {
+        let choice = WikiChoice::default();
+        let t = Target::new("nl.wiktionary.org", "nl", Some(&choice));
+        assert!(!t.dutch && t.style.is_empty() && t.words.category == "Category");
+        let t = Target::new("en.wiktionary.org", "en", Some(&choice));
+        assert!(t.style.is_empty());
+    }
+}

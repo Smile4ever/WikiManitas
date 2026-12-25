@@ -1,8 +1,8 @@
 //! Subjects for a new article: links to missing articles on a wish list, and articles that other languages have.
 use crate::disambig::{plain, LINK};
 use crate::problemlist::title_from;
-use crate::translate::{source_out, source_url};
-use crate::{state::AppState, wiki::Wiki, Res};
+use crate::translate::{source_for, source_url, target::Target};
+use crate::{db::Settings, state::AppState, wiki::Wiki, Res};
 use regex::Regex;
 use serde::Serialize;
 use std::sync::LazyLock;
@@ -29,9 +29,29 @@ pub struct Places {
     topics: Vec<String>,
 }
 
-/// Your wish list, as a title in the settings table.
-const KEY: &str = "idea_page";
-const WANTED: &str = "Wikipedia:Gewenste artikelen";
+/// Your wish list, as a title in the settings table. Every wiki other than the Dutch Wikipedia has its own.
+fn key(settings: &Settings) -> String {
+    match &settings.other {
+        None => "idea_page".into(),
+        Some(o) => format!("idea_page {}", o.host),
+    }
+}
+/// The page of a Wikipedia with the articles people ask for. Empty if it is not known.
+fn wanted(settings: &Settings) -> &'static str {
+    match settings.real_host().strip_suffix(".wikipedia.org") {
+        Some("nl") => "Wikipedia:Gewenste artikelen",
+        Some("en") => "Wikipedia:Requested articles",
+        Some("de") => "Wikipedia:Artikelwünsche",
+        Some("fr") => "Wikipédia:Articles à créer",
+        Some("es") => "Wikipedia:Artículos solicitados",
+        Some("it") => "Wikipedia:Voci richieste",
+        Some("pt") => "Wikipédia:Artigos pedidos",
+        Some("sv") => "Wikipedia:Önskelista",
+        Some("ru") => "Википедия:К созданию",
+        Some("ja") => "Wikipedia:執筆依頼",
+        _ => "",
+    }
+}
 /// How people call a list of articles they want.
 const OWN: [&str; 6] = [
     "gewenst",
@@ -97,8 +117,14 @@ fn is_article(link: &str) -> bool {
                 .contains(&before.as_str())))
 }
 
-/// Every article on the page, in order and with what the line says about it. Whether it exists is not known yet.
+/// For tests: on the Dutch Wikipedia.
+#[cfg(test)]
 pub fn from_page(text: &str) -> Vec<Idea> {
+    from_page_on(text, "nl")
+}
+/// Every article on the page, in order and with what the line says about it. Whether it exists is not known yet.
+/// `to` is the language of the wiki.
+fn from_page_on(text: &str, to: &str) -> Vec<Idea> {
     static OUT: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?is)<!--.*?-->|<nowiki>.*?</nowiki>").unwrap());
     static URL: LazyLock<Regex> = LazyLock::new(|| {
@@ -125,7 +151,7 @@ pub fn from_page(text: &str) -> Vec<Idea> {
         }
         others.extend(
             URL.find_iter(l)
-                .filter_map(|m| Some((m.start(), source_out(m.as_str(), "").ok()?))),
+                .filter_map(|m| Some((m.start(), source_for(m.as_str(), "", to).ok()?))),
         );
         others.sort_by_key(|x| x.0);
         // Only the article in another language: that title is the best guess.
@@ -160,40 +186,45 @@ pub fn from_page(text: &str) -> Vec<Idea> {
 
 /// Where to look for ideas: your own list, if there is one, and the lists per subject.
 #[tauri::command]
-pub async fn idea_places(state: State<'_, AppState>) -> Res<Places> {
-    let settings = state.db().settings()?;
+pub async fn idea_places(state: State<'_, AppState>, wiki: String) -> Res<Places> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let (wanted, to) = (wanted(&settings), Target::of(&state.db(), &settings)?);
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
-    let kept = state.db().value(KEY)?.filter(|p| !p.is_empty());
+    let kept = state.db().value(&key(&settings))?.filter(|p| !p.is_empty());
     let name = crate::preferences::account(&settings.as_main_account());
     let page = match kept {
         Some(p) => p,
-        None if name.is_empty() => WANTED.into(),
+        None if name.is_empty() => wanted.into(),
         None => {
             let own: Vec<String> = OWN
                 .iter()
-                .map(|x| format!("Gebruiker:{name}/{x}"))
+                .map(|x| format!("{}:{name}/{x}", to.words.user))
                 .collect();
             let there = wiki.revisions(&own).await?;
             own.into_iter()
                 .find(|t| there.contains_key(t))
-                .unwrap_or(WANTED.into())
+                .unwrap_or(wanted.into())
         }
     };
-    let topics = wiki
-        .list("prefix", "Gewenste artikelen", "4", 1000, 0, || false)
-        .await
-        .unwrap_or_default();
+    let topics = match wanted.split_once(':') {
+        Some((_, name)) => wiki
+            .list("prefix", name, "4", 1000, 0, || false)
+            .await
+            .unwrap_or_default(),
+        None => vec![],
+    };
     Ok(Places { page, topics })
 }
 
 /// The articles on a page that do not exist yet. Works for a wish list, but also for an ordinary article.
 #[tauri::command]
-pub async fn ideas_page(state: State<'_, AppState>, title: String) -> Res<Vec<Idea>> {
+pub async fn ideas_page(state: State<'_, AppState>, wiki: String, title: String) -> Res<Vec<Idea>> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let to = Target::of(&state.db(), &settings)?;
     let title = crate::workbench::list::titles_from(&title)
         .into_iter()
         .next()
         .ok_or("Enter the title or address of a wiki page.")?;
-    let settings = state.db().settings()?;
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let p = wiki
         .pages(std::slice::from_ref(&title))
@@ -203,13 +234,13 @@ pub async fn ideas_page(state: State<'_, AppState>, title: String) -> Res<Vec<Id
         .ok_or_else(|| format!("The page {title} does not exist."))?
         .1;
     // A page such as the start of the wanted articles only points to other lists; that is no reason to forget your own.
-    let mut out = from_page(&p.text);
+    let mut out = from_page_on(&p.text, &to.code);
     let there = wiki
         .revisions(&out.iter().map(|x| x.title.clone()).collect::<Vec<_>>())
         .await?;
     out.retain(|x| !there.contains_key(&x.title));
     if !out.is_empty() {
-        state.db().set_value(KEY, &title)?;
+        state.db().set_value(&key(&settings), &title)?;
     }
     Ok(out)
 }
@@ -219,6 +250,7 @@ pub async fn ideas_page(state: State<'_, AppState>, title: String) -> Res<Vec<Id
 #[tauri::command]
 pub async fn ideas_abroad(
     state: State<'_, AppState>,
+    wiki: String,
     language: String,
     subject: String,
 ) -> Res<Vec<Idea>> {
@@ -230,9 +262,10 @@ pub async fn ideas_abroad(
     {
         return Err("Enter a subject first.".into());
     }
-    let settings = state.db().settings()?;
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let to = Target::of(&state.db(), &settings)?;
     let mut out = Wiki::new(&source_url(&settings, &language), &settings.user)?
-        .without_dutch(&subject, 400)
+        .without_counterpart(&subject, &to.code, 400)
         .await?;
     let there = Wiki::new(&settings.api_url, &settings.user)?
         .revisions(&out.iter().map(|x| x.title.clone()).collect::<Vec<_>>())
@@ -245,8 +278,8 @@ pub async fn ideas_abroad(
 
 /// Missing articles with the most links to them. Wikipedia makes that list a few times a month, so see what was written since.
 #[tauri::command]
-pub async fn ideas_linked(state: State<'_, AppState>) -> Res<Vec<Idea>> {
-    let settings = state.db().settings()?;
+pub async fn ideas_linked(state: State<'_, AppState>, wiki: String) -> Res<Vec<Idea>> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let mut out: Vec<Idea> = wiki
         .wanted(1000)
@@ -268,6 +301,16 @@ pub async fn ideas_linked(state: State<'_, AppState>) -> Res<Vec<Idea>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_wish_list_on_another_wiki() {
+        let t = "* https://nl.wikipedia.org/wiki/Fiets\n* https://de.wikipedia.org/wiki/Fahrrad";
+        let r = from_page_on(t, "de");
+        assert_eq!(r.len(), 1);
+        assert_eq!(
+            (r[0].language.as_str(), r[0].source.as_str()),
+            ("nl", "Fiets")
+        );
+    }
     #[test]
     fn reads_a_wish_list() {
         let t = "[[Wikipedia:Gewenste artikelen/Vrije software|Lijst]]\n== Muziek<ref>x</ref> ==\n* [[Hector Acosta]] ([[Los Acosta]])\n* [[Yuri (zangeres)]]: [[:es:Yuri (cantante)]]\n* [[Silvana Ibarra]] - https://en.wikipedia.org/wiki/Silvana_Ibarra\n<!-- [[Verborgen]] -->\n== Algemeen ==\n* [[:en:Pusheen]] als [[pusheen (kat)|Pusheen]]\n* [[:en:Great Oxidation Event]] (titel?)\n[[Automake]]&nbsp;([[:en:Automake|en]])&nbsp;- [[Belsafe]] - [[chroot]] [[:d:Q175297]]\n* [[Alien: Isolation]] [[:categorie:Muziek]] [[:wikisource:X]] [[wikiquote:X]] [[Bestand:X.jpg]] [[Hector Acosta]]";

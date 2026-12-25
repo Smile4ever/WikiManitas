@@ -36,7 +36,8 @@ pub struct Version {
 
 pub struct Sourcearticle {
     pub page: Page,
-    pub dutch: String,
+    /// Title of the article about this subject in the other language.
+    pub existing: String,
     pub wikidata: String,
 }
 

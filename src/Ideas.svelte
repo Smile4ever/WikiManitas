@@ -1,14 +1,19 @@
 <script module>
-  // What you found stays while the app is open, so that you can start one article after another.
-  const kept = $state({ way: 'page', page: '', topics: [], language: 'en', subject: '', ideas: null, from: '' });
+  // What you found stays while the app is open, per wiki, so that you can start one article after another.
+  const memory = $state({});
 </script>
 
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
+  import LanguageChoice from './LanguageChoice.svelte';
+  import { sourceLanguages } from './sourcelanguages.js';
+  import { hostOf } from './wiki.js';
   /** `start` gets the title, 'chat', 'itself' or 'translation', and the idea. */
-  let { languages, start, disabled, drafts = [] } = $props();
+  let { wiki, start, disabled, drafts = [] } = $props();
+  const languages = $derived(sourceLanguages(wiki));
+  const kept = untrack(() => (memory[hostOf(wiki)] ??= { way: 'page', page: '', topics: [], language: languages[0][0], subject: '', ideas: null, from: '' }, memory[hostOf(wiki)]));
   const mine = $derived(new Map(drafts.map((x) => [x.title, x.placed])));
   const MOST = 60;
   let busy = $state(false);
@@ -16,19 +21,19 @@
   let all = $state(false);
   onMount(async () => {
     if (kept.page) return;
-    const r = await call('idea_places');
+    const r = await call('idea_places', { wiki });
     if (r) { kept.page ||= r.page; kept.topics = r.topics; }
   });
   async function look(e) {
     e.preventDefault();
     busy = true; find = ''; all = false;
     const from = kept.way === 'page' ? kept.page : kept.way === 'linked' ? '' : kept.subject;
-    const r = await (kept.way === 'page' ? call('ideas_page', { title: kept.page }) : kept.way === 'linked' ? call('ideas_linked') : call('ideas_abroad', { language: kept.language, subject: kept.subject }));
+    const r = await (kept.way === 'page' ? call('ideas_page', { wiki, title: kept.page }) : kept.way === 'linked' ? call('ideas_linked', { wiki }) : call('ideas_abroad', { wiki, language: kept.language, subject: kept.subject }));
     busy = false;
     if (r) { kept.ideas = r; kept.from = from; }
   }
   const found = $derived((kept.ideas ?? []).filter((x) => `${x.title} ${x.about}`.toLowerCase().includes(find.trim().toLowerCase())));
-  const ready = $derived(kept.way === 'linked' || (kept.way === 'page' ? kept.page : kept.subject).trim());
+  const ready = $derived(kept.way === 'linked' || (kept.way === 'page' ? kept.page : kept.language && kept.subject).trim());
   const nameOf = (k) => languages.find((x) => x[0] === k)?.[1] ?? k;
 </script>
 
@@ -42,15 +47,15 @@
   {#if kept.way === 'page'}
     <label>Page with wanted articles<input bind:value={kept.page} list="topics" required spellcheck="false" /></label>
     <datalist id="topics">{#each kept.topics as t}<option value={t}></option>{/each}</datalist>
-    <p class="muted">For example your own list, a page under Wikipedia:Gewenste artikelen, or any article: you see the links to articles that do not exist yet.</p>
+    <p class="muted">For example your own list, a page of this wiki with requested articles, or any article: you see the links to articles that do not exist yet.</p>
   {:else if kept.way === 'linked'}
     <p class="muted">Articles that do not exist yet, with those that most pages link to first. Many of these links come from navigation boxes.</p>
   {:else}
     <div class="two">
       <label>Subject<input bind:value={kept.subject} required placeholder="For example linux software" /></label>
-      <label>Language<select bind:value={kept.language}>{#each languages as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
+      <div><LanguageChoice label="Language" {wiki} bind:value={kept.language} /></div>
     </div>
-    <p class="muted">Search in that language. You see the articles that do not exist in Dutch, with those in the most languages first.</p>
+    <p class="muted">Search in that language. You see the articles that do not exist on this wiki, with those in the most languages first.</p>
   {/if}
   <p><button disabled={busy || !ready}>{busy ? 'Searching' : 'Show subjects'}</button></p>
 </form>
@@ -75,7 +80,7 @@
   .ways button[aria-pressed='true'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }
   form { max-width: 620px; }
   .result { max-width: 1240px; }
-  label { display: block; margin-top: 10px; }
+  form :global(label) { display: block; margin-top: 10px; }
   p { margin-top: 8px; font-size: 14px; }
   .two { display: grid; grid-template-columns: 1fr 180px; gap: 14px; }
   .row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 16px; }
