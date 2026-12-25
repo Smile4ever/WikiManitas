@@ -2,6 +2,7 @@
 use crate::rules::pattern::Pattern;
 use crate::rules::{self, Rule, Task};
 use crate::scan::{self, Find};
+use crate::signals::Local;
 use quick_xml::events::Event;
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, Read};
@@ -136,7 +137,7 @@ struct Conditions<'a> {
     contains: Option<Pattern>,
     not: Option<Pattern>,
     /// Look for outdated sentences with these words.
-    words: Option<&'a [String]>,
+    words: Option<&'a Local>,
     year: i32,
     /// Only pages that this task would change.
     trial: Option<&'a (Task, Vec<Rule>)>,
@@ -144,7 +145,7 @@ struct Conditions<'a> {
 impl<'a> Conditions<'a> {
     fn new(
         v: &'a Question,
-        words: Option<&'a [String]>,
+        words: Option<&'a Local>,
         year: i32,
         trial: Option<&'a (Task, Vec<Rule>)>,
     ) -> Result<Self, String> {
@@ -306,7 +307,7 @@ impl Pages {
 /// This thread reads the file, and gives the pages in batches to the others, which look at them.
 pub fn search_dump(
     v: &Question,
-    words: Option<&[String]>,
+    words: Option<&Local>,
     year: i32,
     trial: Option<&(Task, Vec<Rule>)>,
     progress: impl Fn(u64, u64, usize, usize) -> bool,
@@ -512,7 +513,7 @@ mod tests {
             );
             let (t, _, _) = search_dump(
                 &v2,
-                Some(&["momenteel".to_string()]),
+                Some(&Local::dutch(&["momenteel"])),
                 2026,
                 None,
                 |_, _, _, _| true,

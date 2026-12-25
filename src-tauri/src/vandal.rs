@@ -338,8 +338,8 @@ pub async fn vandal_preview(state: State<'_, AppState>, wiki: String, rev: i64) 
 
 /// The page as readers see it now.
 #[tauri::command]
-pub async fn page_preview(state: State<'_, AppState>, title: String) -> Res<String> {
-    let settings = state.db().settings()?;
+pub async fn page_preview(state: State<'_, AppState>, wiki: String, title: String) -> Res<String> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
     Wiki::new(&settings.api_url, &settings.user)?
         .page_html(&title)
         .await

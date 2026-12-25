@@ -180,6 +180,27 @@ fn the_log_shows_one_kind() {
     );
     assert_eq!(titles(" gent ", "page"), ["Gent"]);
     assert!(titles("", "sentence").is_empty());
+    // A sentence and an article keep the wiki they were published on; Wikidata has no wiki.
+    d.0.execute_batch("INSERT INTO item(page_id,title,category,sentence,paragraph,signal,anchor,score,status,wiki) VALUES(1,'Ghent','A','x','x','x','x',1,'published','en.wikipedia.org'),(2,'Aalst','A','x','x','x','x',1,'published','nl.wikipedia.org');
+            UPDATE publication SET wiki='de.wikipedia.org'").unwrap();
+    let wikis = |kind: &str| {
+        let mut r: Vec<_> = log_lines(&d.0, "nl.wikipedia.org", "", kind)
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.title, r.wiki))
+            .collect();
+        r.sort();
+        r
+    };
+    let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+    assert_eq!(
+        wikis("sentence"),
+        [pair("Aalst", ""), pair("Ghent", "en.wikipedia.org")]
+    );
+    assert_eq!(
+        [wikis("translation"), wikis("wikidata")],
+        [[pair("Gent (stad)", "de.wikipedia.org")], [pair("Q1", "")]]
+    );
     // Only another wiki than your own is named.
     let r = log_lines(&d.0, "nl.wikipedia.org", "", "page").unwrap();
     assert_eq!(

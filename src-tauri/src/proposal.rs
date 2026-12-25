@@ -37,7 +37,33 @@ pub fn date_nl(d: NaiveDate) -> String {
     format!("{} {} {}", d.day(), m[d.month0() as usize], d.year())
 }
 
-pub fn footnote(o: &Verdict, today: NaiveDate) -> String {
+/// The citation template for a web page, and its parameters for address, title, publisher and date of visit.
+/// All of these templates take a date such as 2026-12-22.
+fn template(host: &str) -> Option<[&'static str; 5]> {
+    if !host.ends_with(".wikipedia.org") && host.ends_with(".org") {
+        return None;
+    }
+    Some(match crate::customs::language(host) {
+        "de" => ["Internetquelle", "url", "titel", "hrsg", "abruf"],
+        "fr" => ["Lien web", "url", "titre", "éditeur", "consulté le"],
+        "es" => ["Cita web", "url", "título", "editorial", "fechaacceso"],
+        "it" => ["Cita web", "url", "titolo", "editore", "accesso"],
+        "pt" => ["Citar web", "url", "titulo", "publicado", "acessodata"],
+        "pl" => ["Cytuj", "url", "tytuł", "opublikowany", "data dostępu"],
+        "sv" => ["Webbref", "url", "titel", "utgivare", "hämtdatum"],
+        "ar" => ["استشهاد ويب", "مسار", "عنوان", "ناشر", "تاريخ الوصول"],
+        "en" | "ru" | "ja" | "zh" | "id" => {
+            ["Cite web", "url", "title", "publisher", "access-date"]
+        }
+        "nl" => ["Citeer web", "url", "titel", "uitgever", "bezochtdatum"],
+        // A test server.
+        _ if !host.ends_with(".org") => ["Citeer web", "url", "titel", "uitgever", "bezochtdatum"],
+        _ => return None,
+    })
+}
+
+/// A footnote for the source of a proposal, as the wiki on this server writes it.
+pub fn footnote(o: &Verdict, today: NaiveDate, host: &str) -> String {
     let url = o
         .source_url
         .trim()
@@ -51,14 +77,24 @@ pub fn footnote(o: &Verdict, today: NaiveDate) -> String {
     } else {
         field(&o.source_title)
     };
-    let publisher = if o.source_publisher.trim().is_empty() {
-        String::new()
-    } else {
-        format!(" |uitgever={}", field(&o.source_publisher))
+    let publisher = field(&o.source_publisher);
+    let Some([name, a, t, p, date]) = template(host) else {
+        // A wiki whose templates the app does not know.
+        let title = title.replace('[', "&#91;").replace(']', "&#93;");
+        let url = url.replace('[', "%5B").replace(']', "%5D");
+        let publisher = if publisher.is_empty() {
+            publisher
+        } else {
+            format!(", {publisher}")
+        };
+        return format!("<ref>[{url} {title}]{publisher}</ref>");
     };
-    format!(
-        "<ref>{{{{Citeer web |url={url} |titel={title}{publisher} |bezochtdatum={today}}}}}</ref>"
-    )
+    let publisher = if publisher.is_empty() {
+        publisher
+    } else {
+        format!(" |{p}={publisher}")
+    };
+    format!("<ref>{{{{{name} |{a}={url} |{t}={title}{publisher} |{date}={today}}}}}</ref>")
 }
 
 /// Warnings for the editor; they do not prevent approval.
@@ -130,8 +166,29 @@ mod tests {
             source_title: "A | B }} <ref>".into(),
             ..Default::default()
         };
-        let n = footnote(&o, NaiveDate::from_ymd_opt(2026, 12, 22).unwrap());
+        let day = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+        let n = footnote(&o, day, "nl.wikipedia.org");
+        assert_eq!(n, footnote(&o, day, "127.0.0.1"));
         assert_eq!(n, "<ref>{{Citeer web |url=https://x.be/a%7Cb |titel=A {{!}} B  &lt;ref> |bezochtdatum=2026-12-22}}</ref>");
+    }
+    #[test]
+    fn note_in_the_template_of_the_wiki() {
+        let o = Verdict {
+            source_url: "https://x.be/a".into(),
+            source_title: "A [b]".into(),
+            source_publisher: "C".into(),
+            ..Default::default()
+        };
+        let day = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+        for (host, expected) in [
+            ("de.wikipedia.org", "<ref>{{Internetquelle |url=https://x.be/a |titel=A [b] |hrsg=C |abruf=2026-12-22}}</ref>"),
+            ("simple.wikipedia.org", "<ref>{{Cite web |url=https://x.be/a |title=A [b] |publisher=C |access-date=2026-12-22}}</ref>"),
+            ("ar.wikipedia.org", "<ref>{{استشهاد ويب |مسار=https://x.be/a |عنوان=A [b] |ناشر=C |تاريخ الوصول=2026-12-22}}</ref>"),
+            ("fi.wikipedia.org", "<ref>[https://x.be/a A &#91;b&#93;], C</ref>"),
+            ("nl.wiktionary.org", "<ref>[https://x.be/a A &#91;b&#93;], C</ref>"),
+        ] {
+            assert_eq!(footnote(&o, day, host), expected);
+        }
     }
     #[test]
     fn reports_foreign_number_and_lost_ref() {

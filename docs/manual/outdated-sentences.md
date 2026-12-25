@@ -1,12 +1,16 @@
 # Outdated sentences
 
-**What is it for?** "The club currently has 300 members" may have been true in 2009. This part finds such sentences and has the AI suggest a better version: updated with a source, or reworded so that it stays true. It only works on your default wiki.
+**What is it for?** "The club currently has 300 members" may have been true in 2009. This part finds such sentences and has the AI suggest a better version: updated with a source, or reworded so that it stays true. It works on every wiki: choose the wiki on the start screen.
 
 ## Before you start
 
-In "Settings", under "Outdated sentences", you choose the categories in which the app searches. At first these are Informatica (computer science) and Mobiliteit (mobility). "Change" on this screen takes you straight there.
+In "Settings", under "Outdated sentences", you choose the categories in which the app searches. At first these are Informatica (computer science) and Mobiliteit (mobility). "Change" on this screen takes you straight there. That is about your default wiki.
+
+Every other wiki has its own categories and signal words. "Change" on this screen shows them. There are no categories yet, so fill those in first.
 
 The **signal words** are there too, such as "momenteel" (currently), "onlangs" (recently) and "tot op heden" (to date). The app always finds sentences such as "zal in 2009" (will in 2009) and "anno 2010" (as of 2010).
+
+The app comes with signal words and such phrases for fourteen languages: Dutch, English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On a wiki in another language only the signal words you enter yourself count.
 
 ## Step by step
 
@@ -21,7 +25,7 @@ For each sentence you see:
 - the AI's explanation
 - the source with the quote, if the AI found one
 
-For an updated sentence, the app looks for the quote on the source page itself. If it is there word for word, a footnote is added. If not, the sentence goes to "Doubt", without a footnote.
+For an updated sentence, the app looks for the quote on the source page itself. If it is there word for word, a footnote is added, with the citation template of that wiki. If not, the sentence goes to "Doubt", without a footnote.
 
 ## The lists
 
@@ -46,5 +50,8 @@ For an updated sentence, the app looks for the quote on the source page itself. 
 ## What can go wrong?
 
 - **"There are no candidates. Search the categories first."** Begin with step 1.
-- **A category does not exist or is empty.** Correct the name in the settings.
+- **"Enter a category first."** This wiki has no categories yet. Click "Change".
+- **A category does not exist or is empty.** Correct the name with "Change".
+- **"This is a dump of ..."** The dump file belongs to another wiki than this tab. Choose the right file.
+- **"Your bot is not approved on ... yet."** Outdated sentences count as bot edits. Confirm in the settings that your bot has permission there.
 - **"Your limit per round has been reached".** See [Using AI](using-ai.md).

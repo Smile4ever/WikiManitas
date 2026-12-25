@@ -806,7 +806,7 @@ mod tests {
         ] {
             let t = a.repeat(12_000) + &b.repeat(12_000);
             check(&t);
-            scan::find(&t, &["nu".into()], 2026);
+            scan::find(&t, &crate::signals::Local::dutch(&["nu"]), 2026);
             crate::links::locate(&t);
             templates::file(&t, "A.jpg", "B.jpg");
             let set = templates::Action {

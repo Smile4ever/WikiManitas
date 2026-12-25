@@ -64,6 +64,7 @@ pub mod workbench;
 pub mod article;
 pub mod assessment;
 pub mod check;
+pub mod checklist;
 pub mod disambig;
 pub mod ideas;
 pub mod sentences;
@@ -76,6 +77,7 @@ pub mod proposal;
 #[cfg(test)]
 mod robust;
 pub mod scan;
+pub mod signals;
 pub mod source;
 
 // The store of Android itself, encrypted with a key that never leaves the device. The functions have the same names.
@@ -176,6 +178,8 @@ pub fn run() {
             preferences::settings,
             preferences::tabs,
             preferences::tabs_save,
+            preferences::sentence_choice,
+            preferences::sentence_choice_save,
             preferences::uilanguage,
             preferences::wiki_add,
             state::stop,

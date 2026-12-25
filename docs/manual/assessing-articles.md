@@ -1,6 +1,6 @@
 # Assessing articles
 
-**What is it for?** Finding out what could be better in a set of articles, and fixing it point by point. The app does not give a grade and does not check facts. This part only works on your default wiki.
+**What is it for?** Finding out what could be better in a set of articles, and fixing it point by point. The app does not give a grade and does not check facts. This part works on every wiki: choose the wiki on the start screen.
 
 ## Step by step
 
@@ -24,6 +24,14 @@ The form folds away when there are results. "Choose articles" opens it again.
 | "Missing" | an image, infobox, category, link to Wikidata, or links from other articles |
 | "Dead links" | if you ticked that box |
 | "Markup" | mistakes in the wikitext |
+
+### On other wikis
+
+The app knows the maintenance templates and the headings of the end of an article on the Wikipedias in Dutch, English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. What it cannot know for certain it leaves out, so you may miss a point there:
+
+- An infobox is not reported as missing on the Italian, Russian, Japanese and Chinese Wikipedia, where many infoboxes have a name of their own, nor on a Wikipedia in another language.
+- Maintenance templates are not reported on a Wikipedia in another language.
+- On a wiki that is not a Wikipedia, such as Wiktionary, the app does not look at footnotes, introduction, structure, image and infobox.
 
 ### Adding the AI
 

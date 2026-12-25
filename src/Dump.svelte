@@ -1,9 +1,9 @@
 <script>
-  import { tabWiki } from './tabs.svelte.js';
   import { invoke } from '@tauri-apps/api/core';
+  import { tabWiki } from './tabs.svelte.js';
   import { shared, runCommand, call, loadInst, say } from './shared.svelte.js';
   // With a task id this looks for pages for the list; without one it looks for outdated sentences.
-  let { task = null, spaces = [0], ready, edits = false, stored } = $props();
+  let { wiki = tabWiki(), task = null, spaces = [0], ready, edits = false, stored } = $props();
   let path = $state(shared.inst?.dump_path ?? '');
   let v = $state({ contains: '', not: '', title: '', regex: false, casesensitive: false, redirects: false, max: 1000, title_not: '', from: '', until: '', min_chars: 0, max_chars: 0, min_links: 0, max_links: 0, min_words: 0, max_words: 0, no_comments: false, start: '', changed: false });
   const SIZES = [['min_chars', 'At least characters'], ['max_chars', 'At most characters'], ['min_words', 'At least words'], ['max_words', 'At most words'], ['min_links', 'At least links'], ['max_links', 'At most links']];
@@ -14,7 +14,7 @@
     e.preventDefault();
     // The search works with the edits as they are saved.
     if (v.changed && !(await stored())) return;
-    const ok = await runCommand('dump_search', { task, question: { ...$state.snapshot(v), path, spaces: task === null ? [0] : $state.snapshot(spaces) } });
+    const ok = await runCommand('dump_search', { wiki, task, question: { ...$state.snapshot(v), path, spaces: task === null ? [0] : $state.snapshot(spaces) } });
     await loadInst();
     // After an error the form stays, so that you can correct it.
     if (ok) ready();
@@ -23,7 +23,7 @@
 
 <form onsubmit={find}>
   <label>Dump file<input bind:value={path} placeholder="nlwiki-…-pages-articles.xml.bz2" required /></label>
-  <p class="row"><button type="button" onclick={choose}>Choose file</button> <button type="button" class="link" onclick={() => call('open_address', { what: 'dumps', wiki: tabWiki() })}>View Dutch Wikipedia dumps</button></p>
+  <p class="row"><button type="button" onclick={choose}>Choose file</button> <button type="button" class="link" onclick={() => call('open_address', { what: 'dumps', wiki })}>View the dumps of this wiki</button></p>
   {#if task !== null}
     <label>Text contains<input class="mono" bind:value={v.contains} /></label>
     <label>Text does not contain<input class="mono" bind:value={v.not} /></label>

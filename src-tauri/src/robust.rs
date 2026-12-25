@@ -119,7 +119,10 @@ const PIECES: [&str; 74] = [
 fn everything(t: &str) {
     let m = scan::mask(t);
     assert_eq!(m.len(), t.len());
-    scan::find(t, &["nu".into(), "momenteel".into()], 2026);
+    scan::find(t, &crate::signals::Local::dutch(&["nu", "momenteel"]), 2026);
+    for language in ["en", "de", "ja", "ar"] {
+        scan::find(t, &crate::signals::Local::of("x", language, &["nu"]), 2026);
+    }
     scan::edit_mask(t, true);
     scan::skip(t);
     check::check(t);
@@ -141,7 +144,13 @@ fn everything(t: &str) {
     article::add_in(t, "Nieuw");
     let (plain, pieces) = article::to_marker(t);
     article::from_marker(&plain, &pieces, &[]);
-    assessment::measure("Gent", t, &["nu".into()], 2026, true);
+    assessment::measure(
+        "Gent",
+        t,
+        &crate::signals::Local::dutch(&["nu"]),
+        2026,
+        &assessment::Known::default(),
+    );
     source::readable(t);
     source::is_in_page(t, "Gent en meer");
     templates::file(t, "A.jpg", "B.jpg");
@@ -259,7 +268,7 @@ fn everything_long(t: &str) {
     timed!(
         t,
         scan::mask(t),
-        scan::find(t, &["nu".into()], 2026),
+        scan::find(t, &crate::signals::Local::dutch(&["nu"]), 2026),
         check::check(t),
         links::locate(t),
         links::locate_plain(t),
@@ -269,7 +278,13 @@ fn everything_long(t: &str) {
         article::checks(t, "Gent"),
         article::with_appendix(t, "x"),
         article::to_marker(t),
-        assessment::measure("Gent", t, &["nu".into()], 2026, true),
+        assessment::measure(
+            "Gent",
+            t,
+            &crate::signals::Local::dutch(&["nu"]),
+            2026,
+            &assessment::Known::default()
+        ),
         source::readable(t),
         templates::every(t),
         templates::file(t, "A.jpg", "B.jpg"),
