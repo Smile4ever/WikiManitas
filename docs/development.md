@@ -154,7 +154,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `accounts.rs` | Wikipedia accounts: logging in, switching, passwords in the keychain |
 | `oauth.rs` | logging in through the browser: asking for permission and renewing it |
 | `workbench/` | tasks: `list.rs`, `compute.rs` (one proposal), `queue.rs` (a series, and saving automatically), `approve.rs`, `revert.rs`, `log.rs`, `ai.rs` and more |
-| `rules/` | text in, text out: `replace.rs`, `pattern.rs` (.NET patterns), `fixes.rs` (corrections), `categories.rs`, `skip.rs`, `importing.rs`, `summary.rs` |
+| `rules/` | text in, text out: `replace.rs`, `pattern.rs` (.NET patterns), `fixes.rs` (corrections), `categories.rs`, `skip.rs`, `importing.rs`, `summary.rs`, `phrases.rs` (summaries in the language of the wiki; those of the screens are in `src/phrases.js`) |
 | `tidy.rs` | more standard corrections, after the general fixes of AutoWikiBrowser |
 | `awb.rs` | reading an AutoWikiBrowser settings file |
 | `program.rs`, `module.ps1`, `wikifunctions.cs` | the user's own program or script on each page, and modules for AutoWikiBrowser, compiled by PowerShell, with our own version of the functions of AWB they use most. Never take a program from an imported file, and never switch on a module from one |

@@ -54,7 +54,7 @@ async fn begin<'a>(
         Some(Assistant::new(settings, &state.workdir)?)
     };
     Ok(Round {
-        other: settings.other.is_some(),
+        language: settings.wikilanguage().into(),
         w,
         ai,
         typos: typo_rules(app, state, settings, &t.typo_page).await?,

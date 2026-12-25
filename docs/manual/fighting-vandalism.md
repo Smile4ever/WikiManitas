@@ -46,11 +46,11 @@ Below the title you see who made the change, and what the app knows about that u
 - how many of the last fifty edits were reverted
 - the latest subjects on the talk page, so you can see whether somebody has already warned the user
 
-"Other changes by", followed by the name, shows what else that user did. If several edits were reverted, "Ask for a block" opens the page for requests to administrators in your browser. That last button only exists on your default wiki.
+"Other changes by", followed by the name, shows what else that user did. If several edits were reverted, "Ask for a block" opens the page for requests to administrators in your browser. The button is there on the wikis where the app knows that page: Wikipedia in Dutch, English, simple English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic, Indonesian, Catalan and Norwegian, and Wikimedia Commons.
 
 ## Deciding
 
-**"Revert"** removes all consecutive changes by that user. If there is more than one, the app tells you how many. It only works if nothing has changed in the meantime. You can edit the "Summary when reverting". In test mode the button is called "Revert (test)" and nothing happens on the wiki.
+**"Revert"** removes all consecutive changes by that user. If there is more than one, the app tells you how many. It only works if nothing has changed in the meantime. You can edit the "Summary when reverting". The app proposes the standard text of the wiki, in its language. In test mode the button is called "Revert (test)" and nothing happens on the wiki.
 
 **"All right"** takes the change off the list. Nothing changes on the wiki.
 
@@ -67,6 +67,8 @@ The app looks back fifty edits at most. If all of them are by the same user, rev
 ## Sending a message
 
 After reverting, the app asks whether you want to give an explanation. Click "Write message". You read the text and send it yourself, with "Post on talk page". If you change your mind, choose "Do not send".
+
+The suggested subject and first sentence are in the language of the wiki. The app knows them in fourteen languages; in another language you get an English subject and write the text yourself.
 
 If the suggested text ends in an unfinished sentence, finish it first. If the AI called the change vandalism, the app does not suggest a message.
 

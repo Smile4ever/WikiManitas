@@ -3,6 +3,7 @@ pub mod categories;
 pub mod fixes;
 pub mod importing;
 pub mod pattern;
+pub mod phrases;
 pub mod replace;
 pub mod skip;
 pub mod summary;

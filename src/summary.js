@@ -46,17 +46,25 @@ export function sectionOf(was, is) {
 }
 
 // Subject and first sentence of a message to somebody whose edit you reverted, in the language of the wiki.
+// The sentence stops where you give the reason.
 const NOTES = {
-  nl: ['Je wijziging in', (t) => `Hallo, bedankt voor je bijdrage aan [[${t}]]. Ik heb ze teruggedraaid omdat `],
-  en: ['Your edit to', (t) => `Hello, thank you for your contribution to [[${t}]]. I reverted it because `],
-  de: ['Deine Bearbeitung in', (t) => `Hallo, danke für deinen Beitrag zu [[${t}]]. Ich habe ihn zurückgesetzt, weil `],
-  es: ['Tu edición en', (t) => `Hola, gracias por tu contribución a [[${t}]]. La he revertido porque `],
-  it: ['La tua modifica a', (t) => `Ciao, grazie per il tuo contributo a [[${t}]]. L’ho annullato perché `],
-  pt: ['A sua edição em', (t) => `Olá, agradeço a sua contribuição em [[${t}]]. Eu a reverti porque `],
-  fr: ['Votre modification de', (t) => `Bonjour, merci pour votre contribution à [[${t}]]. Je l’ai annulée parce que `],
+  nl: [(t) => `Je wijziging in ${t}`, (t) => `Hallo, bedankt voor je bijdrage aan [[${t}]]. Ik heb ze teruggedraaid omdat `],
+  en: [(t) => `Your edit to ${t}`, (t) => `Hello, thank you for your contribution to [[${t}]]. I reverted it because `],
+  de: [(t) => `Deine Bearbeitung in ${t}`, (t) => `Hallo, danke für deinen Beitrag zu [[${t}]]. Ich habe ihn zurückgesetzt, weil `],
+  es: [(t) => `Tu edición en ${t}`, (t) => `Hola, gracias por tu contribución a [[${t}]]. La he revertido porque `],
+  it: [(t) => `La tua modifica a ${t}`, (t) => `Ciao, grazie per il tuo contributo a [[${t}]]. L’ho annullato perché `],
+  pt: [(t) => `A sua edição em ${t}`, (t) => `Olá, agradeço a sua contribuição em [[${t}]]. Eu a reverti porque `],
+  fr: [(t) => `Votre modification de ${t}`, (t) => `Bonjour, merci pour votre contribution à [[${t}]]. Je l’ai annulée parce que `],
+  pl: [(t) => `Twoja edycja strony ${t}`, (t) => `Cześć, dziękuję za edycję strony [[${t}]]. Została ona wycofana, ponieważ `],
+  sv: [(t) => `Din redigering av ${t}`, (t) => `Hej, tack för ditt bidrag till [[${t}]]. Jag har återställt det eftersom `],
+  ru: [(t) => `Ваша правка на странице ${t}`, (t) => `Здравствуйте! Спасибо за вашу правку на странице [[${t}]]. Она была отменена, потому что `],
+  ja: [(t) => `「${t}」の編集について`, (t) => `こんにちは。[[${t}]]への投稿ありがとうございます。編集を差し戻しました。理由は次のとおりです：`],
+  zh: [(t) => `您对${t}的编辑`, (t) => `您好，感谢您对[[${t}]]的贡献。我撤销了该编辑，原因是：`],
+  ar: [(t) => `تعديلك في ${t}`, (t) => `مرحبًا، شكرًا على مساهمتك في [[${t}]]. جرى التراجع عن التعديل للسبب التالي: `],
+  id: [(t) => `Suntingan Anda di ${t}`, (t) => `Halo, terima kasih atas kontribusi Anda di [[${t}]]. Saya membatalkannya karena `],
 };
-/** wiki: "de.wikipedia.org"; empty is the home wiki. Other languages get an English subject and no first sentence. */
-export function noteAfterRevert(wiki, title) {
-  const [subject, start] = NOTES[wiki ? wiki.split('.')[0] : 'nl'] ?? [NOTES.en[0], () => ''];
-  return { heading: `${subject} ${title}`, text: start(title) };
+/** language: that of the wiki, such as "de". A language that is not here gets an English subject and no first sentence. */
+export function noteAfterRevert(language, title) {
+  const [subject, start] = NOTES[language] ?? [NOTES.en[0], () => ''];
+  return { heading: subject(title), text: start(title) };
 }

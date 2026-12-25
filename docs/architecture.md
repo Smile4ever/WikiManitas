@@ -115,9 +115,10 @@ The compiler refuses a command that keeps the lock in a variable over an `.await
 ### Add a standard correction
 
 1. Add an entry to `FIXES` in `rules/fixes.rs`: `id`, `name` (for the screen), `short` (for the edit summary, in Dutch) and `cosmetic` (true if readers don't see the change).
-2. Add a branch with the same `id` to `apply_fix`.
-3. Add a test in `rules/tests.rs`: a text that must change, and one that looks like it but must stay the same. The second one matters most.
-4. Add the name to `i18n-core.txt` and to every file in `src/languages/`.
+2. Add a line with that `short` in 13 languages to `PHRASES` in `rules/phrases.rs`. A test fails if you forget.
+3. Add a branch with the same `id` to `apply_fix`.
+4. Add a test in `rules/tests.rs`: a text that must change, and one that looks like it but must stay the same. The second one matters most.
+5. Add the name to `i18n-core.txt` and to every file in `src/languages/`.
 
 ### Add a list source
 

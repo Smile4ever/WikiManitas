@@ -29,8 +29,8 @@ pub(super) struct Computed {
 /// What is the same for every page of a run.
 pub(super) struct Round<'a> {
     pub(super) w: &'a Wiki,
-    /// Not the home wiki: summaries in English.
-    pub(super) other: bool,
+    /// Language of the wiki, for summaries.
+    pub(super) language: String,
     pub(super) ai: Option<Assistant>,
     pub(super) typos: Vec<Rule>,
     pub(super) account: String,
@@ -133,7 +133,7 @@ async fn ask_ai(
     u: &mut rules::Outcome,
 ) -> Res<ByAi> {
     let before_ai = u.actions.len();
-    let mut question = json!({"instruction": t.ai_instruction, "page": p.title, "today": chrono::Local::now().date_naive().to_string(), "wikitext": u.text, "summary_language": if r.other { "English" } else { "Dutch" }, "earlier_reviews": r.earlier, "problem_from_list": problem});
+    let mut question = json!({"instruction": t.ai_instruction, "page": p.title, "today": chrono::Local::now().date_naive().to_string(), "wikitext": u.text, "summary_language": crate::assistant::language_name(&r.language), "earlier_reviews": r.earlier, "problem_from_list": problem});
     if !r.conversation.is_empty() {
         question["conversation_so_far"] = json!(r.conversation);
     }
@@ -297,7 +297,7 @@ pub(super) async fn compute(
         t,
         &p.title,
         &[&u.actions[..before_ai], &by_ai.words].concat(),
-        r.other,
+        &r.language,
     );
     Ok(Computed {
         status: "ready",
@@ -422,7 +422,7 @@ pub async fn trial(
         over
     };
     Ok(
-        json!({"text": u.text, "actions": u.actions, "notes": u.notes, "skip": over, "summary": rules::summary::summary(&config, title, &u.actions, settings.other.is_some())}),
+        json!({"text": u.text, "actions": u.actions, "notes": u.notes, "skip": over, "summary": rules::summary::summary(&config, title, &u.actions, settings.wikilanguage())}),
     )
 }
 

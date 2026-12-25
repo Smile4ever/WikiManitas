@@ -111,14 +111,14 @@ Only Wikimedia wikis are accepted. The tab gets a mark, and the top right corner
 Also:
 
 - **Approval for a bot counts per wiki.** Bot edits on another wiki are only saved once you tick "My bot is approved here" in "Settings", under "Publish".
-- **Summaries** that the app makes are in English on another wiki. You can always change them. When you revert vandalism, the app uses the standard text of that wiki.
+- **Summaries** that the app makes are in the language of the wiki: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On a wiki in another language they are in English. You can always change them. When you revert vandalism, the app uses the standard text of that wiki.
 - **The risk score** for vandalism only exists for Wikipedias.
 
 ## Languages
 
 The app is available in English, Dutch, German, Chinese, Hindi, Spanish, Arabic, French, Bengali, Portuguese, Indonesian, Urdu, Russian, Japanese and Italian. Choose the language on the start screen or in "Settings". By default the app follows your system. Arabic and Urdu run from right to left; wikitext stays left to right.
 
-On the default wiki, article text, summaries and messages to users are always in Dutch, whichever language you choose. The AI gives its explanations in the language of the app. The translations, except the Dutch one, were made with AI and have not been checked by native speakers. Messages from Wikipedia itself, and a few technical ones, can appear in English.
+Article text, summaries and messages to users are in the language of the wiki, whichever language you choose for the app. The AI gives its explanations in the language of the app. The translations, except the Dutch one, were made with AI and have not been checked by native speakers. Messages from Wikipedia itself, and a few technical ones, can appear in English.
 
 ## Accounts
 

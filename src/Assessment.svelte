@@ -69,7 +69,7 @@
     const title = reading;
     if (!title) return;
     let old = false;
-    const h = setTimeout(() => invoke('page_preview', { title }).then((x) => { if (!old) preview = { html: previewPage(x), error: '' }; }, (e) => { if (!old) preview = { html: '', error: String(e) }; }), 400);
+    const h = setTimeout(() => invoke('page_preview', { wiki: tab.wiki, title }).then((x) => { if (!old) preview = { html: previewPage(x), error: '' }; }, (e) => { if (!old) preview = { html: '', error: String(e) }; }), 400);
     return () => { old = true; clearTimeout(h); };
   });
   let opening = $state(false);

@@ -11,9 +11,9 @@ use super::*;
 /// Everything the app itself writes in a summary has an English text.
 #[test]
 fn no_dutch_in_summaries_of_other_wikis() {
-    for f in FIXES.iter().filter(|f| EVERYWHERE.contains(&f.id)) {
+    for f in FIXES {
         assert!(
-            summary::english(f.short) != f.short
+            phrases::translate(f.short, "en") != f.short
                 || ["whitespace", "DEFAULTSORT"].contains(&f.short),
             "{}",
             f.short
@@ -29,7 +29,7 @@ fn no_dutch_in_summaries_of_other_wikis() {
             "archive links for 3 dead links",
         ),
     ] {
-        assert_eq!(summary::english(a), b);
+        assert_eq!(phrases::translate(a, "en"), b);
     }
     // A list of footnotes is no footnote, and an empty parameter no table.
     assert!(summary::notes("a <references />", "a {{References}} {{x|}}").is_empty());
@@ -312,7 +312,9 @@ fn other_wiki() {
         u.text,
         "Un chien. [[Fichier:chat.jpg|vignette|x]]\n\n[[Catégorie:B|tri]]\n[[Catégorie:Nouveau]]\n"
     );
-    assert_eq!(summary(&task, "T", &u.actions, true), "chat → chien; removed duplicate category; category A → B; category Vieux removed; category Nouveau added");
+    assert_eq!(summary(&task, "T", &u.actions, "de"), "chat → chien; doppelte Kategorie entfernt; Kategorie A → B; Kategorie Vieux entfernt; Kategorie Nouveau hinzugefügt");
+    assert_eq!(summary(&task, "T", &u.actions, "nl"), u.actions.join("; "));
+    assert_eq!(summary(&task, "T", &u.actions, "en"), "chat → chien; removed duplicate category; category A → B; category Vieux removed; category Nouveau added");
     // After that, the home wiki applies again.
     assert_eq!(category_added("x", "Y"), "x\n\n[[Categorie:Y]]");
 }
