@@ -285,7 +285,7 @@ impl Wiki {
         )
     }
 
-    /// Source article with its Dutch counterpart and Wikidata item, if they exist.
+    /// Source article with its counterpart on the wiki that asks, and its Wikidata item, if they exist.
     pub async fn sourcearticle(&self, title: &str) -> Res<Sourcearticle> {
         let v = self
             .read(&[
@@ -295,7 +295,7 @@ impl Wiki {
                 ("redirects", "1"),
                 ("rvprop", "ids|content|timestamp|user"),
                 ("rvslots", "main"),
-                ("lllang", "nl"),
+                ("lllang", &self.asker),
                 ("ppprop", "wikibase_item"),
             ])
             .await?;

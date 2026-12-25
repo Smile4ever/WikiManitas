@@ -232,6 +232,7 @@ pub async fn ideas_abroad(
     }
     let settings = state.db().settings()?;
     let mut out = Wiki::new(&source_url(&settings, &language), &settings.user)?
+        .asked_by(&settings.prefix())
         .without_dutch(&subject, 400)
         .await?;
     let there = Wiki::new(&settings.api_url, &settings.user)?

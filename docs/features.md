@@ -152,7 +152,7 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 ## Wikidata
 
 - Open a whole item, by name, by number or from the browser: labels, descriptions and other names in every language, statements with qualifiers, sources and rank, and the pages on wikis. Each change is an edit of its own that you can revert, and is refused if somebody else changed the same thing
-- Check a list of articles for a missing item, Dutch label or Dutch description, and fill them in line by line
+- Check a list of articles for a missing item, or a missing label or description in the language of the wiki, and fill them in line by line
 - See each value with its date and source, and insert it with the source as a footnote. "Imported from Wikipedia" doesn't count as a source
 - Compare an infobox with the item and choose which side to change
 - Add a statement with a date and a source from the article's footnotes. A source is required, except for images, "instance of", the official website and identifiers
@@ -223,7 +223,7 @@ The same app and the same parts as on a computer, with these differences:
 |---|---|---|
 | Bot edits, vandalism, single pages, template help, InternetArchiveBot | yes | yes |
 | Wikidata values in the editor | yes | yes |
-| Writing to Wikidata, comparing an infobox | no | yes |
+| Writing to Wikidata, comparing an infobox | yes, with the most fields in 14 languages | yes |
 | Assessing, new articles, translating, outdated sentences | no | yes |
 | Finding dead links itself, corrections for Dutch text | no | yes |
 | Risk score for vandalism | Wikipedias only | yes |

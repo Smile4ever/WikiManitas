@@ -263,17 +263,26 @@ impl Settings {
     pub fn site(&self) -> String {
         let h = self.real_host();
         let (a, rest) = h.split_once('.').unwrap_or(("nl", ""));
+        // Some Wikipedias have another address than when they started, but kept their old name here.
         let a = match a {
-            // The database kept the old name of this language.
-            "be-tarask" => "be_x_old".into(),
-            _ => a.replace('-', "_"),
-        };
+            "be-tarask" if rest == "wikipedia.org" => "be-x-old",
+            "yue" => "zh-yue",
+            "nan" => "zh-min-nan",
+            "lzh" => "zh-classical",
+            a => a,
+        }
+        .replace('-', "_");
         match rest.trim_end_matches(".org") {
             "mediawiki" => "mediawikiwiki".into(),
             "wikimedia" if a.len() == 2 => format!("{a}wikimedia"),
             "wikipedia" | "wikimedia" => format!("{a}wiki"),
             r => format!("{a}{r}"),
         }
+    }
+    /// How links between languages call this wiki, such as nl, simple or zh-yue.
+    pub fn prefix(&self) -> String {
+        let h = self.real_host();
+        h.split('.').next().unwrap_or("nl").into()
     }
     /// Language of data that ends up in the wikitext.
     pub fn wikilanguage(&self) -> &str {

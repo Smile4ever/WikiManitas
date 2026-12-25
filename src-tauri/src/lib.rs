@@ -31,6 +31,7 @@ pub mod oauth;
 pub mod pageaction;
 pub mod quarry;
 pub mod wditem;
+pub mod wdlang;
 pub mod wdwrite;
 pub mod wiki;
 pub mod wikidata;

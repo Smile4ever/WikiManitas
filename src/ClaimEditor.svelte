@@ -1,15 +1,17 @@
 <script>
   import { call, shared, say } from './shared.svelte.js';
   import { language } from './i18n.js';
+  import { tabWiki } from './tabs.svelte.js';
   import ItemPicker from './ItemPicker.svelte';
   import SnakInput from './SnakInput.svelte';
   // One statement: `edit` is { claim, mark, main, rank, qualifiers, references }. It belongs to the tab, so it stays when you switch.
   let { id, edit = $bindable(), saved, close } = $props();
+  const wiki = tabWiki();
   let busy = $state(false);
   // What the search field for a property shows; it is empty again after a choice.
   let main = $state(null), extra = $state(null), at = $state(-1), more = $state(null);
   async function empty(p, input = '') {
-    const e = await call('wd_property', { p, language });
+    const e = await call('wd_property', { wiki, p, language });
     return e && { p, name: e.name, datatype: e.datatype, kind: 'value', input, label: '', language: '', unit: '', unit_name: '', julian: false, editable: true, keep: '', text: '' };
   }
   async function start(x) { edit.main = (await empty(x.id)) ?? null; main = null; }
@@ -25,7 +27,7 @@
   async function detail(x) { const s = await empty(x.id), n = at; more = null; at = -1; if (s) edit.references[n].push(s); }
   async function save() {
     busy = true;
-    const m = await call('wd_claim', { id, change: edit });
+    const m = await call('wd_claim', { wiki, id, change: edit });
     busy = false;
     if (!m) return;
     say(m);

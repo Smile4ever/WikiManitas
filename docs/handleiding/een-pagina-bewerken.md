@@ -115,7 +115,7 @@ Voor een infobox kies je "Alleen de bestandsnaam". Met "Bekijken op Commons" ope
 
 ## Wikidata in de editor
 
-De knop "Wikidata" toont wat er over het onderwerp bekend is, met datum en bron. Klik op een waarde om ze in te voegen, of op "Met voetnoot" om de bron mee te nemen. Op de standaardwiki kun je ook vergelijken met de infobox en verklaringen toevoegen. Zie [Wikidata](wikidata.md#vergelijken-met-de-infobox).
+De knop "Wikidata" toont wat er over het onderwerp bekend is, met datum en bron. Klik op een waarde om ze in te voegen, of op "Met voetnoot" om de bron mee te nemen. Je kunt ook vergelijken met de infobox en verklaringen toevoegen. Zie [Wikidata](wikidata.md#vergelijken-met-de-infobox).
 
 ## AI vragen
 
