@@ -1,5 +1,5 @@
 // Which link of the wikitext is at this position? Gives { url }, { title, other } or null.
-// other: a page on another wiki, such as [[:en:Ghent]]. file: the name of an image or other file.
+// other: a page on another wiki, such as [[:en:London]]. file: the name of an image or other file.
 const EXTERNAL = /\[(https?:\/\/[^\s[\]<>"]+)[^[\]\n]*\]|https?:\/\/[^\s[\]<>"{}|]+/gi;
 const PAGE = /\[\[([^[\]|{}<>\n]+)(?:\|[^[\]\n]*)?(?:\]\])?/g;
 

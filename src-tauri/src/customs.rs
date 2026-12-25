@@ -168,6 +168,28 @@ pub fn is_media(title: &str) -> bool {
 pub fn is_user(title: &str) -> bool {
     USERS.contains(&space(title).as_str())
 }
+/// A talk page. The names on the largest wikis; English works everywhere.
+pub fn is_talk(title: &str) -> bool {
+    const TALK: [&str; 15] = [
+        "talk",
+        "overleg",
+        "disku",
+        "discu",
+        "dyskusja",
+        "обсужд",
+        "обговор",
+        "ノート",
+        "トーク",
+        "会話",
+        "讨论",
+        "討論",
+        "نقاش",
+        "bicara",
+        "pembicaraan",
+    ];
+    let s = space(title);
+    TALK.iter().any(|x| s.contains(x))
+}
 pub fn is_template(title: &str) -> bool {
     TEMPLATES.contains(&space(title).as_str())
 }

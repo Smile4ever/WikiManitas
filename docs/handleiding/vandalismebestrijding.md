@@ -74,6 +74,7 @@ Eindigt de voorgestelde tekst met een onafgewerkte zin, maak die dan eerst af. N
 
 - **Eén wijziging:** klik op "AI-oordeel". De AI zegt "Vandalisme", "Goedbedoeld", "In orde" of "Onzeker", met uitleg.
 - **Meerdere tegelijk:** kies bij "AI vanaf risico (%)" vanaf welke score (standaard 50) en klik op de knop om de AI ze te laten bekijken. Op die knop staat hoeveel het er zijn.
+- **Je eigen vraag:** klik op "AI vragen". Er opent een gesprek over deze wijziging. De AI kan ook andere bewerkingen van de gebruiker en de overlegpagina's bekijken, en een bericht voorstellen. Zie [AI-chat](ai-gebruiken.md#ai-chat).
 
 Doet de AI een suggestie, dan zet "Uitwerken in de editor" ze om in concrete wijzigingen. Je kiest per wijziging of ze in de tekst komt. Er wordt niets gepubliceerd voor je zelf op "Publiceren" klikt.
 

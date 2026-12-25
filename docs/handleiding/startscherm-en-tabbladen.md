@@ -45,6 +45,8 @@ Er loopt altijd maar één lange klus tegelijk. Start je er een tweede, dan zegt
 
 Elk onderdeel opent in een tabblad. Met `+` of Ctrl+T open je een nieuw. Je tabbladen van de vorige keer staan er weer als je de app start.
 
+De titel van het venster toont de naam van het tabblad waarin je bezig bent, zoals "Coffee – WikiManitas". Die zie je ook in de taakbalk.
+
 Een stip op een tabblad betekent dat je daar iets wijzigde dat nog niet gepubliceerd is.
 
 - **Verplaatsen:** sleep het tabblad, of gebruik Ctrl+Shift+Page Up en Page Down.
@@ -74,7 +76,7 @@ Klik met de rechtermuisknop op een link in de tekst, in een verschil, in een mel
 - **"Pagina openen"** opent een wikipagina in een nieuw tabblad.
 - **"In mijn browser openen"** opent de link in je browser. Externe links openen altijd daar.
 - **"Link kopiëren"** zet het adres op het klembord.
-- Bij een bestandsnaam, zoals `Gent.jpg` in een infobox, kies je **"Afbeelding in mijn browser openen"** of **"Bestandsnaam kopiëren"**. Dat werkt ook als je de naam geselecteerd hebt.
+- Bij een bestandsnaam, zoals `London.jpg` in een infobox, kies je **"Afbeelding in mijn browser openen"** of **"Bestandsnaam kopiëren"**. Dat werkt ook als je de naam geselecteerd hebt.
 
 Heb je tekst geselecteerd of houd je Shift ingedrukt, dan krijg je het gewone menu met kopiëren en plakken.
 
@@ -104,7 +106,7 @@ Alleen wiki's van Wikimedia worden aanvaard. Het tabblad krijgt een merkje, en r
 
 | Werkt op elke wiki | Alleen op de standaardwiki |
 |---|---|
-| botwijzigingen, vandalismebestrijding, losse pagina's, sjabloonhulp, Wikidata-gegevens in de editor, IABot | nieuw artikel, vertalen, artikelen beoordelen, labels op Wikidata aanvullen, verouderde zinnen, zelf dode links herstellen, correcties voor Nederlandse tekst |
+| AI-chat, botwijzigingen, vandalismebestrijding, losse pagina's, sjabloonhulp, Wikidata-gegevens in de editor, IABot | nieuw artikel, vertalen, artikelen beoordelen, labels op Wikidata aanvullen, verouderde zinnen, zelf dode links herstellen, correcties voor Nederlandse tekst |
 
 Verder:
 

@@ -140,4 +140,41 @@ impl Wiki {
         let v: Value = r.json().await.unwrap_or_default();
         Ok(v["output"]["probabilities"]["true"].as_f64())
     }
+
+    /// The class that Wikimedia's model expects for a revision on the English Wikipedia. None if it cannot say.
+    pub async fn predicted_class(&self, rev: i64) -> Res<Option<String>> {
+        let test = if cfg!(debug_assertions) {
+            std::env::var("WIKIMANITAS_MODELS").ok()
+        } else {
+            None
+        };
+        let base = test.unwrap_or_else(|| {
+            "https://api.wikimedia.org/service/lw/inference/v1/models/".to_string()
+        });
+        let r = self
+            .http
+            .post(format!("{base}enwiki-articlequality:predict"))
+            .json(&serde_json::json!({ "rev_id": rev }))
+            .timeout(Duration::from_secs(20))
+            .send()
+            .await
+            .map_err(|_| {
+                "Wikimedia's model for classes does not answer. Try again later.".to_string()
+            })?;
+        match r.status().as_u16() {
+            200..=299 => {}
+            401 | 403 | 404 | 410 | 429 => {
+                return Err(
+                    "Wikimedia's model for classes does not answer. Try again later.".into(),
+                )
+            }
+            _ => return Ok(None),
+        }
+        let v: serde_json::Value = r.json().await.unwrap_or_default();
+        Ok(
+            v["enwiki"]["scores"][rev.to_string()]["articlequality"]["score"]["prediction"]
+                .as_str()
+                .map(String::from),
+        )
+    }
 }

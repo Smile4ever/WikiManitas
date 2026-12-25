@@ -38,6 +38,7 @@ You can import a text file with titles in the same way, from the list of tasks.
 | skip conditions | "Skip pages" |
 | edit summary | the edit summary, followed by `%%actions%%` |
 | list of pages | the list in step 1 |
+| settings of the Delinker plug-in | "Links to a site". The app names other plug-ins whose settings it leaves out |
 | module (C# or Visual Basic) | comes along, but stays **off** until you turn it on yourself |
 | external program | does **not** come along. Fill it in yourself under "Program" |
 
@@ -92,26 +93,28 @@ These functions of AWB are built in, for C#:
 - `Namespace`: `Determine`, `IsMainSpace`, `IsTalk`, `IsUserSpace`. They know the English and Dutch names.
 - `Parsers`: `GetTemplate`
 
-They were written again for this app, so in rare cases the result can differ from AWB. Always try a module with "Try out" first. If you do have AWB, the `// reference:` line makes the module use the real ones.
+They were written again for this app, so in rare cases the result can differ from AWB. Always try a module with "Try out" first. If you do have AWB, the `// reference:` line makes the module use the real ones. The app tells them which wiki the task is for, so names such as `[[Categorie:…]]` are recognised too.
 
 ## Plug-ins
 
-A plug-in is built into the window of AWB, so it can't run in another app. Use this instead:
+The app does not load plug-ins of AWB: they are made for its window. What they do is built in, also for plug-ins that no longer work in AWB itself.
 
 | Plug-in | Here |
 |---|---|
-| CFD, IFD | "Categories" and "Files" in "2. Edits" |
-| Delinker | [Link maintenance](link-maintenance.md), or a rule |
-| TheTemplator | the template steps in "2. Edits" |
-| CSVLoader | paste the titles, or open a text file |
-| NoLimits | not needed: lists have no limit for bots only |
+| CFD, IFD | "Categories" and "Files" in "2. Edits". You can paste lines from a discussion page, such as `* [[:Category:Old]] to [[:Category:New]]` |
+| Delinker | ["Links to a site"](choosing-edits.md#links-to-a-site). An emptied section disappears too |
+| TheTemplator | [template actions](choosing-edits.md#templates-and-files), with `%%param:name%%` for the value of another parameter |
+| CSVLoader | the source ["Table of your own (CSV)"](making-lists.md#a-table-of-your-own) |
+| NoLimits | not needed: a list can have a million pages |
 | Bing, Yahoo | the source "Google, Bing or DuckDuckGo" |
-| Fronds | import the list of rules |
-| Kingbotk | not available. It fills in the templates of WikiProjects on the English Wikipedia; a module or program of your own can do that |
+| Fronds | save the list of rules as a file and import it, or put the rules on a wiki page and use that as a "Spelling list" |
+| TypoScan | the source ["Pages with likely spelling mistakes"](making-lists.md#lists-and-edits). It searches the wiki itself, without the server that TypoScan needed |
+| Kingbotk | the template action "Add template if missing", which knows the banner shell of WikiProjects, with `%%class%%` for [the class of the article](choosing-edits.md#the-class-of-an-article) |
 
 ## What is missing?
 
-- AWB plug-ins themselves.
-- Fixes for templates that only the English Wikipedia has.
+- AWB plug-ins themselves: the app has its own version of what they do.
+- Fixes for templates that only the English Wikipedia has, and automatic tags.
+- Wikis outside Wikimedia.
 
-The full comparison is in [features.md](../features.md#compared-with-autowikibrowser).
+The full comparison: [WikiManitas and AutoWikiBrowser compared](compared-with-autowikibrowser.md).

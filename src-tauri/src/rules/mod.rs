@@ -8,6 +8,7 @@ pub mod skip;
 pub mod summary;
 #[cfg(test)]
 mod tests;
+pub mod unlink;
 use self::categories::{
     cat_link, cat_name, cat_re, categories, category_added, category_removed, CAT,
 };
@@ -77,6 +78,8 @@ pub struct Task {
     pub templates: Vec<templates::Action>,
     /// "Old.jpg > New.jpg" per line; nothing after > removes the file.
     pub files: Vec<String>,
+    /// Sites to take the links to away, with their footnotes; one per line.
+    pub unlink: Vec<String>,
     /// Wiki page with <Typo> rules.
     pub typo_page: String,
     /// Have links to disambiguation pages solved.
@@ -138,7 +141,7 @@ pub struct Task {
     pub host: String,
 }
 
-/// Fills in data per page, such as %%wikidata:P569%% or %%quarry:column%%. Edits without a value for this page are dropped.
+/// Fills in data per page, such as %%wikidata:P569%%, %%quarry:column%% or %%csv:column%%. Edits without a value for this page are dropped.
 pub fn fill_in(t: &Task, spot: &Regex, value: &dyn Fn(&regex::Captures) -> Option<String>) -> Task {
     let fill = |s: &str, adjust: &dyn Fn(String) -> String| -> Option<String> {
         let mut missed = false;
@@ -175,9 +178,21 @@ pub fn fill_in(t: &Task, spot: &Regex, value: &dyn Fn(&regex::Captures) -> Optio
     t.templates
         .retain_mut(|a| fill(&a.value, &plain).map(|w| a.value = w).is_some());
     rules(&mut t.rules, &fill);
-    t.category_added
-        .retain_mut(|c| fill(c, &plain).map(|w| *c = w).is_some());
-    for v in [&mut t.prepend, &mut t.append, &mut t.ai_instruction] {
+    for v in [
+        &mut t.category_added,
+        &mut t.category_removed,
+        &mut t.cat_replace,
+        &mut t.files,
+        &mut t.unlink,
+    ] {
+        v.retain_mut(|c| fill(c, &plain).map(|w| *c = w).is_some());
+    }
+    for v in [
+        &mut t.prepend,
+        &mut t.append,
+        &mut t.ai_instruction,
+        &mut t.summary,
+    ] {
         *v = fill(v, &plain).unwrap_or_default();
     }
     t
@@ -188,6 +203,7 @@ pub fn fill_in(t: &Task, spot: &Regex, value: &dyn Fn(&regex::Captures) -> Optio
 pub struct Spaces {
     cat: Regex,
     catname: String,
+    filename: String,
     file: Vec<String>,
 }
 
@@ -210,12 +226,21 @@ impl Spaces {
                 .filter(|c| !c.trim().is_empty())
                 .cloned()
                 .unwrap_or_else(|| "Category".into()),
+            filename: file
+                .iter()
+                .find(|c| !c.trim().is_empty())
+                .cloned()
+                .unwrap_or_else(|| "File".into()),
             file: file
                 .iter()
                 .chain(cat)
                 .map(|b| format!("{}:", b.trim().to_lowercase()))
                 .collect(),
         }
+    }
+    /// What this wiki calls categories and files.
+    pub fn names(&self) -> (&str, &str) {
+        (&self.catname, &self.filename)
     }
 }
 
@@ -297,6 +322,7 @@ impl Default for Task {
             ai_learn: true,
             templates: vec![],
             files: vec![],
+            unlink: vec![],
             typo_page: String::new(),
             dp: false,
             dp_ai: false,
@@ -508,20 +534,40 @@ fn template_actions(t: &Task, title: &Title, u: &mut Outcome) {
             ..a.clone()
         };
         let (t2, s, p, w) = (
-            templates::apply(&u.text, a),
-            templates::name_from(&a.template),
+            if a.action == "add" {
+                templates::add(&u.text, a, crate::customs::is_talk(title.0))
+            } else {
+                templates::apply(&u.text, a)
+            },
+            templates::name_from(a.template.split('|').next().unwrap_or("")),
             a.param.trim(),
             a.value.trim(),
         );
         let what = match a.action.as_str() {
             "rename" => format!("sjabloon {s} → {w}"),
             "remove" => format!("sjabloon {s} verwijderd"),
+            // The template can be there already, and only get more parameters.
+            "add" if templates::with_name(&u.text, &a.template).is_empty() => {
+                format!("sjabloon {s} toegevoegd")
+            }
+            "add" => format!("sjabloon {s} aangevuld"),
             "subst" => format!("sjabloon {s} gesubstitueerd"),
             "param_rename" => format!("{s}: {p} → {w}"),
             "param_dropped" => format!("{s}: {p} verwijderd"),
             _ => format!("{s}: {p} ingevuld"),
         };
         u.step(t2, what, "Template actions");
+    }
+}
+/// Links to sites that do not belong on the wiki.
+fn sites(t: &Task, u: &mut Outcome) {
+    if t.unlink.iter().any(|s| !s.trim().is_empty()) {
+        let (t2, found) = unlink::unlink(&u.text, &t.unlink);
+        u.step(
+            t2,
+            format!("links naar {} verwijderd", found.join(", ")),
+            "Links to a site",
+        );
     }
 }
 fn files(t: &Task, u: &mut Outcome) {
@@ -547,11 +593,21 @@ fn files(t: &Task, u: &mut Outcome) {
 }
 /// Replaces, removes and adds categories.
 fn edit_categories(t: &Task, title: &Title, u: &mut Outcome) {
+    let before = u.text.clone();
+    let mut dropped = t.category_removed.clone();
     for r in &t.cat_replace {
-        let Some((old, updated)) = r.split_once('>') else {
-            continue;
+        let (old, updated) = match (discussed(r), r.split_once('>')) {
+            (Some((old, Some(updated))), _) => (old, updated),
+            (Some((old, None)), None) => {
+                dropped.push(old);
+                continue;
+            }
+            (_, Some((old, updated))) => {
+                let plain = |s: &str| cat_name(&s.replace("[[:", "[["));
+                (plain(old), plain(updated))
+            }
+            (None, None) => continue,
         };
-        let (old, updated) = (cat_name(old), cat_name(updated));
         let now = categories(&u.text);
         if !now.contains(&old) || updated.is_empty() || old == updated {
             continue;
@@ -566,8 +622,7 @@ fn edit_categories(t: &Task, title: &Title, u: &mut Outcome) {
         };
         u.step(t2, format!("categorie {old} → {updated}"), "Categories");
     }
-    for c in t
-        .category_removed
+    for c in dropped
         .iter()
         .map(|c| cat_name(c))
         .filter(|c| !c.is_empty())
@@ -586,6 +641,25 @@ fn edit_categories(t: &Task, title: &Title, u: &mut Outcome) {
             u.step(t2, format!("categorie {c} toegevoegd"), "Categories");
         }
     }
+    // In a template, the category could be all there was in it.
+    lazy!(NOTHING, r"(?i)<includeonly>\s*</includeonly>");
+    if u.text != before && !NOTHING.is_match(&before) {
+        u.text = NOTHING.replace_all(&u.text, "").into_owned();
+    }
+}
+/// A line from a page where categories are discussed: "* [[:Category:Old]] to [[:Category:New]]", or only the old one to remove it.
+fn discussed(line: &str) -> Option<(String, Option<String>)> {
+    lazy!(
+        LINK,
+        r"\[\[\s*:\s*([^\[\]|:\n]+:[^\[\]|\n]+)(?:\|[^\[\]\n]*)?\]\]"
+    );
+    let names: Vec<String> = LINK
+        .captures_iter(line)
+        .filter(|c| cat_re().is_match(&format!("[[{}]]", &c[1])))
+        .map(|c| cat_name(&c[1]))
+        .collect();
+    let mut names = names.into_iter();
+    Some((names.next()?, names.next()))
 }
 /// Text at the beginning and at the end.
 fn fixed_text(t: &Task, title: &Title, u: &mut Outcome) {
@@ -622,6 +696,7 @@ pub fn apply(t: &Task, title: &str, text: &str, typos: &[Rule]) -> Outcome {
     replacing(t, &title, false, &mut u);
     spelling(typos, &title, &mut u);
     corrections(t, &title, &mut u);
+    sites(t, &mut u);
     template_actions(t, &title, &mut u);
     files(t, &mut u);
     edit_categories(t, &title, &mut u);

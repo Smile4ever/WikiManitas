@@ -22,7 +22,8 @@ This chapter also covers backups.
 
 **Against the AI**
 
-- The AI cannot publish, read files or start programs. Claude Code only gets web search and, where you can ask for an archive link, a tool of the app for that.
+- The AI cannot publish, read your files or start programs. In a conversation it can read public pages of Wikimedia wikis through the app, without your login. Otherwise Claude Code only gets web search and a tool of the app for archive links.
+- What the AI proposes in a conversation, such as a message, only happens when you click. You see the full text first.
 - An edit by the AI only counts if the old text occurs exactly once.
 
 **Against others**
@@ -49,7 +50,7 @@ The emergency stop does not apply to your edits by hand. You can turn it off und
 | bot passwords, permission through the browser, API key, archive.org keys | the keychain: Windows Credential Manager, Keychain on macOS, or the secret service of your Linux system |
 | your own pieces of text, recent reasons, sound, width of the column | the storage of the window. They are not in a backup |
 | what you export | your downloads folder |
-| the conversation with the AI in the editor | only in memory. Gone when you close the app |
+| the conversation with the AI in the editor and in AI chat | only in memory. Gone when you close the app |
 | the conversation for a new article | in the database, until you delete the article |
 
 The app's folder is called `org.itsafeature.WikiManitas`:
@@ -67,7 +68,7 @@ The app has no server of its own and collects no statistics. It talks to these s
 | Service | When | What |
 |---|---|---|
 | Wikipedia and other Wikimedia wikis | always | what you request and publish. Every request contains the name and version of the app and, if you have an account, your username. Wikimedia asks for this |
-| Wikidata, Wikimedia Commons, Citoid, Lift Wing | for Wikidata, images, footnotes and the risk score | your search, the address of the source, or the number of an edit |
+| Wikidata, Wikimedia Commons, Citoid, Lift Wing | for Wikidata, images, footnotes, the risk score and the class of an article | your search, the address of the source, or the number of an edit |
 | Quarry, IABot | when you open them | what you do there yourself |
 | Check Wikipedia, a web page as a source for a list | when you choose that source | the address you request |
 | websites used as sources | for dead links, reading sources, checking quotations | the app visits the page, as a browser would |
@@ -83,7 +84,8 @@ As with all internet traffic, every service sees your IP address.
 | Part | What is sent |
 |---|---|
 | AI instruction in a task | your instruction, the title and wikitext of the page, the problem from a problem list, and your latest rejections and changes with the reasons, if that is turned on |
-| Ask AI in the editor | your question, the text, the conversation so far, and the latest edits to the page with the usernames, times, summaries and changed lines |
+| AI chat | your question, the conversation so far, the name of your account, the wiki, and what the AI looks up there: pages, talk pages, usernames, contributions and logs. From Fighting vandalism also the page, the edit and the username |
+| Ask AI in the editor | your question, the text, the conversation so far, the latest edits to the page with the usernames, times, summaries and changed lines, and what the AI looks up on the wiki |
 | Vandalism | title, summary and the changed lines. Not the username, unless it is in the summary or the text |
 | New article | your text, the content of your sources and the conversation |
 | Translating | the section, without footnotes and templates |
@@ -91,6 +93,8 @@ As with all internet traffic, every service sees your IP address.
 | Outdated sentences | title, paragraph and sentence |
 
 With Claude Code this goes through the program on your computer, with the API directly. It ends up at Anthropic, or at OpenAI if you chose that, and their terms apply. The app asks OpenAI not to keep the conversation (`store: false`). Do not put private information in an instruction.
+
+If you chose "No AI", nothing is sent.
 
 ## What is public?
 

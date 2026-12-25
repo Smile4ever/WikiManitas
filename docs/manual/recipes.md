@@ -37,7 +37,7 @@ Are you already in the editor, and did you find the mistake there? Click "On oth
 ## 2. Renaming a category
 
 1. Source: "Category", with the old name. If you also want to change subcategories themselves, tick the "Categories" namespace too.
-2. Under "Categories and fixed text", in the field for replacing, enter: `Bridges at Ghent > Bridges in Ghent`.
+2. Under "Categories and fixed text", in the field for replacing, enter: `Bridges at London > Bridges in London`.
 3. Save, calculate and review. Sort keys are kept.
 4. The category page itself has to be renamed separately: open it with "Edit a single page" and use "Move, delete or protect".
 
@@ -64,7 +64,7 @@ If the new name already exists in the template, the app leaves that page alone, 
 
 ## 6. Finding articles in a category without a certain template
 
-1. Source: "Category", for example `Bridges in Ghent`. Click "Get".
+1. Source: "Category", for example `Bridges in London`. Click "Get".
 2. Then choose the source "Pages with a template", with `Infobox bridge`.
 3. Set "What to do with the results?" to "Remove from the list", and "At most" high enough for all pages with that template.
 4. Click "Get". The pages that are left do not have the template.

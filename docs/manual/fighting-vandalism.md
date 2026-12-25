@@ -74,6 +74,7 @@ If the suggested text ends in an unfinished sentence, finish it first. If the AI
 
 - **One change:** click "AI judgement". The AI says "Vandalism", "Good faith", "All right" or "Uncertain", and explains why.
 - **Several at once:** set the lowest score under "AI from risk (%)" (normally 50) and click the button that lets the AI look at them. The button shows how many there are.
+- **Your own question:** click "Ask AI". A conversation opens about this change. The AI can also look at the user's other edits and the talk pages, and propose a message. See [AI chat](using-ai.md#ai-chat).
 
 If the AI makes a suggestion, "Work out in the editor" turns it into actual edits. You choose for each edit whether it goes into the text. Nothing is published until you click "Publish".
 

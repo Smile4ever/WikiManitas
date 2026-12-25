@@ -1,7 +1,7 @@
 <script>
   import { invoke } from '@tauri-apps/api/core';
   import { tabs, NAMES, choose, closetab, open, short, tabWiki } from './tabs.svelte.js';
-  import { CHOICES } from './Start.svelte';
+  import { choices } from './Start.svelte';
   import { SECTIONS, view } from './Settings.svelte';
   import { itemIn } from './linkat.js';
   // Goes anywhere: open tabs, parts of the app, unfinished work, settings and pages of the wiki. `done` closes the list.
@@ -24,7 +24,7 @@
     invoke('translations').then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title || x.source, what: NAMES.translation, kind: 'translation', s: { id: x.id } }))]), () => {});
   }
   const places = [
-    ...CHOICES.map(([kind, name, what]) => ({ name, what, kind })),
+    ...choices().map(([kind, name, what]) => ({ name, what, kind })),
     ...SECTIONS.map(([section, name]) => ({ name, what: NAMES.settings, kind: 'settings', section })),
   ];
   // Pages of the wiki, while you type.

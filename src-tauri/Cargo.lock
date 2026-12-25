@@ -5286,6 +5286,7 @@ dependencies = [
  "keyring-core",
  "quick-xml 0.43.0",
  "regex",
+ "regex-syntax",
  "reqwest 0.12.28",
  "rquickjs",
  "rusqlite",

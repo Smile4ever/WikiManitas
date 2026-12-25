@@ -2,6 +2,7 @@
   import { tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick, untrack } from 'svelte';
   import { shared, say, call, loadInst, loadAccounts, checkUpdate } from './shared.svelte.js';
   import Workbench from './Workbench.svelte';
@@ -19,14 +20,23 @@
   import Item from './Item.svelte';
   import Translation from './Translation.svelte';
   import Log from './Log.svelte';
+  import Chat from './Chat.svelte';
+  import { looksAt } from './chats.svelte.js';
   import TabList from './TabList.svelte';
   import SinglePage from './SinglePage.svelte';
   import { fileIn, linkUnder } from './linkat.js';
   import { digit } from './shared.svelte.js';
   import { tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short, homeMoved } from './tabs.svelte.js';
   import { hostOf } from './wiki.js';
+  import { PHONE } from './phone.js';
 
   const tab = $derived(active());
+  // The window is called after the visible tab, so you also recognize it in the taskbar and with Alt+Tab.
+  const windowTitle = $derived(tab && shared.inst?.welcomed ? `${tab.name}${tab.wiki ? ` (${short(tab.wiki)})` : ''} – WikiManitas` : 'WikiManitas');
+  $effect(() => {
+    document.title = windowTitle;
+    if (!PHONE) getCurrentWindow().setTitle(windowTitle).catch((e) => console.error(e));
+  });
   // The database was damaged, or comes from a newer version.
   let trouble = $state(null);
   $effect(() => {
@@ -216,6 +226,7 @@
     }).catch((e) => say(e, true));
     const u = [
       listen('asked', openAsked),
+      listen('ai-looks', (e) => looksAt(e.payload)),
       listen('trouble', (e) => (trouble = e.payload)),
       listen('progress', (e) => (shared.progress = { ...e.payload, text: tm(e.payload.text) })),
       // Also arrives when the tab with vandalism is not active.
@@ -331,6 +342,7 @@
   {:else if tab.kind === 'translation'}<Translation {tab} />
   {:else if tab.kind === 'sentences'}<Sentences {tab} />
   {:else if tab.kind === 'log'}<Log />
+  {:else if tab.kind === 'chat'}<Chat {tab} />
   {:else}<Settings inst={shared.inst} {say} {stored} />{/if}
 {/key}{/if}
 </div>

@@ -57,7 +57,7 @@ async fn begin<'a>(
         other: settings.other.is_some(),
         w,
         ai,
-        typos: typo_rules(app, state, settings, &t.typo_page).await?,
+        typos: spelling_list(app, state, settings, &t.typo_page).await?,
         account: crate::preferences::account(settings),
         earlier: if t.ai_learn && !t.ai_instruction.trim().is_empty() {
             examples(state, id)?
@@ -67,12 +67,14 @@ async fn begin<'a>(
         conversation: vec![],
         so_far: None,
         history: None,
+        chat: None,
         choices: Default::default(),
         wikidata: Default::default(),
+        subjects: Default::default(),
     })
 }
 /// The spelling rules on this wiki page, from the database or else from the wiki.
-async fn typo_rules(
+pub(super) async fn spelling_list(
     app: &AppHandle,
     state: &AppState,
     settings: &Settings,
@@ -174,6 +176,10 @@ pub(super) async fn propose(
             report(app, "Fetching data from Wikidata".into(), 0, 0);
             round.wikidata =
                 crate::wikidata::items(&settings, &w, &titles, || state.stop.load(SeqCst)).await?;
+        }
+        if crate::classes::used(&t) {
+            report(app, "Reading the articles of these talk pages".into(), 0, 0);
+            round.subjects = crate::classes::subjects(&w, &titles).await?;
         }
         let ai = &round.ai;
         for (pid, title, problem, source_row) in row {

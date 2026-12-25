@@ -7,9 +7,8 @@ fn main() {
         return wikimanitas_lib::extensions::engine::serve();
     }
     if first == wikimanitas_lib::archive::ARGUMENT {
-        return wikimanitas_lib::archive::serve(
-            args.next().map(std::path::PathBuf::from).as_deref(),
-        );
+        let mut file = || args.next().map(std::path::PathBuf::from);
+        return wikimanitas_lib::aitools::serve(file().as_deref(), file().as_deref());
     }
     wikimanitas_lib::run()
 }

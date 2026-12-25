@@ -1,7 +1,7 @@
 <script>
   import { asis, tm } from './i18n.js';
   import { onMount, tick, untrack } from 'svelte';
-  import { shared, say, call, inField, letter } from './shared.svelte.js';
+  import { aiOn, shared, say, call, inField, letter } from './shared.svelte.js';
   import { open, tabs } from './tabs.svelte.js';
   import PageFinder from './PageFinder.svelte';
   import { invoke } from '@tauri-apps/api/core';
@@ -130,7 +130,7 @@
         {:else}
           <p class="row middle"><button class="main" disabled={opening || shared.busy} onclick={improve}>Improve</button>
             {#if row.fine}<span class="muted">All right</span><button onclick={() => (row.fine = false)}>Undo</button>{:else}<button onclick={fine}>All right</button>{/if}
-            <button disabled={shared.busy} onclick={questionAi}>Have the AI check it too</button>
+            {#if aiOn()}<button disabled={shared.busy} onclick={questionAi}>Have the AI check it too</button>{/if}
             <button disabled={shared.busy} onclick={again}>Check again</button>{#if !choosing}{@render deadLinks()}{/if}</p>
           <Points points={row.points} />
           {#if !row.points.length}<p class="block">No measurable points found. That does not mean the article is fine: the app does not check facts.</p>{/if}

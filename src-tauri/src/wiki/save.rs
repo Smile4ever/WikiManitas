@@ -360,12 +360,17 @@ impl Wiki {
 
     /// New heading on somebody's talk page.
     pub async fn talk(&self, user: &str, heading: &str, text: &str) -> Res<()> {
+        self.new_section(&format!("User talk:{user}"), heading, text)
+            .await
+    }
+    /// New heading at the end of a page.
+    pub async fn new_section(&self, title: &str, heading: &str, text: &str) -> Res<()> {
         let token = self.token("csrf").await?;
         let v = self
             .question(
                 &[
                     ("action", "edit"),
-                    ("title", &format!("User talk:{user}")),
+                    ("title", title),
                     ("section", "new"),
                     ("sectiontitle", heading),
                     ("text", text),

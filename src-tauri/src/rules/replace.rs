@@ -40,6 +40,11 @@ pub(super) fn apply_rule(
     Ok((out, n, first))
 }
 
+/// Whether this rule changes this word on its own, and not only its capitals: a search finds both.
+pub fn repairs(r: &Rule, word: &str) -> bool {
+    apply_rule(word, r, &Title(""), false).is_ok_and(|x| x.0.to_lowercase() != word.to_lowercase())
+}
+
 pub(super) fn conditions(text: &str, r: &Rule, t: &Title) -> Result<bool, String> {
     let contains = |p: &str| -> Result<bool, String> {
         pattern(p, r.regex, r.casesensitive, t)?

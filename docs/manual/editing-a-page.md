@@ -133,6 +133,8 @@ The summary only mentions what you applied.
 
 **Earlier edits.** You can also ask about what others changed, for example "Did the last user remove something we should have kept?". The AI gets the last 15 versions: who edited, when, and which lines went and came. With very large edits it does not see everything, and it then says so.
 
+**Other pages.** The AI can also read the talk page, other articles and guidelines, and propose a message or another page to edit. See [AI chat](using-ai.md#ai-chat).
+
 The conversation is kept when you switch tabs. It disappears when you close the app or click "New conversation".
 
 ## History

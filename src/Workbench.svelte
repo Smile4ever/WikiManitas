@@ -57,7 +57,7 @@
   const total = $derived(Object.values(tally).reduce((a, b) => a + b, 0));
   // Is there anything the task would do on a page?
   const edits = $derived(!!config && (config.rules.some((r) => r.find || r.sub.length) || config.templates.length > 0 || config.dead_links || config.dead_links_plain || config.dp || (config.module_on && !!config.module.trim())
-    || [config.fixes, config.category_added, config.category_removed, config.cat_replace, config.files].some((x) => x.some((y) => y.trim()))
+    || [config.fixes, config.category_added, config.category_removed, config.cat_replace, config.files, config.unlink].some((x) => x.some((y) => y.trim()))
     || [config.prepend, config.append, config.typo_page, config.ai_instruction, config.program].some((x) => x.trim())));
   let calculating = $state(false);
   // Pages are being saved without review.

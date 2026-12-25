@@ -33,6 +33,7 @@ The numbers are those on the start screen.
 
 - [Recipes: how do I...?](recipes.md)
 - [Coming from AutoWikiBrowser](coming-from-autowikibrowser.md)
+- [WikiManitas and AutoWikiBrowser compared](compared-with-autowikibrowser.md)
 - [Using AI](using-ai.md)
 - [Settings](settings.md)
 - [WikiManitas on Android](android.md)

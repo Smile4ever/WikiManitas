@@ -6,6 +6,7 @@
   import { call, runCommand, shared, say } from './shared.svelte.js';
   import Dump from './Dump.svelte';
   import Quarry from './Quarry.svelte';
+  import Table from './Table.svelte';
   import Fold from './Fold.svelte';
   import TitleInput from './TitleInput.svelte';
   import { tabWiki } from './tabs.svelte.js';
@@ -19,10 +20,10 @@
     ['title_search', 'Titles containing', 'Word in the title'], ['all', 'All pages', ''], ['all_redirects', 'All redirects', ''], ['protected', 'Protected pages', ''], ['disambiguation', 'Disambiguation pages', ''], ['without_langlinks', 'Pages without links to other languages', ''],
     ['property', 'Pages with a property', 'For example noindex'], ['here_redirects', 'Links to a page, also through redirects', 'Page title'], ['links_red', 'Red links on a page', 'Page title'], ['links_blue', 'Links on a page to existing pages', 'Page title'],
     ['page_categories', 'Categories of a page', 'Page title'], ['page_visible', 'Categories of a page, without hidden ones', 'Page title'], ['page_hidden', 'Hidden categories of a page', 'Page title'], ['page_files', 'Files on a page', 'Page title'], ['page_templates', 'Templates on a page', 'Page title'],
-    ['users', 'Users', ''], ['new_files', 'New files', ''], ['random_redirects', 'Random redirects', ''], ['checkwiki', 'Errors from Check Wikipedia', ''], ['web', 'Links on any web page', ''], ['websearch', 'Google, Bing or DuckDuckGo', ''], ['recent', 'Recent changes', ''], ['dump', 'Database dump', ''],
+    ['users', 'Users', ''], ['new_files', 'New files', ''], ['random_redirects', 'Random redirects', ''], ['checkwiki', 'Errors from Check Wikipedia', ''], ['web', 'Links on any web page', ''], ['websearch', 'Google, Bing or DuckDuckGo', ''], ['recent', 'Recent changes', ''], ['dump', 'Database dump', ''], ['table', 'Table of your own (CSV)', ''], ['typos', 'Pages with likely spelling mistakes', ''],
   ];
   const GROUPS = [['By subject or title', ['category', 'search', 'title_search', 'prefix', 'random', 'all', 'without_langlinks', 'disambiguation', 'property']], ['By links and use', ['template', 'whatlinkshere', 'here_redirects', 'redirects', 'fileusage', 'external_links']], ['What is on a page', ['links', 'links_red', 'links_blue', 'page_categories', 'page_visible', 'page_hidden', 'page_files', 'page_templates']],
-    ['Lists and edits', ['problemlist', 'special', 'watchlist', 'contributions', 'updated', 'recent', 'protected', 'all_redirects', 'random_redirects', 'new_files', 'users', 'checkwiki']], ['Queries and files', ['wikidata', 'quarry', 'dump', 'web', 'websearch']]];
+    ['Lists and edits', ['problemlist', 'special', 'watchlist', 'contributions', 'updated', 'recent', 'protected', 'all_redirects', 'random_redirects', 'new_files', 'users', 'checkwiki', 'typos']], ['Queries and files', ['wikidata', 'quarry', 'table', 'dump', 'web', 'websearch']]];
   const SPACES = [[0, 'Articles'], [1, 'Talk'], [2, 'Users'], [4, 'Wikipedia'], [6, 'Files'], [10, 'Templates'], [12, 'Help'], [14, 'Categories'], [100, 'Portals'], [828, 'Modules']];
   const SPECIAL = [['Lonelypages', 'Orphaned pages'], ['Uncategorizedpages', 'Pages without category'], ['Deadendpages', 'Pages without links'], ['DoubleRedirects', 'Double redirects'], ['BrokenRedirects', 'Broken redirects'], ['Shortpages', 'Short pages'], ['Ancientpages', 'Pages not edited for a long time'], ['Longpages', 'Long pages'], ['Fewestrevisions', 'Pages with few edits'], ['Withoutinterwiki', 'Pages without links to other languages'],
     ['Wantedcategories', 'Wanted categories'], ['Wantedtemplates', 'Wanted templates'], ['Wantedfiles', 'Wanted files'], ['Unusedcategories', 'Unused categories'], ['Unusedtemplates', 'Unused templates'], ['Unusedimages', 'Unused files'],
@@ -75,7 +76,7 @@
   const SEVERAL = ['category', 'template', 'whatlinkshere', 'links', 'redirects', 'fileusage', 'contributions', 'prefix', 'title_search', 'here_redirects', 'links_red', 'links_blue', 'page_categories', 'page_visible', 'page_hidden', 'page_files', 'page_templates'];
   async function one(cmd, t) { if ((await call(cmd, { id: t.id })) !== undefined) reload(); }
   async function talk(to) { if (await runCommand('list_talk', { id: task.id, talk: to })) reload(); }
-  const spaced = $derived(!['problemlist', 'wikidata', 'quarry', 'websearch'].includes(v.kind));
+  const spaced = $derived(!['problemlist', 'wikidata', 'quarry', 'table', 'websearch'].includes(v.kind));
   let engine = $state('duckduckgo'), words = $state('');
   async function takeResults() { if (await runCommand('websearch_take', { id: task.id })) reload(words.trim() || source[1]); }
   let which = $state('spaces');
@@ -109,6 +110,7 @@
         <p class="muted">Applies to pages you published in this task. You get a proposal that you still approve yourself.</p>
       {/if}
     {:else if v.kind === 'quarry'}<Quarry {task} {start} ready={() => reload(source[1])} />
+    {:else if v.kind === 'table'}{#key task.id}<Table {task} ready={(fine) => reload(fine && source[1])} />{/key}
     {:else if v.kind === 'dump'}<Dump task={task.id} spaces={spacesNow} {edits} {stored} ready={() => reload(source[1])} />
     {:else if v.kind === 'websearch'}
       <form onsubmit={(e) => { e.preventDefault(); runCommand('websearch_open', { id: task.id, engine, words }); }}>
@@ -126,15 +128,17 @@
       {#if v.kind === 'users'}<label>Name starts with (optional)<input bind:value={v.value} /></label>{/if}
       {#if v.kind === 'checkwiki'}<label>Number of the error<input inputmode="numeric" bind:value={v.value} placeholder="16" required /></label>
         <p class="muted">The numbers are on checkwiki.toolforge.org.</p>{/if}
+      {#if v.kind === 'typos'}<label>Wiki page with &lt;Typo&gt; rules<input bind:value={v.value} required /></label>
+        <p class="muted">The app searches the wiki for wrong words from this spelling list. It takes other words every time, so do it again for more pages.</p>{/if}
       {#if v.kind === 'web'}<label>Address<input type="url" bind:value={v.value} placeholder="https://" required /></label>
         <label>Pattern (regex, optional)<input class="mono" bind:value={pattern} spellcheck="false" /></label>
         <p class="muted">Without a pattern the app takes the links to this wiki. With a pattern it takes the first group, for example &lt;td&gt;(.*?)&lt;/td&gt;.</p>{/if}
       {#if SEVERAL.includes(v.kind)}<p class="muted">Several at once? Put | between them.</p>{/if}
       <div class="two">
-        <label>At most<input type="number" min="1" max="100000" bind:value={v.max} required /></label>
-        {#if v.kind === 'category'}<label>Subcategory levels<input type="number" min="0" max="10" bind:value={v.depth} required /></label>{/if}
+        <label>At most<input type="number" min="1" max="1000000" bind:value={v.max} required /></label>
+        {#if v.kind === 'category'}<label>Subcategory levels<input type="number" min="0" max="100" bind:value={v.depth} required /></label>{/if}
       </div>
-      {#if total}<label>What to do with the results?<select bind:value={v.mode}><option value="add">Add to the list</option><option value="keep">Keep only these in the list</option><option value="drop">Remove from the list</option></select></label>{/if}
+      {#if total && v.kind !== 'typos'}<label>What to do with the results?<select bind:value={v.mode}><option value="add">Add to the list</option><option value="keep">Keep only these in the list</option><option value="drop">Remove from the list</option></select></label>{/if}
       <p><button class="main" disabled={shared.busy}>Get</button></p>
     </form>{/if}
     <h2>Paste titles</h2>

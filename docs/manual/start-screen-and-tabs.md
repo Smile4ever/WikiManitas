@@ -47,6 +47,8 @@ Only one long job can run at a time. If you start a second one, the app says "A 
 
 Every part opens in a tab. Open a new one with `+` or Ctrl+T. Your tabs from last time are back when you start the app.
 
+The title of the window shows the name of the tab you are in, such as "Coffee – WikiManitas". You also see it in the taskbar.
+
 A dot on a tab means that you changed something there that is not published yet.
 
 - **Moving:** drag the tab, or use Ctrl+Shift+Page Up and Page Down.
@@ -76,7 +78,7 @@ Right-click a link in the text, in a difference, in a message or in a list:
 - **"Open page"** opens a wiki page in a new tab.
 - **"Open in my browser"** opens the link in your browser. External links always open there.
 - **"Copy link"** puts the address on the clipboard.
-- For a file name, such as `Gent.jpg` in an infobox, choose **"Open image in my browser"** or **"Copy file name"**. This also works when you have selected the name.
+- For a file name, such as `London.jpg` in an infobox, choose **"Open image in my browser"** or **"Copy file name"**. This also works when you have selected the name.
 
 If you have selected text or hold down Shift, you get the usual menu with copy and paste.
 
@@ -106,7 +108,7 @@ Only Wikimedia wikis are accepted. The tab gets a mark, and the top right corner
 
 | Works on every wiki | Only on the default wiki |
 |---|---|
-| bot edits, fighting vandalism, single pages, template help, Wikidata values in the editor, IABot | new article, translating, assessing articles, adding labels on Wikidata, outdated sentences, repairing dead links yourself, corrections for Dutch text |
+| AI chat, bot edits, fighting vandalism, single pages, template help, Wikidata values in the editor, IABot | new article, translating, assessing articles, adding labels on Wikidata, outdated sentences, repairing dead links yourself, corrections for Dutch text |
 
 Also:
 

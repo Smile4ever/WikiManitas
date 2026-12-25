@@ -11,6 +11,7 @@
 - [Problem list](#problem-list)
 - [Wikidata as a source](#wikidata-as-a-source)
 - [Quarry](#quarry)
+- [A table of your own](#a-table-of-your-own)
 - [Database dump](#database-dump)
 - [What can go wrong?](#what-can-go-wrong)
 
@@ -19,14 +20,14 @@
 1. Choose a "Source", for example "Category".
 2. Tick the "Namespaces". By default only articles are ticked. You can tick more, and "Also their talk pages" adds the talk pages.
 3. Fill in what the source asks for, such as the name of the category.
-4. Under "At most", choose how many pages you want. The default is 1000; the maximum is 100,000.
+4. Under "At most", choose how many pages you want. The default is 1000; the maximum is 1,000,000.
 5. Click "Get".
 
 The list appears on the right. Click "Choose edits" or "Continue to reviewing" to go on.
 
-Most sources accept **several names at once**, with `|` between them: `Bridges in Ghent|Bridges in Bruges`.
+Most sources accept **several names at once**, with `|` between them: `Bridges in London|Bridges in Paris`.
 
-For a category you also choose the "Subcategory levels", from 0 to 10. Start low: a few levels down you often end up in very different subjects.
+For a category you also choose the "Subcategory levels", from 0 to 100. Start low: a few levels down you often end up in very different subjects.
 
 ### What happens to the results?
 
@@ -91,6 +92,7 @@ If the source finds more than your maximum, such a comparison would be wrong. Th
 | "Protected pages", "All redirects" | you can start at a particular title |
 | "Random redirects", "Users" | |
 | "Errors from Check Wikipedia" | give the number of the error. The numbers are on checkwiki.toolforge.org |
+| "Pages with likely spelling mistakes" | give a wiki page with `<Typo>` rules. The app searches for wrong words from it, other ones each time. Choose the same "Spelling list" in step 2. Rules for a part of a word, without `\b` on both sides, cannot be searched for |
 
 ### "Queries and files"
 
@@ -98,6 +100,7 @@ If the source finds more than your maximum, such a comparison would be wrong. Th
 |---|---|
 | "Query on Wikidata" | [see below](#wikidata-as-a-source) |
 | "Query on Quarry" | [see below](#quarry) |
+| "Table of your own (CSV)" | [see below](#a-table-of-your-own) |
 | "Database dump" | [see below](#database-dump) |
 | "Links on any web page" | titles from any web page, for example the output of a tool. With a pattern you can extract something else: the first group in brackets is the title |
 | "Google, Bing or DuckDuckGo" | pages that a search engine finds on this wiki. Click "Open the search": the results open in a separate window. Then click "Add the pages from the window". For more results, go to the next page there and add again. Not on Android |
@@ -191,6 +194,18 @@ Good to know:
 - If the query is not filled in, use "Copy query" and paste it yourself.
 - The app refuses a result with more than 200,000 rows.
 - You can't tick off work as with a problem list.
+
+## A table of your own
+
+Do you have a spreadsheet with a page on each row, and data for that page behind it?
+
+1. Save the spreadsheet as CSV. The first line must have the names of the columns.
+2. Choose "Table of your own (CSV)" and click "Open a table". Commas, semicolons, tabs and `|` between the columns all work.
+3. Check the "Column with the page" and click "Get list".
+
+You see the other columns when you review. In your edits, `%%csv:column%%` gives the value for that page: in rules, template actions, categories, files, fixed text, the edit summary and the AI instruction. An edit without a value for a page is left out. In "Text at the start" and "Text at the end", one empty cell simply stays empty, so you can make whole new pages from a table.
+
+If a page has several rows, the first one counts.
 
 ## Database dump
 

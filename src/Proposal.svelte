@@ -1,0 +1,76 @@
+<script>
+  // Something the AI proposes next to its answer: a message, a page to edit or a list. Only your click does it.
+  import { call, say, shared } from './shared.svelte.js';
+  import { open } from './tabs.svelte.js';
+  import Note from './Note.svelte';
+  let { p = $bindable(), wiki } = $props();
+  let busy = $state(false);
+  const KIND = { message: 'New subject on a talk page', reply: 'Reply on a talk page', open_page: 'Page to edit', list: 'List for bot edits' };
+  const DONE = { posted: 'Posted', opened: 'Opened', refused: 'Not used' };
+  const talk = $derived(p.kind === 'message' || p.kind === 'reply');
+  async function post() {
+    busy = true;
+    const m = await call('talk_post', { wiki, page: p.page, heading: p.heading, text: p.text, reply: p.kind === 'reply' });
+    busy = false;
+    if (!m) return;
+    // In test mode nothing was placed, so you can still post it later.
+    if (!shared.inst?.testmode) p.state = 'posted';
+    say(m);
+  }
+  /** `ask`: the AI works out its proposal right away. */
+  async function openPage(ask) {
+    busy = true;
+    const id = await call('single_open', { wiki, title: p.page, fresh: false, create: false });
+    busy = false;
+    if (!id) return;
+    const points = p.instruction ? [{ kind: 'chat', ai: true, text: p.instruction, quote: '', instruction: p.instruction, help: '' }] : undefined;
+    p.state = 'opened';
+    open('page', { id, ...(points && { points }), ...(ask && points && { help: 'ai' }) }, p.page, wiki);
+  }
+  async function makeTask() {
+    busy = true;
+    const name = p.name || p.titles[0];
+    const id = await call('task_new', { wiki, name, config: null });
+    const r = id === undefined ? undefined : await call('list_paste', { id, text: p.titles.join('\n') });
+    busy = false;
+    if (!r) return;
+    p.state = 'opened';
+    open('workbench', { task: id, step: 'list' }, name, wiki);
+    say(r);
+  }
+</script>
+
+<li class:decided={p.state !== 'open'}>
+  <p class="row"><strong>{KIND[p.kind]}</strong>{#if p.page}<button type="button" class="link" dir="auto" onclick={() => call('open_wiki', { wiki, title: p.page, view: true })}>{p.page}</button>{/if}</p>
+  {#if p.why}<p class="muted" dir="auto">{p.why}</p>{/if}
+  {#if talk}
+    <label>Subject<input dir="auto" bind:value={p.heading} maxlength="200" readonly={p.kind === 'reply'} disabled={p.state !== 'open'} /></label>
+    <label>Message<textarea dir="auto" rows={Math.min(9, 2 + Math.ceil(p.text.length / 90))} bind:value={p.text} disabled={p.state !== 'open'}></textarea></label>
+  {:else if p.kind === 'open_page'}
+    {#if p.instruction}<label>What should change<textarea dir="auto" rows="2" bind:value={p.instruction} disabled={p.state !== 'open'}></textarea></label>{/if}
+  {:else}
+    <details><summary>{p.titles.length} pages</summary><p dir="auto">{p.titles.join(' · ')}</p></details>
+  {/if}
+  {#if p.notes.length}<ul class="block caution">{#each p.notes as n}<li><Note text={n} /></li>{/each}</ul>{/if}
+  <p class="row">
+    {#if p.state !== 'open'}<span class="muted">{DONE[p.state]}</span>{/if}
+    {#if talk}{#if p.state !== 'posted'}<button type="button" class:main={p.state === 'open'} disabled={busy || !p.heading.trim() || !p.text.trim()} onclick={post}>{shared.inst?.testmode ? 'Post on talk page (test)' : 'Post on talk page'}</button>{/if}
+    {:else if p.kind === 'open_page'}
+      <button type="button" disabled={busy} onclick={() => openPage(false)}>Open page</button>
+      {#if p.instruction.trim()}<button type="button" disabled={busy} onclick={() => openPage(true)}>Open and let the AI propose edits</button>{/if}
+    {:else}<button type="button" disabled={busy} onclick={makeTask}>Make a task with these pages</button>{/if}
+    {#if p.state === 'open'}<button type="button" disabled={busy} onclick={() => (p.state = 'refused')}>Do not use</button>{/if}
+  </p>
+</li>
+
+<style>
+  li { padding: 9px 11px; }
+  li > :global(* + *) { margin-top: 6px; }
+  li + :global(li) { border-top: 1px solid var(--edge); }
+  .row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+  .row button:not(.link) { padding: 2px 10px; font-size: 13px; }
+  .decided > :not(.row) { opacity: .6; }
+  label { display: block; font-size: 13px; }
+  details p { max-height: 130px; overflow-y: auto; }
+  .caution { padding: 6px 11px 6px 28px; font-size: 13px; }
+</style>

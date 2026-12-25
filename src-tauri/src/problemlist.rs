@@ -12,7 +12,7 @@ pub struct Point {
     pub in_table: bool,
 }
 
-const SPACES: [(i64, &str); 16] = [
+pub const SPACES: [(i64, &str); 16] = [
     (0, ""),
     (1, "Overleg"),
     (2, "Gebruiker"),

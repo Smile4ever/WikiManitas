@@ -15,8 +15,8 @@
 
 ## Terms
 
-- An **item** is a subject, with a number such as Q1296 (Ghent).
-- A **label** is the name in one language. A **description** is a short explanation, such as "stad in Oost-Vlaanderen" (city in East Flanders).
+- An **item** is a subject, with a number such as Q84 (London).
+- A **label** is the name in one language. A **description** is a short explanation, such as "capital of the United Kingdom".
 - A **statement** is a piece of data: a property (P569, date of birth) with a value.
 
 You can only write to Wikidata from your default wiki. It always happens one item at a time, after a click.
@@ -85,7 +85,7 @@ You can see and change everything about an item: the names in every language, th
 - Write a number without a separator for thousands: `265086` or `12.5`.
 - Write coordinates as `51.0536, 3.7253`.
 
-**Pages on wikis.** Here you link the page of each wiki, for example `dewiki` and "Gent".
+**Pages on wikis.** Here you link the page of each wiki, for example `dewiki` and "London".
 
 Every "Save" is an edit of its own, which you can revert from the [Log](log.md). In test mode nothing is saved, and what you typed stays.
 

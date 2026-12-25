@@ -118,9 +118,9 @@ Turn full Wikipedia addresses in the text into ordinary links
 Write ISBN so that it becomes a link: ISBN-13: 978… becomes ISBN 978…
 Bold and italics in wikitext instead of <b> and <i>
 Ordinary characters instead of codes: &eacute; becomes é
-Readable links: [[Gent_(stad)]] becomes [[Gent (stad)]]
+Readable links: [[Mercury_(planet)]] becomes [[Mercury (planet)]]
 Remove double words such as 'de de'
-Simplify links: [[Gent|Gent]] becomes [[Gent]]
+Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]
 Translate English namespaces (File, Image, Category)
 Even out spaces around headings
 Even out spaces in templates with one parameter per line
@@ -221,7 +221,7 @@ They get no bot flag. Most wikis only allow automatic edits by approved bot acco
 Saving automatically does not work with an AI instruction or disambiguation pages.
 Add a rule first.
 Saving automatically: {0}
-Repair links and tags: [[Gent||stad]], [[ Gent ]], empty links and templates, <strike>
+Repair links and tags: [[Mercury||planet]], [[ Mercury ]], empty links and templates, <strike>
 Remove links of a page to itself
 Title in bold in the first sentence
 Footnotes after the full stop or comma
@@ -609,3 +609,18 @@ Cannot read the file: {0}
 Extensions only work on a computer.
 This wiki asks for a captcha, and the app cannot show that. Make this edit in your browser.
 Wikipedia refused the edit: {0}
+AI is turned off. You can turn it on in Settings.
+Message posted on {0}.
+This is not a talk page.
+This talk page is a redirect. Post on the page it leads to.
+This page does not exist.
+This heading is no longer on the talk page.
+This heading is on the talk page more than once. Reply there yourself.
+A proposal of the AI was incomplete and was left out.
+This table has no rows. The first line must have the names of the columns, and every other line one page.
+This table has more than 200000 rows. Divide it over several files.
+Choose the column with the page.
+This spelling list has no words that the wiki can search for.
+The class {0} is an estimate by a model of Wikimedia. Check it.
+Reading the articles of these talk pages
+Wikimedia's model for classes does not answer. Try again later.

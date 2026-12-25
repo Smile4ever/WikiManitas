@@ -3,6 +3,8 @@ import { tm } from './i18n.js';
 // Shared state of the window: one running task, one status line.
 export const shared = $state({ busy: false, stopped: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {} });
 export function say(text, error = false) { shared.text = tm(String(text)); shared.error = error; }
+/** False when you chose to work without AI: then nothing that uses it is on the screen. The core refuses it too. */
+export const aiOn = () => shared.inst?.ai_route !== 'none';
 export async function loadInst() { shared.inst = await invoke('settings'); }
 /** Tries to log in, and remembers per account: 'ok', 'busy' or what went wrong. */
 export async function checkAccount(login) {

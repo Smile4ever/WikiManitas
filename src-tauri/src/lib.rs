@@ -37,7 +37,9 @@ pub mod wikidata;
 
 // AI
 pub mod ai;
+pub mod aitools;
 pub mod assistant;
+pub mod chat;
 pub mod claude_code;
 pub mod openai;
 pub mod risk;
@@ -54,9 +56,11 @@ pub mod problemlist;
 pub mod program;
 pub mod rules;
 pub mod sources;
+pub mod table;
 pub mod templatehelp;
 pub mod templates;
 pub mod tidy;
+pub mod typoscan;
 pub mod websearch;
 pub mod workbench;
 
@@ -64,6 +68,7 @@ pub mod workbench;
 pub mod article;
 pub mod assessment;
 pub mod check;
+pub mod classes;
 pub mod disambig;
 pub mod ideas;
 pub mod sentences;
@@ -201,6 +206,8 @@ pub fn run() {
             iabot::iabot_open,
             images::images_find,
             pageaction::page_action,
+            table::table_load,
+            table::table_look,
             quarry::quarry_look,
             quarry::quarry_run,
             quarry::quarry_sql,
@@ -222,6 +229,9 @@ pub fn run() {
             wikidata::wd_item,
             // AI
             assistant::claude_status,
+            chat::chat_ask,
+            chat::chat_stop,
+            chat::talk_post,
             risk::rule_risk,
             // Bot edits: tasks, rules and lists
             dumpsearch::choose_dump,

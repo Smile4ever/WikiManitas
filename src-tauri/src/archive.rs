@@ -3,8 +3,6 @@
 use crate::{links, source};
 use reqwest::header::HeaderValue;
 use serde_json::{json, Value};
-use std::io::{BufRead, Write};
-use std::path::Path;
 use std::time::{Duration, Instant};
 use url::{Host, Url};
 
@@ -232,64 +230,6 @@ fn captured(v: &Value, asked: &str) -> Result<Archived, String> {
     })
 }
 
-/// Answers Claude Code over MCP: one JSON message per line. Writes each address it gave in `log`, for the app.
-pub fn serve(log: Option<&Path>) {
-    let mut calls = 0;
-    for line in std::io::stdin().lock().lines() {
-        let Ok(line) = line else { break };
-        let Ok(v) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
-        // Without a number it is a notification.
-        if v["id"].is_null() {
-            continue;
-        }
-        let mut answer = json!({"jsonrpc": "2.0", "id": v["id"]});
-        match reply(&v, &mut calls, log) {
-            Ok(r) => answer["result"] = r,
-            Err(m) => answer["error"] = json!({"code": -32601, "message": m}),
-        }
-        let mut out = std::io::stdout().lock();
-        if writeln!(out, "{answer}").and_then(|_| out.flush()).is_err() {
-            break;
-        }
-    }
-}
-fn reply(v: &Value, calls: &mut usize, log: Option<&Path>) -> Result<Value, &'static str> {
-    match v["method"].as_str().unwrap_or("") {
-        "initialize" => Ok(
-            json!({"protocolVersion": v["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"), "capabilities": {"tools": {}}, "serverInfo": {"name": "wikimanitas", "version": env!("CARGO_PKG_VERSION")}}),
-        ),
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(
-            json!({"tools": [{"name": TOOL, "description": description(), "inputSchema": input_schema()}]}),
-        ),
-        "tools/call" if v["params"]["name"] == TOOL => {
-            *calls += 1;
-            let r = if *calls > MAX_CALLS {
-                Err(TOO_MANY.into())
-            } else {
-                tauri::async_runtime::block_on(find_or_save(
-                    v["params"]["arguments"]["url"].as_str().unwrap_or(""),
-                ))
-            };
-            if let (Ok(a), Some(p)) = (&r, log) {
-                let _ = std::fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(p)
-                    .and_then(|mut f| writeln!(f, "{}", a.url));
-            }
-            let (text, wrong) = match &r {
-                Ok(a) => (a.answer(), false),
-                Err(e) => (e.clone(), true),
-            };
-            Ok(json!({"content": [{"type": "text", "text": text}], "isError": wrong}))
-        }
-        _ => Err("Unknown method"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,14 +387,5 @@ mod tests {
             address(" https://a.be/x?q=https://web.archive.org/#top ", false).unwrap(),
             "https://a.be/x?q=https://web.archive.org/"
         );
-    }
-    #[test]
-    fn speaks_mcp() {
-        let mut n = 0;
-        let r = reply(&json!({"id": 1, "method": "tools/list"}), &mut n, None).unwrap();
-        assert_eq!(r["tools"][0]["name"], TOOL);
-        let r = reply(&json!({"id": 1, "method": "tools/call", "params": {"name": TOOL, "arguments": {"url": "http://localhost/"}}}), &mut n, None).unwrap();
-        assert_eq!((r["isError"].as_bool(), n), (Some(true), 1));
-        assert!(reply(&json!({"id": 1, "method": "resources/list"}), &mut n, None).is_err());
     }
 }

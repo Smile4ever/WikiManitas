@@ -76,7 +76,7 @@ pub struct Settings {
     pub max_tokens: u64,
     pub max_cost: f64,
     pub ai_learn: bool,
-    /// "claude_code", "api" (of Anthropic) or "openai"
+    /// "claude_code", "api" (of Anthropic), "openai", or "none": no AI at all
     pub ai_route: String,
     pub claude_path: String,
     /// Continue with the paid API when a limit is reached.

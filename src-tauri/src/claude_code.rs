@@ -1,12 +1,11 @@
 //! Optional link with an unmodified Claude Code CLI installed by the user.
 //! The app does not read, keep or change login data; logging in happens with `claude auth login`.
 use crate::ai::{Failure, Usage};
-use crate::archive;
+use crate::{aitools::Toolbox, archive};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::Mutex;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
@@ -149,7 +148,7 @@ fn read(stdout: &[u8], stderr: &[u8]) -> Result<(Value, Usage), Failure> {
     Ok((o, u))
 }
 
-/// File in which the tool for archive links writes the addresses it gave. Disappears by itself.
+/// File for or from the tools of the app. Disappears by itself.
 struct Log(PathBuf);
 impl Drop for Log {
     fn drop(&mut self) {
@@ -158,13 +157,13 @@ impl Drop for Log {
 }
 
 impl ClaudeCode {
-    /// With `archived` the AI also gets the tool for archive links; the addresses it was given are added to it.
+    /// With `own` the AI also gets those tools of the app.
     pub async fn question(
         &self,
         system: &str,
         text: &str,
         schema: &Value,
-        archived: Option<&Mutex<Vec<String>>>,
+        own: Option<&Toolbox>,
     ) -> Result<(Value, Usage), Failure> {
         let find = if self.searches > 0 { "WebSearch" } else { "" };
         let system = format!(
@@ -183,7 +182,7 @@ impl ClaudeCode {
             "--model",
             &self.model,
         ]);
-        // Web search, and the app's own tool if asked: no files, commands, own settings, hooks or MCP servers.
+        // Web search, and the app's own tools if asked: no files, commands, own settings, hooks or MCP servers.
         c.args([
             "--restricted",
             "--strict-mcp-config",
@@ -196,16 +195,28 @@ impl ClaudeCode {
         ]);
         let mut allowed = vec![find.to_string()];
         let mut log = None;
-        if archived.is_some() {
+        let mut config = None;
+        if let Some(own) = own {
             // Outside the folder of Claude Code itself.
             let l = Log(crate::program::temporary()?);
             let app = std::env::current_exe().map_err(|e| format!("Claude Code: {e}"))?;
-            let server = json!({"mcpServers": {"wikimanitas": {"type": "stdio", "command": app, "args": [archive::ARGUMENT, &l.0], "alwaysLoad": true}}});
+            let mut args = vec![archive::ARGUMENT.to_string(), l.0.display().to_string()];
+            if let Some(text) = own.config() {
+                let f = Log(crate::program::temporary()?);
+                std::fs::write(&f.0, text).map_err(|e| format!("Claude Code: {e}"))?;
+                args.push(f.0.display().to_string());
+                config = Some(f);
+            }
+            let server = json!({"mcpServers": {"wikimanitas": {"type": "stdio", "command": app, "args": args, "alwaysLoad": true}}});
             c.args(["--mcp-config", &server.to_string()]).env(
                 "MCP_TOOL_TIMEOUT",
                 (archive::PATIENCE.as_millis() + 120_000).to_string(),
             );
-            allowed.push(format!("mcp__wikimanitas__{}", archive::TOOL));
+            allowed.extend(
+                own.definitions()
+                    .iter()
+                    .map(|d| format!("mcp__wikimanitas__{}", d.0)),
+            );
             log = Some(l);
         }
         allowed.retain(|x| !x.is_empty());
@@ -220,24 +231,32 @@ impl ClaudeCode {
             // A failed write means the program already stopped; its output says why.
             let _ = i.write_all(text.as_bytes()).await;
         }
-        // Waiting for new captures takes time.
-        let (minutes, late) = if archived.is_some() {
+        // Reading and waiting for new captures takes time.
+        let (minutes, late) = if own.is_some() {
             (15, "Claude Code took longer than fifteen minutes")
         } else {
             (5, "Claude Code took longer than five minutes")
         };
-        let out = tokio::time::timeout(Duration::from_secs(minutes * 60), kind.wait_with_output())
-            .await
-            .map_err(|_| late.to_string())?
-            .map_err(|e| format!("Claude Code: {e}"))?;
-        if let (Some(found), Some(l)) = (archived, &log) {
-            found.lock().unwrap_or_else(|e| e.into_inner()).extend(
-                std::fs::read_to_string(&l.0)
-                    .unwrap_or_default()
-                    .lines()
-                    .map(String::from),
-            );
+        let mut lines = 0;
+        let mut look = || {
+            if let (Some(own), Some(l)) = (own, &log) {
+                lines = own.take_over(&std::fs::read_to_string(&l.0).unwrap_or_default(), lines);
+            }
+        };
+        let ready =
+            tokio::time::timeout(Duration::from_secs(minutes * 60), kind.wait_with_output());
+        tokio::pin!(ready);
+        // Meanwhile, tell what the AI is looking at.
+        let out = loop {
+            tokio::select! {
+                out = &mut ready => break out,
+                _ = tokio::time::sleep(Duration::from_millis(500)) => look(),
+            }
         }
+        .map_err(|_| late.to_string())?
+        .map_err(|e| format!("Claude Code: {e}"))?;
+        look();
+        drop(config);
         read(&out.stdout, &out.stderr)
     }
 }

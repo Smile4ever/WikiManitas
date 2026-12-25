@@ -1,4 +1,5 @@
 //! The AI routes together: picks Claude Code, the API of Anthropic or that of OpenAI, and keeps count of the usage.
+use crate::aitools::Toolbox;
 use crate::db::Settings;
 use crate::preferences::{secret, UILANGUAGE};
 use crate::state::AppState;
@@ -100,6 +101,9 @@ impl Assistant {
         None
     }
     pub(crate) fn new(i: &Settings, workdir: &std::path::Path) -> Res<Self> {
+        if i.ai_route == "none" {
+            return Err("AI is turned off. You can turn it on in Settings.".into());
+        }
         let via_openai = i.ai_route == "openai";
         let via_claude = i.ai_route == "claude_code" && !cfg!(mobile);
         let via_api = !via_openai && (!via_claude || i.fallback_api);
@@ -158,22 +162,22 @@ impl Assistant {
     ) -> Res<(serde_json::Value, &'static str)> {
         self.ask(system, text, schema, None).await
     }
-    /// Like question, but the AI can also look up and make archive links. Those it was given are added to `archived`.
-    pub(crate) async fn question_archive(
+    /// Like question, but the AI can also use these tools of the app.
+    pub(crate) async fn question_with(
         &self,
         system: &str,
         text: &str,
         schema: &serde_json::Value,
-        archived: &Mutex<Vec<String>>,
+        own: &Toolbox,
     ) -> Res<serde_json::Value> {
-        Ok(self.ask(system, text, schema, Some(archived)).await?.0)
+        Ok(self.ask(system, text, schema, Some(own)).await?.0)
     }
     pub(crate) async fn ask(
         &self,
         system: &str,
         text: &str,
         schema: &serde_json::Value,
-        archived: Option<&Mutex<Vec<String>>>,
+        own: Option<&Toolbox>,
     ) -> Res<(serde_json::Value, &'static str)> {
         let system = &format!(
             "{system}{}",
@@ -183,7 +187,7 @@ impl Assistant {
             )
         );
         if let (Some(c), false) = (&self.claude, self.quota.load(SeqCst)) {
-            match c.question(system, text, schema, archived).await {
+            match c.question(system, text, schema, own).await {
                 Ok((o, t)) => {
                     self.tally("Claude Code", t);
                     return Ok((o, "Claude Code"));
@@ -192,21 +196,40 @@ impl Assistant {
                 Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => return Err(m),
             }
         }
-        let mut t = ai::Usage::default();
+        // Also counted when the user stops halfway.
+        let route = if self.openai.is_some() {
+            "OpenAI API"
+        } else {
+            "Anthropic API"
+        };
+        let mut t = Counting {
+            assistant: self,
+            route,
+            used: ai::Usage::default(),
+        };
         if let Some(service) = &self.openai {
-            let answer = service.question(system, text, schema, &mut t, archived);
-            let answer = answer.await;
-            self.tally("OpenAI API", t);
-            return Ok((answer?, "OpenAI API"));
+            let answer = service.question(system, text, schema, &mut t.used, own);
+            return Ok((answer.await?, route));
         }
         let o = self
             .api
             .as_ref()
             .ok_or("No AI route set up")?
-            .question(system, text, schema, &mut t, archived)
+            .question(system, text, schema, &mut t.used, own)
             .await;
-        self.tally("Anthropic API", t);
-        Ok((o?, "Anthropic API"))
+        Ok((o?, route))
+    }
+}
+
+/// What one question uses. It goes to the count when this disappears.
+struct Counting<'a> {
+    assistant: &'a Assistant,
+    route: &'static str,
+    used: ai::Usage,
+}
+impl Drop for Counting<'_> {
+    fn drop(&mut self) {
+        self.assistant.tally(self.route, self.used);
     }
 }
 

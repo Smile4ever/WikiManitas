@@ -1,6 +1,6 @@
 <script>
   import { onMount, tick, untrack } from 'svelte';
-  import { shared, say, call } from './shared.svelte.js';
+  import { aiOn, shared, say, call } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
   import { language } from './i18n.js';
   import Confirm from './Confirm.svelte';
@@ -90,7 +90,7 @@
       <PageFinder bind:text={tab.s.text} />
       {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}><option value={null}>Choose a task</option>{#each tasks as t}<option value={t.id}>{`${t.name} (${t.counts.waiting})`}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
       <p class="row"><button class="main" disabled={shared.busy || !s.text.trim()} onclick={audit}>Check on Wikidata</button>
-        <button disabled={shared.busy || !without.length} onclick={ai}>AI description for {without.length}</button></p>
+        {#if aiOn()}<button disabled={shared.busy || !without.length} onclick={ai}>AI description for {without.length}</button>{/if}</p>
     </div>
   </div>
   {#if s.rows.length}

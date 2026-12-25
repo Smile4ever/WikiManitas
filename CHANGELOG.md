@@ -5,7 +5,30 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ## 0.16.1 (not released yet)
 
+### Added
+
+- The title of the window shows the tab you are working in, such as "Coffee – WikiManitas". You also see it in the taskbar.
+- AI chat: a tab where you ask the AI about articles, talk pages, users, changes and guidelines. It looks things up on the wiki itself, and you see what it looked at.
+- In AI chat and with "Ask AI" in the editor, the AI can propose a message or a reply on a talk page, a page to edit, or a list for a task. You can change the text, and nothing happens until you click.
+- "Ask AI" in Fighting vandalism starts a conversation about that change.
+- "Stop" ends a question to the AI that takes too long.
+- "No AI" in the settings hides everything that uses AI. Nothing is sent to an AI service then.
+- What plug-ins of AutoWikiBrowser do is now built in, also for plug-ins that no longer work there:
+  - "Links to a site" removes links to a site, with the footnotes, list items and sections that are only about them (Delinker). Its settings come along with an AWB settings file.
+  - "Table of your own (CSV)" as a source, with the other columns in your edits through `%%csv:column%%` (CSVLoader).
+  - "Pages with likely spelling mistakes" as a source: searches the wiki for words from a spelling list (TypoScan).
+  - The template action "Add template if missing", which also knows the banner shell on talk pages (Kingbotk).
+  - `%%class%%` in a template action on a talk page gives the class of the article, if that is certain. `%%class:estimate%%` also uses an estimate by Wikimedia on the English Wikipedia, which you check yourself.
+  - `%%param:name%%` in a template action gives the value of another parameter, and a template can have several names (TheTemplator).
+  - Replacing categories accepts lines pasted from a discussion page (CFD), and rule files of Fronds can be imported.
+  - Lists can have up to a million pages, and categories up to 100 levels (NoLimits).
+- The manual compares WikiManitas and AutoWikiBrowser in tables.
+- Data from Quarry also works when removing or replacing categories, for files and in the edit summary.
+
 ### Fixed
+
+- Modules with `// reference: …\WikiFunctions.dll` work again. AutoWikiBrowser is a 32-bit program, and the app used 64 bits.
+- Those modules also know the names of namespaces on the wiki of the task, such as `[[Categorie:…]]`.
 
 Found by running every correction and check on 500 real articles, and by reading the code again:
 
@@ -19,7 +42,7 @@ Found by running every correction and check on 500 real articles, and by reading
 - A `|` in a comment or in `<nowiki>` no longer counts as a new parameter of a template.
 - Edit summaries on other wikis no longer contain Dutch words when a rule removes or adds text.
 - Replacing `<references />` no longer warns that a footnote disappeared.
-- Pasted addresses such as `…/wiki/Gent?action=edit` and `index.php?title=Gent` give the title of the page. "gent" and "Gent" in one list both work, and so does "categorie:" in lower case.
+- Pasted addresses such as `…/wiki/London?action=edit` and `index.php?title=London` give the title of the page. "london" and "London" in one list both work, and so does "categorie:" in lower case.
 - Pages with `{{bots|allow=none}}` or `{{In use|…}}` are left alone, and redirects are recognized in 30 more languages.
 - The edit summary for ticking off pages on a problem list is proper Dutch again ("1 afgehandelde pagina doorgestreept").
 - English messages say "1 page" instead of "1 pages".
@@ -32,6 +55,7 @@ Found by running every correction and check on 500 real articles, and by reading
 - An edit of the AI without a reason no longer puts "AI-wijziging" in the edit summary.
 - Publishing a translation right after typing includes the last words you typed.
 - Warnings about an outdated sentence, and why a rule would skip a page, appear in the language of the app.
+- Fighting vandalism: the summary is no longer Dutch when your default wiki is in another language.
 - Undoing or restoring an old version says so when that version cannot be fetched.
 - The template form offers the flag and the building year from Wikidata again for `vlag` and `gebouwd`.
 - Sources in an old character set are read correctly, so a quote with accents or curly quotes is found. Pages that are one big form, such as many government sites, are no longer empty for the AI.
@@ -55,11 +79,11 @@ Found by running every correction and check on 500 real articles, and by reading
 - Translating turns dates such as "Sept. 5, 2010" and "5 de mayo de 2010" in citation templates into 2010-09-05 and 2010-05-05 too.
 - A new Wikidata item for a title with brackets in the middle gets the whole title as its label.
 - Adding an archive link replaces an empty `archiefurl` or a `dodeurl=nee` that is there already, instead of adding a second one.
-- The sort key `%%key%%` of "Lodewijk XIV" is no longer "XIV, Lodewijk".
+- The sort key `%%key%%` of "Louis XIV" is no longer "XIV, Louis".
 - A date before our era in an infobox, such as "753 v.Chr.", is no longer offered to Wikidata as the year 753.
 - Wikidata: an identifier such as 12 no longer counts as the same as 1234, and names with a | in them stay whole.
 - A new article that already has a list of footnotes does not get a second one.
-- Wiktionary: "gent" and "Gent" are different pages when you check a text, open a link, make a page or use Quarry.
+- Wiktionary: "polish" and "Polish" are different pages when you check a text, open a link, make a page or use Quarry.
 - "Check text" looks again at pages that did not exist earlier.
 - Filling in a template: a value with an = in a parameter without a name is no longer taken for a name, the parameters after it keep their place, and a template of the same name inside it stays as it is.
 - Filling in a template puts it in the right place when you typed elsewhere in the text in the meantime.
@@ -89,7 +113,7 @@ Found by running every correction and check on 500 real articles, and by reading
   - The message after a revert also starts in Spanish, Italian or Portuguese, and "Already marked with a dead link" also works in Spanish, Portuguese and Russian.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
-- Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.
+- Showing more images, and assessing "london" and "London" at once, no longer lists the same one twice.
 - A new article about "Boom (plant)" starts with '''Boom''', and a category is added even if another one starts with the same word.
 
 ## 0.16.0 (2026-12-24)

@@ -50,10 +50,10 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 - "Repair double brackets around external links"
 - "Repair web addresses such as http//a.org and http://http://a.org"
 - "Turn full Wikipedia addresses in the text into ordinary links" ¹
-- "Readable links: [[Gent_(stad)]] becomes [[Gent (stad)]]" (cosmetic)
-- "Simplify links: [[Gent|Gent]] becomes [[Gent]]" (cosmetic)
+- "Readable links: [[Mercury_(planet)]] becomes [[Mercury (planet)]]" (cosmetic)
+- "Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]" (cosmetic)
 - "Remove links of a page to itself"
-- "Repair links and tags: [[Gent||stad]], [[ Gent ]], empty links and templates, \<strike>"
+- "Repair links and tags: [[Mercury||planet]], [[ Mercury ]], empty links and templates, \<strike>"
 - "External links as a list"
 
 **Footnotes and sources**
@@ -134,6 +134,7 @@ Click "Add template action" and choose an action:
 
 | Action | Result |
 |---|---|
+| "Add template if missing" | puts it at the top. Write the parameters as `class=stub\|importance=low`. On a talk page it goes below the other templates, or in the banner shell of WikiProjects. If the template is there already, only missing or empty parameters are filled in |
 | "Fill in parameter if empty" | existing values stay |
 | "Always set parameter" | overwrites what was there |
 | "Rename parameter" | the value stays. If the new name already exists, nothing happens |
@@ -142,26 +143,56 @@ Click "Add template action" and choose an action:
 | "Remove template" | with everything in it |
 | "Substitute template" | puts `subst:` in front of it |
 
+**Other names:** if a template is known by several names, write them with `|` between them: `WikiProject Food|WP Food`. The action then works on all of them.
+
+**A value from the same template:** `%%param:year%%` gives the value of the parameter `year`. With a pattern behind it you get a part: `%%param:date:(\d{4})%%` takes the year from a date. If there is nothing to fill in, that template is left alone.
+
+### The class of an article
+
+On the English Wikipedia, the talk page says how good an article is: its class, such as Stub or B. With `class=%%class%%` in a template action on talk pages, the app fills it in. It looks at this, in this order:
+
+1. If the banner shell already has a class, the parameter is left out. The other templates inherit that class.
+2. If other templates on the talk page have a class and agree, that one is used. If they do not agree, the parameter is left out.
+3. A disambiguation page becomes "Disambig", an article called "List of…" becomes "List", and an article with a stub template and at most 500 words becomes "Stub".
+
+Otherwise the class is not certain, and "Add template if missing" adds the template without it. The other template actions then do nothing. Redirects never get a class.
+
+**An estimate:** `%%class:estimate%%` does the same, and otherwise asks a model of Wikimedia. That works only on the English Wikipedia, and gives Stub, Start, C or B: people decide about higher classes. The model looks at things such as length, headings and footnotes, not at whether the text is right. So every estimate comes with a warning, and "Save automatically" leaves those pages for you.
+
+### Reading templates, and files
+
 The app reads templates by their brackets, so templates inside templates are handled correctly too. That is safer than a regular expression.
 
 **Files:** write `Old.jpg > New.jpg`, one per line. This works in images, galleries and template parameters. Leave the part after `>` empty to remove the file. Write `<!--` there to put it in a comment.
+
+## Links to a site
+
+Under "Remove links to these sites", write one site per line, such as `example.org`. That covers its subdomains too. With `example.org/shop` only that part of the site counts.
+
+- A footnote that only has such a link disappears, with the places where it is used again. A footnote with another source as well stays, without the link.
+- A list item or citation template that is only about the link disappears.
+- In running text, the words of the link stay.
+- A heading below which nothing is left disappears.
+- Comments and `<nowiki>` are left alone.
+
+To find the pages, use the source "External link" with `*.example.org`. Look closely while reviewing: a sentence may now need another source.
 
 ## Categories and fixed text
 
 - **"Add, one per line"**: the sort key comes after `|`, for example `Writers|%%key%%`.
 - **"Remove, one per line"**.
-- **Replace:** `Old > New` on each line.
+- **Replace:** `Old > New` on each line. You can also paste lines from a page where categories are discussed: `* [[:Category:Old]] to [[:Category:New]]`. With only one category in the line, it is removed.
 - **"Text at the start"** and **"Text at the end"**: added to every page. With "Put the text at the end before the categories" it goes in the right place in an article.
 
 ## Keywords
 
 The app replaces keywords by a value for each page. They work in rules, categories, template values and fixed text.
 
-| Keyword | Becomes | On `Talk:Ghent/Archive` |
+| Keyword | Becomes | On `Talk:London/Archive` |
 |---|---|---|
-| `%%title%%`, `%%titel%%`, `%%fullpagename%%` | the full title | Talk:Ghent/Archive |
-| `%%pagename%%` | without the namespace | Ghent/Archive |
-| `%%basepagename%%` | without the last part | Ghent |
+| `%%title%%`, `%%titel%%`, `%%fullpagename%%` | the full title | Talk:London/Archive |
+| `%%pagename%%` | without the namespace | London/Archive |
+| `%%basepagename%%` | without the last part | London |
 | `%%subpagename%%` | only the last part | Archive |
 | `%%namespace%%` | the namespace | Talk |
 | `%%key%%` | sort key, such as "Einstein, Albert" | |
@@ -170,6 +201,9 @@ The app replaces keywords by a value for each page. They work in rules, categori
 | `%%wikidata:P569%%` | value from Wikidata, with a link | |
 | `%%wikidata:P569:text%%` | value from Wikidata, without a link | |
 | `%%quarry:column%%` | value from a [Quarry](making-lists.md#quarry) result | |
+| `%%csv:column%%` | value from [a table of your own](making-lists.md#a-table-of-your-own) | |
+| `%%class%%`, `%%class:estimate%%` | on talk pages: [the class of the article](#the-class-of-an-article) | |
+| `%%param:name%%` | only in template actions: another parameter of the same template | |
 
 If Wikidata has several values, the most recent one counts, or the one that has not ended. If Wikidata has nothing or the app cannot choose, the action is left out for that page.
 

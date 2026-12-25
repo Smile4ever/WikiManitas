@@ -35,7 +35,7 @@ Zit je al in de editor en vond je daar de fout? Klik in de zoekbalk op "Ook op a
 ## 2. Een categorie hernoemen
 
 1. Bron: "Categorie", met de oude naam. Wil je ook ondercategorieën zelf aanpassen, vink dan de naamruimte "Categorieën" aan.
-2. Vul onder "Categorieën en vaste tekst" bij het vervangen in: `Bruggen te Gent > Bruggen in Gent`.
+2. Vul onder "Categorieën en vaste tekst" bij het vervangen in: `Bridges at London > Bridges in London`.
 3. Sla op, bereken en beoordeel. Sorteersleutels blijven staan.
 4. De categoriepagina zelf hernoem je apart: open ze met "Eén pagina bewerken" en gebruik "Hernoemen, verwijderen of beveiligen".
 
@@ -62,7 +62,7 @@ Bestaat de nieuwe naam al in het sjabloon, dan laat de app die pagina met rust, 
 
 ## 6. Artikelen in een categorie vinden zonder een bepaald sjabloon
 
-1. Bron: "Categorie", bijvoorbeeld `Bruggen in Gent`. Klik op "Ophalen".
+1. Bron: "Categorie", bijvoorbeeld `Bridges in London`. Klik op "Ophalen".
 2. Kies daarna de bron "Pagina's met een sjabloon", met `Infobox brug`.
 3. Zet "Wat met de resultaten?" op "Van de lijst halen", en "Hoogstens" hoog genoeg voor alle pagina's met dat sjabloon.
 4. Klik op "Ophalen". Wat overblijft, heeft het sjabloon niet.

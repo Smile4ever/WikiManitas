@@ -55,7 +55,7 @@ You work in tasks: a list of pages with the edits you want to make to them. *Bot
 
 Everything you published is in the *Log*, with a button to revert it.
 
-**Coming from AutoWikiBrowser?** Import your settings file or your list of typo rules. Rules, advanced rules, categories, files, skips, the summary and the list of pages are taken over. Modules in C# or Visual Basic run too, once you have read them and turned them on. Plug-ins do not. [Compare the two](docs/features.md#compared-with-autowikibrowser).
+**Coming from AutoWikiBrowser?** Import your settings file or your list of typo rules. Rules, advanced rules, categories, files, skips, the summary and the list of pages are taken over. Modules in C# or Visual Basic run too, once you have read them and turned them on. Plug-ins are not loaded, but the app has its own version of what they do. [Compare the two](docs/manual/compared-with-autowikibrowser.md).
 
 ### Fighting vandalism
 

@@ -6,6 +6,7 @@ use super::list::titles_from;
 use super::page::fetch;
 use super::typos::typokey;
 use super::{fitting, settings_for_task, task};
+use crate::aitools::Toolbox;
 use crate::db::db_error;
 use crate::disambig::{self, Choice, Dplink};
 use crate::rules::{self, Rule, Task};
@@ -41,9 +42,13 @@ pub(super) struct Round<'a> {
     pub(super) so_far: Option<(String, String)>,
     /// The latest edits to the page on the wiki, in the editor.
     pub(super) history: Option<Value>,
+    /// In the editor: what the AI may read, and what it proposes next to its edits.
+    pub(super) chat: Option<crate::chat::Asked>,
     pub(super) choices: tokio::sync::Mutex<HashMap<String, Vec<Choice>>>,
     /// Items of the pages in this batch, if the task uses data from Wikidata.
     pub(super) wikidata: HashMap<String, crate::wikidata::Item>,
+    /// The articles of the talk pages in this batch, if the task uses their class.
+    pub(super) subjects: HashMap<String, crate::classes::Subject>,
 }
 
 pub(super) fn too_recent(t: &Task, p: &Page, account: &str) -> bool {
@@ -69,7 +74,8 @@ pub(super) async fn along_program(
                 crate::program::run(&t.host, &t.program, &t.program_args, title, &now).await?
             }
             true if t.module_on && !t.module.trim().is_empty() => {
-                crate::program::run_module(&t.module, title, &now).await?
+                let wiki = crate::program::wiki_for_module(&t.host, t.spaces.as_ref());
+                crate::program::run_module(&t.module, title, &now, &wiki).await?
             }
             _ => continue,
         };
@@ -143,16 +149,26 @@ async fn ask_ai(
     if let Some(h) = &r.history {
         question["page_history"] = h.clone();
     }
-    let archived = std::sync::Mutex::new(vec![]);
+    let only = Toolbox::archives();
+    let tools = r.chat.as_ref().map_or(&only, |c| &c.tools);
+    let (mut system, mut schema) = (AI_SYSTEM.to_string(), ai_schema());
+    if r.chat.is_some() {
+        system = format!(
+            "{system}\n\n{}\n\n{}",
+            crate::aitools::RULES,
+            crate::chat::PROPOSALS
+        );
+        schema["properties"]["proposals"] = crate::chat::proposal_schema();
+    }
     let v = ai
-        .question_archive(
-            AI_SYSTEM,
+        .question_with(
+            &system,
             &format!("Carry out the instruction on this page:\n{question:#}"),
-            &ai_schema(),
-            &archived,
+            &schema,
+            tools,
         )
         .await?;
-    let mut archives = archived.into_inner().unwrap_or_else(|e| e.into_inner());
+    let mut archives = tools.given();
     // Earlier edits were checked when they were made; what the AI said itself does not count.
     let earlier = r
         .conversation
@@ -182,6 +198,10 @@ async fn ask_ai(
     u.notes.extend(missing);
     let mut ai_edits = process_ai(u, &kept, &archives);
     check_quotes(u, &mut ai_edits, &kept, local).await;
+    if let Some(c) = &r.chat {
+        let given = format!("{} {}", t.ai_instruction, u.text);
+        u.notes.extend(c.keep(&v["proposals"], &archives, &given));
+    }
     let words = ai_summary(&v, ai_edits.len(), &u.actions[before_ai..]);
     Ok(ByAi {
         comment: v["comment"].as_str().unwrap_or("").trim().into(),
@@ -243,6 +263,15 @@ pub(super) async fn compute(
             Default::default(),
         );
     }
+    let (classed, note);
+    let t = if crate::classes::used(t) {
+        let class = crate::classes::find(r.w, t, &p.text, r.subjects.get(&p.title)).await?;
+        (classed, note) = (crate::classes::task_along(t, &class), class.note());
+        &classed
+    } else {
+        note = None;
+        t
+    };
     let mut u = match along_program(t, &p.title, &p.text, &r.typos).await? {
         Ok(u) => u,
         Err(reason) => return over(reason, Default::default()),
@@ -291,6 +320,7 @@ pub(super) async fn compute(
     if t.only_minor_skip && !u.substantive && dp.is_empty() {
         return over("Only minor or cosmetic changes".into(), u);
     }
+    u.notes.extend(note);
     u.notes.extend(rules::summary::notes(&p.text, &u.text));
     u.notes.dedup();
     let summary = rules::summary::summary(

@@ -1,8 +1,7 @@
 //! The route through the API of OpenAI, with the models behind ChatGPT. Never publishes anything.
 //! It does the same as `ai.rs`, in the words of OpenAI: see "Responses" in their documentation.
-use crate::{ai, archive};
+use crate::{ai, aitools::Toolbox};
 use serde_json::{json, Value};
-use std::sync::Mutex;
 
 pub struct OpenAi {
     /// Dollars per million tokens, as the user entered them; zero is unknown.
@@ -34,19 +33,15 @@ fn arguments(call: &Value) -> Option<Value> {
 }
 
 impl OpenAi {
-    fn body(&self, system: &str, schema: &Value, input: &[Value], archived: bool) -> Value {
+    fn body(&self, system: &str, schema: &Value, input: &[Value], own: Option<&Toolbox>) -> Value {
         let function = |name: &str, description: &str, parameters: Value| json!({ "type": "function", "name": name, "description": description, "parameters": parameters, "strict": false });
         let mut tools = vec![function(
             "deliver_answer",
             "Deliver the final answer.",
             schema.clone(),
         )];
-        if archived {
-            tools.push(function(
-                archive::TOOL,
-                archive::description(),
-                archive::input_schema(),
-            ));
+        for (name, description, schema) in own.map(Toolbox::definitions).unwrap_or_default() {
+            tools.push(function(name, description, schema));
         }
         // OpenAI does not keep the question. The reasoning then has to travel along, encrypted.
         let mut body = json!({ "model": self.model, "instructions": format!("{system}\n\n{}", ai::SLOT), "input": input,
@@ -66,16 +61,15 @@ impl OpenAi {
         text: &str,
         schema: &Value,
         tally: &mut ai::Usage,
-        archived: Option<&Mutex<Vec<String>>>,
+        own: Option<&Toolbox>,
     ) -> Result<Value, String> {
         if self.key.is_empty() {
             return Err("First enter your OpenAI API key in Settings.".into());
         }
         let http = ai::client()?;
         let mut input = vec![json!({"role": "user", "content": text})];
-        let mut calls = 0;
-        for _ in 0..ai::rounds(archived.is_some()) {
-            let body = self.body(system, schema, &input, archived.is_some());
+        for _ in 0..ai::rounds(own) {
+            let body = self.body(system, schema, &input, own);
             let answer = ai::send(|| {
                 http.post(format!("{}/v1/responses", self.base.trim_end_matches('/')))
                     .bearer_auth(&self.key)
@@ -109,8 +103,9 @@ impl OpenAi {
             // Everything of the answer goes back, also the reasoning, or OpenAI refuses the next question.
             input.extend(answer["output"].as_array().into_iter().flatten().cloned());
             let asked: Vec<&Value> = items(&answer, "function_call").collect();
-            let links = archived.filter(|_| asked.iter().any(|c| c["name"] == archive::TOOL));
-            if links.is_none() {
+            let is_own = |own: &Toolbox, c: &Value| c["name"].as_str().is_some_and(|n| own.has(n));
+            let busy = own.filter(|o| asked.iter().any(|c| is_own(o, c)));
+            if busy.is_none() {
                 if let Some(call) = asked.iter().find(|c| c["name"] == "deliver_answer") {
                     if let Some(found) = arguments(call).filter(Value::is_object) {
                         return Ok(found);
@@ -118,10 +113,10 @@ impl OpenAi {
                 }
             }
             for call in &asked {
-                let output = match links {
-                    Some(found) if call["name"] == archive::TOOL => {
-                        let url = arguments(call).and_then(|a| Some(a["url"].as_str()?.to_owned()));
-                        ai::archive_link(url.as_deref().unwrap_or(""), &mut calls, found)
+                let output = match busy {
+                    Some(own) if is_own(own, call) => {
+                        let name = call["name"].as_str().unwrap_or("");
+                        own.call_within(name, &arguments(call).unwrap_or_default(), tally)
                             .await
                             .unwrap_or_else(|e| format!("Error: {e}"))
                     }
@@ -147,6 +142,7 @@ impl OpenAi {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive;
     #[tokio::test]
     async fn sends_everything_back_and_reads_the_answer() {
         let call = |id: &str, name: &str, arguments: Value| json!({ "type": "function_call", "call_id": id, "name": name, "arguments": arguments.to_string() });
@@ -180,7 +176,7 @@ mod tests {
             model: "m".into(),
             searches: 3,
         };
-        let (found, mut tally) = (Mutex::new(vec![]), ai::Usage::default());
+        let (found, mut tally) = (Toolbox::archives(), ai::Usage::default());
         let schema = json!({"type": "object"});
         let answer = ai
             .question("s", "t", &schema, &mut tally, Some(&found))
@@ -200,7 +196,7 @@ mod tests {
             (&json!("c1"), &json!("c2"))
         );
         assert_eq!(bodies[2]["input"].as_array().unwrap().len(), 9);
-        assert!(found.lock().unwrap().is_empty());
+        assert!(found.given().is_empty());
     }
     #[tokio::test]
     async fn says_why_there_is_no_answer() {

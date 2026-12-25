@@ -15,8 +15,8 @@
 
 ## Begrippen
 
-- Een **item** is een onderwerp, met een nummer zoals Q1296 (Gent).
-- Een **label** is de naam in een taal. Een **beschrijving** is een korte toelichting, zoals "stad in Oost-Vlaanderen".
+- Een **item** is een onderwerp, met een nummer zoals Q84 (London).
+- Een **label** is de naam in een taal. Een **beschrijving** is een korte toelichting, zoals "capital of the United Kingdom".
 - Een **verklaring** is een gegeven: een eigenschap (P569, geboortedatum) met een waarde.
 
 Schrijven op Wikidata kan alleen vanuit de standaardwiki. Het gebeurt altijd per stuk, na een klik.
@@ -85,7 +85,7 @@ Je ziet en wijzigt alles van een item: de namen in elke taal, de verklaringen me
 - Schrijf een getal zonder teken voor duizendtallen: `265086` of `12.5`.
 - Schrijf coördinaten als `51.0536, 3.7253`.
 
-**Pagina's op wiki's.** Hier koppel je de pagina van elke wiki, bijvoorbeeld `dewiki` en "Gent".
+**Pagina's op wiki's.** Hier koppel je de pagina van elke wiki, bijvoorbeeld `dewiki` en "London".
 
 Elke "Opslaan" is een aparte bewerking, die je vanuit het [Logboek](logboek.md) kunt terugdraaien. In proefmodus wordt niets opgeslagen en blijft staan wat je typte.
 

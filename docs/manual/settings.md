@@ -48,7 +48,7 @@ If you added other wikis, they are listed here too. For each wiki, tick "My bot 
 
 ## AI
 
-See [Using AI](using-ai.md) for the route, the model, the limits and the archive.org keys. You also find here:
+See [Using AI](using-ai.md) for the route, the model, the limits and the archive.org keys. "No AI: hide everything that uses it" [turns AI off completely](using-ai.md#working-without-ai). You also find here:
 
 | Setting | Explanation | Default |
 |---|---|---|

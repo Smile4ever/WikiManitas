@@ -2,7 +2,7 @@
   import { asis, nl, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
-  import { shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
+  import { aiOn, shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
   import { followLinks, previewPage } from './preview.js';
   import OpenUrl from './OpenUrl.svelte';
   import { open, alreadyOpen } from './tabs.svelte.js';
@@ -23,7 +23,7 @@
   let list = $state([]);
   let title = $state('');
   let loading = $state(false);
-  let part = $state(untrack(() => tab.s.part ?? 'chat'));
+  let part = $state(untrack(() => (!aiOn() && (tab.s.part ?? 'chat') === 'chat' ? 'sources' : tab.s.part ?? 'chat')));
   let question = $state(untrack(() => tab.s.question ?? ''));
   let viewed = $state(null);
   let example = $state('');
@@ -198,7 +198,7 @@
 
     <aside>
       <div class="steps" role="group" aria-label="Tools">
-        {#each [['chat', 'AI chat'], ['sources', `Sources (${a.sources.length})`], ['translation', 'Translation']] as [k, n]}<button aria-current={part === k ? 'true' : undefined} onclick={() => (part = k)}>{n}</button>{/each}
+        {#each [...(aiOn() ? [['chat', 'AI chat']] : []), ['sources', `Sources (${a.sources.length})`], ['translation', 'Translation']] as [k, n]}<button aria-current={part === k ? 'true' : undefined} onclick={() => (part = k)}>{n}</button>{/each}
       </div>
       {#if part === 'chat'}
         <div class="conversation" bind:this={conversation}>
@@ -264,10 +264,10 @@
 {:else if !tab.s.id}
   <section>
     <h2>New article</h2>
-    <form onsubmit={(e) => { e.preventDefault(); begin(title); }}>
+    <form onsubmit={(e) => { e.preventDefault(); begin(title, aiOn() ? undefined : 'itself'); }}>
       <!-- svelte-ignore a11y_autofocus -->
       <label>What is it about?<input bind:value={title} required autofocus placeholder="Article title" /></label>
-      <p class="row"><button class="main" disabled={loading || !title.trim()}>Start with AI chat</button><button type="button" disabled={loading || !title.trim()} onclick={() => begin(title, 'itself')}>Write it myself</button><button type="button" disabled={loading || !title.trim()} onclick={() => begin(title, 'translation')}>Translate</button></p>
+      <p class="row">{#if aiOn()}<button class="main" disabled={loading || !title.trim()}>Start with AI chat</button>{/if}<button type="button" class:main={!aiOn()} disabled={loading || !title.trim()} onclick={() => begin(title, 'itself')}>Write it myself</button><button type="button" disabled={loading || !title.trim()} onclick={() => begin(title, 'translation')}>Translate</button></p>
     </form>
     <p class="muted">You can combine everything afterwards: it comes together in one text.</p>
     {#if list.length}

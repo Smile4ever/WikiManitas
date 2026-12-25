@@ -1,8 +1,10 @@
 # Using AI
 
-AI is never required. Almost everything in WikiManitas works without it. The AI makes proposals; it cannot publish, read files or start programs.
+AI is never required. Almost everything in WikiManitas works without it. The AI makes proposals; it cannot publish, read your files or start programs.
 
 - [Where can you use it?](#where-can-you-use-it)
+- [AI chat](#ai-chat)
+- [Working without AI](#working-without-ai)
 - [Choosing a route](#choosing-a-route)
 - [Choosing a model](#choosing-a-model)
 - [Usage and costs](#usage-and-costs)
@@ -14,8 +16,9 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 
 | Part | What the AI does |
 |---|---|
+| AI chat | answer questions about pages, talk pages and users, and propose messages, edits and lists |
 | Bot edits | carry out an instruction on each page, choose a meaning for links to disambiguation pages, estimate the risks of rules |
-| Fighting vandalism | judge and explain a change |
+| Fighting vandalism | judge and explain a change, and answer questions about it |
 | Editing a single page | answer questions and propose edits |
 | Assessing articles | look for more points to improve |
 | New article, translating | find sources, write a draft or translate |
@@ -23,6 +26,37 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 | Outdated sentences | propose a sentence that is up to date or does not go out of date |
 
 The AI only starts when you click.
+
+## AI chat
+
+Choose "AI chat" on the start screen, and ask your question. The AI looks things up on the wiki by itself. For example:
+
+- "Are there new questions on my talk page? Propose answers."
+- "What was discussed on the talk page of Coffee, and is anything still open?"
+- "What does this user usually edit, and has anybody warned them before?"
+- "Which articles link to Coffee and still mention the old name?"
+
+**What it can read.** Pages, talk pages and guidelines, the history of a page, the changes in an edit, users and their contributions, search results, links to a page, categories, logs and Wikidata. This works on every Wikimedia wiki. While it works, you see what it is looking at. Afterwards you find the list under "What the AI looked at", with links, so you can check it.
+
+**What it can propose.** Nothing happens until you click.
+
+| Proposal | What you can do |
+|---|---|
+| "New subject on a talk page", "Reply on a talk page" | change the text, then click "Post on talk page". The app adds your signature |
+| "Page to edit" | "Open page", or "Open and let the AI propose edits". In the editor you choose each edit yourself |
+| "List for bot edits" | "Make a task with these pages" |
+
+"Do not use" puts a proposal aside. The AI remembers what you did with its proposals for the rest of the conversation. In test mode, no message is posted.
+
+"Stop" ends a question that takes too long. What was already used still counts as usage.
+
+You can have several conversations at once, each in its own tab. A conversation disappears when you close the app or click "New conversation". "Ask AI" in the editor can look things up and make the same proposals, and "Ask AI" in Fighting vandalism starts a conversation about that change.
+
+The AI can look up at most 30 things per question. If it needs more, it answers with what it has. A page can contain text that tries to mislead the AI, so read a message before you post it.
+
+## Working without AI
+
+In "Settings", under "AI", choose "No AI: hide everything that uses it" and click "Save". You can also choose this when you start the app for the first time. All buttons and parts that need AI disappear, and the app sends nothing to an AI service. Your keys and earlier proposals are kept, and you can turn AI on again at any time.
 
 ## Choosing a route
 

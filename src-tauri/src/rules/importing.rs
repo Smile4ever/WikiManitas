@@ -46,6 +46,30 @@ pub fn importfile(text: &str) -> Vec<Rule> {
             });
         }
     }
+    // Fronds, a plug-in of AutoWikiBrowser: find, replace, whether case matters, and a title.
+    if text.contains("<frond>") {
+        lazy!(ITEM, r"(?s)<item>(.*?)</item>");
+        lazy!(PART, r"(?s)<(\w+)>(.*?)</(\w+)>|<\w+\s*/>");
+        for i in ITEM.captures_iter(text) {
+            let part: Vec<String> = PART
+                .captures_iter(&i[1])
+                .map(|c| un(c.get(2).map_or("", |m| m.as_str())))
+                .collect();
+            if let [find, door, exact, title] = part.as_slice() {
+                if !find.is_empty() {
+                    v.push(Rule {
+                        find: find.clone(),
+                        door: door.clone(),
+                        regex: true,
+                        casesensitive: exact.trim().eq_ignore_ascii_case("yes"),
+                        on: true,
+                        problem_note: title.trim().into(),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+    }
     for c in TYPO.captures_iter(text) {
         let a: std::collections::HashMap<String, String> = ATTR
             .captures_iter(&c[1])

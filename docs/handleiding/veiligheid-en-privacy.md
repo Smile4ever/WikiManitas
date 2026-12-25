@@ -20,7 +20,8 @@
 
 **Tegen de AI**
 
-- De AI kan niet publiceren, geen bestanden lezen en geen programma's starten. Claude Code krijgt alleen webzoeken en, als je om een archieflink kunt vragen, een hulpmiddel van de app daarvoor.
+- De AI kan niet publiceren, je bestanden niet lezen en geen programma's starten. In een gesprek kan ze via de app openbare pagina's van Wikimedia-wiki's lezen, zonder je aanmelding. Verder krijgt Claude Code alleen webzoeken en een hulpmiddel van de app voor archieflinks.
+- Wat de AI in een gesprek voorstelt, zoals een bericht, gebeurt pas als je klikt. Je ziet eerst de volledige tekst.
 - Een wijziging van de AI telt alleen als de oude tekst precies één keer voorkomt.
 
 **Tegen anderen**
@@ -47,7 +48,7 @@ De noodrem geldt niet voor je bewerkingen met de hand. Uitzetten kan onder "Publ
 | botwachtwoorden, toestemming via de browser, API-sleutel, sleutels van archive.org | de sleutelbos: Windows-referentiebeheer, Sleutelhanger op macOS, of de geheimendienst van je Linux-systeem |
 | je eigen stukjes tekst, laatste redenen, geluid, breedte van de kolom | de opslag van het venster. Ze zitten niet in een reservekopie |
 | wat je exporteert | je map met downloads |
-| het gesprek met de AI in de editor | alleen in het geheugen. Weg als je de app sluit |
+| het gesprek met de AI in de editor en in AI-chat | alleen in het geheugen. Weg als je de app sluit |
 | het gesprek bij een nieuw artikel | in de database, tot je het artikel verwijdert |
 
 De map van de app heet `org.itsafeature.WikiManitas`:
@@ -65,7 +66,7 @@ De app heeft geen eigen server en verzamelt geen statistieken. Ze praat met deze
 | Dienst | Wanneer | Wat |
 |---|---|---|
 | Wikipedia en andere wiki's van Wikimedia | altijd | wat je opvraagt en publiceert. In elke vraag staan de naam en versie van de app en, als je een account hebt, je gebruikersnaam. Zo wil Wikimedia het |
-| Wikidata, Wikimedia Commons, Citoid, Lift Wing | bij Wikidata, afbeeldingen, voetnoten en de risicoscore | je zoekvraag, het adres van de bron, of het nummer van een wijziging |
+| Wikidata, Wikimedia Commons, Citoid, Lift Wing | bij Wikidata, afbeeldingen, voetnoten, de risicoscore en de klasse van een artikel | je zoekvraag, het adres van de bron, of het nummer van een wijziging |
 | Quarry, IABot | als je ze opent | wat je daar zelf doet |
 | Check Wikipedia, een webpagina als bron | als je die bron kiest | het adres dat je opvraagt |
 | websites uit bronnen | bij dode links, bronnen lezen, citaten controleren | de app bezoekt die pagina, zoals een browser zou doen |
@@ -81,7 +82,8 @@ Elke dienst ziet, zoals bij elk internetverkeer, je IP-adres.
 | Onderdeel | Wat er meegaat |
 |---|---|
 | AI-opdracht in een taak | je opdracht, de titel en wikitekst van de pagina, het probleem uit een probleemlijst, en je laatste afkeuringen en aanpassingen met reden, als dat aanstaat |
-| AI vragen in de editor | je vraag, de tekst, het gesprek tot dan toe, en de laatste bewerkingen van de pagina met de gebruikersnamen, tijden, samenvattingen en gewijzigde regels |
+| AI-chat | je vraag, het gesprek tot dan toe, de naam van je account, de wiki, en wat de AI daar opzoekt: pagina's, overlegpagina's, gebruikersnamen, bijdragen en logboeken. Vanuit Vandalismebestrijding ook de pagina, de bewerking en de gebruikersnaam |
+| AI vragen in de editor | je vraag, de tekst, het gesprek tot dan toe, de laatste bewerkingen van de pagina met de gebruikersnamen, tijden, samenvattingen en gewijzigde regels, en wat de AI op de wiki opzoekt |
 | Vandalisme | titel, samenvatting en de gewijzigde regels. Niet de gebruikersnaam, tenzij die in de samenvatting of tekst staat |
 | Nieuw artikel | je tekst, de inhoud van je bronnen en het gesprek |
 | Vertalen | de sectie, zonder voetnoten en sjablonen |
@@ -89,6 +91,8 @@ Elke dienst ziet, zoals bij elk internetverkeer, je IP-adres.
 | Verouderde zinnen | titel, alinea en zin |
 
 Met Claude Code gaat dat via het programma op je computer, met de API rechtstreeks. Het komt bij Anthropic terecht, of bij OpenAI als je dat koos, en hun voorwaarden gelden. De app vraagt OpenAI om het gesprek niet te bewaren (`store: false`). Zet geen privégegevens in een opdracht.
+
+Koos je "Geen AI", dan wordt er niets verstuurd.
 
 ## Wat is openbaar?
 

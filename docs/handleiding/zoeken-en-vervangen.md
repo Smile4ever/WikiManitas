@@ -30,7 +30,7 @@ Je kunt zoveel regels toevoegen als je wilt. Ze werken van boven naar onder, elk
 | Optie | Betekenis |
 |---|---|
 | "Regex" | wat je zoekt is een reguliere expressie, geen gewone tekst |
-| "Hoofdlettergevoelig" | standaard aan: "gent" vindt "Gent" dan niet |
+| "Hoofdlettergevoelig" | standaard aan: "london" vindt "London" dan niet |
 | "Alleen de eerste treffer" | stop na de eerste vervanging op de pagina |
 | "Klein" | deze regel is op zichzelf geen reden om een pagina te bewerken |
 
@@ -106,7 +106,7 @@ Nog veiliger is zeggen wat er níét in mag: `[^<]*` stopt vanzelf bij `<`.
 
 ### 8. Tekens met een eigen betekenis
 
-Deze tekens betekenen iets in een regex: `. * + ? ( ) [ ] { } | ^ $ \`. Zoek je het teken zelf, zet er dan `\` voor. Een link zoek je dus met `\[\[Gent\]\]`, een sjabloon met `\{\{`.
+Deze tekens betekenen iets in een regex: `. * + ? ( ) [ ] { } | ^ $ \`. Zoek je het teken zelf, zet er dan `\` voor. Een link zoek je dus met `\[\[London\]\]`, een sjabloon met `\{\{`.
 
 Twijfel je, laat "Regex" dan uit. Dan is alles gewone tekst.
 
@@ -116,7 +116,7 @@ Twijfel je, laat "Regex" dan uit. Dan is alles gewone tekst.
 
 ### 10. Kijken zonder mee te nemen
 
-`(?=...)` kijkt wat erna komt, `(?<=...)` wat ervoor staat. `(?!...)` en `(?<!...)` zeggen wat er juist niet mag staan. Die tekst wordt niet vervangen. `(?<!\[)Gent` vindt "Gent" alleen als er geen `[` voor staat.
+`(?=...)` kijkt wat erna komt, `(?<=...)` wat ervoor staat. `(?!...)` en `(?<!...)` zeggen wat er juist niet mag staan. Die tekst wordt niet vervangen. `(?<!\[)London` vindt "London" alleen als er geen `[` voor staat.
 
 ## Spiekbriefje
 
@@ -577,13 +577,13 @@ Instellingen: Regex aan, bescherming uit.
 Voor:
 
 ```wikitext
-Geboren in [[1950]] in [[Gent]].
+Born in [[1950]] in [[London]].
 ```
 
 Na:
 
 ```wikitext
-Geboren in 1950 in [[Gent]].
+Born in 1950 in [[London]].
 ```
 
 ### 20. Van http naar https voor één site

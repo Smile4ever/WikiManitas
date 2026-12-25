@@ -234,12 +234,67 @@ fn space(title: &str) -> i32 {
         _ => 0,
     }
 }
+/// Whether a .NET file only works in a 32-bit process, as those of AutoWikiBrowser. None if it cannot be read.
+fn only_32_bit(file: &[u8]) -> Option<bool> {
+    let two = |i: usize| Some(u16::from_le_bytes(file.get(i..i + 2)?.try_into().ok()?) as usize);
+    let four = |i: usize| Some(u32::from_le_bytes(file.get(i..i + 4)?.try_into().ok()?) as usize);
+    let pe = four(0x3c)?;
+    if file.get(pe..pe + 4)? != b"PE\0\0" {
+        return None;
+    }
+    let (parts, optional) = (two(pe + 6)?, pe + 24);
+    // The 64-bit format has another layout, and never needs 32 bits.
+    if two(optional)? != 0x10b {
+        return Some(false);
+    }
+    // The header of .NET is the 15th in the directory.
+    let net = four(optional + 96 + 14 * 8)?;
+    let table = optional + two(pe + 20)?;
+    let at = (0..parts).find_map(|i| {
+        let s = table + i * 40;
+        let (start, size) = (four(s + 12)?, four(s + 8)?.max(four(s + 16)?));
+        (net >= start && net < start + size).then_some(net - start + four(s + 20)?)
+    })?;
+    // 0x2: needs 32 bits. Together with 0x20000 it only prefers them.
+    Some(four(at + 16)? & 0x20002 == 0x2)
+}
+/// The files that a module names with "// reference: C:\\x.dll".
+fn references(code: &str) -> Vec<String> {
+    code.lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            let l = l.strip_prefix("//").or(l.strip_prefix('\''))?.trim_start();
+            Some(l.strip_prefix("reference:")?.trim().to_string())
+        })
+        .filter(|r| !r.is_empty())
+        .collect()
+}
+/// What a module with functions of AutoWikiBrowser itself has to know about the wiki.
+pub fn wiki_for_module(host: &str, spaces: Option<&crate::rules::Spaces>) -> String {
+    let language = host.strip_suffix(".wikipedia.org").unwrap_or("-");
+    let names: Vec<String> = match spaces {
+        Some(s) => {
+            let (cat, file) = s.names();
+            vec![format!("14={cat}"), format!("6={file}")]
+        }
+        None => crate::problemlist::SPACES
+            .iter()
+            .filter(|x| x.0 != 0)
+            .map(|x| format!("{}={}", x.0, x.1))
+            .collect(),
+    };
+    format!("{language}\n{}", names.join("\n"))
+}
 /// Runs a C# or Visual Basic module that was made for AutoWikiBrowser. PowerShell compiles it, so nothing has to be installed on Windows.
-pub async fn run_module(code: &str, title: &str, text: &str) -> Res<Ran> {
+pub async fn run_module(code: &str, title: &str, text: &str, wiki: &str) -> Res<Ran> {
     let shell = if cfg!(windows) {
+        let old = references(code)
+            .iter()
+            .any(|r| std::fs::read(r).is_ok_and(|f| only_32_bit(&f).unwrap_or(false)));
         format!(
-            r"{}\System32\WindowsPowerShell\v1.0\powershell.exe",
-            std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into())
+            r"{}\{}\WindowsPowerShell\v1.0\powershell.exe",
+            std::env::var("SystemRoot").unwrap_or(r"C:\Windows".into()),
+            if old { "SysWOW64" } else { "System32" }
         )
     } else {
         "pwsh".into()
@@ -264,6 +319,7 @@ pub async fn run_module(code: &str, title: &str, text: &str) -> Res<Ran> {
         &space(title).to_string(),
         text,
         include_str!("wikifunctions.cs"),
+        wiki,
     ]
     .iter()
     .map(|x| STANDARD.encode(x) + "\n")
@@ -324,6 +380,68 @@ pub async fn run_module(code: &str, title: &str, text: &str) -> Res<Ran> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    async fn run_module(code: &str, title: &str, text: &str) -> Res<Ran> {
+        super::run_module(
+            code,
+            title,
+            text,
+            &wiki_for_module("nl.wikipedia.org", None),
+        )
+        .await
+    }
+    #[test]
+    fn what_a_module_needs() {
+        assert_eq!(
+            references("// reference: C:\\a b.dll\n  //reference:x.dll \n' reference: y.dll\n// reference\ncode // reference: z"),
+            [r"C:\a b.dll", "x.dll", "y.dll"]
+        );
+        let w = wiki_for_module("nl.wikipedia.org", None);
+        assert!(w.starts_with("nl\n") && w.contains("\n14=Categorie") && !w.contains("\n0="));
+        let s = crate::rules::Spaces::new(&["Kategorie".into()], &["Datei".into()]);
+        assert_eq!(
+            wiki_for_module("commons.wikimedia.org", Some(&s)),
+            "-\n14=Kategorie\n6=Datei"
+        );
+    }
+    #[test]
+    fn files_for_32_bits() {
+        // The smallest file with everything that is looked at.
+        let file = |flags: u32| {
+            let mut f = vec![0u8; 0x400];
+            let mut put = |i: usize, v: u32| f[i..i + 4].copy_from_slice(&v.to_le_bytes());
+            put(0x3c, 0x80);
+            put(0x80, 0x4550);
+            put(0x84, 0x1_014c);
+            put(0x94, 0xe0);
+            put(0x98, 0x10b);
+            put(0x98 + 96 + 112, 0x2008);
+            let s = 0x98 + 0xe0;
+            for (i, v) in [(8, 0x100), (12, 0x2000), (16, 0x200), (20, 0x200)] {
+                put(s + i, v);
+            }
+            put(0x218, flags);
+            f
+        };
+        assert_eq!(only_32_bit(&file(0x3)), Some(true));
+        assert_eq!(only_32_bit(&file(0x1)), Some(false));
+        assert_eq!(only_32_bit(&file(0x20003)), Some(false));
+        assert_eq!(only_32_bit(b"MZ"), None);
+        assert_eq!(only_32_bit(&vec![0xff; 0x400]), None);
+    }
+    /// The real AutoWikiBrowser, if you say where it is: AWB=folder cargo test -- --ignored real_awb
+    #[tokio::test]
+    #[ignore]
+    async fn real_awb() {
+        let awb = std::env::var("AWB").unwrap();
+        let code = format!("// reference: {awb}\\WikiFunctions.dll\npublic string ProcessArticle(string ArticleText, string ArticleTitle, int wikiNamespace, out string Summary, out bool Skip) {{ Skip = false; bool none; Summary = Variables.LangCode; return WikiFunctions.Parse.Parsers.ReCategoriser(\"Oud\", \"Nieuw\", ArticleText, out none); }}");
+        let r = run_module(&code, "Gent", "x\n[[Categorie:Oud]]")
+            .await
+            .unwrap();
+        assert_eq!(
+            (r.text.as_str(), r.summary.as_str()),
+            ("x\n[[Categorie:Nieuw]]", "nl")
+        );
+    }
     /// The body of a module, the text of the page, and what comes back.
     const WIKIFUNCTIONS: &[(&str, &str, &str)] = &[
         (

@@ -133,7 +133,7 @@ pub(crate) async fn save_settings(
     updated.words.retain(|c| !c.trim().is_empty());
     // Claude Code does not exist for Android.
     let fallback_route = if cfg!(mobile) { "api" } else { "claude_code" };
-    if !["api", "openai"].contains(&updated.ai_route.as_str()) {
+    if !["api", "openai", "none"].contains(&updated.ai_route.as_str()) {
         updated.ai_route = fallback_route.into();
     }
     updated

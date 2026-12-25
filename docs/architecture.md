@@ -39,7 +39,7 @@ You approve a proposal in *Bot edits*. This is what happens, and most other butt
 4. **Test mode** ends here: the status becomes `trial`, and nothing is sent.
 5. **Saving.** `save_to_wiki` waits for its turn, looks whether somebody wrote on your talk page (the emergency stop), keeps the pause between two edits, and calls `edit_page` in `src-tauri/src/wiki/save.rs`. Every request that changes the text of a wiki page is in that file.
 6. **The answer.** `Storage::Succeeded` gives the status `published`. With `Storage::Conflict` somebody else was first: nothing is overwritten, and you get a new proposal or a message.
-7. **Back in the interface.** The answer is an English sentence such as `Gent: published.` The function `tm` translates it for the screen.
+7. **Back in the interface.** The answer is an English sentence such as `London: published.` The function `tm` translates it for the screen.
 
 A page in a task goes through these statuses: `waiting` → `ready` → `saving` → `published`. Side roads are `trial` (approved in test mode), and pages that were rejected or skipped or that gave an error.
 
@@ -57,6 +57,8 @@ Every file starts with a line or two about what it is for. The full list is in [
 | how proposals are calculated | `workbench/compute.rs` (one page), `workbench/queue.rs` (a series) |
 | reading from or saving to a wiki | `wiki/` |
 | what the AI is told | the file of that part, for example `vandal.rs`; how it is asked is in `assistant.rs` |
+| what the AI can look up on a wiki | `aitools.rs` |
+| what the AI can propose in a conversation | `chat.rs`, `src/Proposal.svelte` |
 | a table or a setting | `db.rs`, `preferences.rs` |
 
 The rules (`rules/`) don't know about the internet, the database or the screen: text goes in, text comes out. That makes them easy to test, and a good place to start.

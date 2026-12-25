@@ -11,6 +11,7 @@
 - [Probleemlijst](#probleemlijst)
 - [Wikidata als bron](#wikidata-als-bron)
 - [Quarry](#quarry)
+- [Een eigen tabel](#een-eigen-tabel)
 - [Databasedump](#databasedump)
 - [Wat kan er misgaan?](#wat-kan-er-misgaan)
 
@@ -19,14 +20,14 @@
 1. Kies een "Bron", bijvoorbeeld "Categorie".
 2. Vink de "Naamruimten" aan. Standaard zijn dat alleen artikelen. Je kunt er meer aanvinken, en met "Ook hun overlegpagina's" komen de overlegpagina's erbij.
 3. Vul in wat de bron vraagt, zoals de naam van de categorie.
-4. Kies bij "Hoogstens" hoeveel pagina's je wilt. Standaard is dat 1000; het maximum is 100.000.
+4. Kies bij "Hoogstens" hoeveel pagina's je wilt. Standaard is dat 1000; het maximum is 1.000.000.
 5. Klik op "Ophalen".
 
 Rechts verschijnt de lijst. Klik op "Bewerkingen kiezen" of "Verder naar beoordelen" om door te gaan.
 
-Bij de meeste bronnen kun je **meerdere namen tegelijk** opgeven, met `|` ertussen: `Bruggen in Gent|Bruggen in Brugge`.
+Bij de meeste bronnen kun je **meerdere namen tegelijk** opgeven, met `|` ertussen: `Bridges in London|Bridges in Paris`.
 
-Bij een categorie kies je ook het "Aantal niveaus ondercategorieën", van 0 tot 10. Begin laag: na enkele niveaus kom je vaak bij heel andere onderwerpen uit.
+Bij een categorie kies je ook het "Aantal niveaus ondercategorieën", van 0 tot 100. Begin laag: na enkele niveaus kom je vaak bij heel andere onderwerpen uit.
 
 ### Wat met de resultaten?
 
@@ -91,6 +92,7 @@ Vindt de bron meer dan je maximum, dan klopt zo'n vergelijking niet. De app zegt
 | "Beveiligde pagina's", "Alle doorverwijzingen" | je kunt vanaf een bepaalde titel beginnen |
 | "Willekeurige doorverwijzingen", "Gebruikers" | |
 | "Fouten van Check Wikipedia" | geef het nummer van de fout. De nummers staan op checkwiki.toolforge.org |
+| "Pagina's met waarschijnlijk spelfouten" | geef een wikipagina met `<Typo>`-regels. De app zoekt naar foute woorden daaruit, elke keer andere. Kies in stap 2 dezelfde "Spellinglijst". Regels voor een deel van een woord, zonder `\b` aan beide kanten, zijn niet te zoeken |
 
 ### "Zoekopdrachten en bestanden"
 
@@ -98,6 +100,7 @@ Vindt de bron meer dan je maximum, dan klopt zo'n vergelijking niet. De app zegt
 |---|---|
 | "Zoekvraag op Wikidata" | [zie hieronder](#wikidata-als-bron) |
 | "Zoekopdracht op Quarry" | [zie hieronder](#quarry) |
+| "Eigen tabel (CSV)" | [zie hieronder](#een-eigen-tabel) |
 | "Databasedump" | [zie hieronder](#databasedump) |
 | "Links op een webpagina" | titels van een willekeurige webpagina, bijvoorbeeld van een hulpmiddel. Met een patroon haal je er iets anders uit: de eerste groep tussen haakjes is de titel |
 | "Google, Bing of DuckDuckGo" | pagina's die een zoekmachine op deze wiki vindt. Klik op "Zoekopdracht openen": de resultaten komen in een apart venster. Klik daarna op "Pagina's uit het venster toevoegen". Ga daar voor meer resultaten naar de volgende pagina en voeg opnieuw toe. Niet op Android |
@@ -191,6 +194,18 @@ Goed om te weten:
 - Lukt het invullen niet, gebruik dan "Zoekopdracht kopiëren" en plak ze zelf.
 - Een resultaat met meer dan 200.000 rijen weigert de app.
 - Afvinken zoals bij een probleemlijst kan met Quarry niet.
+
+## Een eigen tabel
+
+Heb je een rekenblad met op elke rij een pagina, en daarachter gegevens voor die pagina?
+
+1. Bewaar het rekenblad als CSV. Op de eerste regel moeten de namen van de kolommen staan.
+2. Kies "Eigen tabel (CSV)" en klik op "Open een tabel". Komma's, puntkomma's, tabs en `|` tussen de kolommen werken allemaal.
+3. Kijk na of "Kolom met de pagina" klopt en klik op "Lijst ophalen".
+
+De andere kolommen zie je bij het beoordelen. In je bewerkingen geeft `%%csv:kolom%%` de waarde voor die pagina: in regels, sjabloonacties, categorieën, bestanden, vaste tekst, de bewerkingssamenvatting en de AI-opdracht. Een bewerking zonder waarde voor een pagina vervalt. In "Tekst vooraan" en "Tekst achteraan" blijft één lege cel gewoon leeg, zodat je hele nieuwe pagina's uit een tabel kunt maken.
+
+Heeft een pagina meerdere rijen, dan telt de eerste.
 
 ## Databasedump
 

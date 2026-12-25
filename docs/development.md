@@ -157,6 +157,9 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `rules/` | text in, text out: `replace.rs`, `pattern.rs` (.NET patterns), `fixes.rs` (corrections), `categories.rs`, `skip.rs`, `importing.rs`, `summary.rs` |
 | `tidy.rs` | more standard corrections, after the general fixes of AutoWikiBrowser |
 | `awb.rs` | reading an AutoWikiBrowser settings file |
+| `rules/unlink.rs` | removing links to a site, with their footnotes and list items |
+| `classes.rs` | the class of an article, for templates on its talk page |
+| `table.rs`, `typoscan.rs` | lists from a CSV table; searching the wiki for words from a spelling list |
 | `program.rs`, `module.ps1`, `wikifunctions.cs` | the user's own program or script on each page, and modules for AutoWikiBrowser, compiled by PowerShell, with our own version of the functions of AWB they use most. Never take a program from an imported file, and never switch on a module from one |
 | `listtools.rs` | keeping or removing waiting pages, Check Wikipedia, links on a web page |
 | `websearch.rs` | a list from Google, Bing or DuckDuckGo: the user searches in a window, the app reads the links |

@@ -23,8 +23,9 @@ pub struct Template {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Action {
+    /// Other names of the same template can follow, with | between them.
     pub template: String,
-    /// rename, remove, subst, param_rename, param_set, param_fill or param_dropped
+    /// add, rename, remove, subst, param_rename, param_set, param_fill or param_dropped
     pub action: String,
     pub param: String,
     pub value: String,
@@ -278,8 +279,11 @@ pub fn is_disambiguation(t: &str) -> bool {
     })
 }
 pub fn with_name(t: &str, name: &str) -> Vec<Template> {
-    let n = name_from(name);
-    every(t).into_iter().filter(|s| s.name == n).collect()
+    let n: Vec<String> = name.split('|').map(name_from).collect();
+    every(t)
+        .into_iter()
+        .filter(|s| !s.name.is_empty() && n.contains(&s.name))
+        .collect()
 }
 
 /// New value that keeps the whitespace around it.
@@ -306,6 +310,35 @@ fn quiet(t: &str, r: &std::ops::Range<usize>, new: &str, whole: bool) -> bool {
         && (whole || !marks(&t[r.clone()]))
         && !joined
         && !left.rfind('<').is_some_and(|i| !left[i..].contains('>'))
+}
+
+/// Fills in %%param:name%% with the value of another parameter of this template, and %%param:name:regex%% with the first
+/// group of that pattern, or all it found. None if there is nothing to fill in.
+fn from_others(t: &str, s: &Template, w: &str) -> Option<String> {
+    static OTHER: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"%%param:([^:%\n]+)(?::(.+?))?%%").unwrap());
+    let mut whole = true;
+    let out = OTHER.replace_all(w, |c: &regex::Captures| {
+        let raw = s
+            .params
+            .iter()
+            .rev()
+            .find(|p| p.name == c[1].trim())
+            .map_or("", |p| t[p.after_is.unwrap_or(p.begin)..p.end].trim());
+        let found = match c.get(2) {
+            None => Some(raw.to_string()),
+            Some(r) => fancy_regex::Regex::new(r.as_str())
+                .ok()
+                .and_then(|r| r.captures(raw).ok().flatten())
+                .and_then(|m| m.get(1).or(m.get(0)).map(|x| x.as_str().trim().to_string())),
+        };
+        found.filter(|x| !x.is_empty()).unwrap_or_else(|| {
+            whole = false;
+            String::new()
+        })
+    });
+    let out = out.into_owned();
+    whole.then_some(out)
 }
 
 /// A new value for `p`. In a parameter without a name, an = would make what is before it the name.
@@ -388,7 +421,9 @@ fn apply_once(t: &str, a: &Action, twice: bool, first: bool) -> String {
         if twice && named.next().is_none() {
             continue;
         }
-        let w = a.value.trim();
+        let Some(w) = from_others(&out, s, a.value.trim()) else {
+            continue;
+        };
         let edit: Option<(std::ops::Range<usize>, String)> = match a.action.as_str() {
             "rename" if !w.is_empty() => {
                 let raw = &out[s.begin + 2..s.name_end];
@@ -414,7 +449,7 @@ fn apply_once(t: &str, a: &Action, twice: bool, first: bool) -> String {
                         let raw = &out[p.begin..p.after_is.unwrap() - 1];
                         let heading = raw.len() - raw.trim_start().len();
                         let (b, e) = (p.begin + heading, p.begin + raw.trim_end().len());
-                        (b..e, w.into())
+                        (b..e, w)
                     })
             }
             "param_dropped" => {
@@ -436,7 +471,7 @@ fn apply_once(t: &str, a: &Action, twice: bool, first: bool) -> String {
                     let b = p.after_is.unwrap_or(p.begin);
                     let raw = &out[b..p.end];
                     (a.action == "param_set" || raw.trim().is_empty())
-                        .then(|| (b..p.end, value(raw, &fitting(p, w))))
+                        .then(|| (b..p.end, value(raw, &fitting(p, &w))))
                 }
                 None => {
                     let slot = s.end - 2;
@@ -461,6 +496,83 @@ fn apply_once(t: &str, a: &Action, twice: bool, first: bool) -> String {
         }
     }
     out
+}
+
+/// Around the templates of WikiProjects on a talk page.
+const SHELLS: &str = "WikiProject banner shell|WikiProjectBannerShell|WikiProject Banner Shell|WikiProjectBanners|WikiProject Banners|WikiProject shell|WPBS|WPB|WPBannerShell|Banner shell";
+
+/// {{WikiProject banner shell}} or one of its other names.
+pub fn is_shell(s: &Template) -> bool {
+    SHELLS.split('|').any(|n| name_from(n) == s.name)
+}
+
+/// Puts a template on the page, or fills in the parameters that it does not have yet. `value` are the parameters: "class=stub|importance=low".
+/// On a talk page it goes in the shell for WikiProjects, or else below the templates at the top.
+pub fn add(t: &str, a: &Action, talk: bool) -> String {
+    let name = a.template.split('|').next().unwrap_or("").trim();
+    if name.is_empty() {
+        return t.into();
+    }
+    let value = a.value.trim().trim_matches('|').trim();
+    let new = if value.is_empty() {
+        format!("{{{{{name}}}}}")
+    } else {
+        format!("{{{{{name}|{value}}}}}")
+    };
+    if !with_name(t, &a.template).is_empty() {
+        let mut out = t.to_string();
+        let given = every(&new).into_iter().next();
+        for p in given.iter().flat_map(|s| &s.params) {
+            let Some(at) = p.after_is else { continue };
+            let one = Action {
+                action: "param_fill".into(),
+                param: p.name.clone(),
+                value: new[at..p.end].trim().into(),
+                ..a.clone()
+            };
+            // An empty value adds nothing.
+            if !one.value.is_empty() {
+                out = apply(&out, &one);
+            }
+        }
+        return out;
+    }
+    let shell = with_name(t, SHELLS).into_iter().next().filter(|_| talk);
+    if let Some(s) = shell {
+        let within = s.params.iter().rev().find(|p| p.name == "1");
+        let (at, new) = match within {
+            Some(p) => {
+                let from = p.after_is.unwrap_or(p.begin);
+                (from + t[from..p.end].trim_end().len(), format!("\n{new}"))
+            }
+            None => (
+                s.begin + t[s.begin..s.end - 2].trim_end().len(),
+                format!("|1=\n{new}"),
+            ),
+        };
+        let line = if t[at..].starts_with("}}") { "\n" } else { "" };
+        return format!("{}{new}{line}{}", &t[..at], &t[at..]);
+    }
+    let mut at = 0;
+    if talk {
+        for s in every(t) {
+            if s.begin >= at && t[at..s.begin].trim().is_empty() {
+                at = s.end;
+            }
+        }
+    }
+    let (front, rest) = (t[..at].trim_end(), t[at..].trim_start_matches(['\n', '\r']));
+    format!(
+        "{front}{}{new}{}{rest}",
+        if front.is_empty() { "" } else { "\n" },
+        if rest.is_empty() {
+            ""
+        } else if talk {
+            "\n\n"
+        } else {
+            "\n"
+        }
+    )
 }
 
 fn equal_file(a: &str, b: &str) -> bool {
@@ -738,6 +850,68 @@ mod tests {
         ] {
             assert_eq!(apply(T, &x), format!("{expected} <nowiki>{{{{Infobox X}}}}</nowiki>"), "{x:?}");
         }
+    }
+    #[test]
+    fn adds_a_template() {
+        let go = |t: &str, talk: bool| {
+            let a = Action {
+                template: "WikiProject Food|WP Food".into(),
+                action: "add".into(),
+                value: "class=stub|importance=".into(),
+                ..Default::default()
+            };
+            add(t, &a, talk)
+        };
+        let new = "{{WikiProject Food|class=stub|importance=}}";
+        for (t, talk, expected) in [
+            ("", true, new.to_string()),
+            ("Text", false, format!("{new}\nText")),
+            (
+                "{{Talk header}}\n{{x|{{y}}}}\n\n== A ==\n{{z}}",
+                true,
+                format!("{{{{Talk header}}}}\n{{{{x|{{{{y}}}}}}}}\n{new}\n\n== A ==\n{{{{z}}}}"),
+            ),
+            (
+                "{{WPBS|class=C|1=\n{{WikiProject A}}\n}}\n== A ==",
+                true,
+                format!("{{{{WPBS|class=C|1=\n{{{{WikiProject A}}}}\n{new}\n}}}}\n== A =="),
+            ),
+            (
+                "{{WikiProject banner shell|class=C}}",
+                true,
+                format!("{{{{WikiProject banner shell|class=C|1=\n{new}\n}}}}"),
+            ),
+            // Already there, under another name: what it has stays.
+            (
+                "{{WP Food|class=B}}",
+                true,
+                "{{WP Food|class=B}}".to_string(),
+            ),
+            (
+                "{{wikiProject Food}}",
+                true,
+                "{{wikiProject Food |class=stub}}".to_string(),
+            ),
+        ] {
+            let once = go(t, talk);
+            assert_eq!(once, expected);
+            assert_eq!(go(&once, talk), expected, "twice");
+        }
+    }
+    #[test]
+    fn values_from_other_parameters() {
+        let go =
+            |action: &str, param: &str, value: &str, t: &str| apply(t, &a(action, param, value));
+        let t = "{{Infobox X|year=1990|month= May |date=3 May 2001}} {{Infobox X|year=1}}";
+        assert_eq!(
+            go("param_set", "born", "%%param:month%% %%param:year%%", t),
+            "{{Infobox X|year=1990|month= May |date=3 May 2001 |born=May 1990}} {{Infobox X|year=1}}"
+        );
+        assert_eq!(
+            go("param_set", "year", r"%%param:date:(\d{4})%%", t),
+            "{{Infobox X|year=2001|month= May |date=3 May 2001}} {{Infobox X|year=1}}"
+        );
+        assert_eq!(go("param_fill", "a", "%%param:date:(%%", t), t);
     }
     #[test]
     fn a_parameter_that_is_there_twice() {

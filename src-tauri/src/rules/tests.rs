@@ -724,3 +724,103 @@ fn a_footnote_you_remove_yourself_is_no_problem() {
         ["Opening and closing brackets of links are no longer balanced."]
     );
 }
+
+#[test]
+fn links_to_a_site_and_a_template_that_is_missing() {
+    let t = Task {
+        unlink: vec!["spam.example".into(), "other.example".into()],
+        templates: vec![templates::Action {
+            action: "add".into(),
+            template: "WikiProject Food".into(),
+            value: "class=stub".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let u = apply(
+        &t,
+        "Talk:Coffee",
+        "{{Talk header}}\n* http://spam.example\nx",
+        &[],
+    );
+    assert_eq!(
+        u.text,
+        "{{Talk header}}\n{{WikiProject Food|class=stub}}\n\nx"
+    );
+    let english = |x: &str| summary::summary(&t, "Talk:Coffee", &[x.to_string()], true);
+    assert!(
+        english(&u.actions[0]).contains("removed links to spam.example"),
+        "{:?}",
+        u.actions
+    );
+    assert!(
+        !english(&u.actions[1]).contains("sjabloon"),
+        "{:?}",
+        u.actions
+    );
+    let again = apply(&t, "Talk:Coffee", "{{WikiProject Food}}", &[]);
+    assert!(
+        !english(&again.actions[0]).contains("aangevuld"),
+        "{}",
+        english(&again.actions[0])
+    );
+}
+#[test]
+fn categories_from_a_discussion() {
+    let go = |lines: &[&str], text: &str| {
+        let t = Task {
+            cat_replace: lines.iter().map(|x| x.to_string()).collect(),
+            ..Default::default()
+        };
+        apply(&t, "X", text, &[]).text
+    };
+    assert_eq!(
+        go(
+            &[
+                "* [[:Category:Old one]] to [[:Category:New]] per nom",
+                "* [[:Categorie:Weg]]"
+            ],
+            "a\n[[Category:Old one|k]]\n[[Categorie:Weg]]"
+        )
+        .trim(),
+        "a\n[[Categorie:New|k]]"
+    );
+    assert_eq!(
+        go(
+            &["* [[:Category:Old]]"],
+            "a<includeonly>[[Category:Old]]</includeonly>"
+        ),
+        "a"
+    );
+    assert_eq!(go(&["Old > New"], "[[Category:Old]]"), "[[Categorie:New]]");
+    for line in [
+        "[[:Category:Old]] > New",
+        "[[Category:Old]] > [[Category:New]]",
+        "Category:Old > New",
+    ] {
+        assert_eq!(
+            go(&[line], "[[Category:Old]]"),
+            "[[Categorie:New]]",
+            "{line}"
+        );
+    }
+}
+#[test]
+fn reads_the_rules_of_fronds() {
+    let r = importing::importfile("<?xml version=\"1.0\"?><frond><item><find>\\bteh\\b</find><replace>the</replace><case>yes</case><title>The</title></item><item><find>a&amp;b</find><replace /><case>no</case><title>x</title></item></frond>");
+    let v: Vec<_> = r
+        .iter()
+        .map(|r| {
+            (
+                r.find.as_str(),
+                r.door.as_str(),
+                r.casesensitive,
+                r.problem_note.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        v,
+        [(r"\bteh\b", "the", true, "The"), ("a&b", "", false, "x")]
+    );
+}

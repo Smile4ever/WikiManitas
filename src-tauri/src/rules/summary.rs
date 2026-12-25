@@ -136,6 +136,7 @@ pub(super) fn english(a: &str) -> String {
             (" gesubstitueerd", " substituted"),
             (" in commentaar gezet", " commented out"),
             (" toegevoegd", " added"),
+            (" aangevuld", " completed"),
         ]
         .iter()
         .find_map(|(n, e)| r.strip_suffix(n).map(|x| format!("{x}{e}")))
@@ -147,6 +148,10 @@ pub(super) fn english(a: &str) -> String {
         "categorie" => format!("category {}", rest(r)),
         "bestand" => format!("file {}", rest(r)),
         "spelling:" => a.into(),
+        "links" if a.starts_with("links naar ") => a
+            .strip_prefix("links naar ")
+            .and_then(|x| x.strip_suffix(" verwijderd"))
+            .map_or_else(|| a.into(), |x| format!("removed links to {x}")),
         "archieflinks" => a
             .replacen("archieflinks voor", "archive links for", 1)
             .replacen("dode links", "dead links", 1),

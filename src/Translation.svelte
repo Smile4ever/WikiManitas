@@ -3,7 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onDestroy, onMount, untrack } from 'svelte';
-  import { shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
+  import { aiOn, shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
   import { followLinks, previewPage } from './preview.js';
   import { alreadyOpen, open } from './tabs.svelte.js';
   import Confirm from './Confirm.svelte';
@@ -113,7 +113,7 @@
       {#if v.existing}<p class="block caution">There is already a Dutch article: <button class="link" onclick={() => call('open_wiki', { title: v.existing, view: true })}>{v.existing}</button>. Better to expand that one.</p>{/if}
       <p class="block">Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. Use an AI draft as a rough version, check the sources and rewrite where needed.</p>
       {#if lost.length}<details><summary>Not carried over</summary>{#each lost as [n, xs]}<p><strong>{n}:</strong> {xs.join(', ')}</p>{/each}</details>{/if}
-      <p class="row">{#if empty.length}<button class="main" disabled={shared.busy} onclick={() => translateAi(empty.map((d) => d.id))}>AI draft for {empty.length} empty {empty.length === 1 ? 'section' : 'sections'}</button>{/if}<button disabled={busy || empty.length === v.parts.length} aria-pressed={!!example} onclick={showExample}>{example ? 'Close preview' : 'Preview'}</button></p>
+      <p class="row">{#if empty.length && aiOn()}<button class="main" disabled={shared.busy} onclick={() => translateAi(empty.map((d) => d.id))}>AI draft for {empty.length} empty {empty.length === 1 ? 'section' : 'sections'}</button>{/if}<button disabled={busy || empty.length === v.parts.length} aria-pressed={!!example} onclick={showExample}>{example ? 'Close preview' : 'Preview'}</button></p>
     </div>
     {#if example}<iframe title="Preview of {v.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={example}></iframe>
     {:else}{#each v.parts as d, n (d.id + (d.ai ? 'a' : ''))}<TranslatePart bind:d={v.parts[n]} ai={() => translateAi([d.id])} />{/each}{/if}

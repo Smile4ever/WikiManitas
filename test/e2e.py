@@ -20,7 +20,7 @@ def ports():
 RESERVED, MOCK_PORT, DRIVER_PORT, DEBUG_PORT = ports(); MOCK = f"http://127.0.0.1:{MOCK_PORT}"; DRIVER = f"http://127.0.0.1:{DRIVER_PORT}"
 DATA = os.path.join(tempfile.gettempdir() if WINDOWS else "/tmp", f"wikimanitas-e2e-{MOCK_PORT}"); ROUND = 0; TEST = ""
 sys.stdout.reconfigure(encoding="utf-8")
-env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_RELEASES": MOCK + "/release", "WIKIMANITAS_SEARCH": MOCK + "/zoek", "WIKIMANITAS_UPDATE_KEY": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI5QTdDNkFGNjVGNEY1RTEKUldUaDlmUmxyOGFudWRyckpDVHd0U0laNXQ3TUlKZTZkMHV1aWhneTBha2xVbEUvOTkyTUlWTUUK", "WIKIMANITAS_WIKIDATA": MOCK + "/wd", "WIKIMANITAS_QUARRY": MOCK, "WIKIMANITAS_COMMONS": MOCK + "/w/api.php", "WIKIMANITAS_IABOT": MOCK + "/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_OPENAI_KEY": "openai-secret", "WIKIMANITAS_OPENAI": MOCK, "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
+env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_RELEASES": MOCK + "/release", "WIKIMANITAS_SEARCH": MOCK + "/zoek", "WIKIMANITAS_UPDATE_KEY": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI5QTdDNkFGNjVGNEY1RTEKUldUaDlmUmxyOGFudWRyckpDVHd0U0laNXQ3TUlKZTZkMHV1aWhneTBha2xVbEUvOTkyTUlWTUUK", "WIKIMANITAS_WIKIDATA": MOCK + "/wd", "WIKIMANITAS_QUARRY": MOCK, "WIKIMANITAS_MODELS": MOCK + "/models/", "WIKIMANITAS_COMMONS": MOCK + "/w/api.php", "WIKIMANITAS_IABOT": MOCK + "/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_OPENAI_KEY": "openai-secret", "WIKIMANITAS_OPENAI": MOCK, "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
        "ANTHROPIC_BASE_URL": MOCK, "WIKIMANITAS_ARCHIVE": MOCK + "/archief", "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
        "WEBKIT_DISABLE_COMPOSITING_MODE": "1", "LIBGL_ALWAYS_SOFTWARE": "1", "APP_BIN": APP, "PYTHONUTF8": "1", "XDG_DOWNLOAD_DIR": DATA, **({} if WINDOWS else {"XDG_DATA_HOME": DATA + "-webview"})}
 op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -122,7 +122,7 @@ def workbench():
     a.click("3. Review"); a.click("Calculate proposals"); a.text("6 pages processed, 3 with changes"); a.text("Approve and publish"); a.shot("4-beoordelen")
     st = dict(a.db("select title,status||':'||reason from page")); print(st)
     assert st["Omleiding"] == "skipped:Redirect" and st["Bestaat niet"].endswith("does not exist") and "meebezig" in st["Bezig"]
-    a.onkey("v"); a.wait("!!document.querySelector('iframe')?.srcdoc", "example"); a.shot("5-voorbeeld"); assert a.js("return document.title") == "WikiManitas"; a.onkey("v")
+    a.onkey("v"); a.wait("!!document.querySelector('iframe')?.srcdoc", "example"); a.shot("5-voorbeeld"); assert a.js("return document.title") == "Category: Werk – WikiManitas"; a.onkey("v")
     a.onkey("g"); a.text("Gent: published."); e = a.edits(); assert len(e) == 1, e
     t = e[0]["text"]; print(t, e[0]["summary"])
     for x in ["definitief de mooiste", "== Kop ==", "|archiefurl=https://web.archive.org/web/20090601120000/", "|archiefdatum=1 juni 2009 |dodeurl=ja}}</ref>", "[[Categorie:Nieuw]]"]: assert x in t, x
@@ -142,7 +142,7 @@ def workbench():
     a.click("2. Edits"); a.click("Remove"); a.click("Yes, "); a.text("Task deleted."); assert a.db("select count(*) from task")[0][0] == 1
     # Without a task the tab shows all tasks; a task that is open elsewhere is not opened twice.
     a.wait("!!document.querySelector('.tasks')", "list of tasks"); assert "Bot edits" in a.tabs(), a.tabs(); n = len(a.tabs()); a.pick("Category: Werk"); assert "Bot edits" not in a.tabs() and len(a.tabs()) == n - 1, a.tabs()
-    a.click("All tasks"); a.pick("Category: Werk"); a.text("1. List"); a.shot("8-taken"); a.js("document.querySelector('.title button').click()"); a.fill("Name of the task", "Spelling"); a.js("document.querySelector('input.title').dispatchEvent(new FocusEvent('blur'))"); a.wait("document.querySelector('.tab[data-active=true] .name').innerText.trim()==='Spelling'", "renamed"); assert a.db("select name from task") == [("Spelling",)]
+    a.click("All tasks"); a.pick("Category: Werk"); a.text("1. List"); a.shot("8-taken"); a.js("document.querySelector('.title button').click()"); a.fill("Name of the task", "Spelling"); a.js("document.querySelector('input.title').dispatchEvent(new FocusEvent('blur'))"); a.wait("document.querySelector('.tab[data-active=true] .name').innerText.trim()==='Spelling'", "renamed"); a.wait("document.title==='Spelling – WikiManitas'", "title of the window"); assert a.db("select name from task") == [("Spelling",)]
     a.close()
 
 def automatic():
@@ -328,6 +328,34 @@ def problemlist():
     a.click("1. List"); a.click("Update list"); a.text("2 pages on the problem list, 0 new")
     a.close()
 
+def plugins():
+    """What the plug-ins of AWB did: a table of your own, a spelling list as a source, links to a site, and a template on talk pages."""
+    a = App(testmode=False); a.click("New task"); a.fill("Source", "table")
+    a.js("const i=document.querySelector('input[accept^=\".csv\"]'),d=new DataTransfer();d.items.add(new File([arguments[0]],'a.csv'));i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))", 'Titel;Inwoners;Opmerking\nGent;265.086;"a; ""b"""\nBrugge;;\n;1;\n')
+    a.text("3 rows"); a.text("%%csv:inwoners%%"); a.shot("pl1-table"); a.click("Get list"); a.text("1 row without a usable page")
+    a.text("2 pages in this task"); print(a.db("select title,problem_note,source_row from page"))
+    a.click("2. Edits"); a.click("Add template action"); a.fill("Template action 1", "add"); a.fill("Template 1", "Infobox stad"); a.fill("Value 1", "inwoners=%%csv:inwoners%%"); a.fill("Remove links to these sites", "https://127.0.0.1/"); a.shot("pl2-edits")
+    a.click("Save"); a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.text("2 pages processed, 1 with"); a.shot("pl3-review")
+    new = a.db("select updated from page where title='Gent'")[0][0]; print(new); assert new.startswith("{{Infobox stad|inwoners=265.086}}\n'''Gent") and "127.0.0.1" not in new and "<ref>" not in new
+    a.click("Approve and publish"); a.text("Gent: published."); e = a.edits()[-1]; print(e["summary"]); assert "sjabloon Infobox stad toegevoegd" in e["summary"] and "links naar 127.0.0.1 verwijderd" in e["summary"]
+    # pages with words from the spelling list
+    a.newtab("Bot edits"); a.click("New task"); a.fill("Source", "typos"); a.fill("Wiki page with <Typo>", "Gebruiker:T/Typo"); a.click("Get"); a.text("2 pages found, 2 new"); a.shot("pl4-typos")
+    # settings of Delinker come along, those of another plug-in are named
+    a.click("2. Edits"); pair = lambda k, v: f"<anyType><Name>{k}</Name><Setting>{v}</Setting></anyType>"
+    a.js("const i=document.querySelector('input[accept*=xml]'),d=new DataTransfer();d.items.add(new File([arguments[0]],'a.xml'));i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}))", "<AutoWikiBrowserPreferences><Plugin><PluginPrefs><Name>Delinker</Name><PluginSettings>" + pair("Enabled", "true") + pair("Link", "spam.example") + "</PluginSettings></PluginPrefs><PluginPrefs><Name>TheTemplator</Name><PluginSettings>" + pair("enabled", "true") + "</PluginSettings></PluginPrefs></Plugin></AutoWikiBrowserPreferences>")
+    a.text("Settings of these plug-ins were not taken over: TheTemplator."); assert a.js("return [...document.querySelectorAll('textarea')].some(t=>t.value==='spam.example')"); a.close()
+
+def classes():
+    """The class of an article for the templates on its talk page: from the page itself, from other templates, or an estimate that you have to check."""
+    a = App(begin=None, testmode=False); a.text("What do you want to do?"); a.fill("Wiki for this tab", "+"); a.fill("Language code or address", "en"); a.click("Add"); a.text("Publishing on: en.wikipedia.org")
+    a.pick("Bot edits"); a.click("New task"); a.unfold(); a.fill("One per line, also as [[link]] or URL", "Talk:Small\nTalk:Grown\nTalk:Shelled\nTalk:Rated"); a.click("Add"); a.text("4 pages in this task")
+    a.click("2. Edits"); a.unfold(); a.click("Add template action"); a.fill("Template action 1", "add"); a.fill("Template 1", "WikiProject Food"); a.fill("Value 1", "class=%%class:estimate%%|importance=low"); a.shot("kl1-edits")
+    a.click("Save"); a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.text("4 pages processed, 4 with"); a.shot("kl2-review")
+    r = {t: (u, n) for t, u, n in a.db("select title,updated,notes from page")}; print(r); new = lambda c: "{{WikiProject Food|" + c + "importance=low}}"
+    assert new("class=Stub|") in r["Talk:Small"][0] and new("class=Start|") in r["Talk:Rated"][0] and new("class=C|") in r["Talk:Grown"][0] and new("") in r["Talk:Shelled"][0], r
+    # only the estimate asks for a check, so that page is never saved automatically
+    assert {t for t, (u, n) in r.items() if n != "[]"} == {"Talk:Grown"}, r; a.js("[...document.querySelectorAll('button')].find(b=>b.innerText.includes('Talk:Grown')).click()"); a.text("The class C is an estimate by a model of Wikimedia. Check it."); a.shot("kl3-estimate"); a.close()
+
 def memory():
     """Measures memory with one tab and with 25 tabs full of large pages."""
     def mb():
@@ -401,6 +429,34 @@ def editor():
     c = sqlite3.connect(DATA + "/wikimanitas.db"); c.execute("UPDATE page SET changed=datetime('now','-40 days')"); c.commit(); c.close()
     a.click("Settings"); a.click("Storage"); a.click("Delete old texts"); a.text("Texts of 1 page cleared."); assert a.db("select old,updated,title from page") == [("", "", "Gent")]
     a.close()
+
+def chatting():
+    """AI chat about the wiki: it reads, it proposes, and only a click posts. And without AI there is nothing left of it."""
+    a = App(begin="Ask about articles", testmode=False); T = "Message to the AI"; edits = lambda: [e for e in a.edits() if "thank" not in e]
+    a.text("Nothing is published until you click."); a.shot("c1-begin")
+    a.fill(T, "Schrijf Nieuweling een bericht."); a.click("Send"); a.text("staat: 1 Welkom, 2 Fiets", timeout=90)
+    a.text("What the AI looked at: 1"); a.text("A proposal of the AI was incomplete and was left out."); a.shot("c2-voorstellen")
+    assert edits() == [] and a.js("return document.title") == "Schrijf Nieuweling een bericht. – WikiManitas", (edits(), a.js("return document.title"))
+    # You can change a message first. The app signs it, once.
+    a.fill("Message", "Hallo, welkom."); a.click("Post on talk page"); a.text("Message posted on User talk:Nieuweling."); assert edits() == [{"title": "User talk:Nieuweling", "sectiontitle": "Je bijdrage", "text": "Hallo, welkom. ~~~~"}], edits()
+    a.click("Post on talk page"); a.text("Message posted on Overleg:Brugge."); e = edits()[-1]; assert e["text"] == "== Bron ==\nWaar komt dit vandaan? An\n:Uit een boek. ~~~~\n\n== Ander ==\nTekst" and e["summary"] == "/* Bron */", e
+    # Another page opens in the editor, where the AI works out its proposal. That changes nothing by itself either.
+    a.click("Open and let the AI propose edits"); a.wait("document.querySelectorAll('.edits > li').length === 1", "edit in the editor", timeout=90); a.shot("c3-bewerker"); assert len(edits()) == 2
+    a.tab("Schrijf"); a.click("Make a task with these pages"); a.text("2 pages in this task"); assert "Twee steden" in a.tabs(), a.tabs()
+    a.tab("Schrijf"); a.js("[...document.querySelectorAll('button')].filter(b=>b.innerText==='Do not use').at(-1).click()"); a.text("Not used")
+    a.fill(T, "En nu?"); a.click("Send"); a.text("Klaar.", timeout=90)
+    a.fill(T, "Wacht."); a.click("Send"); a.click("Stop"); a.text("Stopped."); a.wait("document.querySelector('form textarea').value === 'Wacht.'", "question back in the input")
+    # From a change: the conversation knows which one.
+    a.newtab("Fighting vandalism"); a.text("Fiets"); a.js("[...document.querySelectorAll('.row')].find(b=>b.innerText.includes('Fiets')).click()"); a.text("beste vervoermiddel"); a.click("Ask AI"); a.text("About:")
+    a.fill(T, "Wat deed Nieuweling?"); a.click("Send"); a.text("Weg: Een fiets is een vervoermiddel.", timeout=90)
+    # Test mode posts nothing, and leaves the proposal open.
+    a.js("window.__TAURI_INTERNALS__.invoke('save_settings',{updated:{testmode:true}}).then(()=>window.__TAURI_INTERNALS__.invoke('talk_post',{wiki:'',page:'User talk:Nieuweling',heading:'x',text:'y',reply:false})).then(r=>window.R=r,e=>window.R='refused: '+e)"); a.wait("window.R === 'Test mode: the message was not placed.'", "test mode")
+    a.js("window.__TAURI_INTERNALS__.invoke('talk_post',{wiki:'',page:'Gent',heading:'x',text:'y',reply:false}).then(r=>window.R=r,e=>window.R='refused: '+e)"); a.wait("window.R === 'refused: This is not a talk page.'", "only talk pages"); assert len(edits()) == 2, edits()
+    # Without AI: nothing on the screens, and the core refuses as well.
+    n = len(http("GET", MOCK + "/routes")); a.click("Settings"); a.js("[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='AI').click()"); a.fill("No AI", True); a.click("Save"); a.text("Settings saved."); a.shot("c4-zonder")
+    a.js("document.querySelector('.plus').click()"); a.text("What do you want to do?"); body = a.js("return document.querySelector('.choices').innerText"); assert "AI chat" not in body and "Outdated sentences" not in body and "Log" in body, body
+    a.pick("Edit a single page"); a.fill("Title or address", "Leuven"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); assert "Ask AI" not in a.js("return document.body.innerText")
+    a.js("window.__TAURI_INTERNALS__.invoke('chat_ask',{wiki:'',chat:'x',question:'x',about:null,conversation:[]}).then(()=>window.R='ALLOWED',e=>window.R=String(e))"); a.wait("window.R === 'AI is turned off. You can turn it on in Settings.'", "refused"); assert len(http("GET", MOCK + "/routes")) == n; a.close()
 
 def reverting():
     """Test text is kept, and reverting a whole task."""
@@ -544,20 +600,21 @@ def translating():
     a.close()
 
 def docshots():
-    """Screenshots for the README: SHOTS=folder python3 test/e2e.py docshots"""
-    a = App(begin=None, testmode=False, mainuser="Hoofd@x")
+    """Screenshots for the README and the manual: SHOTS=folder python3 test/e2e.py docshots
+    The app is on the English Wikipedia here. The simulated server is the proxy for that address, so nothing reaches the real one."""
+    os.environ["ENGLISH"] = "1"; env.update(HTTP_PROXY=MOCK, http_proxy=MOCK)
+    a = App(begin=None, testmode=False, mainuser="Editor@x", api_url="http://en.wikipedia.org/w/api.php")
     k, v, t = a.click, a.fill, a.text
-    real = lambda name: (a.js("document.querySelectorAll('option').forEach(o=>{if(o.textContent==='127.0.0.1')o.textContent='nl.wikipedia.org'})"), a.shot(name))
-    a.text("What do you want to do?"); real("start")
-    a.pick("Fighting vandalism"); a.text("HAHA kaas"); a.shot("vandalism")
-    a.newtab("Edit a single page"); v("Title or address", "Gent"); k("Open page"); a.wait("!!document.querySelector('textarea')", "field")
-    a.js("""const t=document.querySelector('textarea');t.value="{{Infobox plaats\\n| naam = Gent\\n| land = [[België]]\\n| inwoners = 270.000<ref>{{Citeer web|url=https://voorbeeld.be/a|titel=Bevolkingscijfers}}</ref>\\n}}\\n"+t.value;t.dispatchEvent(new Event('input',{bubbles:true}))""")
-    k("Wikidata"); a.text("stad.gent"); k("Compare with the infobox"); t("Different"); a.shot("wikidata")
-    k("+"); v("Open a page to edit it", "Q100"); k("Open"); t("population"); a.shot("item")
+    a.text("What do you want to do?"); a.shot("start")
+    a.pick("Fighting vandalism"); a.text("HAHA cheese"); time.sleep(1); a.shot("vandalism")
+    a.newtab("Edit a single page"); v("Title or address", "Tower Bridge"); k("Open page"); a.wait("!!document.querySelector('textarea')", "field")
+    a.js("""const t=document.querySelector('textarea');t.value="{{Infobox historic site\\n| name = Tower Bridge\\n| built = 1894<ref>{{Cite web|url=https://example.org/a|title=Bridges of London}}</ref>\\n}}\\n"+t.value;t.dispatchEvent(new Event('input',{bubbles:true}))""")
+    k("Wikidata"); a.text("towerbridge.org.uk"); k("Compare with the infobox"); t("Different"); a.shot("wikidata")
+    k("+"); v("Open a page to edit it", "Q84"); k("Open"); t("population"); a.shot("item")
     a.js("document.querySelector('button[aria-label^=\"Edit population\"]').click()"); t("Add qualifier"); a.js("document.querySelector('dd form').scrollIntoView({ block: 'center' })"); time.sleep(.3); a.shot("item-statement")
-    a.newtab("Bot edits"); k("New task"); v("One per line, also as [[link]] or URL", "Leuven\nGent"); k("Add"); time.sleep(.5); a.click("2. Edits"); k("Add rule")
-    a.fill("Find, rule 1", "definitif"); a.fill("Replace with, rule 1", "definitief"); a.shot("rules")
-    a.click("3. Review"); k("Calculate proposals"); a.wait("document.body.innerText.includes('definitief')", "proposal"); a.shot("review"); a.close()
+    a.newtab("Bot edits"); k("New task"); v("One per line, also as [[link]] or URL", "Paris\nLondon"); k("Add"); time.sleep(.5); a.click("2. Edits"); k("Add rule")
+    a.fill("Find, rule 1", "definately"); a.fill("Replace with, rule 1", "definitely"); a.shot("rules")
+    a.click("3. Review"); k("Calculate proposals"); a.wait("document.body.innerText.includes('definitely')", "proposal"); a.shot("review"); a.close()
 
 def languages():
     """Another language starts, changes its writing direction, and leaves no Dutch text on the English screens."""
@@ -679,8 +736,8 @@ def other_wikis():
     status = lambda t: a.wait("document.querySelector('[role=status]').innerText.includes(%s)" % json.dumps(t), t)
     empty = lambda: a.js("document.querySelector('.plus').click()") or time.sleep(.4)
     a.text("What do you want to do?"); a.fill(W, "+"); a.fill("Language code or address", "https://en.wikipedia.org.kwaad.com/"); a.click("Add"); a.text("This is not a Wikimedia wiki"); a.fill("Language code or address", "en"); a.shot("m0-toevoegen"); a.click("Add")
-    a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en gekozen"); a.text("Only on"); a.text(": en.wikipedia.org"); a.shot("m1-start-en")
-    assert a.js("return [...document.querySelectorAll('section li button')].filter(b=>b.disabled).length") == 4
+    a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en gekozen"); a.text("Publishing on: en.wikipedia.org"); a.shot("m1-start-en")
+    assert a.js("return [...document.querySelectorAll('section li button')].filter(b=>b.disabled).length") == 0
     # task on enwiki
     a.pick("Bot edits"); a.click("New task"); a.fill("Category", "category:Work"); a.click("Get"); a.text("1 page found, 1 new")
     a.click("2. Edits"); a.unfold(); a.text("Corrections for Dutch text and templates are not listed here"); t = a.js("return document.body.innerText"); assert "Tidy categories" in t and not [x for x in ("Replace identical sort keys", "Add {{Appendix}}", "Dates: 03 Mei") if x in t]
@@ -934,7 +991,7 @@ def screens():
     a.tab("Dead links"); a.text("Approve and publish"); a.close()
 
 # The longest ones first: then nothing long is left at the end, when the other places are empty.
-TESTS = [automatic, parity, comfort, editor, updates, extensions, screens, backups, data, sentences_all, other_wikis, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, parity, comfort, editor, chatting, updates, extensions, screens, backups, data, sentences_all, other_wikis, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 

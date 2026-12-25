@@ -30,7 +30,7 @@ You can add as many rules as you like. They run from top to bottom, each on the 
 | Option | Meaning |
 |---|---|
 | "Regex" | what you are looking for is a regular expression, not plain text |
-| "Case sensitive" | on by default: "ghent" will not find "Ghent" |
+| "Case sensitive" | on by default: "london" will not find "London" |
 | "Only the first hit" | stop after the first replacement on the page |
 | "Minor" | this rule on its own is no reason to edit a page |
 
@@ -106,7 +106,7 @@ It is safer still to say what may not be in it: `[^<]*` stops by itself at `<`.
 
 ### 8. Characters with a special meaning
 
-These characters mean something in a regex: `. * + ? ( ) [ ] { } | ^ $ \`. To find the character itself, put `\` in front of it. So you find a link with `\[\[Gent\]\]` and a template with `\{\{`.
+These characters mean something in a regex: `. * + ? ( ) [ ] { } | ^ $ \`. To find the character itself, put `\` in front of it. So you find a link with `\[\[London\]\]` and a template with `\{\{`.
 
 If in doubt, leave "Regex" off. Then everything is plain text.
 
@@ -116,7 +116,7 @@ If in doubt, leave "Regex" off. Then everything is plain text.
 
 ### 10. Looking without taking
 
-`(?=...)` looks at what comes after, `(?<=...)` at what comes before. `(?!...)` and `(?<!...)` say what must not be there. That text is not replaced. `(?<!\[)Gent` finds "Gent" (Ghent) only if there is no `[` in front of it.
+`(?=...)` looks at what comes after, `(?<=...)` at what comes before. `(?!...)` and `(?<!...)` say what must not be there. That text is not replaced. `(?<!\[)London` finds "London" only if there is no `[` in front of it.
 
 ## Cheat sheet
 
@@ -587,13 +587,13 @@ Settings: Regex on, protection off.
 Before:
 
 ```wikitext
-Geboren in [[1950]] in [[Gent]].
+Born in [[1950]] in [[London]].
 ```
 
 After:
 
 ```wikitext
-Geboren in 1950 in [[Gent]].
+Born in 1950 in [[London]].
 ```
 
 ### 20. From http to https for one site

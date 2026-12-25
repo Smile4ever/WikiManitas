@@ -1,8 +1,7 @@
 //! Instructions and answer format for the AI, plus the direct route to the API of Anthropic. Never publishes anything.
-use crate::archive;
+use crate::aitools::Toolbox;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::sync::Mutex;
 use std::time::Duration;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -130,14 +129,14 @@ pub(crate) const SLOT: &str =
 
 impl Ai {
     /// Asks one question and returns the answer in the shape of `schema`. `tally` also counts failed attempts.
-    /// With `archived` the AI also gets the tool for archive links; the addresses it was given are added to it.
+    /// With `own` the AI also gets those tools of the app.
     pub async fn question(
         &self,
         system: &str,
         text: &str,
         schema: &Value,
         tally: &mut Usage,
-        archived: Option<&Mutex<Vec<String>>>,
+        own: Option<&Toolbox>,
     ) -> Result<Value, String> {
         if self.key.is_empty() {
             return Err("First enter your Anthropic API key in Settings.".into());
@@ -151,12 +150,11 @@ impl Ai {
         if self.searches > 0 {
             tools.push(json!({ "type": "web_search_20250305", "name": "web_search", "max_uses": self.searches, "blocked_domains": ["wikipedia.org"] }));
         }
-        if archived.is_some() {
-            tools.push(json!({ "name": archive::TOOL, "description": archive::description(), "input_schema": archive::input_schema() }));
+        for (name, description, schema) in own.map(Toolbox::definitions).unwrap_or_default() {
+            tools.push(json!({ "name": name, "description": description, "input_schema": schema }));
         }
         let mut messages = vec![json!({"role": "user", "content": text})];
-        let mut calls = 0;
-        for _ in 0..rounds(archived.is_some()) {
+        for _ in 0..rounds(own) {
             let body = json!({ "model": self.model, "max_tokens": 12000, "system": format!("{system}\n\n{SLOT}"), "tools": tools, "messages": messages });
             let v = send(|| {
                 http.post(format!("{}/v1/messages", self.base.trim_end_matches('/')))
@@ -174,13 +172,14 @@ impl Ai {
                 .flatten()
                 .filter(|b| b["type"] == "tool_use")
                 .collect();
-            if let Some(found) = archived.filter(|_| {
-                v["stop_reason"] == "tool_use" && asked.iter().any(|b| b["name"] == archive::TOOL)
-            }) {
+            let is_own = |own: &Toolbox, b: &Value| b["name"].as_str().is_some_and(|n| own.has(n));
+            if let Some(own) =
+                own.filter(|o| v["stop_reason"] == "tool_use" && asked.iter().any(|b| is_own(o, b)))
+            {
                 let mut results = vec![];
                 for b in asked {
-                    let r = if b["name"] == archive::TOOL {
-                        archive_link(b["input"]["url"].as_str().unwrap_or(""), &mut calls, found)
+                    let r = if is_own(own, b) {
+                        own.call_within(b["name"].as_str().unwrap_or(""), &b["input"], tally)
                             .await
                     } else {
                         Err(WAIT.into())
@@ -233,29 +232,12 @@ pub(crate) fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 /// How many times the AI may answer before the app gives up.
-pub(crate) fn rounds(archived: bool) -> usize {
-    6 + if archived { archive::MAX_CALLS } else { 0 }
+pub(crate) fn rounds(own: Option<&Toolbox>) -> usize {
+    6 + own.map_or(0, Toolbox::rounds)
 }
-/// What the AI hears when it gives its answer together with a question for an archive link.
-pub(crate) const WAIT: &str = "Wait for the archive links, then deliver your answer again.";
-/// Looks up an archive link for the AI, and adds it to `found`.
-pub(crate) async fn archive_link(
-    url: &str,
-    calls: &mut usize,
-    found: &Mutex<Vec<String>>,
-) -> Result<String, String> {
-    if *calls >= archive::MAX_CALLS {
-        return Err(archive::TOO_MANY.into());
-    }
-    *calls += 1;
-    let link = archive::find_or_save(url).await?;
-    let answer = link.answer();
-    found
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push(link.url);
-    Ok(answer)
-}
+/// What the AI hears when it gives its answer together with a call to another tool.
+pub(crate) const WAIT: &str =
+    "Wait for the results of the other tools, then deliver your answer again.";
 /// Sends a question to an AI service, and again when the service is busy.
 pub(crate) async fn send(request: impl Fn() -> reqwest::RequestBuilder) -> Result<Value, String> {
     for attempt in 0..4u64 {
@@ -332,6 +314,7 @@ pub(crate) async fn fake_service(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive;
     #[tokio::test]
     async fn hands_the_result_of_the_archive_tool_back() {
         let call = |name: &str, input: Value| json!({"type": "tool_use", "id": name, "name": name, "input": input});
@@ -353,7 +336,7 @@ mod tests {
             model: "m".into(),
             searches: 0,
         };
-        let found = Mutex::new(vec![]);
+        let found = Toolbox::archives();
         let o = ai
             .question(
                 "s",
@@ -376,6 +359,6 @@ mod tests {
             ),
             (Some(archive::TOOL), Some(true), Some(true))
         );
-        assert!(found.lock().unwrap().is_empty());
+        assert!(found.given().is_empty());
     }
 }

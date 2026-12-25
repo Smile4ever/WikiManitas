@@ -133,6 +133,8 @@ De samenvatting noemt alleen wat je toepaste.
 
 **Eerdere bewerkingen.** Je kunt ook vragen wat anderen veranderden, bijvoorbeeld "Heeft de laatste gebruiker iets verwijderd dat we moesten bewaren?". De AI krijgt de laatste 15 versies mee: wie bewerkte, wanneer, en welke regels verdwenen en bijkwamen. Bij heel grote bewerkingen ziet ze niet alles, en dan zegt ze dat.
 
+**Andere pagina's.** De AI kan ook de overlegpagina, andere artikelen en richtlijnen lezen, en een bericht of een andere pagina om te bewerken voorstellen. Zie [AI-chat](ai-gebruiken.md#ai-chat).
+
 Het gesprek blijft staan als je van tabblad wisselt. Het verdwijnt als je de app sluit of op "Nieuw gesprek" klikt.
 
 ## Geschiedenis

@@ -1,13 +1,14 @@
-// Reads the simple Markdown an AI writes: headings, lists, bold, italics, code and links.
+// Reads the simple Markdown an AI writes: headings, lists, bold, italics, code, links and [[links to pages]].
 // Returns plain data, never HTML, so that nothing from the AI can run in the window.
-const INLINE = /\*\*(?<bold>[^\n]+?)\*\*|`(?<code>[^`\n]+)`|\[(?<label>[^\]\n]+)\]\((?<url>https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|(?<bare>https?:\/\/(?:[^\s()<>\]]|\([^\s()]*\))*(?:[^\s()<>\].,;:!?'"*]|\([^\s()]*\)))|(?<![\p{L}\p{N}*])\*(?<italic>[^\s*](?:[^*\n]*[^\s*])?)\*(?![\p{L}\p{N}*])/gu;
+const INLINE = /\[\[:?(?<page>[^[\]|{}<>\n]+)(?:\|(?<name>[^[\]\n]+))?\]\]|\*\*(?<bold>[^\n]+?)\*\*|`(?<code>[^`\n]+)`|\[(?<label>[^\]\n]+)\]\((?<url>https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|(?<bare>https?:\/\/(?:[^\s()<>\]]|\([^\s()]*\))*(?:[^\s()<>\].,;:!?'"*]|\([^\s()]*\)))|(?<![\p{L}\p{N}*])\*(?<italic>[^\s*](?:[^*\n]*[^\s*])?)\*(?![\p{L}\p{N}*])/gu;
 export function inline(s) {
   const out = [];
   let from = 0;
   for (const m of s.matchAll(INLINE)) {
     if (m.index > from) out.push({ kind: 'text', text: s.slice(from, m.index) });
     const g = m.groups;
-    if (g.bold) out.push({ kind: 'bold', parts: inline(g.bold) });
+    if (g.page) out.push({ kind: 'page', title: g.page.trim(), text: g.name ?? g.page });
+    else if (g.bold) out.push({ kind: 'bold', parts: inline(g.bold) });
     else if (g.italic) out.push({ kind: 'italic', parts: inline(g.italic) });
     else if (g.code) out.push({ kind: 'code', text: g.code });
     else out.push({ kind: 'link', text: g.label ?? g.bare, url: g.url ?? g.bare });

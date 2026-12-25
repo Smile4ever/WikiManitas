@@ -1,12 +1,12 @@
 <script>
   import { invoke } from '@tauri-apps/api/core';
   import { tick, untrack } from 'svelte';
-  import { call, say, shared } from './shared.svelte.js';
+  import { aiOn, call, say, shared } from './shared.svelte.js';
   import { asis, tm } from './i18n.js';
   import { linksTo, taskWith } from './newtask.js';
   import { open, tabWiki } from './tabs.svelte.js';
   import AiChat from './AiChat.svelte';
-  import { chatOf, follow } from './chats.svelte.js';
+  import { askIn, chatOf, follow } from './chats.svelte.js';
   import { afterStep, atText, memoOf } from './summary.js';
   import TemplateHelp from './TemplateHelp.svelte';
   import Check from './Check.svelte';
@@ -194,22 +194,14 @@
   /** A question or instruction for the AI, together with what was said before. Its edits wait for your decision. */
   async function ask(instruction) {
     if (busy || chat.busy) return;
-    const conversation = chat.turns.map((t) => ({ editor: t.question, you: t.answer, your_edits: t.edits.map((e) => ({ old: e.old, updated: e.updated, decision: e.state === 'open' ? 'undecided' : e.state })) }));
-    chat.turns.push({ question: instruction, answer: '', message: '', edits: [], result: '', summary: '', waiting: true });
-    // Through the list, so that the screen sees the changes.
-    const turn = chat.turns.at(-1);
-    if (chat.draft.trim() === instruction) chat.draft = '';
-    chat.open = chat.busy = true;
     say('');
-    const r = await call('single_help', { wiki, title, text, original, what: 'ai', instruction, conversation });
-    chat.busy = turn.waiting = false;
-    // The status line says what went wrong; the question goes back to the input.
-    if (!r) { chat.turns.pop(); chat.draft ||= instruction; return; }
-    Object.assign(turn, { answer: r.answer, result: r.text, summary: r.summary, edits: r.edits.map((e) => ({ ...e, state: 'open' })) });
-    // Warnings about one edit are shown with that edit.
-    const own = r.edits.flatMap((e) => e.notes);
-    turn.notes = [...new Set(r.notes.filter((x) => !own.includes(x)))];
-    turn.message = r.answer || r.edits.length || turn.notes.length ? '' : tm(r.reason);
+    await askIn(chat, instruction, (conversation) => call('single_help', { wiki, title, text, original, what: 'ai', instruction, conversation, chat: chat.key }), (turn, r) => {
+      Object.assign(turn, { result: r.text, summary: r.summary, edits: r.edits.map((e) => ({ ...e, state: 'open' })) });
+      // Warnings about one edit are shown with that edit.
+      const own = r.edits.flatMap((e) => e.notes);
+      turn.notes = [...new Set(r.notes.filter((x) => !own.includes(x)))];
+      turn.message = r.answer || r.edits.length || r.proposals.length || turn.notes.length ? '' : tm(r.reason);
+    });
   }
   /** A point from the assessment: show the place, or open the tool that fits. */
   export async function point(x, what) {
@@ -280,7 +272,7 @@
   {#if help}
     <button disabled={!!busy || chat.busy} onclick={() => question('cleanup')}>{busy === 'cleanup' ? 'Busy' : 'Clean up markup'}</button>
     {#if !wiki}<button disabled={!!busy || chat.busy} onclick={() => question('links')}>{busy === 'links' ? 'Checking links' : 'Repair dead links'}</button>{/if}
-    {#if ai}<button aria-expanded={chat.open} onclick={() => (chat.open = !chat.open)}>Ask AI</button>{/if}
+    {#if ai && aiOn()}<button aria-expanded={chat.open} onclick={() => (chat.open = !chat.open)}>Ask AI</button>{/if}
   {/if}
 </div>
 {#if searching}
@@ -312,7 +304,7 @@
   <WikidataPanel {comparing} {title} {text} set={(from, until, updated) => addIn(updated, from, until)} choose={(w) => addIn(w)} close={() => (panel = '')} />
 {/if}
 {#if notes.length}<div class="block caution notes"><ul>{#each notes as n}<li><Note text={n} /></li>{/each}</ul><button onclick={() => (notes = [])}>Close</button></div>{/if}
-{#if help && ai && chat.open}<AiChat {chat} disabled={!!busy || chat.busy} {ask} {decide} />{/if}
+{#if help && ai && aiOn() && chat.open}<AiChat {chat} {wiki} disabled={!!busy || chat.busy} {ask} {decide} />{/if}
 
 <style>
   .help { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }

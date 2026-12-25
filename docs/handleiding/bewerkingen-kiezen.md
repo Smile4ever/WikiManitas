@@ -50,10 +50,10 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 - "Dubbele haken rond externe links herstellen"
 - "Webadressen zoals http//a.org en http://http://a.org herstellen"
 - "Volledige Wikipedia-adressen in de tekst omzetten in gewone links" ¹
-- "Leesbare links: [[Gent_(stad)]] wordt [[Gent (stad)]]" (cosmetisch)
-- "Links vereenvoudigen: [[Gent|Gent]] wordt [[Gent]]" (cosmetisch)
+- "Leesbare links: [[Mercury_(planet)]] wordt [[Mercury (planet)]]" (cosmetisch)
+- "Links vereenvoudigen: [[Mercury|Mercury]] wordt [[Mercury]]" (cosmetisch)
 - "Links van een pagina naar zichzelf verwijderen"
-- "Links en tags herstellen: [[Gent||stad]], [[ Gent ]], lege links en sjablonen, \<strike>"
+- "Links en tags herstellen: [[Mercury||planet]], [[ Mercury ]], lege links en sjablonen, \<strike>"
 - "Externe links als lijst"
 
 **Voetnoten en bronnen**
@@ -134,6 +134,7 @@ Klik op "Sjabloonactie toevoegen" en kies een actie:
 
 | Actie | Gevolg |
 |---|---|
+| "Sjabloon toevoegen als het ontbreekt" | zet het bovenaan. Schrijf de parameters als `klasse=beginnetje\|belang=laag`. Op een overlegpagina komt het onder de andere sjablonen, of in het verzamelsjabloon van WikiProjecten. Staat het sjabloon er al, dan worden alleen ontbrekende of lege parameters ingevuld |
 | "Parameter invullen als die leeg is" | bestaande waarden blijven staan |
 | "Parameter altijd instellen" | overschrijft wat er stond |
 | "Parameter hernoemen" | de waarde blijft. Bestaat de nieuwe naam al, dan gebeurt er niets |
@@ -142,34 +143,67 @@ Klik op "Sjabloonactie toevoegen" en kies een actie:
 | "Sjabloon verwijderen" | met alles erin |
 | "Sjabloon substitueren" | zet er `subst:` voor |
 
+**Andere namen:** heeft een sjabloon verschillende namen, schrijf ze dan met `|` ertussen: `Infobox stad|Infobox plaats`. De actie werkt dan op allemaal.
+
+**Een waarde uit hetzelfde sjabloon:** `%%param:jaar%%` geeft de waarde van de parameter `jaar`. Met een patroon erachter krijg je een deel: `%%param:datum:(\d{4})%%` haalt het jaar uit een datum. Valt er niets in te vullen, dan blijft dat sjabloon zoals het is.
+
+### De klasse van een artikel
+
+Op de Engelse Wikipedia staat op de overlegpagina hoe goed een artikel is: de klasse, zoals Stub of B. Met `class=%%class%%` in een sjabloonactie op overlegpagina's vult de app die in. Ze kijkt hiernaar, in deze volgorde:
+
+1. Heeft het verzamelsjabloon al een klasse, dan valt de parameter weg. De andere sjablonen nemen die klasse over.
+2. Hebben andere sjablonen op de overlegpagina een klasse en zijn ze het eens, dan komt die er. Zijn ze het niet eens, dan valt de parameter weg.
+3. Een doorverwijspagina wordt "Disambig", een artikel met de titel "List of…" wordt "List", en een artikel met een beginnetje-sjabloon en hoogstens 500 woorden wordt "Stub".
+
+Anders is de klasse niet zeker, en zet "Sjabloon toevoegen als het ontbreekt" het sjabloon er zonder klasse. De andere sjabloonacties doen dan niets. Doorverwijzingen krijgen nooit een klasse.
+
+**Een schatting:** `%%class:estimate%%` doet hetzelfde, en vraagt het anders aan een model van Wikimedia. Dat werkt alleen op de Engelse Wikipedia, en geeft Stub, Start, C of B: over hogere klassen beslissen mensen. Het model kijkt naar zaken als lengte, kopjes en voetnoten, niet of de tekst klopt. Daarom komt bij elke schatting een waarschuwing, en laat "Automatisch opslaan" die pagina's voor jou liggen.
+
+### Sjablonen lezen, en bestanden
+
 De app leest sjablonen met hun haken. Ook geneste sjablonen gaan dus goed. Dat is veiliger dan een reguliere expressie.
 
 **Bestanden:** schrijf per regel `Oud.jpg > Nieuw.jpg`. Dat werkt in afbeeldingen, galerijen en sjabloonparameters. Laat het deel na `>` leeg om het bestand te verwijderen. Schrijf daar `<!--` om het in commentaar te zetten.
+
+## Links naar een site
+
+Schrijf bij "Verwijder links naar deze sites" één site per regel, zoals `example.org`. Subdomeinen tellen mee. Met `example.org/winkel` telt alleen dat deel van de site.
+
+- Een voetnoot met alleen zo'n link verdwijnt, ook op de plaatsen waar ze opnieuw gebruikt wordt. Een voetnoot met nog een andere bron blijft, zonder de link.
+- Een lijstregel of bronsjabloon dat alleen over de link gaat, verdwijnt.
+- In lopende tekst blijven de woorden van de link staan.
+- Een kopje waar niets meer onder staat, verdwijnt.
+- Commentaar en `<nowiki>` blijven ongemoeid.
+
+De pagina's vind je met de bron "Externe link" en `*.example.org`. Kijk goed bij het beoordelen: een zin kan nu een andere bron nodig hebben.
 
 ## Categorieën en vaste tekst
 
 - **"Toevoegen, één per regel"**: na `|` komt de sorteersleutel, zoals `Schrijvers|%%key%%`.
 - **"Verwijderen, één per regel"**.
-- **Vervangen:** per regel `Oud > Nieuw`.
+- **Vervangen:** per regel `Oud > Nieuw`. Je kunt ook regels plakken van een pagina waar categorieën besproken worden: `* [[:Categorie:Oud]] naar [[:Categorie:Nieuw]]`. Staat er maar één categorie op de regel, dan wordt die verwijderd.
 - **"Tekst vooraan"** en **"Tekst achteraan"**: komt op elke pagina. Met "De tekst achteraan voor de categorieën zetten" komt ze op de juiste plaats in een artikel.
 
 ## Codewoorden
 
 Codewoorden vervangt de app per pagina door een waarde. Ze werken in regels, categorieën, sjabloonwaarden en vaste tekst.
 
-| Codewoord | Wordt | Bij `Overleg:Gent/Archief` |
+| Codewoord | Wordt | Bij `Talk:London/Archive` |
 |---|---|---|
-| `%%title%%`, `%%titel%%`, `%%fullpagename%%` | de volledige titel | Overleg:Gent/Archief |
-| `%%pagename%%` | zonder naamruimte | Gent/Archief |
-| `%%basepagename%%` | zonder laatste deel | Gent |
-| `%%subpagename%%` | alleen het laatste deel | Archief |
-| `%%namespace%%` | de naamruimte | Overleg |
+| `%%title%%`, `%%titel%%`, `%%fullpagename%%` | de volledige titel | Talk:London/Archive |
+| `%%pagename%%` | zonder naamruimte | London/Archive |
+| `%%basepagename%%` | zonder laatste deel | London |
+| `%%subpagename%%` | alleen het laatste deel | Archive |
+| `%%namespace%%` | de naamruimte | Talk |
 | `%%key%%` | sorteersleutel, zoals "Einstein, Albert" | |
 | `%%server%%`, `%%servername%%`, `%%scriptpath%%` | adres van de wiki | |
 | `%%datum%%` | vandaag, zoals 3 mei 2026 | |
 | `%%wikidata:P569%%` | waarde van Wikidata, met link | |
 | `%%wikidata:P569:text%%` | waarde van Wikidata, zonder link | |
 | `%%quarry:kolom%%` | waarde uit een resultaat van [Quarry](lijsten-maken.md#quarry) | |
+| `%%csv:kolom%%` | waarde uit [een eigen tabel](lijsten-maken.md#een-eigen-tabel) | |
+| `%%class%%`, `%%class:estimate%%` | op overlegpagina's: [de klasse van het artikel](#de-klasse-van-een-artikel) | |
+| `%%param:naam%%` | alleen in sjabloonacties: een andere parameter van hetzelfde sjabloon | |
 
 Heeft Wikidata meerdere waarden, dan telt de recentste of wat niet voorbij is. Weet Wikidata niets of kan de app niet kiezen, dan vervalt de actie voor die pagina.
 

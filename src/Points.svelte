@@ -1,8 +1,9 @@
 <script>
+  import { aiOn } from './shared.svelte.js';
   import Note from './Note.svelte';
   // Without `run` this is a reading list; in the editor each point gets buttons.
   let { points = $bindable(), busy = false, run } = $props();
-  const KIND = { sources: 'Sources', outdated: 'Outdated', maintenance: 'Maintenance', intro: 'Introduction', structure: 'Structure', addition: 'Missing', links: 'Dead links', markup: 'Markup', neutrality: 'Neutrality', readability: 'Readability', contradiction: 'Contradiction', missing: 'Missing', judgement: 'AI judgement' };
+  const KIND = { sources: 'Sources', outdated: 'Outdated', maintenance: 'Maintenance', intro: 'Introduction', structure: 'Structure', addition: 'Missing', links: 'Dead links', markup: 'Markup', neutrality: 'Neutrality', readability: 'Readability', contradiction: 'Contradiction', missing: 'Missing', judgement: 'AI judgement', chat: 'From the AI chat' };
   const HELP = { links: 'Repair dead links', template: 'Template', wikidata: 'Wikidata', image: 'Image', incoming: 'Link from other articles' };
 </script>
 
@@ -13,8 +14,8 @@
     {#if p.quote}<blockquote lang="nl">{p.quote.length > 180 ? `${p.quote.slice(0, 180)}…` : p.quote}</blockquote>{/if}
     {#if run}<div class="buttons">
       {#if p.quote}<button onclick={() => run(p, 'show')}>Show</button>{/if}
-      {#if p.kind === 'sources'}<button disabled={busy} onclick={() => run(p, 'sources')}>Find sources with AI</button>{/if}
-      {#if p.instruction}<button disabled={busy} onclick={() => run(p, 'ai')}>AI suggestion</button>{/if}
+      {#if p.kind === 'sources' && aiOn()}<button disabled={busy} onclick={() => run(p, 'sources')}>Find sources with AI</button>{/if}
+      {#if p.instruction && aiOn()}<button disabled={busy} onclick={() => run(p, 'ai')}>AI suggestion</button>{/if}
       {#if p.help}<button disabled={busy} onclick={() => run(p, p.help)}>{HELP[p.help]}</button>{/if}
       <label class="checkrow"><input type="checkbox" bind:checked={p.ready} /> Done</label>
     </div>{/if}

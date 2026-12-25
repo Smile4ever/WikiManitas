@@ -1,4 +1,5 @@
 <script module>
+  import { aiOn } from './shared.svelte.js';
   export const CHOICES = [
     ['workbench', 'Bot edits', 'The same edit on many pages'],
     ['vandalism', 'Fighting vandalism', 'Check and revert recent changes'],
@@ -9,7 +10,11 @@
     ['wikidata', 'Wikidata', 'Link articles, add labels and descriptions'],
     ['sentences', 'Outdated sentences', 'Have sentences such as "momenteel" updated'],
     ['log', 'Log', 'View or revert what you published'],
+    ['chat', 'AI chat', 'Ask about articles, talk pages and users, and get proposals'],
   ];
+  /** Without AI, the parts that are about AI have no use. */
+  export const choices = () => (aiOn() ? CHOICES : CHOICES.filter(([k]) => !['chat', 'sentences'].includes(k))
+    .map((c) => (c[0] === 'article' ? ['article', 'New article', 'Write it yourself or translate, all in one text'] : c)));
 </script>
 
 <script>
@@ -61,8 +66,8 @@
   }
   function onkey(e) {
     const n = digit(e);
-    if (e.ctrlKey || e.metaKey || e.altKey || !n || n > CHOICES.length || /INPUT|SELECT/.test(e.target.tagName)) return;
-    e.preventDefault(); open(CHOICES[n - 1][0]);
+    if (e.ctrlKey || e.metaKey || e.altKey || !n || n > choices().length || /INPUT|SELECT/.test(e.target.tagName)) return;
+    e.preventDefault(); open(choices()[n - 1][0]);
   }
 </script>
 
@@ -89,8 +94,8 @@
     {#if work.length > MOST && !all}<p><button class="link" onclick={() => (all = true)}>Show all ({work.length})</button></p>{/if}
     <h3>Start something new</h3>
   {/if}
-  <ul class="choices">{#each CHOICES as [k, n, explanation], i}
-    <li><button onclick={() => open(k)}><span class="nr">{i + 1}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span></button></li>
+  <ul class="choices">{#each choices() as [k, n, explanation], i}
+    <li><button onclick={() => open(k)}><span class="nr">{i < 9 ? i + 1 : ''}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span></button></li>
   {/each}</ul>
   <p class="muted">Or press the number.</p>
   {#if !shared.accounts.length}<p class="block">No Wikipedia account has been set up yet. You can try everything, but publish nothing. <button class="link" onclick={() => { view.section = 'accounts'; open('settings'); }}>Set up account</button></p>{/if}

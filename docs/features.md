@@ -25,6 +25,8 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
   - the other columns are shown while reviewing, and `%%quarry:column%%` puts their values into your edits
   - runs a query in Quarry's own window: you log in and click there, and the result comes back into the app
   - makes ready-to-run queries per category: without an image or a Wikidata item, short, not edited for years, with a template, with red links or links to disambiguation pages
+- A table of your own (CSV): a page on each row, and the other columns in your edits with `%%csv:column%%`
+- Pages with likely spelling mistakes: searches the wiki for wrong words from a spelling list
 - Database dump (`pages-articles`), without unpacking it first: by text, title, date, size, number of links or words, or only the pages your task would change
 - Each source can add to, narrow or shorten the list; compare with another task, sort, split and export
 - Put back what you last removed from a list, with proposals and drafts, until you close the app
@@ -36,8 +38,9 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 ### Edits
 
 - Find and replace, plain or with regular expressions, with conditions, repetition and sub-rules, before or after the other steps
-- Categories: add, remove and replace
-- Templates: rename, remove, substitute, and set, rename or remove parameters. `%%wikidata:P569%%` fills in a value from Wikidata
+- Categories: add, remove and replace, also from pasted lines of a discussion page
+- Links to a site: remove them, with the footnotes, list items and sections that are only about them
+- Templates: add where missing (on talk pages too), rename, remove, substitute, and set, rename or remove parameters. `%%wikidata:P569%%` fills in a value from Wikidata, `%%param:name%%` one from another parameter
 - Files: replace, remove or put in a comment
 - Links to disambiguation pages: choose the right page for each link
 - Dead links: add an archived version from the Wayback Machine
@@ -71,36 +74,15 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
 ### Compared with AutoWikiBrowser
 
-| AutoWikiBrowser | WikiManitas |
-|---|---|
-| Make list, filter, compare, split | *List*, with nearly all the same sources, and also Quarry, Wikidata and problem lists |
-| List from a Google search | *Google, Bing or DuckDuckGo*: you search in a window, the app adds the pages |
-| Find and replace, advanced rules, typo rules | *Find and replace* and the spelling list; imported from an AWB file |
-| General fixes | *Standard corrections*, one by one. Fixes for templates that only the English Wikipedia has are left out |
-| Files, categories, append and prepend text, disambiguation | The same, each with its own part of *Edits* |
-| Skip options, before and after | *Skip pages* |
-| C# and Visual Basic modules | *Program*: paste the module, or import it with the settings file and turn it on after reading it. [Which ones work](manual/coming-from-autowikibrowser.md#modules) |
-| External processing | *Program*: a program or script in any language |
-| .NET plug-ins | Not available, but the app has most of what they do. [What to use instead](manual/coming-from-autowikibrowser.md#plug-ins) |
-| Alerts, page statistics | *Check text* |
-| Edit box, preview, difference, click to undo a line | The same, with drafts |
-| Bot mode, delay, nudges, stop on a message | *Save automatically*, delay, going on after a lost connection, emergency stop on a message or a block |
-| Shut down when done, sound | *When this is finished*, sleep or shut down; sound in *Settings* |
-| Move, delete, protect, watch | The same, while reviewing |
-| Database scanner | *Database dump*, without unpacking |
-| Logs, history, what links here | The same; also *Revert* |
-| Profiles and settings files | Accounts, and tasks that you can copy, export and import |
-| Command line | `--task Name --start` |
+WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, and reads its settings files and modules. It has its own version of what the plug-ins do. Not there: wikis outside Wikimedia, automatic tags, and fixes for templates of the English Wikipedia.
 
-Left out on purpose: automatic tags and templates of the English Wikipedia, "using AWB" in every summary, and usage statistics.
-
-Only here: revert everything a task did, risks per rule, *Insight*, AI instructions, dead links with archived versions, and Windows, macOS and Linux.
+[The differences in tables](manual/compared-with-autowikibrowser.md)
 
 ## Vandalism
 
 - Recent changes of all articles or your watchlist, sorted by Wikimedia's risk score; fetched when you open the tab or choose another source, and can be updated every minute
 - About the user: age of the account, a block, how many recent edits were reverted and the last subjects on the talk page
-- Optional explanation by the AI
+- Optional explanation by the AI, and a conversation about the change
 - Reverting covers all consecutive changes by the same user, and only works if nothing changed in between
 - If others edited the page after the change, take only that change out in the editor
 - Undo your last revert right away, or an older one from the *Log*
@@ -163,7 +145,10 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 ## AI
 
 - Claude Code (`claude -p`), the Anthropic API, or the OpenAI API with the models behind ChatGPT, with your own login or key. The Anthropic API can take over when Claude Code reaches its limit (off by default)
-- Claude Code only gets web search and, for instructions on a page, WikiManitas's own tool for archive links: no files, commands, hooks or other MCP servers
+- *AI chat*: ask about pages, talk pages, users, changes, guidelines and Wikidata on any Wikimedia wiki. The AI looks things up itself, and you see what it looked at
+- It can propose a message or a reply on a talk page, a page to edit, or a list for a task. You can change the text first, and nothing happens until you click
+- *No AI*: one setting that hides everything that uses AI, and refuses it in the core as well
+- Claude Code only gets web search and WikiManitas's own tools, which read public pages and look for archive links: no files, commands, hooks or other MCP servers
 - Ask for an archive link: the AI looks for a copy in the Wayback Machine, or has the page saved there with your archive.org keys. It can't make up an archive link: one that didn't come from the Internet Archive is left out
 - An edit only counts if the old text occurs exactly once on the page
 - A limit per run in tokens or dollars
@@ -184,6 +169,7 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 - A dot shows which pages have changes you did not publish yet
 - A button in the header tells you about a new message on your own talk page
 - Every part opens in a tab, and your tabs return after a restart
+- The title of the window shows the tab you are working in
 - The start screen lists what you can continue with: tasks and outdated sentences to review, and pages, articles and translations you did not publish yet
 - *Go to* (Ctrl+P): a few letters take you to a tab, a part of the app, a task, unfinished work, a setting or a page of the wiki
 - With many tabs, a list of all of them that you can search

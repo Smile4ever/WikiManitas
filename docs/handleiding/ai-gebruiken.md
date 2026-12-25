@@ -1,8 +1,10 @@
 # AI gebruiken
 
-AI is nooit verplicht. Bijna alles in WikiManitas werkt zonder. De AI doet voorstellen; ze kan niet publiceren, geen bestanden lezen en geen programma's starten.
+AI is nooit verplicht. Bijna alles in WikiManitas werkt zonder. De AI doet voorstellen; ze kan niet publiceren, je bestanden niet lezen en geen programma's starten.
 
 - [Waar kan het?](#waar-kan-het)
+- [AI-chat](#ai-chat)
+- [Zonder AI werken](#zonder-ai-werken)
 - [Een route kiezen](#een-route-kiezen)
 - [Een model kiezen](#een-model-kiezen)
 - [Verbruik en kosten](#verbruik-en-kosten)
@@ -14,8 +16,9 @@ AI is nooit verplicht. Bijna alles in WikiManitas werkt zonder. De AI doet voors
 
 | Onderdeel | Wat de AI doet |
 |---|---|
+| AI-chat | vragen beantwoorden over pagina's, overlegpagina's en gebruikers, en berichten, bewerkingen en lijsten voorstellen |
 | Botwijzigingen | een opdracht per pagina uitvoeren, een keuze bij doorverwijspagina's, risico's van regels inschatten |
-| Vandalismebestrijding | een wijziging beoordelen en uitleggen |
+| Vandalismebestrijding | een wijziging beoordelen en uitleggen, en vragen erover beantwoorden |
 | Eén pagina bewerken | vragen beantwoorden en wijzigingen voorstellen |
 | Artikelen beoordelen | extra werkpunten zoeken |
 | Nieuw artikel, vertalen | bronnen zoeken, een ontwerp schrijven of vertalen |
@@ -23,6 +26,37 @@ AI is nooit verplicht. Bijna alles in WikiManitas werkt zonder. De AI doet voors
 | Verouderde zinnen | een bijgewerkte of tijdvaste zin voorstellen |
 
 De AI start alleen als jij klikt.
+
+## AI-chat
+
+Kies "AI-chat" op het startscherm en stel je vraag. De AI zoekt zelf op de wiki op wat ze nodig heeft. Bijvoorbeeld:
+
+- "Staan er nieuwe vragen op mijn overlegpagina? Stel antwoorden voor."
+- "Wat is er besproken op de overlegpagina van Coffee, en staat er nog iets open?"
+- "Wat bewerkt deze gebruiker meestal, en is die al eens gewaarschuwd?"
+- "Welke artikelen linken naar Coffee en gebruiken nog de oude naam?"
+
+**Wat ze kan lezen.** Pagina's, overlegpagina's en richtlijnen, de geschiedenis van een pagina, de wijzigingen in een bewerking, gebruikers en hun bijdragen, zoekresultaten, links naar een pagina, categorieën, logboeken en Wikidata. Dat werkt op elke Wikimedia-wiki. Terwijl ze bezig is, zie je wat ze bekijkt. Achteraf staat de lijst bij "Wat de AI bekeek", met links, zodat je het kunt nakijken.
+
+**Wat ze kan voorstellen.** Er gebeurt niets tot je klikt.
+
+| Voorstel | Wat je kunt doen |
+|---|---|
+| "Nieuw onderwerp op een overlegpagina", "Reactie op een overlegpagina" | de tekst aanpassen en op "Plaatsen op overlegpagina" klikken. De app zet je handtekening eronder |
+| "Pagina om te bewerken" | "Pagina openen", of "Openen en de AI bewerkingen laten voorstellen". In de editor kies je elke wijziging zelf |
+| "Lijst voor botbewerkingen" | "Taak maken met deze pagina's" |
+
+"Niet gebruiken" legt een voorstel opzij. De AI onthoudt in dat gesprek wat je met haar voorstellen deed. In proefmodus wordt geen bericht geplaatst.
+
+"Stoppen" breekt een vraag af die te lang duurt. Wat al gebruikt was, telt mee in het verbruik.
+
+Je kunt meerdere gesprekken tegelijk voeren, elk in een eigen tabblad. Een gesprek verdwijnt als je de app sluit of op "Nieuw gesprek" klikt. "AI vragen" in de editor kan ook dingen opzoeken en dezelfde voorstellen doen, en "AI vragen" bij Vandalismebestrijding begint een gesprek over die wijziging.
+
+De AI kan hoogstens 30 dingen per vraag opzoeken. Heeft ze meer nodig, dan antwoordt ze met wat ze heeft. Een pagina kan tekst bevatten die de AI probeert te misleiden: lees een bericht dus voor je het plaatst.
+
+## Zonder AI werken
+
+Kies bij "Instellingen", onder "AI", "Geen AI: verberg alles wat AI gebruikt" en klik op "Opslaan". Je kunt dit ook kiezen als je de app voor het eerst start. Alle knoppen en onderdelen die AI nodig hebben verdwijnen, en de app stuurt niets naar een AI-dienst. Je sleutels en eerdere voorstellen blijven bewaard, en je kunt AI altijd weer aanzetten.
 
 ## Een route kiezen
 

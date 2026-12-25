@@ -275,6 +275,8 @@ pub struct Import {
     pub module: bool,
     /// The file starts an external program. For safety it is not taken over.
     pub program: bool,
+    /// Plug-ins that were on in the file, and whose settings have no place here.
+    pub plugins: Vec<String>,
 }
 
 /// Find and replace, the advanced rules and the templates to substitute.
@@ -424,6 +426,34 @@ fn titles(list: &Node) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The settings of a plug-in: name and value, at any depth.
+fn pairs(n: &Node, out: &mut Vec<(String, String)>) {
+    for c in &n.children {
+        match (c.child("Name"), c.child("Setting")) {
+            (Some(a), Some(b)) => out.push((a.text.trim().to_lowercase(), b.text.trim().into())),
+            _ => pairs(c, out),
+        }
+    }
+}
+/// Plug-ins: what Delinker did is an edit of the app itself. Gives back the others that were on.
+fn plugins(p: &Node, c: &mut Task) -> Vec<String> {
+    let mut left = vec![];
+    for x in &p.children {
+        let (name, mut set) = (x.text("Name").trim().to_string(), vec![]);
+        pairs(x, &mut set);
+        let get = |k: &str| set.iter().find(|s| s.0 == k).map_or("", |s| s.1.as_str());
+        if name.is_empty() || set.is_empty() || get("enabled").eq_ignore_ascii_case("false") {
+            continue;
+        }
+        if name.to_lowercase().starts_with("delinker") && !get("link").is_empty() {
+            c.unlink.push(get("link").into());
+        } else {
+            left.push(name);
+        }
+    }
+    left
+}
+
 /// None if this is not a settings file.
 pub fn import(xml: &str) -> Option<Import> {
     let p = parse(xml.trim_start_matches('\u{feff}'))?;
@@ -449,8 +479,10 @@ pub fn import(xml: &str) -> Option<Import> {
     if part("Module").on("Enabled") {
         c.module = part("Module").text("Code").trim().to_string();
     }
+    let plugins = plugins(part("Plugin"), &mut c);
     Some(Import {
         config: c,
+        plugins,
         titles: titles(part("List")),
         everywhere: far.text("IgnoreMoreText").trim() == "false",
         module: part("Module").on("Enabled"),
@@ -514,6 +546,28 @@ mod tests {
                 && c.module == "public string A;"
                 && !c.module_on
         );
+    }
+    #[test]
+    fn takes_over_plugins() {
+        let pair = |k: &str, v: &str| {
+            format!(
+                r#"<anyType xsi:type="PrefsKeyPair"><Name>{k}</Name><Setting xsi:type="xsd:string">{v}</Setting></anyType>"#
+            )
+        };
+        let plugin = |n: &str, s: String| {
+            format!(
+                "<PluginPrefs><Name>{n}</Name><PluginSettings>{s}</PluginSettings></PluginPrefs>"
+            )
+        };
+        let i = import(&format!(
+            r#"<AutoWikiBrowserPreferences xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><Plugin>{}{}{}</Plugin></AutoWikiBrowserPreferences>"#,
+            plugin("Delinker", pair("Enabled", "true") + &pair("Link", "spam.example")),
+            plugin("TheTemplator", pair("enabled", "true")),
+            plugin("CFD-Plugin", pair("Enabled", "False")),
+        ))
+        .unwrap();
+        assert_eq!(i.config.unlink, ["spam.example"]);
+        assert_eq!(i.plugins, ["TheTemplator"]);
     }
     #[test]
     fn reads_a_settings_file() {

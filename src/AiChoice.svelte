@@ -21,6 +21,8 @@
   function changeRoute(route) {
     const other = keyOf(route) !== keyOf(i.ai_route);
     i.ai_route = route;
+    if (route === 'none') return;
+    if (route === 'claude_code' && !claude.s && !claude.busy) findClaude();
     if (other) { key = ''; choose(models[0].id); }
   }
   let claude = $state({ busy: false, error: '', s: null });
@@ -29,13 +31,14 @@
     try { claude = { busy: false, error: '', s: await invoke('claude_status', { path: i.claude_path }) }; }
     catch (e) { claude = { busy: false, error: String(e), s: null }; }
   }
-  onMount(() => { if (PHONE) { if (i.ai_route !== 'openai') i.ai_route = 'api'; i.fallback_api = false; } else findClaude(); });
+  onMount(() => { if (PHONE) { if (!['openai', 'none'].includes(i.ai_route)) i.ai_route = 'api'; i.fallback_api = false; } else if (i.ai_route !== 'none') findClaude(); });
 </script>
 
 {#snippet route(name)}<input type="radio" name="ai-route" checked={i.ai_route === name} onchange={() => changeRoute(name)} />{/snippet}
 {#if !PHONE}<label class="checkrow">{@render route('claude_code')} Claude Code on this computer, with your own login</label>{/if}
 <label class="checkrow">{@render route('api')} Anthropic API, with your own key or API credit</label>
 <label class="checkrow">{@render route('openai')} OpenAI API, with the models behind ChatGPT and your own key</label>
+<label class="checkrow">{@render route('none')} No AI: hide everything that uses it</label>
 {#if i.ai_route === 'openai'}<p class="muted">A ChatGPT subscription is not enough: OpenAI charges for the API separately.</p>{/if}
 {#if i.ai_route === 'claude_code'}
   <p role="status">
@@ -49,12 +52,14 @@
   <label>Path to Claude Code<input bind:value={i.claude_path} placeholder="Leave empty to search automatically" autocomplete="off" onchange={findClaude} /></label>
   <label class="checkrow"><input type="checkbox" bind:checked={i.fallback_api} /> Continue via the API when a limit is reached (paid or from your credit)</label>
 {/if}
+{#if i.ai_route !== 'none'}
 {#if i.ai_route !== 'claude_code' || i.fallback_api}
   <label>{i.ai_route === 'openai' ? 'OpenAI API key' : 'Anthropic API key'}<input type="password" autocomplete="off" bind:value={key} placeholder={stored ? 'Saved; fill in to replace' : 'Not filled in yet'} /></label>
   {#if stored && wipe}<p><button type="button" class="link" onclick={wipe}>Delete saved value</button></p>{/if}
 {/if}
 <label>Model<select value={own ? '+' : i.model} onchange={(e) => choose(e.currentTarget.value)}>{#each models as m}<option value={m.id}>{m.name}: {ABOUT[m.id]}</option>{/each}<option value="+">Another model</option></select></label>
 {#if own}<label>Name of the model<input bind:value={i.model} placeholder={i.ai_route === 'openai' ? 'gpt-…' : 'claude-…'} autocomplete="off" spellcheck="false" required /></label>{/if}
+{/if}
 
 <style>
   label { display: block; margin-top: 12px; }

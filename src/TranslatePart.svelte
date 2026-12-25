@@ -2,7 +2,7 @@
   import { tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, untrack } from 'svelte';
-  import { shared, say, isSaveKey } from './shared.svelte.js';
+  import { aiOn, shared, say, isSaveKey } from './shared.svelte.js';
   import WikiText from './WikiText.svelte';
   import Confirm from './Confirm.svelte';
   let { d = $bindable(), ai } = $props();
@@ -46,7 +46,7 @@
     </div>
     <p class="row">
       {#if d.text.trim()}<Confirm label="Clear" yes={'Yes, clear'} action={empty} />
-      {:else}<button disabled={shared.busy} onclick={ai}>AI draft</button><button onclick={() => (d.text = d.source)}>Copy the source and translate it myself</button>{/if}
+      {:else}{#if aiOn()}<button disabled={shared.busy} onclick={ai}>AI draft</button>{/if}<button onclick={() => (d.text = d.source)}>Copy the source and translate it myself</button>{/if}
     </p>
     {#if d.text.trim() && (check.length || d.notes.length)}<ul class="block caution">{#each [...check, ...d.notes] as m}<li>{tm(m)}</li>{/each}</ul>{/if}
   {/if}

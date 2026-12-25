@@ -127,7 +127,7 @@ pub async fn list_build(
         }
         return combine(&state, id, &t, &mode);
     }
-    let most = max.clamp(1, 100_000);
+    let most = max.clamp(1, 1_000_000);
     if kind == "checkwiki" || kind == "web" {
         let host = settings.real_host();
         let t = if kind == "checkwiki" {
@@ -144,6 +144,17 @@ pub async fn list_build(
         }
         return combine(&state, id, &t, &mode);
     }
+    if kind == "typos" {
+        let typos = super::queue::spelling_list(&app, &state, &settings, &value).await?;
+        if typos.is_empty() {
+            return Err("Enter a title.".into());
+        }
+        let w = Wiki::new(&settings.api_url, &settings.user)?;
+        let stop = || state.stop.load(SeqCst);
+        // Every time gives other pages, so there is nothing to compare with.
+        let t = crate::typoscan::find(&w, &typos, &spaces, most, stop).await?;
+        return combine(&state, id, &t, "add");
+    }
     let w = list_wiki(&state, &settings, &kind).await?;
     let (mut t, mut seen) = (vec![], std::collections::HashSet::new());
     for value in several(&kind, &value) {
@@ -153,7 +164,7 @@ pub async fn list_build(
                 &on_wiki(&settings, &kind, value),
                 &spaces,
                 most - t.len(),
-                depth.min(10),
+                depth.min(100),
                 || state.stop.load(SeqCst),
             )
             .await?;

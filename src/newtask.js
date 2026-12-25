@@ -19,7 +19,7 @@ export async function taskWith(wiki, name, r, search) {
 
 const escaped = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 /**
- * The rule that links the first mention of a page. "Gent (stad)" is mentioned as "Gent"; the first letter can be small in a sentence.
+ * The rule that links the first mention of a page. "Mercury (planet)" is mentioned as "Mercury"; the first letter can be small in a sentence.
  * Not inside another link or a heading, and not on pages that link to it already or that are about it.
  */
 export function linkRule(title) {

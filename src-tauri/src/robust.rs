@@ -155,6 +155,7 @@ fn everything(t: &str) {
     wdwrite::date(t);
     translate::foreign_numbers(t, "1");
     rules::summary::notes_by_hand(t, "Gent");
+    rules::unlink::unlink(t, &["a.org".into(), "example.org".into()]);
     for a in [
         "param_set",
         "param_dropped",
@@ -171,6 +172,7 @@ fn everything(t: &str) {
             value: "x".into(),
         };
         templates::apply(t, &a);
+        templates::add(t, &a, true);
     }
     tidy::human_key(t);
 }
@@ -273,6 +275,7 @@ fn everything_long(t: &str) {
         source::readable(t),
         templates::every(t),
         templates::file(t, "A.jpg", "B.jpg"),
+        rules::unlink::unlink(t, &["a.org".into()]),
         templatehelp::from_code("A", t),
         templatehelp::spot(t, t.len() / 2),
         vandal::subjects(t),

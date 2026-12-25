@@ -105,13 +105,13 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         id: "link_code",
-        name: "Readable links: [[Gent_(stad)]] becomes [[Gent (stad)]]",
+        name: "Readable links: [[Mercury_(planet)]] becomes [[Mercury (planet)]]",
         short: "links leesbaar gemaakt",
         cosmetic: true,
     },
     Fix {
         id: "links",
-        name: "Simplify links: [[Gent|Gent]] becomes [[Gent]]",
+        name: "Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]",
         short: "links vereenvoudigd",
         cosmetic: true,
     },
@@ -136,7 +136,7 @@ pub const FIXES: &[Fix] = &[
     Fix {
         id: "syntax",
         name:
-            "Repair links and tags: [[Gent||stad]], [[ Gent ]], empty links and templates, <strike>",
+            "Repair links and tags: [[Mercury||planet]], [[ Mercury ]], empty links and templates, <strike>",
         short: "wikisyntaxis hersteld",
         cosmetic: false,
     },

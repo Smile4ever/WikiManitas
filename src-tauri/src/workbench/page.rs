@@ -129,6 +129,14 @@ pub async fn page_rules(state: State<'_, AppState>, id: i64, text: String) -> Re
             wikidata::items(&settings, &wiki, std::slice::from_ref(title), || false).await?;
         t = wikidata::task_along(&t, items.get(title));
     }
+    if crate::classes::used(&t) {
+        let settings = settings_for_task(&state, p.row.task_id)?;
+        let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+        let title = &p.row.title;
+        let subjects = crate::classes::subjects(&wiki, std::slice::from_ref(title)).await?;
+        let class = crate::classes::find(&wiki, &t, &text, subjects.get(title)).await?;
+        t = crate::classes::task_along(&t, &class);
+    }
     match along_program(&t, &p.row.title, &text, &typos).await? {
         Ok(u) => Ok(u.text),
         Err(why) => Err(why),

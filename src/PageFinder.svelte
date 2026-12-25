@@ -12,7 +12,7 @@
   const WAYS = untrack(() => [
     ...(deadLinks && DEAD[host] ? [['template', 'Already marked with a dead link', '', '', true]] : []),
     ['random', 'Random articles', '', '', false],
-    ['search', 'About a subject', 'Subject', 'For example bridges in Ghent', false],
+    ['search', 'About a subject', 'Subject', 'For example bridges in London', false],
     ...(category ? [['category', 'From a category and its subcategories', 'Name of the category', '', true]] : []),
     ['contributions', 'Pages I edited recently', '', '', false],
     ['watchlist', 'My watchlist', '', '', true],

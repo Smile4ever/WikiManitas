@@ -106,7 +106,7 @@ pub async fn single_open(
 }
 
 /// The newest part of a conversation that still fits with the page, oldest first.
-pub(super) fn recent(conversation: Vec<Value>) -> Vec<Value> {
+pub(crate) fn recent(conversation: Vec<Value>) -> Vec<Value> {
     let mut room = 40_000usize;
     let mut out: Vec<Value> = conversation
         .into_iter()
@@ -123,6 +123,7 @@ pub(super) fn recent(conversation: Vec<Value>) -> Vec<Value> {
 /// Help in the editor: returns an adjusted text, for the AI also each edit apart, and saves nothing.
 #[tauri::command]
 pub async fn single_help(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     wiki: String,
     title: String,
@@ -131,8 +132,11 @@ pub async fn single_help(
     what: String,
     instruction: String,
     conversation: Vec<Value>,
+    chat: Option<String>,
 ) -> Res<Value> {
-    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let home = state.db().settings()?;
+    let settings = home.for_wiki(&wiki)?;
+    let chat = chat.unwrap_or_default();
     // Whoever clicks the button wants the result, also when it is only cosmetic.
     let mut t = Task {
         redirects_skip: false,
@@ -191,12 +195,14 @@ pub async fn single_help(
         w: &w,
         choices: Default::default(),
         wikidata: Default::default(),
+        subjects: Default::default(),
         earlier: vec![],
         conversation: recent(conversation),
         so_far,
         history,
+        chat: (what == "ai").then(|| crate::chat::Asked::new(&app, &chat, &home, &settings)),
     };
-    let r = compute(&t, &p, "", "", &round).await;
+    let r = crate::chat::stoppable(&chat, compute(&t, &p, "", "", &round)).await;
     if let Some(a) = &round.ai {
         a.book(&state);
     }
@@ -209,7 +215,10 @@ pub async fn single_help(
     } else {
         b.reason.strip_prefix("No change. AI: ").unwrap_or("")
     };
+    let (proposals, seen) = round
+        .chat
+        .map_or_else(Default::default, crate::chat::Asked::result);
     Ok(
-        json!({"answer": answer, "edits": b.ai_edits, "actions": b.u.actions, "text": b.u.text, "changed": b.u.text != p.text && b.status == "ready", "summary": b.summary, "substantive": b.u.substantive, "notes": b.u.notes, "reason": b.reason}),
+        json!({"proposals": proposals, "seen": seen, "answer": answer, "edits": b.ai_edits, "actions": b.u.actions, "text": b.u.text, "changed": b.u.text != p.text && b.status == "ready", "summary": b.summary, "substantive": b.u.substantive, "notes": b.u.notes, "reason": b.reason}),
     )
 }

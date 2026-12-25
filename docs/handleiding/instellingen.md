@@ -48,7 +48,7 @@ Voegde je andere wiki's toe, dan staan ze hier ook. Per wiki vink je "Mijn bot h
 
 ## AI
 
-Zie [AI gebruiken](ai-gebruiken.md) voor de route, het model, de grenzen en de sleutels van archive.org. Verder staan hier:
+Zie [AI gebruiken](ai-gebruiken.md) voor de route, het model, de grenzen en de sleutels van archive.org. "Geen AI: verberg alles wat AI gebruikt" [zet AI helemaal uit](ai-gebruiken.md#zonder-ai-werken). Verder staan hier:
 
 | Instelling | Uitleg | Standaard |
 |---|---|---|

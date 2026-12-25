@@ -38,6 +38,7 @@ Een tekstbestand met titels kun je op dezelfde manier importeren vanuit de lijst
 | voorwaarden om over te slaan | "Pagina's overslaan" |
 | samenvatting | de samenvatting, met `%%actions%%` erachter |
 | paginalijst | de lijst van stap 1 |
+| instellingen van de plug-in Delinker | "Links naar een site". Andere plug-ins waarvan de instellingen niet meekomen, noemt de app |
 | module (C# of Visual Basic) | komt mee, maar staat **uit** tot je ze zelf aanzet |
 | extern programma | komt **niet** mee. Vul het zelf in onder "Programma" |
 
@@ -92,26 +93,28 @@ Deze functies van AWB zijn ingebouwd, voor C#:
 - `Namespace`: `Determine`, `IsMainSpace`, `IsTalk`, `IsUserSpace`. Ze kennen de Engelse en Nederlandse namen.
 - `Parsers`: `GetTemplate`
 
-Ze zijn voor deze app opnieuw geschreven, dus heel soms kan de uitkomst van AWB verschillen. Probeer een module altijd eerst met "Uitproberen". Heb je AWB wel, dan gebruikt de module met de regel `// reference:` de echte functies.
+Ze zijn voor deze app opnieuw geschreven, dus heel soms kan de uitkomst van AWB verschillen. Probeer een module altijd eerst met "Uitproberen". Heb je AWB wel, dan gebruikt de module met de regel `// reference:` de echte functies. De app vertelt die voor welke wiki de taak is, zodat ze ook namen zoals `[[Categorie:…]]` herkennen.
 
 ## Plug-ins
 
-Een plug-in zit vast aan het venster van AWB en kan dus niet in een andere app draaien. Gebruik dit in de plaats:
+De app laadt geen plug-ins van AWB: die zijn gemaakt voor het venster van AWB. Wat ze doen is ingebouwd, ook van plug-ins die in AWB zelf niet meer werken.
 
 | Plug-in | Hier |
 |---|---|
-| CFD, IFD | categorieën en bestanden bij "2. Bewerkingen" |
-| Delinker | [Linkonderhoud](linkonderhoud.md), of een regel |
-| TheTemplator | de stappen voor sjablonen bij "2. Bewerkingen" |
-| CSVLoader | plak de titels, of open een tekstbestand |
-| NoLimits | niet nodig: er is geen grens die alleen voor bots wegvalt |
+| CFD, IFD | categorieën en bestanden bij "2. Bewerkingen". Je kunt regels plakken van een overlegpagina, zoals `* [[:Categorie:Oud]] naar [[:Categorie:Nieuw]]` |
+| Delinker | ["Links naar een site"](bewerkingen-kiezen.md#links-naar-een-site). Een kopje dat leeg wordt, verdwijnt ook |
+| TheTemplator | [sjabloonacties](bewerkingen-kiezen.md#sjablonen-en-bestanden), met `%%param:naam%%` voor de waarde van een andere parameter |
+| CSVLoader | de bron ["Eigen tabel (CSV)"](lijsten-maken.md#een-eigen-tabel) |
+| NoLimits | niet nodig: een lijst kan een miljoen pagina's hebben |
 | Bing, Yahoo | de bron "Google, Bing of DuckDuckGo" |
-| Fronds | importeer de lijst met regels |
-| Kingbotk | is er niet. Die vult sjablonen van WikiProjecten op de Engelstalige Wikipedia in; een eigen module of programma kan dat ook |
+| Fronds | bewaar de lijst met regels als bestand en importeer die, of zet de regels op een wikipagina en gebruik die als "Spellinglijst" |
+| TypoScan | de bron ["Pagina's met waarschijnlijk spelfouten"](lijsten-maken.md#lijsten-en-bewerkingen). Die zoekt op de wiki zelf, zonder de server die TypoScan nodig had |
+| Kingbotk | de sjabloonactie "Sjabloon toevoegen als het ontbreekt", die ook het verzamelsjabloon van WikiProjecten kent, met `%%class%%` voor [de klasse van het artikel](bewerkingen-kiezen.md#de-klasse-van-een-artikel) |
 
 ## Wat is er niet?
 
-- De plug-ins van AWB zelf.
-- Correcties voor sjablonen die alleen de Engelstalige Wikipedia heeft.
+- De plug-ins van AWB zelf: de app heeft een eigen versie van wat ze doen.
+- Correcties voor sjablonen die alleen de Engelstalige Wikipedia heeft, en automatische onderhoudssjablonen.
+- Wiki's buiten Wikimedia.
 
-De volledige vergelijking staat in [features.md](../features.md#compared-with-autowikibrowser) (Engels).
+De volledige vergelijking: [WikiManitas en AutoWikiBrowser vergeleken](vergelijking-met-autowikibrowser.md).

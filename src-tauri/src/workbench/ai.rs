@@ -17,7 +17,7 @@ pub(super) fn ai_schema() -> Value {
 }
 
 /// Web addresses in `updated` that are not in `old`.
-pub(super) fn new_urls<'a>(old: &str, updated: &'a str) -> Vec<&'a str> {
+pub(crate) fn new_urls<'a>(old: &str, updated: &'a str) -> Vec<&'a str> {
     static URL: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r#"https?://[^\s\[\]<>"{}|]+"#).unwrap());
     let was: Vec<&str> = URL.find_iter(old).map(|m| m.as_str()).collect();
@@ -31,7 +31,7 @@ pub(super) fn new_urls<'a>(old: &str, updated: &'a str) -> Vec<&'a str> {
 }
 
 /// The first archive link in `updated` that is neither on the page nor in `archives`.
-pub(super) fn made_up<'a>(page: &str, updated: &'a str, archives: &[String]) -> Option<&'a str> {
+pub(crate) fn made_up<'a>(page: &str, updated: &'a str, archives: &[String]) -> Option<&'a str> {
     // Punctuation after a link in a sentence or in Markdown does not belong to it.
     let bare = |u: &'a str| u.trim_end_matches(['.', ',', ';', ':', ')', '*', '\'']);
     new_urls(page, updated).into_iter().map(bare).find(|u| {
@@ -44,7 +44,7 @@ pub(super) fn made_up<'a>(page: &str, updated: &'a str, archives: &[String]) -> 
 }
 
 /// Archive links the editor gave: in the instruction, the report from the list, or an earlier message.
-pub(super) fn given_archives(texts: &[&str]) -> Vec<String> {
+pub(crate) fn given_archives(texts: &[&str]) -> Vec<String> {
     texts
         .iter()
         .flat_map(|t| new_urls("", t))
@@ -91,7 +91,7 @@ pub(super) async fn without_missing(
     (kept, missing.iter().map(|u| format!("The app found no page at this address, so the edit of the AI was not used: {u}")).collect())
 }
 
-pub(super) fn added_note(url: &str) -> String {
+pub(crate) fn added_note(url: &str) -> String {
     format!("The AI added a URL. Open and check it: {url}")
 }
 

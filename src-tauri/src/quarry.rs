@@ -526,16 +526,34 @@ impl Source {
     }
 }
 
-static SPOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"%%quarry:([^%\n]+)%%").unwrap());
+static SPOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"%%(quarry|csv):([^%\n]+)%%").unwrap());
 pub fn used(t: &Task) -> bool {
     serde_json::to_string(t).is_ok_and(|j| SPOT.is_match(&j))
 }
 /// Task with the values of this page. `row` is what `Row::values` was stored as.
 pub fn task_along(t: &Task, row: &str) -> Task {
     let values: BTreeMap<String, String> = serde_json::from_str(row).unwrap_or_default();
-    crate::rules::fill_in(t, &SPOT, &|c| {
-        values.get(&c[1].trim().to_lowercase()).cloned()
-    })
+    let get = |c: &regex::Captures| values.get(&c[2].trim().to_lowercase()).cloned();
+    let mut t = t.clone();
+    // A whole new page can be in the fixed text. An empty cell of your own table is then just empty, if another one is not.
+    for v in [&mut t.prepend, &mut t.append] {
+        let own = |c: &regex::Captures| &c[1] == "csv";
+        if SPOT
+            .captures_iter(v)
+            .any(|c| own(&c) && get(&c).is_some_and(|w| !w.is_empty()))
+        {
+            *v = SPOT
+                .replace_all(v, |c: &regex::Captures| {
+                    if own(c) && get(c).is_some_and(|w| w.is_empty()) {
+                        String::new()
+                    } else {
+                        c[0].to_string()
+                    }
+                })
+                .into_owned();
+        }
+    }
+    crate::rules::fill_in(&t, &SPOT, &|c| get(c))
 }
 
 #[tauri::command]
@@ -618,6 +636,25 @@ mod tests {
         Some(Source { run, nr, table })
     }
 
+    #[test]
+    fn values_from_a_table_of_your_own() {
+        let t = Task {
+            prepend: "{{Infobox|a=%%csv:a%%|b=%%csv:B%%}}".into(),
+            category_removed: vec!["%%csv:a%%".into(), "%%csv:b%%".into()],
+            files: vec!["x.jpg > %%csv:a%%".into()],
+            ..Default::default()
+        };
+        let go = |row: &str| task_along(&t, row);
+        let u = go(r#"{"a":"1","b":""}"#);
+        // One empty cell does not take a whole new page away; a column that does not exist does.
+        assert_eq!(u.prepend, "{{Infobox|a=1|b=}}");
+        assert_eq!(
+            (u.category_removed, u.files),
+            (vec!["1".to_string()], vec!["x.jpg > 1".to_string()])
+        );
+        assert_eq!(go(r#"{"a":"1"}"#).prepend, "");
+        assert_eq!(go(r#"{"a":"","b":""}"#).prepend, "");
+    }
     #[test]
     fn addresses() {
         for (s, r) in [

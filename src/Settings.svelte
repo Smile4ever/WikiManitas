@@ -104,7 +104,7 @@
 
 <div class="settings">
   <nav aria-label="Settings">
-    {#each SECTIONS as [k, name]}<button type="button" aria-current={view.section === k ? 'page' : undefined} onclick={() => show(k)}>{name}</button>{/each}
+    {#each SECTIONS.filter(([k]) => k !== 'sentences' || i.ai_route !== 'none') as [k, name]}<button type="button" aria-current={view.section === k ? 'page' : undefined} onclick={() => show(k)}>{name}</button>{/each}
   </nav>
   <form novalidate bind:this={form} onsubmit={submit}>
     <div class="page" bind:this={page}>
@@ -162,12 +162,13 @@
         <fieldset>
           <legend>AI</legend>
           {#key round}<AiChoice bind:i bind:key {status} {wipe} />{/key}
-          <div class="two">
+          {#if i.ai_route !== 'none'}<div class="two">
             <label>Sentences per round<input type="number" min="1" max="100" bind:value={i.per_round} required /></label>
             <label>Searches per sentence<input type="number" min="0" max="10" bind:value={i.searches} required /></label>
           </div>
-          <label class="checkrow"><input type="checkbox" bind:checked={i.ai_learn} /> For outdated sentences, learn from what I rejected or edited</label>
+          <label class="checkrow"><input type="checkbox" bind:checked={i.ai_learn} /> For outdated sentences, learn from what I rejected or edited</label>{/if}
         </fieldset>
+        {#if i.ai_route !== 'none'}
         <fieldset>
           <legend>Internet Archive</legend>
           <p class="muted">When you ask the AI for an archive link, it looks for an existing copy in the Wayback Machine. With your archive.org keys it can also save a page that has none. Such a new copy is public.</p>
@@ -192,6 +193,7 @@
           </div>
           <p class="muted">Copy the price of your model from the pricing page of Anthropic or OpenAI. Claude Code reports an amount itself; with a subscription that is a converted value, not an invoice.</p>
         </fieldset>
+        {/if}
       </div>
       <div data-section="storage" hidden={view.section !== 'storage'}>
         <fieldset>

@@ -3,8 +3,9 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { tick, untrack } from 'svelte';
-  import { shared, say, runCommand, call, inField, letter } from './shared.svelte.js';
+  import { aiOn, shared, say, runCommand, call, inField, letter } from './shared.svelte.js';
   import { open, refreshed } from './tabs.svelte.js';
+  import { hostOf } from './wiki.js';
   import { pagediff } from './pagediff.js';
   import { followLinks, previewPage } from './preview.js';
   import { noteAfterRevert, plain } from './summary.js';
@@ -106,9 +107,11 @@
     d = null; missed = ''; newer = null; different = null;
     if (!r) return;
     let old = false;
-    summary = tab.wiki ? '' : nl(`Wijziging door [[Speciaal:Bijdragen/${r.user}|${r.user}]] teruggedraaid`);
+    // A test server counts as the Dutch Wikipedia.
+    const dutch = /^(?:nl\.wikipedia\.org|[^.]+|[\d.]+)$/.test(hostOf(tab.wiki));
+    summary = !dutch ? '' : nl(`Wijziging door [[Speciaal:Bijdragen/${r.user}|${r.user}]] teruggedraaid`);
     // Another wiki has its own standard text, in its own language.
-    if (tab.wiki) invoke('vandal_summary', { wiki: tab.wiki, rev: r.rev, user: r.user }).then((x) => { if (!old && !summary) summary = x; }, () => {});
+    if (!dutch) invoke('vandal_summary', { wiki: tab.wiki, rev: r.rev, user: r.user }).then((x) => { if (!old && !summary) summary = x; }, () => {});
     invoke('vandal_view', { wiki: tab.wiki, title: r.title, rev: r.rev }).then((x) => { if (!old) d = x; }, async (e) => {
       const n = await invoke('vandal_newer', { wiki: tab.wiki, title: r.title, rev: r.rev }).catch(() => null);
       if (old) return;
@@ -191,6 +194,8 @@
     const points = v ? [{ kind: 'judgement', ai: true, text: v.explanation, quote: '', instruction: v.fix ?? '', help: '' }] : undefined;
     open('page', { id, ...(points && { points }), ...(apply && { help: 'ai' }), ...(undo && { undo: r.rev }) }, r.title, wiki);
   }
+  /** A conversation about this change, its user and the talk pages. */
+  const askAbout = () => open('chat', { about: { page: row.title, revision: row.rev, user: row.user } }, row.title);
   async function thank() {
     if (!row || busy) return;
     const r = row;
@@ -263,8 +268,8 @@
   <label class="checkrow"><input type="checkbox" bind:checked={tab.s.without} onchange={again} /> Only without account</label>
   <label class="checkrow"><input type="checkbox" bind:checked={tab.s.live} /> Follow live</label>
   <span class="space"></span>
-  <label class="minor">AI from risk (%)<input type="number" min="0" max="100" bind:value={tab.s.limit} /></label>
-  <button disabled={shared.busy || !suspicious.length} onclick={() => questionAi(suspicious)}>Let AI look at {suspicious.length}</button>
+  {#if aiOn()}<label class="minor">AI from risk (%)<input type="number" min="0" max="100" bind:value={tab.s.limit} /></label>
+  <button disabled={shared.busy || !suspicious.length} onclick={() => questionAi(suspicious)}>Let AI look at {suspicious.length}</button>{/if}
 </div>
 
 {#if last}
@@ -337,7 +342,8 @@
         <button class:main={d?.alone || (missed && (!judge || newer.mine))} disabled={busy} onclick={inOrder}>{judge ? 'All right' : 'Remove from list'}</button>
         {#if newer?.state !== 'gone'}<button disabled={busy} onclick={() => edit()}>Edit</button>{/if}
         {#if !missed}{#key row.rev}<Confirm label="Thank" yes={'Yes, thank publicly'} disabled={!d || busy} action={thank} />{/key}{/if}
-        {#if !missed}<button disabled={shared.busy || !d || !!verdict} onclick={() => questionAi([row])}>AI judgement</button>{/if}
+        {#if aiOn()}{#if !missed}<button disabled={shared.busy || !d || !!verdict} onclick={() => questionAi([row])}>AI judgement</button>{/if}
+          <button onclick={askAbout}>Ask AI</button>{/if}
         <span class="muted keys">F1 shows shortcuts</span>
       </footer>
     </section>

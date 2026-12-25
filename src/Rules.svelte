@@ -2,7 +2,7 @@
   import { asis, tm } from './i18n.js';
   import { PHONE } from './phone.js';
   import { onMount, tick } from 'svelte';
-  import { call, say } from './shared.svelte.js';
+  import { aiOn, call, say } from './shared.svelte.js';
   import { fileText } from './filetext.js';
   import { pagediff } from './pagediff.js';
   import Diff from './Diff.svelte';
@@ -16,8 +16,8 @@
   onMount(typoInfo);
 
   const list = (field) => ({ get v() { return config[field].join('\n'); }, set v(s) { config[field] = s.split('\n'); vies(); } });
-  const added = list('category_added'), dropped = list('category_removed'), replace = list('cat_replace'), files = list('files'), avoid = list('skip_templates_over'), dpOnly = list('dp_only');
-  const ACTIONS = [['param_fill', 'Fill in parameter if empty'], ['param_set', 'Always set parameter'], ['param_rename', 'Rename parameter'], ['param_dropped', 'Remove parameter'], ['rename', 'Rename template'], ['remove', 'Remove template'], ['subst', 'Substitute template']];
+  const added = list('category_added'), dropped = list('category_removed'), replace = list('cat_replace'), files = list('files'), unlink = list('unlink'), avoid = list('skip_templates_over'), dpOnly = list('dp_only');
+  const ACTIONS = [['add', 'Add template if missing'], ['param_fill', 'Fill in parameter if empty'], ['param_set', 'Always set parameter'], ['param_rename', 'Rename parameter'], ['param_dropped', 'Remove parameter'], ['rename', 'Rename template'], ['remove', 'Remove template'], ['subst', 'Substitute template']];
   const lines = (l) => l.filter((x) => x.trim()).length;
   // Not the skips that every task starts with.
   const skips = $derived([config.must_containing, config.mag_not_containing, config.recent_hours, config.min_chars, config.max_chars, config.need_rule, config.need_typo, config.need_remark, config.skip_no_links, config.skip_fixes, config.skip_space, config.skip_case, config.ignore_nobots, config.missing].filter(Boolean).length);
@@ -68,8 +68,8 @@
   const MODULE = 'The file has a module with program code. Read it under Program, and only turn it on if you trust it.';
   const NO_PROGRAM = 'The file starts a program. For your safety that was not taken over; you can fill it in yourself under Program.';
   /** Adds what an AWB settings file sets to this task. What you filled in yourself stays. */
-  async function fromAwb({ config: c, titles, everywhere, module, program }) {
-    for (const k of ['rules', 'category_added', 'category_removed', 'cat_replace', 'files', 'templates']) config[k].push(...c[k]);
+  async function fromAwb({ config: c, titles, everywhere, module, program, plugins }) {
+    for (const k of ['rules', 'category_added', 'category_removed', 'cat_replace', 'files', 'unlink', 'templates']) config[k].push(...c[k]);
     config.fixes = [...new Set([...config.fixes, ...c.fixes])].filter((x) => fixes.some((f) => f.id === x));
     for (const k of ['need_rule', 'need_typo', 'need_remark', 'skip_no_links', 'skip_fixes', 'skip_space', 'skip_case']) config[k] ||= c[k];
     config.missing ||= c.missing;
@@ -79,7 +79,7 @@
     if (!config.module.trim()) { config.module = c.module; config.module_on = false; }
     const added = titles.length ? await call('list_paste', { id, text: titles.join('\n') }) : '';
     if (added) listed?.('titles');
-    read = [`Rules read: ${c.rules.length}. Click Save to keep them.`, added && tm(added), everywhere && c.rules.length && config.protecting && 'AWB also changed text in templates, footnotes and link targets. To do that here too, untick the box below.', module && MODULE, program && NO_PROGRAM].filter(Boolean);
+    read = [`Rules read: ${c.rules.length}. Click Save to keep them.`, added && tm(added), everywhere && c.rules.length && config.protecting && 'AWB also changed text in templates, footnotes and link targets. To do that here too, untick the box below.', module && MODULE, program && NO_PROGRAM, plugins.length && `Settings of these plug-ins were not taken over: ${plugins.join(', ')}.`].filter(Boolean);
   }
   // A file chosen in the list of tasks.
   onMount(() => { if (incoming) { const f = incoming; taken?.(); file(f); } });
@@ -109,7 +109,7 @@
     <p class="row">
       <button type="button" onclick={updated}>Add rule</button>
       <label class="file">Import rules or task<input type="file" accept=".xml,.json,.txt" onchange={(e) => { const f = e.target.files[0]; e.target.value = ''; file(f); }} /></label>
-      {#if active}<button type="button" disabled={judging} onclick={estimate}>{judging ? 'Busy' : 'Estimate risks with AI'}</button>{/if}
+      {#if active && aiOn()}<button type="button" disabled={judging} onclick={estimate}>{judging ? 'Busy' : 'Estimate risks with AI'}</button>{/if}
     </p>
     <div role="status">{#if judging}<p class="muted">The rules are tried on pages from your list. Then the AI looks at the result.</p>
     {:else if risks}
@@ -144,7 +144,7 @@
   <Fold heading="Disambiguation pages" used={config.dp}>
     <label class="checkrow"><input type="checkbox" bind:checked={config.dp} /> Resolve links to disambiguation pages</label>
     {#if config.dp}
-      <label class="checkrow"><input type="checkbox" bind:checked={config.dp_ai} /> Let the AI propose a choice for each link</label>
+      {#if aiOn() || config.dp_ai}<label class="checkrow"><input type="checkbox" bind:checked={config.dp_ai} /> Let the AI propose a choice for each link</label>{/if}
       <label>Only these disambiguation pages, one per line<textarea rows="2" bind:value={dpOnly.v} placeholder="Leave empty for all"></textarea></label>
       <p class="muted">You choose the right page yourself when reviewing. In step 1, get pages with "Links to a page" to finish one disambiguation page.</p>
     {/if}
@@ -159,11 +159,11 @@
     {:else}<p class="muted">Corrections for Dutch text and templates are not listed here, because this is {wiki}. For dead links you can use IABot there.</p>{/if}
   </Fold>
 
-  <Fold heading="AI instruction" used={!!config.ai_instruction.trim()}>
+  {#if aiOn() || config.ai_instruction.trim()}<Fold heading="AI instruction" used={!!config.ai_instruction.trim()}>
     <label>What should the AI do on each page?<textarea rows="3" bind:value={config.ai_instruction} placeholder="Leave empty to use no AI"></textarea></label>
     <label class="checkrow"><input type="checkbox" bind:checked={config.ai_learn} /> Let the AI learn from what I rejected or edited in this task</label>
     <p class="muted">The AI returns separate replacements. You see every change before it is saved.</p>
-  </Fold>
+  </Fold>{/if}
 
   <Fold heading="Templates and files" used={config.templates.length + lines(config.files)}>
     {#each config.templates as a, i}
@@ -171,14 +171,21 @@
         <label>Action<select bind:value={a.action} onchange={vies} aria-label="Template action {i + 1}">{#each ACTIONS as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
         <label>Template<input bind:value={a.template} aria-label="Template {i + 1}" /></label>
         {#if a.action.startsWith('param')}<label>Parameter<input bind:value={a.param} aria-label="Parameter {i + 1}" /></label>{/if}
-        {#if !['param_dropped', 'remove', 'subst'].includes(a.action)}<label>{a.action.includes('rename') ? 'New name' : 'Value'}<input bind:value={a.value} aria-label="Value {i + 1}" /></label>{/if}
+        {#if !['param_dropped', 'remove', 'subst'].includes(a.action)}<label>{a.action.includes('rename') ? 'New name' : a.action === 'add' ? 'Parameters' : 'Value'}<input bind:value={a.value} placeholder={a.action === 'add' ? asis('class=stub|importance=low') : ''} aria-label="Value {i + 1}" /></label>{/if}
         <button type="button" onclick={() => { config.templates.splice(i, 1); vies(); }} aria-label="Remove template action {i + 1}">×</button>
       </div>
     {/each}
     <p><button type="button" onclick={() => { config.templates.push({ action: 'param_fill', template: '', param: '', value: '' }); vies(); }}>Add template action</button></p>
     <p class="muted">As a value you can use data from Wikidata: %%wikidata:P569%% with link, %%wikidata:P569:text%% without link. If Wikidata has nothing, the action is skipped for that page. With a list from Quarry, %%quarry:column%% gives the value from that column, also in rules and categories.</p>
+    <p class="muted">%%csv:column%% does the same with a table of your own. %%param:name%% gives the value of another parameter of the same template. If a template has other names, put them behind it with | between them.</p>
+    <p class="muted">On a talk page, %%class%% gives the class of the article, if it is certain. %%class:estimate%% also uses an estimate by Wikimedia, only on the English Wikipedia.</p>
     <label>Replace files, per line "Old.jpg &gt; New.jpg"<textarea rows="2" bind:value={files.v}></textarea></label>
     <p class="muted">Leave the part after &gt; empty to remove a file. Write &lt;!-- there to put the file in a comment.</p>
+  </Fold>
+
+  <Fold heading="Links to a site" used={lines(config.unlink)}>
+    <label>Remove links to these sites, one per line<textarea rows="2" bind:value={unlink.v} placeholder={asis('example.org')}></textarea></label>
+    <p class="muted">Footnotes and list items that only have such a link disappear as well. In running text, the words of the link stay.</p>
   </Fold>
 
   <Fold heading="Categories and fixed text" used={lines(config.category_added) + lines(config.category_removed) + lines(config.cat_replace) + !!config.prepend.trim() + !!config.append.trim()}>
@@ -187,6 +194,7 @@
       <label>Remove, one per line<textarea rows="2" bind:value={dropped.v}></textarea></label>
     </div>
     <label>Replace, per line "Old &gt; New"<textarea rows="2" bind:value={replace.v}></textarea></label>
+    <p class="muted">You can also paste lines from a page where categories are discussed, such as "[[:Category:Old]] to [[:Category:New]]".</p>
     <div class="two">
       <label>Text at the start<textarea class="mono" rows="2" bind:value={config.prepend}></textarea></label>
       <label>Text at the end<textarea class="mono" rows="2" bind:value={config.append}></textarea></label>

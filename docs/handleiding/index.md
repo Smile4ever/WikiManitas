@@ -33,6 +33,7 @@ De nummers zijn die van het startscherm.
 
 - [Recepten: hoe doe ik...?](recepten.md)
 - [Overstappen van AutoWikiBrowser](overstappen-van-autowikibrowser.md)
+- [WikiManitas en AutoWikiBrowser vergeleken](vergelijking-met-autowikibrowser.md)
 - [AI gebruiken](ai-gebruiken.md)
 - [Instellingen](instellingen.md)
 - [WikiManitas op Android](android.md)

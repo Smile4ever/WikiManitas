@@ -1,5 +1,5 @@
 """Simulated Wikipedia and AI service for local tests: python3 test/mock_server.py 8099"""
-import json, sys, threading, time
+import json, os, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 P = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
@@ -72,16 +72,23 @@ EN = "The '''Voorbeeldtram''' is a [[tram]] in [[Ghent]], opened in 1950.<ref>{{
 NLNAAM = {"Tram": "Tram", "Ghent": "Gent", "Category:Trams": "Categorie:Tram"}
 PREVIOUS = {}; PROMPTS = []
 TALK = [700, "TestBot", ""]
-PAG.update(WORK); PAG[790] = ["Wikipedia:Wensen", "== Vervoer ==\n* [[Gent]]\n* [[Zweefbrug van X]] ([[:en:Example bridge]])\n* [[Oude tram]]"]; REV = {i: i * 100 + 9 for i in PAG}
+PAG.update(WORK); PAG[791] = ["Overleg:Brugge", "== Bron ==\nWaar komt dit vandaan? An\n\n== Ander ==\nTekst"]; PAG[790] = ["Wikipedia:Wensen", "== Vervoer ==\n* [[Gent]]\n* [[Zweefbrug van X]] ([[:en:Example bridge]])\n* [[Oude tram]]"]; REV = {i: i * 100 + 9 for i in PAG}
 CATS["Categorie:Werk"] = ([11, 12, 13, 14, 15], [])
 # Other wikis, deliberately with the same titles, page numbers and revisions as above: only the address differs.
 OTHER = {"en.wikipedia.org": {11: ["Gent", "'''Ghent''' is teh city. [[File:teh.jpg|thumb|x]]\n\n[[Category:Old]]"]}, "fr.wikipedia.org": {11: ["Gent", "'''Gand''' est une ville."]}}
 SPACE = {"en.wikipedia.org": ("en", "Category", "File"), "fr.wikipedia.org": ("fr", "Catégorie", "Fichier")}
+# Talk pages on enwiki, with their articles: a stub, one that only the model can judge, one with a class in the shell, and one rated by a project.
+RATED = {"Small": "A village.\n{{Belgium-geo-stub}}", "Talk:Small": "", "Grown": "A river.", "Talk:Grown": "{{Talk header}}", "Shelled": "A lake.", "Talk:Shelled": "{{WPBS|class=B|1=\n{{WikiProject Lakes}}\n}}",
+         "Rated": "A hill.", "Talk:Rated": "{{WikiProject Hills|class=start}}"}
 HIST = {7001: "Een\nTwee\nDrie", 7002: "Een\nTwee fout\nDrie", 7003: "Een\nTwee fout\nDrie\nVier"}
 AREV = {h: 1109 for h in OTHER}
 def other(host, p):
     g = lambda k: p.get(k, ""); pag = OTHER[host]; language, cat, best = SPACE[host]
     if g("meta") == "siteinfo": return {"query": {"general": {"lang": language}, "namespaces": {"6": {"name": best, "canonical": "File"}, "14": {"name": cat, "canonical": "Category"}}, "namespacealiases": [{"id": 6, "alias": "Image"}]}}
+    if g("inprop") == "associatedpage": return {"query": {"pages": [{"ns": 1, "title": t, "associatedpage": t[5:]} for t in g("titles").split("|")]}}
+    if g("ppprop") == "disambiguation": return {"query": {"pages": [{"title": t} for t in g("titles").split("|")]}}
+    if g("prop") == "revisions" and "content" in g("rvprop") and any(t in RATED for t in g("titles").split("|")):
+        return {"query": {"pages": [{"pageid": 50 + k, "title": t, "revisions": [{"revid": 5000 + k, "slots": {"main": {"content": x}}}]} for k, (t, x) in enumerate(RATED.items()) if t in g("titles").split("|")]}}
     if g("meta") == "allmessages":
         if g("amlang") == "content": return {"error": {"code": "x", "info": "onbekende taal"}}
         r, u = g("amargs").split("|"); return {"query": {"allmessages": [{"name": "undo-summary", "content": f"Annulation de la modification {r} de {u}"}]}}
@@ -129,9 +136,10 @@ def wd(p):
 MESSAGE = []
 def q(p):
     g = lambda k: p.get(k, "")
+    if os.environ.get("ENGLISH") and g("meta") == "allmessages": r, u = g("amargs").split("|"); return {"query": {"allmessages": [{"name": "undo-summary", "content": f"Undid revision {r} by [[Special:Contributions/{u}|{u}]] ([[User talk:{u}|talk]])"}]}}
     if g("rvprop") == "ids|tags": return {"query": {"pages": [{"revisions": [{"revid": int(r), "tags": ["mw-reverted"] if any(e.get("text", "").endswith("ongewenst") for e in EDITS) else []}]} for r in g("revids").split("|")]}}
     if g("action") == "templatedata" and g("titles") == "Template:Citeer web": return {"pages": {"2": {"paramOrder": ["url", "titel", "werk", "bezochtdatum"], "params": {"url": {}}, "maps": {"citoid": {"title": "titel", "url": "url", "websiteTitle": "werk", "accessDate": "bezochtdatum"}}}}}
-    if g("action") == "templatedata": return {"pages": {"1": TD}} if g("titles") == "Template:Infobox plaats" else {"pages": {"-1": {"title": g("titles"), "missing": True}}}
+    if g("action") == "templatedata": return {"pages": {"1": TD}} if g("titles") == TD["title"].replace("Sjabloon:", "Template:") else {"pages": {"-1": {"title": g("titles"), "missing": True}}}
     if g("titles") == "MediaWiki:Citoid-template-type-map.json": return {"query": {"pages": [{"title": g("titles"), "revisions": [{"slots": {"main": {"content": '{"_default": "Citeer web"}'}}}]}]}}
     if g("generator") == "search" and g("gsrnamespace") == "6": return {"query": {"pages": [{"title": "File:Toren.jpg", "index": 1, "imageinfo": [{"thumburl": "https://upload.wikimedia.org/x.jpg", "descriptionurl": "https://commons.wikimedia.org/wiki/File:Toren.jpg", "width": 9, "height": 9, "extmetadata": {"ImageDescription": {"value": "<b>Een</b> toren"}, "LicenseShortName": {"value": "CC0"}}}]}]}}
     if g("list") == "prefixsearch" and g("psnamespace") == "0": return {"query": {"prefixsearch": [{"title": v[0]} for v in WORK.values() if v[0].lower().startswith(g("pssearch").lower())][:8]}}
@@ -183,9 +191,10 @@ def q(p):
     if g("list") == "backlinks" and g("blredirect"): return {"query": {"backlinks": [{"title": "Brugge"}, {"title": "Omleiding", "redirect": True, "redirlinks": [{"title": "Leuven"}]}]}}
     if g("prop") == "info":
         t = g("titles").split("|"); name = {PAG[i][0] for i in PAG}
-        return {"query": {"pages": [{"title": x, "ns": 1 if x.startswith("Overleg:") else 0, **({"redirect": True} if x == "Omleiding" else {}), **({} if x in name or ":" in x else {"missing": True})} for x in t]}}
+        return {"query": {"pages": [{"title": x, "ns": 1 if x.startswith("Overleg:") else 3 if x.startswith("User talk:") else 0, **({"redirect": True} if x == "Omleiding" else {}), **({} if x in name or ":" in x else {"missing": True})} for x in t]}}
     if g("redirects") == "1" and not g("prop"): return {"query": {"redirects": [{"from": "Omleiding", "to": "Gent"}] if "Omleiding" in g("titles").split("|") else [], "pages": []}}
     if g("list") == "random": assert g("rnfilterredir") == "nonredirects" and g("rnnamespace") == "0"; return {"continue": {"rncontinue": "0.1|0.2|3|0", "continue": "-||"}, "query": {"random": [{"id": 11, "ns": 0, "title": "Gent"}, {"id": 12, "ns": 0, "title": "Brugge"}]}}
+    if g("list") == "search" and "definitif" in g("srsearch"): assert g("srsearch") == '"definitif"', p; return {"query": {"search": [{"title": "Gent"}, {"title": "Leuven"}]}}
     if g("list") == "querypage": return {"query": {"querypage": {"name": g("qppage"), "results": [{"ns": 0, "title": "Weesje", "value": "42"}, {"ns": 1, "title": "Overleg:Weesje"}]}}}
     if g("list") == "watchlistraw": assert g("assert") == "user"; return {"watchlistraw": [{"ns": 0, "title": "Gent"}, {"ns": 0, "title": "Aalst"}]}
     if g("list") == "watchlist":
@@ -225,6 +234,7 @@ def q(p):
         t = g("titles"); return {"query": {"pages": [{"title": t, **({"categoryinfo": {"size": 5}} if t in CATS else {"missing": True})}]}}
     if g("action") == "parse":
         import html
+        if os.environ.get("ENGLISH"): return {"parse": {"text": "<p><b>Coffee</b> is a drink.</p><p>HAHA cheese LOL</p>"}}
         return {"parse": {"text": "<p>Voorbeeld van <b>" + html.escape(g("title") or g("page")) + "</b> <script>document.title='ERROR'</script></p>"}}
     if g("list") == "categorymembers" and g("cmtype") == "page|file":
         # Two batches, to test the continuation.
@@ -267,6 +277,29 @@ def openai(b, key):
     if len(b["input"]) == 1: return {"status": "completed", "usage": use, "output": [{"type": "reasoning", "id": "r", "summary": [], "encrypted_content": "x"}, {"type": "web_search_call", "id": "w", "status": "completed", "action": {"type": "search", "queries": ["x"]}}, {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Ik zoek."}]}]}
     assert b["input"][1]["encrypted_content"] == "x", b
     return {"status": "completed", "usage": use, "output": [{"type": "function_call", "call_id": "c", "name": "deliver_answer", "arguments": json.dumps(verdict(json.loads(t[t.index("{"):])["sentence"]))}]}
+def about_wiki(t, read):
+    """The conversation about the wiki. First a tool, then an answer with what that tool gave."""
+    w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; v = w["question"]
+    if v == "Wacht.": time.sleep(20); return {"answer": "Te laat.", "proposals": []}
+    if v == "En nu?":
+        c = w["conversation_so_far"]; p = c[0]["your_proposals"]
+        assert [x["decision"] for x in p] == ["posted", "posted", "opened", "opened", "refused"] and p[0]["text"] == "Hallo, welkom.", c
+        return {"answer": "Klaar.", "proposals": []}
+    if v == "Wat deed Nieuweling?":
+        assert w["about"] == {"page": "Fiets", "revision": 3202, "user": "Nieuweling"}, w
+        if not read: return ("compare_revisions", {"revision": 3202, "older_revision": 3201})
+        return {"answer": "Weg: " + json.loads(read[0])["removed_lines"], "proposals": []}
+    assert w["your_editor"] == "TestBot" and w["wiki"] == "nl.wikipedia.org", w
+    if len(read) == 0: return ("read_page", {"title": "User talk:Nieuweling"})
+    if len(read) == 1: return ("search_pages", {"query": "netjes", "wiki": "example.org"})
+    assert "not a Wikimedia wiki" in read[1], read
+    return {"answer": "Op [[User talk:Nieuweling|het overleg]] staat: " + ", ".join(json.loads(read[0])["headings"]), "proposals": [
+        {"kind": "message", "page": "User talk:Nieuweling", "heading": "Je bijdrage", "text": "Hallo. ~~~~", "why": "uitleg"},
+        {"kind": "reply", "page": "Overleg:Brugge", "heading": "Bron", "text": ":Uit een boek.", "why": "antwoord"},
+        {"kind": "open_page", "page": "Brugge", "instruction": "Maak neutraal.", "why": "waardeoordeel"},
+        {"kind": "list", "titles": ["Gent", "Leuven"], "name": "Twee steden", "why": "spelling"},
+        {"kind": "message", "page": "Overleg:Gent", "heading": "Kop", "text": "Tekst", "why": "niet nodig"},
+        {"kind": "message", "page": "Overleg:Gent", "why": "zonder tekst"}]}
 def instruction(t):
     PROMPTS.append(t)
     if "Choose the right titles" in t:
@@ -319,11 +352,40 @@ SYSTEM = []; RELEASE = ["0.0.1"]
 # A package of version 9.9.9, signed with a key that was made for this test and thrown away.
 PACKAGE = "A new version of WikiManitas, only for the test.\n"
 SIGNATURE = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUaDlmUmxyOGFudVRINDk1R3VoTjhhMXZBSndUMXh6VVV6V2FnREZZdzkxR1VJcHNJYWk5cE9OL3ZEYUJ6ZXRRTGZ6bWtvcWRKRktyTmZLeHp4TXVGSmt6eS91L2pSdndvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTIwODkzCWZpbGU6bmV3LmJpbgl2ZXJzaW9uOjkuOS45CkxUYTVQc0FKVHF1d3BFY3VrYU5aS0kzYUFLSFJic1pUSFZiK3JnOWVkL08xWFFMaGdiRC9USGNXbGJqMU1scXQ0U2dhaG1uUVBvVDZJQlNwQUgxbUJBPT0K"
+if os.environ.get("ENGLISH"):
+    # Pages for the screenshots in the documentation, as on the English Wikipedia.
+    PAG[11] = ["London", "'''London''' is the capital of the [[United Kingdom]]. It is definately one of the most visited cities in the world.\n\n[[Category:Capitals in Europe]]"]
+    PAG[12] = ["Tower Bridge", "'''Tower Bridge''' is a bridge over the [[River Thames]] in [[London]].\n\n[[Category:Bridges in London]]"]
+    PAG[15] = ["Paris", "Paris has a plan that will definately change its traffic. {{Quote|definately}}\n\n[[Category:Capitals in Europe]]"]
+    VAND.clear(); VAND.update({
+        "Coffee": (31, [(3103, "~2026-77"), (3102, "~2026-77"), (3101, "Regular")], {3103: "Coffee is a drink.\nHAHA cheese\nLOL", 3102: "Coffee is a drink.\nHAHA cheese", 3101: "Coffee is a drink.\nIt is made from roasted beans."}),
+        "Bicycle": (32, [(3202, "Newcomer"), (3201, "Regular")], {3202: "A bicycle is the best vehicle.", 3201: "A bicycle is a vehicle."}),
+        "Bus": (33, [(3302, "Regular"), (3301, "Other")], {3302: "A bus drives on the road.", 3301: "A bus drives on the raod."})})
+    TD = {"title": "Template:Infobox historic site", "description": {"en": "Facts about a historic site"}, "format": "block", "paramOrder": ["name", "architect", "built"], "params": {"name": {"type": "string", "required": True}, "architect": {"type": "wiki-page-name", "suggested": True}, "built": {"type": "date", "suggested": True}}}
+    WD["Q84"] = i = WD.pop("Q100"); WDID = {"London": "Q84", "Tower Bridge": "Q83125"}
+    i.update(labels={"en": {"value": "London"}, "fr": {"value": "Londres"}}, descriptions={"en": {"value": "capital of the United Kingdom"}, "fr": {"value": "capitale du Royaume-Uni"}}, aliases={"en": [{"language": "en", "value": "London, UK"}]}, sitelinks={"enwiki": {"title": "London"}})
+    c = i["claims"]; WD["Q145"] = {"labels": {"en": {"value": "United Kingdom"}}, "sitelinks": {"enwiki": {"title": "United Kingdom"}}}; c["P17"][0]["mainsnak"]["datavalue"]["value"]["id"] = "Q145"
+    for n, amount in enumerate(("+8799728", "+8173941")): c["P1082"][n]["mainsnak"]["datavalue"]["value"]["amount"] = amount
+    c["P1082"][0]["qualifiers"]["P585"][0]["datavalue"]["value"]["time"] = "+2021-03-21T00:00:00Z"
+    s = c["P1082"][0]["references"][0]["snaks"]; s["P854"][0]["datavalue"]["value"] = "https://www.ons.gov.uk/census"; s["P1476"][0]["datavalue"]["value"] = {"text": "Census 2021", "language": "en"}
+    WD["Q400"]["labels"] = {"en": {"value": "Sadiq Khan"}}; WD["Q10000"]["labels"] = {"en": {"value": "English Wikipedia"}}
+    WD.update({"P84": {"datatype": "wikibase-item", "labels": {"en": {"value": "architect"}}}, "P571": {"datatype": "time", "labels": {"en": {"value": "inception"}}}, "Q500": {"labels": {"en": {"value": "Horace Jones"}}, "sitelinks": {"enwiki": {"title": "Horace Jones (architect)"}}}})
+    WD["Q83125"] = {"labels": {"en": {"value": "Tower Bridge"}}, "descriptions": {"en": {"value": "bridge in London"}}, "sitelinks": {"enwiki": {"title": "Tower Bridge"}}, "claims": {
+        "P84": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": {"id": "Q500"}}}}],
+        "P571": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datavalue": {"value": {"time": "+1886-00-00T00:00:00Z", "precision": 9}}}, "references": [{"snaks": {"P854": _w("https://www.towerbridge.org.uk/history")}}]}]}}
+    _name(WD["Q83125"]["claims"])
+    for e in WD.values():
+        if "en" in e.get("labels", {}): e["labels"].pop("nl", None)
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send(self, o, kind="application/json"):
         d = o.encode() if isinstance(o, str) else json.dumps(o).encode()
         self.send_response(200); self.send_header("content-type", kind + "; charset=utf-8"); self.send_header("content-length", str(len(d))); self.end_headers(); self.wfile.write(d)
+    def parse_request(self):
+        # As a proxy, the server gets whole addresses.
+        ok = super().parse_request()
+        if ok: self.path = self.path.removeprefix("http://en.wikipedia.org")
+        return ok
     def gone(self):
         """For a few seconds the wiki hangs up without an answer."""
         if time.time() > AWAY[0] or not self.path.startswith("/w/api.php"): return False
@@ -392,11 +454,17 @@ class H(BaseHTTPRequestHandler):
         if QUOTA:
             d = json.dumps({"type": "error", "error": {"type": "rate_limit_error", "message": "quota"}}).encode()
             self.send_response(429); self.send_header("x-should-retry", "false"); self.send_header("content-length", str(len(d))); self.end_headers(); return self.wfile.write(d)
-        assert {t["name"] for t in b["tools"]} <= {"StructuredOutput", "DeferredToolPlaceholder", "WebSearch", "mcp__wikimanitas__archive_url"}, b["tools"]
-        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Estimate the risks" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", ""))
-        o = instruction(t) or verdict(json.JSONDecoder().raw_decode(t[t.index("{"):])[0]["sentence"])
+        assert {t["name"] for t in b["tools"]} <= {"StructuredOutput", "DeferredToolPlaceholder", "WebSearch"} | {t["name"] for t in b["tools"] if t["name"].startswith("mcp__wikimanitas__")}, b["tools"]
+        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Estimate the risks" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", "") or "Answer the question of the editor" in x.get("text", ""))
+        name = "StructuredOutput"
+        if "Answer the question of the editor" in t:
+            # What a tool gave back is text, or a list with text in it.
+            read = [x["content"] if isinstance(x["content"], str) else x["content"][0]["text"] for m in b["messages"] if isinstance(m["content"], list) for x in m["content"] if x["type"] == "tool_result"]
+            o = about_wiki(t, read)
+            if isinstance(o, tuple): name, o = "mcp__wikimanitas__" + o[0], o[1]
+        else: o = instruction(t) or verdict(json.JSONDecoder().raw_decode(t[t.index("{"):])[0]["sentence"])
         ev = [{"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": b["model"], "content": [], "stop_reason": None, "usage": {"input_tokens": 100, "output_tokens": 1}}},
-              {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "toolu_1", "name": "StructuredOutput", "input": {}}},
+              {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": f"toolu_{len(b['messages'])}", "name": name, "input": {}}},
               {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": json.dumps(o)}},
               {"type": "content_block_stop", "index": 0}, {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 50}}, {"type": "message_stop"}]
         self.send("".join(f"event: {e['type']}\ndata: {json.dumps(e)}\n\n" for e in ev), "text/event-stream")
@@ -410,8 +478,11 @@ class H(BaseHTTPRequestHandler):
             return self.send({"results": {"bindings": [{"article": {"type": "uri", "value": "https://nl.wikipedia.org/wiki/Gent"}}, {"article": {"type": "uri", "value": "https://nl.wikipedia.org/wiki/Damme_%28stad%29"}}]}})
         if self.path.startswith("/ander/"): return self.send(other(self.path.split("/")[2], {k: v[0] for k, v in parse_qs(b).items()}))
         if self.path == "/wd": return self.send(wd({k: v[0] for k, v in parse_qs(b).items()}))
+        if self.path == "/models/enwiki-articlequality:predict":
+            r = json.loads(b)["rev_id"]; assert r == 5000 + list(RATED).index("Grown"), r
+            return self.send({"enwiki": {"scores": {str(r): {"articlequality": {"score": {"prediction": "C"}}}}}})
         if self.path == "/risico":
-            v = json.loads(b); assert v["lang"] in ("nl", "fr"); k = {3103: .97, 3202: .71, 3302: .08}.get(v["rev_id"], .05)
+            v = json.loads(b); assert v["lang"] in ("nl", "fr", "en"); k = {3103: .97, 3202: .71, 3302: .08}.get(v["rev_id"], .05)
             return self.send({"output": {"prediction": k > .5, "probabilities": {"true": k, "false": 1 - k}}})
         if self.path.startswith("/v1/messages"): SYSTEM.append(json.dumps(json.loads(b).get("system"), ensure_ascii=False))
         if self.path.startswith("/v1/messages") and json.loads(b).get("stream"): return self.claude_code(json.loads(b))
