@@ -110,6 +110,8 @@ Found by running every correction and check on 500 real articles, and by reading
   - The message after a revert also starts in Spanish, Italian or Portuguese, and "Already marked with a dead link" also works in Spanish, Portuguese and Russian.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
+- Questions such as "Yes, remove", with the explanation before them, and how long a page is protected were always in English. They are now in the language of the app.
+- Wrong translations corrected: Portuguese mixed two variants and two ways to address you, and Arabic, Italian, Japanese, Chinese, Dutch and other languages used more than one word or style for the same thing.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.
 - A new article about "Boom (plant)" starts with '''Boom''', and a category is added even if another one starts with the same word.
 

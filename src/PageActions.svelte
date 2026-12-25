@@ -4,7 +4,6 @@
   // Move, delete or protect one page. The wiki decides whether your account may do that.
   let { title, wiki = '', close } = $props();
   let a = $state({ what: 'move', reason: '', to: '', talk: true, no_redirect: false, edit: 'autoconfirmed', moving: 'autoconfirmed', expiry: null });
-  const UNTIL = [['1 week', '1 week'], ['1 month', '1 month'], ['3 months', '3 months'], ['1 year', '1 year'], ['', 'Forever']];
   let busy = $state(false);
   const LEVELS = [['all', 'Everybody'], ['autoconfirmed', 'Autoconfirmed users'], ['sysop', 'Administrators']];
   const YES = { move: 'Yes, move this page', delete: 'Yes, delete this page', protect: 'Yes, change the protection' };
@@ -27,7 +26,7 @@
       <label>Who may edit<select bind:value={a.edit}>{#each LEVELS as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
       <label>Who may move<select bind:value={a.moving}>{#each LEVELS as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
     </div>
-    <label>How long<select bind:value={a.expiry}><option value={null} disabled>Choose</option>{#each UNTIL as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
+    <label>How long<select bind:value={a.expiry}><option value={null} disabled>Choose</option><option value="1 week">1 week</option><option value="1 month">1 month</option><option value="3 months">3 months</option><option value="1 year">1 year</option><option value="">Forever</option></select></label>
     <p class="muted">This replaces the current protection.</p>
   {/if}
   <label>Reason for the log<input bind:value={a.reason} maxlength="400" /></label>
