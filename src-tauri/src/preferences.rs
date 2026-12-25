@@ -84,14 +84,47 @@ pub(crate) fn settings(state: State<AppState>) -> Res<Settings> {
     state.db().settings()
 }
 
+/// With another default wiki: what the app must know about it, and the old one, so that its tabs and tasks stay within reach.
+async fn new_home(old: &Settings, new: &Settings) -> Res<Vec<db::WikiChoice>> {
+    // `changed` keeps nothing of the wiki in memory, so both names come from the address.
+    let (was, host) = (old.host(), new.host());
+    let mut found = vec![];
+    if was == host || db::wikihost(&host).as_ref() != Some(&host) {
+        return Ok(found);
+    }
+    for (h, bot) in [(host, true), (was, old.botflag)] {
+        if db::wikihost(&h).as_ref() != Some(&h) || new.wikis.iter().any(|w| w.host == h) {
+            continue;
+        }
+        let info = Wiki::new(&new.api_from(&h), &new.user)?
+            .wikifacts()
+            .await
+            .map_err(|e| format!("{h} cannot be reached. {e}"))?;
+        found.push(db::WikiChoice {
+            host: h,
+            bot,
+            ..info
+        });
+    }
+    Ok(found)
+}
+
 #[tauri::command]
-pub(crate) fn save_settings(
-    state: State<AppState>,
+pub(crate) async fn save_settings(
+    state: State<'_, AppState>,
     updated: serde_json::Map<String, serde_json::Value>,
 ) -> Res<()> {
+    let old = state.db().settings()?;
+    let home = old.changed(updated.clone())?;
+    let facts = new_home(&old, &home).await?;
     // Only what the screen sends changes: another screen may have changed the rest in the meantime.
     let db = state.db();
     let mut updated = db.settings()?.changed(updated)?;
+    for w in facts {
+        if !updated.wikis.iter().any(|x| x.host == w.host) {
+            updated.wikis.push(w);
+        }
+    }
     let u = url::Url::parse(&updated.api_url).map_err(|_| "Invalid API address")?;
     if u.scheme() != "https" && !cfg!(debug_assertions) {
         return Err("The API address must start with https.".into());
@@ -103,10 +136,9 @@ pub(crate) fn save_settings(
     if !["api", "openai"].contains(&updated.ai_route.as_str()) {
         updated.ai_route = fallback_route.into();
     }
-    let fallback = updated.host();
     updated
         .wikis
-        .retain(|w| w.host != fallback && db::wikihost(&w.host).as_ref() == Some(&w.host));
+        .retain(|w| db::wikihost(&w.host).as_ref() == Some(&w.host));
     updated.depth = updated.depth.min(5);
     updated.per_round = updated.per_round.clamp(1, 100);
     updated.searches = updated.searches.min(10);

@@ -42,9 +42,15 @@ pub struct Settings {
     pub language: String,
     /// Other wikis you added yourself.
     pub wikis: Vec<WikiChoice>,
-    /// In memory only: these settings apply to this other wiki.
+    /// In memory only: the wiki these settings apply to. None is the Dutch Wikipedia, whose names are built in, or a test server.
     #[serde(skip)]
     pub other: Option<WikiChoice>,
+    /// In memory only: another wiki than the default one.
+    #[serde(skip)]
+    pub away: bool,
+    /// In memory only: the user has not confirmed that the bot may work on this wiki.
+    #[serde(skip)]
+    pub bot_unconfirmed: bool,
     /// Look on GitHub once a day for a newer version.
     pub updates: bool,
     /// Download a newer version, and install it when the app closes.
@@ -100,6 +106,8 @@ impl Default for Settings {
             risk_url: "https://api.wikimedia.org/service/lw/inference/v1/models/revertrisk-language-agnostic:predict".into(),
             wikis: vec![],
             other: None,
+            away: false,
+            bot_unconfirmed: false,
             updates: true,
             auto_update: true,
             testmode: true,
@@ -121,7 +129,7 @@ impl Default for Settings {
     }
 }
 
-/// A wiki besides the home wiki, with what the app must know about its namespaces.
+/// A wiki with what the app must know about its namespaces.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WikiChoice {
@@ -166,7 +174,46 @@ pub fn wikihost(s: &str) -> Option<String> {
     good.then_some(s)
 }
 
+/// The wiki whose names and habits are built in.
+pub const DUTCH: &str = "nl.wikipedia.org";
+
+impl WikiChoice {
+    /// What is certain without asking the wiki: every wiki also knows the English names.
+    fn guess(host: &str) -> Self {
+        let code = host.split('.').next().unwrap_or("");
+        Self {
+            host: host.into(),
+            language: match code {
+                "commons" | "meta" | "species" | "incubator" | "test" | "test2" | "simple" => "en",
+                c => c,
+            }
+            .into(),
+            bot: true,
+            cat: vec!["Category".into()],
+            file: vec!["File".into(), "Image".into()],
+        }
+    }
+}
+
 impl Settings {
+    /// Fills in what the app knows about the default wiki.
+    fn at_home(mut self) -> Self {
+        self.other = None;
+        let host = self.host();
+        if host != DUTCH && wikihost(&host).as_ref() == Some(&host) {
+            let known = self.wikis.iter().find(|w| w.host == host).cloned();
+            self.other = Some(known.unwrap_or_else(|| WikiChoice::guess(&host)));
+        }
+        self
+    }
+    /// The wiki as a tab names it: empty for the default wiki.
+    pub fn tab(&self) -> String {
+        if self.away {
+            self.host()
+        } else {
+            String::new()
+        }
+    }
     /// These settings with some values replaced.
     pub fn changed(&self, values: serde_json::Map<String, serde_json::Value>) -> Res<Self> {
         let mut all = serde_json::to_value(self).map_err(|e| e.to_string())?;
@@ -230,7 +277,9 @@ impl Settings {
         Ok(Self {
             api_url: self.api_from(wiki),
             botflag: self.botflag && a.bot,
-            other: Some(a.clone()),
+            other: Some(a.clone()).filter(|a| a.host != DUTCH),
+            away: true,
+            bot_unconfirmed: !a.bot,
             ..self.clone()
         })
     }
@@ -244,13 +293,13 @@ impl Settings {
     }
     /// On another wiki the bot may only save once the user confirmed that it has permission there.
     pub fn bot_allowed(&self) -> Res<()> {
-        match &self.other {
-            Some(a) if !a.bot && !self.main => Err(format!(
+        if self.bot_unconfirmed && !self.main {
+            return Err(format!(
                 "Your bot is not approved on {} yet. Confirm it in Settings once it is.",
-                a.host
-            )),
-            _ => Ok(()),
+                self.host()
+            ));
         }
+        Ok(())
     }
     /// For edits by hand: never a bot flag, and the main account if it is filled in.
     pub fn as_main_account(&self) -> Self {
@@ -336,7 +385,7 @@ fn item(r: &Row) -> rusqlite::Result<Item> {
 }
 
 /// Version of the tables. Raise it when they change, and convert older databases in `open`.
-const SCHEMA: i64 = 2;
+const SCHEMA: i64 = 3;
 
 impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
@@ -365,7 +414,7 @@ impl Db {
                updated TEXT NOT NULL DEFAULT '', source_url TEXT NOT NULL DEFAULT '', source_title TEXT NOT NULL DEFAULT '', source_quote TEXT NOT NULL DEFAULT '',
                source_error TEXT, summary TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', revision INTEGER,
                changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-               origin TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '', ai_new TEXT NOT NULL DEFAULT '', reject_reason TEXT NOT NULL DEFAULT '', UNIQUE(page_id, sentence));
+               origin TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '', ai_new TEXT NOT NULL DEFAULT '', reject_reason TEXT NOT NULL DEFAULT '', wiki TEXT NOT NULL DEFAULT '', UNIQUE(page_id, sentence));
              CREATE INDEX IF NOT EXISTS item_status ON item(status, score DESC);
              CREATE TABLE IF NOT EXISTS task(id INTEGER PRIMARY KEY, name TEXT NOT NULL, config TEXT NOT NULL,
                problemlist TEXT NOT NULL DEFAULT '', problem_heading TEXT NOT NULL DEFAULT '', wiki TEXT NOT NULL DEFAULT '', single INTEGER NOT NULL DEFAULT 0);
@@ -380,11 +429,11 @@ impl Db {
              CREATE TABLE IF NOT EXISTS usage(day TEXT NOT NULL DEFAULT (date('now','localtime')), route TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, find INTEGER NOT NULL, cost REAL NOT NULL);
              CREATE TABLE IF NOT EXISTS typolist(title TEXT PRIMARY KEY, rules TEXT NOT NULL, count INTEGER NOT NULL, refreshed TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS translation(id INTEGER PRIMARY KEY, language TEXT NOT NULL, source TEXT NOT NULL, rev INTEGER NOT NULL, title TEXT NOT NULL, existing TEXT NOT NULL DEFAULT '', wikidata TEXT NOT NULL DEFAULT '', losses TEXT NOT NULL DEFAULT '{}', categories TEXT NOT NULL DEFAULT '[]', placed TEXT NOT NULL DEFAULT '{}',
-               article INTEGER);
+               article INTEGER, wiki TEXT NOT NULL DEFAULT '');
              CREATE TABLE IF NOT EXISTS section(id INTEGER PRIMARY KEY, translation INTEGER NOT NULL, nr INTEGER NOT NULL, heading TEXT NOT NULL, source TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', checked INTEGER NOT NULL DEFAULT 0, ai INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '[]',
                inserted INTEGER NOT NULL DEFAULT 0);
              CREATE INDEX IF NOT EXISTS section_v ON section(translation, nr);
-             CREATE TABLE IF NOT EXISTS article(id INTEGER PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', sources TEXT NOT NULL DEFAULT '[]', checked INTEGER NOT NULL DEFAULT 0, ai INTEGER NOT NULL DEFAULT 0, present INTEGER NOT NULL DEFAULT 0, placed TEXT NOT NULL DEFAULT '{}');
+             CREATE TABLE IF NOT EXISTS article(id INTEGER PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', sources TEXT NOT NULL DEFAULT '[]', checked INTEGER NOT NULL DEFAULT 0, ai INTEGER NOT NULL DEFAULT 0, present INTEGER NOT NULL DEFAULT 0, placed TEXT NOT NULL DEFAULT '{}', wiki TEXT NOT NULL DEFAULT '');
              CREATE TABLE IF NOT EXISTS message(id INTEGER PRIMARY KEY, article INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, proposal TEXT NOT NULL DEFAULT '', base TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '[]', sources TEXT NOT NULL DEFAULT '[]');
              CREATE INDEX IF NOT EXISTS message_a ON message(article, id);
              CREATE TABLE IF NOT EXISTS publication(id INTEGER PRIMARY KEY, translation INTEGER NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, rev INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -398,6 +447,15 @@ impl Db {
         if v == 1 {
             c.execute_batch("ALTER TABLE page ADD COLUMN source_row TEXT NOT NULL DEFAULT ''")
                 .map_err(db_error)?;
+        }
+        // 3: sentences, translations and articles belong to a wiki, by the name of its server.
+        if (1..3).contains(&v) {
+            for table in ["item", "translation", "article"] {
+                c.execute_batch(&format!(
+                    "ALTER TABLE {table} ADD COLUMN wiki TEXT NOT NULL DEFAULT ''"
+                ))
+                .map_err(db_error)?;
+            }
         }
         // Older versions ended summaries with a mention of the AI; proposals that are still open lose it.
         for (table, open) in [
@@ -413,7 +471,15 @@ impl Db {
         }
         c.pragma_update(None, "user_version", SCHEMA)
             .map_err(db_error)?;
-        Ok(Self(c))
+        let db = Self(c);
+        if (1..3).contains(&v) {
+            let home = db.settings()?.host();
+            for table in ["item", "translation", "article"] {
+                db.0.execute(&format!("UPDATE {table} SET wiki=?1"), [&home])
+                    .map_err(db_error)?;
+            }
+        }
+        Ok(db)
     }
     pub fn settings(&self) -> Res<Settings> {
         let s: Option<String> = self
@@ -423,8 +489,9 @@ impl Db {
             })
             .optional()
             .map_err(db_error)?;
-        Ok(s.and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default())
+        Ok(s.and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+            .unwrap_or_default()
+            .at_home())
     }
     pub fn save_settings(&self, settings: &Settings) -> Res<()> {
         self.0
@@ -584,6 +651,18 @@ mod wikitests {
                 .bot_allowed()
                 .is_ok()
         );
+        // Any wiki can be the default one, and then the Dutch Wikipedia is another wiki that keeps its built-in names.
+        let french = Settings {
+            api_url: "https://fr.wikipedia.org/w/api.php".into(),
+            wikis: vec![WikiChoice::guess(DUTCH)],
+            ..Default::default()
+        }
+        .at_home();
+        assert_eq!((french.wikilanguage(), french.tab()), ("fr", String::new()));
+        assert!(french.bot_allowed().is_ok() && french.for_wiki("").unwrap().other.is_some());
+        let dutch = french.for_wiki(DUTCH).unwrap();
+        assert!(dutch.other.is_none());
+        assert_eq!((dutch.wikilanguage(), dutch.tab()), ("nl", DUTCH.into()));
         assert!(i.for_wiki("fr.wikipedia.org").is_err() && i.for_wiki("kwaad.com").is_err());
         let along = |h: &str| {
             Settings {
@@ -618,7 +697,7 @@ mod wikitests {
                 .unwrap();
         assert!(same);
         // A database of version 1 gets the new column and keeps its pages.
-        d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
+        d.0.execute_batch("ALTER TABLE page DROP COLUMN source_row; ALTER TABLE item DROP COLUMN wiki; ALTER TABLE translation DROP COLUMN wiki; ALTER TABLE article DROP COLUMN wiki; INSERT INTO article(title) VALUES('Tram'); INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
         drop(d);
         let d = Db::open(&path).unwrap();
         assert_eq!(
@@ -628,6 +707,10 @@ mod wikitests {
             .unwrap(),
             "Gentx"
         );
+        let wiki: String =
+            d.0.query_row("SELECT wiki FROM article", [], |r| r.get(0))
+                .unwrap();
+        assert_eq!(wiki, DUTCH);
         d.0.pragma_update(None, "user_version", SCHEMA + 1).unwrap();
         drop(d);
         assert!(Db::open(&path).err().unwrap().contains("newer version"));

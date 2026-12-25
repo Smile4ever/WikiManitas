@@ -34,11 +34,9 @@
     o = null; tasks = [];
     call('overview', { wiki }).then((r) => { if (wiki === tab.wiki) o = r ?? null; });
     call('tasks', { wiki }).then((r) => { if (wiki === tab.wiki) tasks = (r ?? []).filter((t) => t.counts.ready); });
-    // New articles and translations are only made for the home wiki.
     articles = []; translations = [];
-    if (wiki) return;
-    call('articles').then((r) => { if (wiki === tab.wiki) articles = (r ?? []).filter((x) => !x.placed); });
-    call('translations').then((r) => { if (wiki === tab.wiki) translations = (r ?? []).filter((x) => !x.placed); });
+    call('articles', { wiki }).then((r) => { if (wiki === tab.wiki) articles = (r ?? []).filter((x) => !x.placed); });
+    call('translations', { wiki }).then((r) => { if (wiki === tab.wiki) translations = (r ?? []).filter((x) => !x.placed); });
   });
   const MOST = 5;
   const work = $derived([
@@ -46,7 +44,7 @@
     ...(o?.single ?? []).map((title) => ({ key: `p${title}`, name: title, what: 'Unfinished', go: () => open('page', { title }, title) })),
     ...articles.map((x) => ({ key: `a${x.id}`, name: x.title, what: 'New article', go: () => open('article', { id: x.id }, x.title) })),
     ...translations.map((x) => ({ key: `v${x.id}`, name: x.title || x.source, what: 'Translation' + `: ${x.ready}/${x.total}`, go: () => open('translation', { id: x.id }, x.title || x.source) })),
-    ...(!tab.wiki && o?.sentences ? [{ key: 'sentences', name: 'Outdated sentences', what: 'To review' + `: ${o.sentences}`, go: () => open('sentences', { filter: 'proposal' }) }] : []),
+    ...(o?.sentences ? [{ key: 'sentences', name: 'Outdated sentences', what: 'To review' + `: ${o.sentences}`, go: () => open('sentences', { filter: 'proposal' }) }] : []),
   ]);
   let all = $state(false);
   let page = $state('');
@@ -61,12 +59,9 @@
     if (host) { await loadInst(); updated = null; tab.wiki = host === fallback ? '' : host; say(''); }
     busy = false;
   }
-  // These parts were made for the conventions and templates of nlwiki.
-  const ONLY_NL = ['assessment', 'article', 'wikidata', 'sentences'];
-  const can = (k) => !tab.wiki || !ONLY_NL.includes(k);
   function onkey(e) {
     const n = digit(e);
-    if (e.ctrlKey || e.metaKey || e.altKey || !n || n > CHOICES.length || /INPUT|SELECT/.test(e.target.tagName) || !can(CHOICES[n - 1][0])) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !n || n > CHOICES.length || /INPUT|SELECT/.test(e.target.tagName)) return;
     e.preventDefault(); open(CHOICES[n - 1][0]);
   }
 </script>
@@ -80,7 +75,7 @@
     <select aria-label="App language" value={language} onchange={(e) => chooseLanguage(e.currentTarget.value)}>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select></header>
   <div class="top">
   <form class="wiki" onsubmit={(e) => { e.preventDefault(); addNew(); }}>
-    <label>Wiki for this tab<select onchange={choose} value={updated === null ? tab.wiki : '+'}><option value="">{fallback}</option>{#each shared.inst.wikis as w}<option value={w.host}>{w.host}</option>{/each}<option value="+">Add another wiki</option></select></label>
+    <label>Wiki for this tab<select onchange={choose} value={updated === null ? tab.wiki : '+'}><option value="">{fallback}</option>{#each shared.inst.wikis.filter((w) => w.host !== fallback) as w}<option value={w.host}>{w.host}</option>{/each}<option value="+">Add another wiki</option></select></label>
     {#if updated !== null}<!-- svelte-ignore a11y_autofocus -->
       <label>Language code or address<input bind:value={updated} placeholder="fr, commons.wikimedia.org" autofocus autocomplete="off" spellcheck="false" /></label><button disabled={busy || !updated.trim()}>{busy ? 'Busy' : 'Add'}</button>{/if}
   </form>
@@ -95,7 +90,7 @@
     <h3>Start something new</h3>
   {/if}
   <ul class="choices">{#each CHOICES as [k, n, explanation], i}
-    <li><button disabled={!can(k)} onclick={() => open(k)}><span class="nr">{i + 1}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span><span class="shared">{#if !can(k)}Only on {fallback}{/if}</span></button></li>
+    <li><button onclick={() => open(k)}><span class="nr">{i + 1}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span></button></li>
   {/each}</ul>
   <p class="muted">Or press the number.</p>
   {#if !shared.accounts.length}<p class="block">No Wikipedia account has been set up yet. You can try everything, but publish nothing. <button class="link" onclick={() => { view.section = 'accounts'; open('settings'); }}>Set up account</button></p>{/if}
@@ -133,5 +128,4 @@
   .choices li { border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   .choices li button { height: 100%; padding: 9px 14px; }
   .nr { color: var(--accent); font-weight: 650; font-size: 18px; width: 14px; }
-  .shared { font-size: 14px; }
 </style>

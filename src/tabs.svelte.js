@@ -13,7 +13,7 @@ export const active = () => tabs.list.find((t) => t.id === tabs.active);
 export const tabWiki = () => active()?.wiki ?? '';
 /** "en" for en.wikipedia.org; other wikis in full. */
 export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
-const HOME_ONLY = ['settings', 'log', 'article', 'translation', 'wikidata', 'item', 'sentences', 'assessment'];
+const HOME_ONLY = ['settings', 'log'];
 
 const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki });
 export function choose(id) { if (id !== tabs.active) { tabs.active = id; say(''); } }

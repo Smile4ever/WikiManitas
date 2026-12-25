@@ -301,7 +301,7 @@ pub fn overview(state: State<AppState>, wiki: String) -> Res<Value> {
     let single = single_id(&state, &host)?.unwrap_or(-1);
     let db = state.db();
     let n = |q: &str| {
-        db.0.query_row(q, [], |r| r.get::<_, i64>(0))
+        db.0.query_row(q, [&host], |r| r.get::<_, i64>(0))
             .map_err(db_error)
     };
     let drafts = {
@@ -315,9 +315,9 @@ pub fn overview(state: State<AppState>, wiki: String) -> Res<Value> {
     };
     Ok(json!({
         "workbench": db.0.query_row("SELECT count(*) FROM page WHERE status='ready' AND task_id IN (SELECT id FROM task WHERE single=0 AND wiki=?1)", [&host], |r| r.get::<_, i64>(0)).map_err(db_error)?,
-        "sentences": n("SELECT count(*) FROM item WHERE status IN ('proposal','doubt')")?,
+        "sentences": n("SELECT count(*) FROM item WHERE status IN ('proposal','doubt') AND wiki=?1")?,
         "single": drafts,
-        "translations": n("SELECT (SELECT count(*) FROM article WHERE placed='{}')+(SELECT count(*) FROM translation WHERE placed='{}' AND article IS NULL)")?,
+        "translations": n("SELECT (SELECT count(*) FROM article WHERE placed='{}' AND wiki=?1)+(SELECT count(*) FROM translation WHERE placed='{}' AND article IS NULL AND wiki=?1)")?,
         "iabot": db.value("iabot_base")?.is_some(),
     }))
 }

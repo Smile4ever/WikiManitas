@@ -520,10 +520,7 @@ pub async fn vandal_ai(
         let _ = app.emit(
             "verdict",
             Verdict {
-                wiki: settings
-                    .other
-                    .as_ref()
-                    .map_or(String::new(), |a| a.host.clone()),
+                wiki: settings.tab(),
                 rev: r.rev,
                 verdict,
                 explanation: t("explanation"),

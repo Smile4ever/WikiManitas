@@ -5,7 +5,7 @@
 pub const SORT_NAMES: &str = "DEFAULTSORT(?:KEY)?|DEFAULTCATEGORYSORT|STANDAARDSORTERING|SORTIERUNG|CLEF?DETRI|ORDENAR|CLAVEDEORDENPREDETERMINADO|ORDENDECATEGOR[IÍ]APREDETERMINAD[OA]|ORDENA[CÇ][AÃ]OPADR[AÃ]O|ORDEMPADR[AÃ]O|SORTUJ|DOMYŚLNIESORTUJ|STANDARDSORTERING|СОРТИРОВКА_ПО_УМОЛЧАНИЮ|КЛЮЧ_СОРТИРОВКИ|URUTANBAKU|UBUR|默认排序|默認排序|预设排序|預設排序|デフォルトソート";
 
 /// The language in the name of a wiki. Without a name it is the Dutch Wikipedia; the test wikis are in English.
-fn language(host: &str) -> &str {
+pub fn language(host: &str) -> &str {
     match host.split('.').next().unwrap_or("") {
         "" => "nl",
         "test" | "test2" | "simple" => "en",
