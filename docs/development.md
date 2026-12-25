@@ -98,7 +98,7 @@ CI makes a GitHub release by itself. To release:
 
 When the version is higher than the newest release tag (such as `0.12.0`, without a `v`) and the changelog no longer says *not released yet*, a push to `main` creates the release, with that version's changelog section as its text. Any other push only builds.
 
-The release appears as soon as the tests of the code passed and the package for Windows is there. It does not wait for the screen tests, so run those yourself before you release (`python test/e2e.py`). Android and Linux are added when they are ready, and then macOS: GitHub sometimes has no Mac free for hours. If that build was cancelled, choose *Re-run failed jobs* in that run; the package is then still added. `.github/publish.sh` does the work, and also updates the checksums (`SHA256SUMS`). Until a package is there, the app on that system keeps trying by itself.
+The release appears as soon as the tests of the code passed and the package for Windows is there. It does not wait for the screen tests, so run those yourself before you release (`python test/e2e.py`). Android and Linux are added when they are ready, and then macOS: GitHub sometimes has no Mac free for hours. If GitHub cancels that build because it has no Mac, `.github/workflows/retry-mac.yml` starts it again, for up to five hours. After that, or when the build itself failed, choose *Re-run failed jobs* in that run; the package is then still added. `.github/publish.sh` does the work, and also updates the checksums (`SHA256SUMS`). Until a package is there, the app on that system keeps trying by itself.
 
 ### Letting the app update itself
 
