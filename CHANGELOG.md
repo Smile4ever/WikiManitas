@@ -5,6 +5,19 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ## 0.16.1 (not released yet)
 
+### Every part works on every wiki
+
+WikiManitas was made for the Dutch Wikipedia. Now every part works on every Wikimedia wiki, in its language and with its templates. The app knows the customs of 14 Wikipedias (English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian); elsewhere it leaves out what it is not sure of.
+
+- Choose your default wiki in "Settings", under "General". Open tabs stay on their own wiki.
+- More wikis: mediawiki.org, Outreach, Wikimania and the wikis of the chapters. A page that you open from the browser adds its wiki to your list.
+- Write a new article on any wiki, and translate from any Wikipedia into the language of yours: links, categories, images, dates, footnotes and citation templates are converted, and the attribution follows the rules of that wiki.
+- Assess articles and look for outdated sentences on any wiki. Each wiki has its own categories and signal words.
+- Wikidata: labels, descriptions, new items and comparing an infobox in the language of the wiki.
+- Edit summaries, the message after a revert and image links are in the language of the wiki. "Ask for a block" goes to the right page on 17 Wikipedias and Commons.
+- The button for a new message looks at the wikis of all open tabs.
+- Fixed: "Link from other articles" after publishing a new article did not work.
+
 ### Fixed
 
 Found by running every correction and check on 500 real articles, and by reading the code again:

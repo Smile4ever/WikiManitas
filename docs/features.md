@@ -108,7 +108,7 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 - A message to the user, which you read and send yourself
 - Edit the page instead of reverting it; when the AI suggests a correction, one click has it worked out in the editor, where you choose what to apply and publish it
 - Thank a user for a good edit, with Wikipedia's own thanks
-- On the Dutch Wikipedia: a link to the page to ask for a block, when several of the user's last edits were reverted
+- On 17 Wikipedias and Commons: a link to the page to ask for a block, when several of the user's last edits were reverted
 - A warning when you already reverted the page within 24 hours
 
 ## Links
@@ -225,6 +225,6 @@ The same app and the same parts as on a computer, with these differences:
 | Wikidata values in the editor | yes | yes |
 | Writing to Wikidata, comparing an infobox | yes, with the most fields in 14 languages | yes |
 | Assessing, outdated sentences | yes | yes |
-| New articles, translating | no | yes |
+| New articles, translating | every Wikipedia | yes |
 | Finding dead links itself, corrections for Dutch text | no | yes |
 | Risk score for vandalism | Wikipedias only | yes |
