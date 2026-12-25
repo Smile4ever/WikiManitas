@@ -4,6 +4,7 @@ use crate::db::db_error;
 use crate::{
     assistant::Assistant,
     db::Settings,
+    inline,
     progress::report,
     state::AppState,
     templates,
@@ -111,11 +112,34 @@ pub struct Losses {
     pub files: BTreeSet<String>,
 }
 
+/// {{Citation}} and {{Ouvrage}} are for every kind of source; the parameters tell which.
+fn cite_with(s: &templates::Template, t: &str) -> Option<&'static str> {
+    let has = |names: &[&str]| {
+        s.params.iter().any(|p| {
+            names.contains(&p.name.to_lowercase().as_str())
+                && p.after_is.is_some_and(|b| !t[b..p.end].trim().is_empty())
+        })
+    };
+    if s.name.eq_ignore_ascii_case("citation") && has(&["title"]) {
+        return Some(if has(&["journal", "magazine"]) {
+            "Citeer tijdschrift"
+        } else if has(&["newspaper"]) {
+            "Citeer nieuws"
+        } else if has(&["isbn", "publisher"]) || !has(&["url"]) {
+            "Citeer boek"
+        } else {
+            "Citeer web"
+        });
+    }
+    cite(&s.name)
+}
 fn cite(name: &str) -> Option<&'static str> {
     Some(match name.to_lowercase().as_str() {
-        "cite web" | "internetquelle" | "lien web" => "Citeer web",
+        "cite web" | "cite press release" | "cite report" | "cite av media" | "cite tweet"
+        | "cite podcast" | "internetquelle" | "lien web" | "lien brisé" => "Citeer web",
         "cite news" => "Citeer nieuws",
-        "cite book" | "literatur" | "ouvrage" => "Citeer boek",
+        "cite book" | "cite encyclopedia" | "cite thesis" | "cite conference" | "literatur"
+        | "ouvrage" | "chapitre" => "Citeer boek",
         "cite journal" | "cite magazine" | "article" => "Citeer tijdschrift",
         _ => return None,
     })
@@ -124,7 +148,7 @@ fn cite(name: &str) -> Option<&'static str> {
 fn param(kind: &str, p: &str) -> Option<&'static str> {
     let (journal, book) = (kind == "Citeer tijdschrift", kind == "Citeer boek");
     Some(match p.to_lowercase().as_str() {
-        "url" => "url",
+        "url" | "lire en ligne" | "online" => "url",
         "title" | "titre" | "titel" => "titel",
         "last" | "last1" | "surname" | "nom" | "nom1" => "achternaam",
         "first" | "first1" | "given" | "prénom" | "prénom1" => "voornaam",
@@ -137,17 +161,19 @@ fn param(kind: &str, p: &str) -> Option<&'static str> {
             "werk"
         }
         "date" | "année" | "datum" | "jahr" | "year" => "datum",
-        "access-date" | "accessdate" | "consulté le" | "abruf" | "zugriff" => "bezochtdatum",
+        "access-date" | "accessdate" | "consulté le" | "consulté" | "abruf" | "zugriff" => {
+            "bezochtdatum"
+        }
         "language" | "langue" | "sprache" | "lang" => "taal",
         "archive-url" | "archiveurl" | "archiv-url" => "archiefurl",
         "archive-date" | "archivedate" | "archiv-datum" => "archiefdatum",
-        "page" | "pages" | "seiten" | "passage" | "p" => match kind {
+        "page" | "pages" | "seite" | "seiten" | "passage" | "p" => match kind {
             "Citeer tijdschrift" => "pp",
             "Citeer boek" => "pagina",
             "Citeer nieuws" => "pagina's",
             _ => "paginas",
         },
-        "quote" | "zitat" => "citaat",
+        "quote" | "zitat" | "citation" => "citaat",
         "isbn" if book => "isbn",
         "doi" if book || journal => "doi",
         "issn" if journal => "issn",
@@ -155,8 +181,8 @@ fn param(kind: &str, p: &str) -> Option<&'static str> {
         "pmc" if journal => "pmc",
         "location" | "lieu" | "ort" if book => "plaats",
         "edition" | "auflage" if book => "editie",
-        "chapter" if book => "hoofdstuk",
-        "volume" if journal => "jaargang",
+        "chapter" | "kapitel" | "titre chapitre" if book => "hoofdstuk",
+        "volume" | "band" | "tome" if journal => "jaargang",
         "issue" | "number" | "numéro" | "nummer" if journal => "nummer",
         _ => return None,
     })
@@ -281,7 +307,14 @@ pub fn iso(w: &str) -> String {
         .split([' ', ',', '.'])
         .filter(|x| !x.is_empty() && *x != "de")
         .collect();
+    let n = |x: &str| x.parse::<u32>().ok();
     let d = match parts[..] {
+        // 13.10.2009
+        [a, b, j] if w.matches('.').count() == 2 && n(b).is_some() => Some((
+            n(j).unwrap_or(0) as i32,
+            n(b).unwrap_or(0),
+            n(a).unwrap_or(0),
+        )),
         [a, b, j] => month(b)
             .and_then(|m| Some((j.parse().ok()?, m, a.trim_end_matches("er").parse().ok()?)))
             .or_else(|| month(a).and_then(|m| Some((j.parse().ok()?, m, b.parse().ok()?)))),
@@ -295,10 +328,48 @@ pub fn iso(w: &str) -> String {
     .map_or(w.to_string(), |d| d.to_string())
 }
 
+/// {{Literatur}} is for books and magazines. The second value: Titel is a chapter in the book Sammelwerk.
+fn german_source(s: &templates::Template, t: &str) -> (bool, bool) {
+    let given = |name: &str| {
+        s.params.iter().any(|p| {
+            p.name.to_lowercase() == name
+                && p.after_is.is_some_and(|b| !t[b..p.end].trim().is_empty())
+        })
+    };
+    let within = s.name.eq_ignore_ascii_case("literatur") && given("sammelwerk");
+    let book = given("isbn") || given("verlag") || given("auflage");
+    (within && !book, within && book)
+}
+/// French sources can have the day, month and year apart.
+fn date_in_parts(s: &templates::Template, t: &str) -> Option<String> {
+    let part = |name: &str| {
+        s.params
+            .iter()
+            .filter(|p| p.name.to_lowercase() == name)
+            .filter_map(|p| Some(t[p.after_is?..p.end].trim()))
+            .find(|w| !w.is_empty())
+    };
+    let (m, y) = (part("mois")?, part("année")?);
+    let Some(d) = part("jour") else {
+        return m.parse::<u32>().is_err().then(|| format!("{m} {y}"));
+    };
+    Some(match m.parse::<u32>() {
+        Ok(_) => iso(&format!("{d}.{m}.{y}")),
+        Err(_) => iso(&format!("{d} {m} {y}")),
+    })
+}
 fn quote(s: &templates::Template, t: &str, kind: &str, language: &str) -> String {
+    lazy!(ADDRESS, r"https?://[^\s\[\]|]+");
+    let (article, chapter) = german_source(s, t);
+    let kind = if article { "Citeer tijdschrift" } else { kind };
     let mut out: Vec<(&str, String)> = vec![];
     let mut co: std::collections::BTreeMap<u32, (String, String)> = Default::default();
-    let mut dead = None;
+    // English templates call an address with an archive dead unless they say otherwise; German and French ones the other way round.
+    let english = s.name.to_lowercase().starts_with("cite");
+    let mut dead = (!english).then_some("nee");
+    if let Some(d) = date_in_parts(s, t) {
+        out.push(("datum", d));
+    }
     for p in &s.params {
         let Some(b) = p.after_is else { continue };
         let w = t[b..p.end].trim();
@@ -308,6 +379,10 @@ fn quote(s: &templates::Template, t: &str, kind: &str, language: &str) -> String
         let name = p.name.to_lowercase();
         if name == "url-status" {
             dead = Some(if w == "live" { "nee" } else { "ja" });
+            continue;
+        }
+        if ["offline", "brisé le"].contains(&name.as_str()) {
+            dead = Some("ja");
             continue;
         }
         let (stem, nr) = name.split_at(name.trim_end_matches(|c: char| c.is_ascii_digit()).len());
@@ -322,8 +397,23 @@ fn quote(s: &templates::Template, t: &str, kind: &str, language: &str) -> String
             }
             continue;
         }
-        let Some(n) = param(kind, &name) else {
+        let n = match name.as_str() {
+            "titel" if chapter => Some("hoofdstuk"),
+            "sammelwerk" if chapter => Some("titel"),
+            _ => param(kind, &name),
+        };
+        let Some(n) = n else {
             continue;
+        };
+        // "Online" can also be a link with a text, or no address at all.
+        let w = if n == "url" && !w.starts_with("http") {
+            match ADDRESS.find(w) {
+                Some(a) => a.as_str(),
+                None if name == "url" => w,
+                None => continue,
+            }
+        } else {
+            w
         };
         if out.iter().any(|x| x.0 == n) {
             continue;
@@ -385,6 +475,35 @@ fn measure(values: &[&str]) -> Option<String> {
         values.get(3)?
     ))
 }
+/// A footnote cannot contain another one: what is inside comes between brackets.
+/// `before` is the text in front of it, which can have an open footnote itself.
+fn one_footnote(before: &str, text: String) -> String {
+    let Some(inside) = text
+        .strip_prefix("<ref>")
+        .and_then(|x| x.strip_suffix("</ref>"))
+    else {
+        return text;
+    };
+    lazy!(
+        NOTE,
+        r"(?is)<ref\b[^<>]*[^/<>]>(.*?)</ref\s*>|<ref>(.*?)</ref\s*>"
+    );
+    lazy!(USE, r"(?i)<ref\b[^<>]*/>");
+    lazy!(TAG, r"(?i)<ref\b[^<>]*>|</ref\s*>");
+    let inside = USE.replace_all(inside, "");
+    let inside = NOTE.replace_all(&inside, |c: &regex::Captures| {
+        format!(" ({})", c.get(1).or(c.get(2)).map_or("", |x| x.as_str()))
+    });
+    let open = TAG
+        .find_iter(before)
+        .last()
+        .is_some_and(|x| !x.as_str().starts_with("</") && !x.as_str().ends_with("/>"));
+    if open {
+        inside.into_owned()
+    } else {
+        format!("<ref>{inside}</ref>")
+    }
+}
 /// Converts templates, from the outside in. What nlwiki does not have becomes a visible comment.
 fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String {
     let every = templates::every(t);
@@ -407,8 +526,17 @@ fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String
             .filter(|p| p.after_is.is_none())
             .map(|p| t[p.begin..p.end].trim())
             .collect();
-        let updated = if let Some(c) = cite(&s.name) {
+        let updated = if let Some(c) = cite_with(&s, t) {
             quote(&s, t, c, language)
+        } else if s.name.starts_with("formatnum:") {
+            t[s.begin..s.end].to_string()
+        } else if let Some(text) = inline::shown(&s, t) {
+            // {{!}} and {{=}} stay as they are.
+            if text.starts_with("{{") {
+                text
+            } else {
+                convert_templates(&text, k, language, v)
+            }
         } else if SORT.is_match(&s.name) {
             format!(
                 "{{{{DEFAULTSORT:{}}}}}",
@@ -423,13 +551,31 @@ fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String
                 ("convert" | "cvt", [_, _, ..]) if measure(&unnamed).is_some() => {
                     measure(&unnamed).unwrap_or_default()
                 }
-                ("reflist" | "references" | "références", _) => "{{References}}".into(),
+                ("reflist" | "references" | "références" | "references-small", _) => {
+                    // The footnotes themselves can be in the list.
+                    let own = s.params.iter().find_map(|p| {
+                        let text = &t[p.after_is?..p.end];
+                        (["refs", "références"].contains(&p.name.to_lowercase().as_str())
+                            && text.contains("<ref"))
+                        .then_some(text)
+                    });
+                    own.map_or("{{References}}".into(), |x| {
+                        let inside = convert_templates(x.trim(), k, language, v);
+                        format!("<references>\n{inside}\n</references>")
+                    })
+                }
                 _ => match k.templates.get(&s.name) {
                     Some(n) => {
                         let inside = &t[s.name_end..s.end - 2];
                         format!("{{{{{n}{}}}}}", convert_templates(inside, k, language, v))
                     }
                     None => {
+                        if let Some(text) = inline::instead(&s, t) {
+                            let text = convert_templates(&text, k, language, v);
+                            let text = one_footnote(&t[..s.begin], text);
+                            out.replace_range(s.begin..s.end, &text);
+                            continue;
+                        }
                         v.templates.insert(s.name.clone());
                         format!(
                             "<!-- Sjabloon {} bestaat niet op nlwiki -->",
@@ -444,6 +590,35 @@ fn convert_templates(t: &str, k: &Map, language: &str, v: &mut Losses) -> String
     out
 }
 
+/// A footnote with a name can be written in an infobox that the translation leaves out. The first use then gets its text.
+fn restore_notes(source: &str, t: String, mut convert: impl FnMut(&str) -> String) -> String {
+    lazy!(
+        NOTE,
+        r#"(?is)<ref\s+name\s*=\s*(?:"([^"<>]+)"|([^\s"/<>]+))\s*(?:/>|>(.*?)</ref\s*>)"#
+    );
+    let name = |c: &regex::Captures| {
+        let n = c.get(1).or(c.get(2)).map_or("", |x| x.as_str());
+        n.trim().to_string()
+    };
+    let written = |t: &str| -> HashMap<String, String> {
+        NOTE.captures_iter(t)
+            .filter_map(|c| Some((name(&c), c.get(3)?.as_str().trim().to_string())))
+            .filter(|x| !x.1.is_empty())
+            .collect()
+    };
+    let (all, mut here) = (written(source), written(&t));
+    NOTE.replace_all(&t, |c: &regex::Captures| {
+        let n = name(c);
+        match all.get(&n) {
+            Some(text) if !here.contains_key(&n) => {
+                here.insert(n.clone(), String::new());
+                format!("<ref name=\"{n}\">{}</ref>", convert(text))
+            }
+            _ => c[0].to_string(),
+        }
+    })
+    .into_owned()
+}
 /// Everything that can be done without translating: links, files, categories, templates and sources.
 pub fn convert(t: &str, k: &Map, language: &str) -> (String, Vec<String>, Losses) {
     let mut v = Losses::default();
@@ -460,7 +635,11 @@ pub fn convert(t: &str, k: &Map, language: &str) -> (String, Vec<String>, Losses
         }
     }
     let t = CATEGORY.replace_all(&t, "");
-    let t = convert_templates(&t, k, language, &mut v);
+    let source = t;
+    let t = convert_templates(&source, k, language, &mut v);
+    let t = restore_notes(&source, t, |x| {
+        convert_templates(x, k, language, &mut Losses::default())
+    });
     // Links in a file caption first; then the file itself is still one whole.
     let mut out = String::new();
     let mut previous = 0;
@@ -487,9 +666,61 @@ pub fn convert(t: &str, k: &Map, language: &str) -> (String, Vec<String>, Losses
         previous = g.end();
     }
     out += &t[previous..];
-    (convert_files(&out, k, &mut v), cats, v)
+    (galleries(&convert_files(&out, k, &mut v)), cats, v)
 }
 
+/// The layout words of a file link in the language of the other wiki, in English: those work everywhere.
+/// `s` is everything from the first | up to and including the closing brackets.
+fn options(s: &str) -> String {
+    lazy!(LINE, r"^\s*([^=\[\]{}|]+?)\s*(?:=\s*([^\[\]{}|]*?)\s*)?$");
+    let Some(inside) = s.strip_suffix("]]") else {
+        return s.into();
+    };
+    let english = |part: &str| -> Option<String> {
+        let c = LINE.captures(part)?;
+        let word = match (&c[1], c.get(2).is_some()) {
+            ("miniatur" | "vignette" | "miniatura" | "miniaturadeimagen" | "min", false) => "thumb",
+            ("rechts" | "droite" | "derecha" | "dcha" | "destra" | "direita", false) => "right",
+            ("links" | "gauche" | "izquierda" | "izq" | "sinistra" | "esquerda", false) => "left",
+            ("zentriert" | "centré" | "centrado" | "centro", false) => "center",
+            ("ohne" | "néant" | "ninguna" | "nessuno" | "nenhum", false) => "none",
+            ("gerahmt" | "encadré" | "cadre" | "enmarcado" | "enmarcada" | "riquadrato", false) => {
+                "frame"
+            }
+            (
+                "rahmenlos" | "sans_cadre" | "non_encadré" | "sin_enmarcar" | "senza_cornice",
+                false,
+            ) => "frameless",
+            ("rand" | "bordure" | "borde" | "bordo" | "borda", false) => "border",
+            ("hochkant" | "redresse" | "verticale", _) => "upright",
+            ("alternativtext" | "alternative", true) => "alt",
+            ("verweis" | "lien" | "enlace", true) => "link",
+            _ => return None,
+        };
+        Some(
+            c.get(2)
+                .map_or(word.into(), |v| format!("{word}={}", v.as_str())),
+        )
+    };
+    let new: Vec<String> = inside
+        .split('|')
+        .map(|p| english(p).unwrap_or_else(|| p.to_string()))
+        .collect();
+    new.join("|") + "]]"
+}
+/// Files in a gallery have the name of the namespace in front too, or nothing.
+fn galleries(t: &str) -> String {
+    lazy!(GALLERY, r"(?is)<gallery\b[^>]*>.*?</gallery\s*>");
+    lazy!(
+        LINE,
+        r"(?im)^([ \t]*)(?:file|image|datei|bild|fichier|archivo|immagine|ficheiro|imagem|imagen|afbeelding)[ \t]*:[ \t]*"
+    );
+    GALLERY
+        .replace_all(t, |c: &regex::Captures| {
+            LINE.replace_all(&c[0], "${1}Bestand:").into_owned()
+        })
+        .into_owned()
+}
 /// File links can have links in their caption, so count the brackets.
 fn convert_files(t: &str, k: &Map, v: &mut Losses) -> String {
     let (mut out, mut i) = (String::new(), 0);
@@ -534,7 +765,9 @@ fn convert_files(t: &str, k: &Map, v: &mut Losses) -> String {
                 }
             }
         } else {
-            out += &format!("[[Bestand:{name}{}", &t[p + 2 + heading.len()..j]);
+            // A caption can contain a small image itself.
+            let rest = convert_files(&options(&t[p + 2 + heading.len()..j]), k, v);
+            out += &format!("[[Bestand:{name}{rest}");
             i = j;
         }
     }
@@ -575,14 +808,19 @@ pub fn split(t: &str) -> Vec<(String, String)> {
         })
         .collect()
 }
+lazy!(
+    EMPTY_LIST,
+    r"(?is)<references\b[^<>]*/>|<references\b[^<>/]*>\s*</references\s*>"
+);
+lazy!(
+    FULL_LIST,
+    r"(?is)<references\b[^<>/]*>(.*?)</references\s*>"
+);
 /// Sections that nlwiki has in {{Appendix}}, or that are left without content.
 fn omit(heading: &str, text: &str) -> bool {
     let rest = text.lines().skip(1).collect::<Vec<_>>().join("\n");
-    let rest = REMARK
-        .replace_all(&rest, "")
-        .replace("{{References}}", "")
-        .replace("<references />", "")
-        .replace("<references/>", "");
+    let rest = REMARK.replace_all(&rest, "").replace("{{References}}", "");
+    let rest = EMPTY_LIST.replace_all(&rest, "");
     heading != "Introduction" && rest.trim().is_empty()
 }
 
@@ -1112,18 +1350,32 @@ pub fn put_together(
     day: &str,
     sandbox: bool,
 ) -> String {
-    let mut t = parts
+    // Remove the article's own list of footnotes: {{Appendix}} shows them. Footnotes that are written in the list move along.
+    let mut own = vec![];
+    let parts: Vec<String> = parts
         .iter()
-        .map(|d| d.trim())
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    // Remove the article's own list of footnotes: {{Appendix}} shows them.
-    for x in ["{{References}}", "<references />", "<references/>"] {
-        t = t.replace(x, "");
-    }
-    t = format!(
-        "{}\n\n{{{{Appendix|2=\n{{{{References}}}}\n{}\n}}}}\n",
-        t.trim_end(),
+        .filter_map(|d| {
+            let d = d.replace("{{References}}", "");
+            let d = EMPTY_LIST.replace_all(&d, "");
+            let list = FULL_LIST.captures_iter(&d).map(|c| c[1].trim().to_string());
+            let before = own.len();
+            own.extend(list);
+            let rest = FULL_LIST.replace_all(&d, "");
+            // Nothing but a heading is left where the list stood.
+            let bare = own.len() > before
+                && rest.trim_start().starts_with("==")
+                && rest.trim().lines().count() == 1;
+            (!bare).then(|| rest.trim().to_string())
+        })
+        .collect();
+    let list = if own.is_empty() {
+        "{{References}}".to_string()
+    } else {
+        format!("<references>\n{}\n</references>", own.join("\n"))
+    };
+    let mut t = format!(
+        "{}\n\n{{{{Appendix|2=\n{list}\n{}\n}}}}\n",
+        parts.join("\n\n").trim_end(),
         attribution(language, source, rev, day)
     );
     for c in cats {
@@ -1317,6 +1569,73 @@ mod tests {
                 && v.files.contains("Local.png")
                 && v.links.len() == 1
         );
+    }
+    #[test]
+    fn german_and_french_sources_and_files() {
+        let c = |t: &str, l: &str| convert(t, &map(), l).0;
+        for (l, from, to) in [
+            ("de", "{{Literatur |Autor=A |Titel=T |Sammelwerk=Zeitschrift |Band=3 |Nummer=2 |Datum=13.10.2009 |Seiten=4 |Online=[http://a.be PDF]}}",
+             "{{Citeer tijdschrift |auteur=A |titel=T |tijdschrift=Zeitschrift |jaargang=3 |nummer=2 |datum=2009-10-13 |pp=4 |url=http://a.be |taal=de}}"),
+            ("de", "{{Literatur |Titel=Kapitel |Sammelwerk=Buch |Verlag=V |Online=ja}}",
+             "{{Citeer boek |hoofdstuk=Kapitel |titel=Buch |uitgever=V |taal=de}}"),
+            ("de", "{{Internetquelle |url=http://a.be |archiv-url=http://b.be}}",
+             "{{Citeer web |url=http://a.be |archiefurl=http://b.be |taal=de |dodeurl=nee}}"),
+            ("de", "{{Internetquelle |url=http://a.be |archiv-url=http://b.be |offline=1}}",
+             "{{Citeer web |url=http://a.be |archiefurl=http://b.be |taal=de |dodeurl=ja}}"),
+            ("fr", "{{Article |titre=T |périodique=P |jour=1er |mois=mars |année=2009 |lire en ligne=http://a.be}}",
+             "{{Citeer tijdschrift |datum=2009-03-01 |titel=T |tijdschrift=P |url=http://a.be |taal=fr}}"),
+            ("fr", "[[Fichier:Ok.jpg|vignette|droite|redresse=1.2|Une [[Fichier:Ok.jpg|15px]] gauche]]",
+             "[[Bestand:Ok.jpg|thumb|right|upright=1.2|Une [[Bestand:Ok.jpg|15px]] gauche]]"),
+            ("de", "[[Datei:Ok.jpg|mini|hochkant|links]]", "[[Bestand:Ok.jpg|mini|upright|left]]"),
+            ("de", "<gallery>\nDatei:A.jpg|Bild: B\nB.jpg\n</gallery>", "<gallery>\nBestand:A.jpg|Bild: B\nB.jpg\n</gallery>"),
+        ] {
+            assert_eq!(c(from, l), to);
+        }
+    }
+    #[test]
+    fn footnotes_do_not_contain_footnotes() {
+        let c = |t: &str| convert(t, &map(), "en").0;
+        assert_eq!(
+            c("A{{efn|B<ref name=\"x\">C</ref><ref name=\"y\" />}}"),
+            "A<ref>B (C)</ref>"
+        );
+        assert_eq!(c("A<ref>{{sfn|Doe|2001}}</ref>"), "A<ref>Doe 2001</ref>");
+    }
+    #[test]
+    fn footnotes_from_a_dropped_infobox() {
+        let c = |t: &str| convert(t, &map(), "en").0;
+        assert_eq!(
+            c("{{Infobox|a=1<ref name=\"x\">{{cite web|url=http://a.be}}</ref>}}\nB<ref name=x/> C<ref name=\"x\" />"),
+            "<!-- Sjabloon Infobox bestaat niet op nlwiki -->\nB<ref name=\"x\">{{Citeer web |url=http://a.be |taal=en}}</ref> C<ref name=\"x\" />"
+        );
+        assert_eq!(
+            c("{{Citation|title=T|journal=J}}"),
+            "{{Citeer tijdschrift |titel=T |tijdschrift=J |taal=en}}"
+        );
+    }
+    #[test]
+    fn footnotes_in_the_list() {
+        let (t, _, _) = convert(
+            "== Notes ==\n{{Références|références=\n<ref name=\"a\">{{Lien web|url=http://a.be}}</ref>}}",
+            &map(),
+            "fr",
+        );
+        let list = "<references>\n<ref name=\"a\">{{Citeer web |url=http://a.be |taal=fr}}</ref>\n</references>";
+        assert_eq!(t, format!("== Notes ==\n{list}"));
+        assert!(!omit("Notes", &t));
+        assert!(omit("Notes", "== Notes ==\n<references responsive />"));
+        let whole = put_together(
+            &["A.<ref name=\"a\" />".into(), t],
+            &[],
+            "fr",
+            "B",
+            5,
+            "x",
+            false,
+        );
+        assert!(whole.starts_with(&format!(
+            "A.<ref name=\"a\" />\n\n{{{{Appendix|2=\n{list}\n* "
+        )));
     }
     #[test]
     fn names_without_asides() {

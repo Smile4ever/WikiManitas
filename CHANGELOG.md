@@ -77,6 +77,10 @@ Found by running every correction and check on 500 real articles, and by reading
 - After a revert on the English, German or French Wikipedia, the message to the author starts in that language.
 - Evening out spaces in templates keeps the `=` signs lined up when a few names are too long for the column.
 - "Check text" no longer reports footnotes inside `<references>…</references>`, or a missing category on a disambiguation page.
+- Translating from German or French: layout words of images (`vignette`, `droite`, `hochkant`) and `Datei:` in galleries work on the Dutch Wikipedia, and sources keep their magazine, web address (`Online`, `lire en ligne`) and full date. An address with an archive link is no longer called dead when the source says nothing about it.
+- Translating: footnotes that are written in the list of footnotes itself are kept, and are no longer shown twice.
+- Translating: dates, centuries, measures, quotations, footnotes and links that the English, German or French Wikipedia writes with a template (`{{date|18|9|2002}}`, `{{s-|XIX}}`, `{{unité|35|km}}`, `{{sfn|…}}`) stay in the sentence. Before, the text lost them.
+- Translating: `{{Citation}}`, `{{Cite press release}}` and other sources are converted too, and a footnote that was written in a dropped infobox moves to its first use.
 - Links to archive.md, archive.li, archive.vn, archive.fo and WebCite count as archived.
 - "Check text" counts images on wikis in every language.
 - Showing more images, and assessing "gent" and "Gent" at once, no longer lists the same one twice.

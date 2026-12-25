@@ -48,6 +48,7 @@ pub mod bz2;
 pub mod customs;
 pub mod dump;
 pub mod dumpsearch;
+pub mod inline;
 pub mod listtools;
 pub mod problemlist;
 pub mod program;

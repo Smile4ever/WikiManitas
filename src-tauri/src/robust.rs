@@ -340,6 +340,40 @@ fn corpus() {
     }
 }
 
+/// Which templates a translation would lose in the middle of a sentence. The same `CORPUS` and `WIKI` as above.
+#[test]
+#[ignore = "needs a file with articles"]
+fn corpus_translated() {
+    lazy!(
+        LOST,
+        r"[^\n]{0,30}<!-- Sjabloon (.*?) bestaat niet[^\n]{0,30}"
+    );
+    lazy!(
+        NESTED,
+        r"(?is)<ref\b[^<>/]*>(?:[^<]|<[^/r]|<r[^e]|</[^r])*<ref\b[^<>]*>"
+    );
+    let file = std::env::var("CORPUS").expect("CORPUS");
+    let language = std::env::var("WIKI").unwrap_or("en".into());
+    let all: Vec<(String, String)> = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    for (title, t) in &all {
+        let new = crate::translate::convert(t, &Default::default(), &language).0;
+        for c in LOST
+            .captures_iter(&new)
+            .filter(|c| !c[0].starts_with("<!--"))
+        {
+            println!("LOST\t{}\t{title}\t{}", &c[1], &c[0]);
+        }
+        for g in NESTED.find_iter(&new).filter(|_| !NESTED.is_match(t)) {
+            println!("NESTED\t{title}\t{}", g.as_str().replace('\n', "⏎"));
+        }
+        for e in check::check(&new).errors {
+            if !check::check(t).errors.iter().any(|x| x.text == e.text) {
+                println!("NEW\t{}\t{title}", e.text);
+            }
+        }
+    }
+}
+
 /// What has to hold for every real article. The same `CORPUS` as above; prints where it does not.
 #[test]
 #[ignore = "needs a file with articles"]
