@@ -338,8 +338,8 @@ pub async fn vandal_preview(state: State<'_, AppState>, wiki: String, rev: i64) 
 
 /// The page as readers see it now.
 #[tauri::command]
-pub async fn page_preview(state: State<'_, AppState>, title: String) -> Res<String> {
-    let settings = state.db().settings()?;
+pub async fn page_preview(state: State<'_, AppState>, wiki: String, title: String) -> Res<String> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
     Wiki::new(&settings.api_url, &settings.user)?
         .page_html(&title)
         .await
@@ -582,7 +582,7 @@ pub fn vandal_seen(
     record(&state, &host, &title, rev, &user, "fine", "", None)
 }
 
-/// Proposed summary on another wiki, in the language of that wiki.
+/// Proposed summary for a revert: the text of the wiki itself, or else ours in its language.
 #[tauri::command]
 pub async fn vandal_summary(
     state: State<'_, AppState>,
@@ -596,9 +596,7 @@ pub async fn vandal_summary(
         .await
         .ok()
         .flatten()
-        .unwrap_or_else(|| {
-            format!("Undid revision {rev} by [[Special:Contributions/{user}|{user}]]")
-        }))
+        .unwrap_or_else(|| crate::rules::phrases::undone(rev, &user, settings.wikilanguage())))
 }
 
 /// Reverts all consecutive edits by the last user, after a click.

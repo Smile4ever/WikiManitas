@@ -109,14 +109,14 @@ Alleen wiki's van Wikimedia worden aanvaard. Het tabblad krijgt een merkje, en r
 Verder:
 
 - **Toestemming voor een bot geldt per wiki.** Botwijzigingen op een andere wiki worden pas opgeslagen als je bij "Instellingen", onder "Publiceren", "Mijn bot heeft hier toestemming" aanvinkt.
-- **Samenvattingen** die de app maakt, zijn op een andere wiki in het Engels. Je kunt ze altijd aanpassen. Bij het terugdraaien van vandalisme gebruikt de app de standaardtekst van die wiki.
+- **Samenvattingen** die de app maakt, zijn in de taal van de wiki: Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch of Indonesisch. Op een wiki in een andere taal zijn ze in het Engels. Je kunt ze altijd aanpassen. Bij het terugdraaien van vandalisme gebruikt de app de standaardtekst van die wiki.
 - **De risicoscore** bij vandalisme bestaat alleen voor Wikipedia's.
 
 ## Talen
 
 De app bestaat in het Engels, Nederlands, Duits, Chinees, Hindi, Spaans, Arabisch, Frans, Bengaals, Portugees, Indonesisch, Urdu, Russisch, Japans en Italiaans. Kies de taal op het startscherm of bij "Instellingen". Standaard volgt de app je systeem. Arabisch en Urdu lopen van rechts naar links; wikitekst blijft van links naar rechts.
 
-Op de standaardwiki zijn artikeltekst, samenvattingen en berichten aan gebruikers altijd Nederlands, welke taal je ook kiest. De uitleg van de AI volgt de taal van de app. De vertalingen zijn, behalve het Nederlands, met AI gemaakt en niet nagelezen door moedertaalsprekers. Meldingen van Wikipedia zelf en enkele technische kunnen in het Engels staan.
+Artikeltekst, samenvattingen en berichten aan gebruikers zijn in de taal van de wiki, welke taal je ook voor de app kiest. De uitleg van de AI volgt de taal van de app. De vertalingen zijn, behalve het Nederlands, met AI gemaakt en niet nagelezen door moedertaalsprekers. Meldingen van Wikipedia zelf en enkele technische kunnen in het Engels staan.
 
 ## Accounts
 

@@ -46,11 +46,11 @@ Onder de titel staat wie de wijziging deed, en wat de app over die gebruiker wee
 - hoeveel van de laatste vijftig bewerkingen teruggedraaid zijn
 - de laatste onderwerpen op de overlegpagina. Zo zie je of iemand al gewaarschuwd is
 
-Met "Andere wijzigingen van" en de naam zie je ook wat die gebruiker elders deed. Zijn er meerdere bewerkingen teruggedraaid, dan opent "Blokkade aanvragen" de verzoekpagina voor moderatoren in je browser. Dat laatste kan alleen op de standaardwiki.
+Met "Andere wijzigingen van" en de naam zie je ook wat die gebruiker elders deed. Zijn er meerdere bewerkingen teruggedraaid, dan opent "Blokkade aanvragen" de verzoekpagina voor moderatoren in je browser. Die knop is er op de wiki's waarvan de app die pagina kent: Wikipedia in het Nederlands, Engels, eenvoudig Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch, Indonesisch, Catalaans en Noors, en Wikimedia Commons.
 
 ## Beslissen
 
-**"Terugdraaien"** haalt alle opeenvolgende wijzigingen van die gebruiker weg. Zijn het er meer dan één, dan zegt de app hoeveel. Het lukt alleen als er intussen niets veranderde. Je kunt de "Samenvatting bij terugdraaien" aanpassen. In proefmodus heet de knop "Terugdraaien (proef)" en gebeurt er niets op de wiki.
+**"Terugdraaien"** haalt alle opeenvolgende wijzigingen van die gebruiker weg. Zijn het er meer dan één, dan zegt de app hoeveel. Het lukt alleen als er intussen niets veranderde. Je kunt de "Samenvatting bij terugdraaien" aanpassen. De app stelt de standaardtekst van de wiki voor, in de taal van die wiki. In proefmodus heet de knop "Terugdraaien (proef)" en gebeurt er niets op de wiki.
 
 **"In orde"** haalt de wijziging uit de lijst. Er verandert niets op de wiki.
 
@@ -67,6 +67,8 @@ De app kijkt hoogstens vijftig bewerkingen terug. Zijn die allemaal van dezelfde
 ## Een bericht sturen
 
 Na het terugdraaien vraagt de app of je uitleg wilt geven. Klik op "Bericht schrijven". Je leest en verstuurt het zelf, met "Plaatsen op overlegpagina". Wil je niet, kies dan "Niet sturen".
+
+Het voorgestelde onderwerp en de eerste zin zijn in de taal van de wiki. De app kent ze in veertien talen; in een andere taal krijg je een Engels onderwerp en schrijf je de tekst zelf.
 
 Eindigt de voorgestelde tekst met een onafgewerkte zin, maak die dan eerst af. Noemde de AI de wijziging vandalisme, dan stelt de app geen bericht voor.
 

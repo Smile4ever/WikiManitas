@@ -1,10 +1,12 @@
 <script>
-  import { asis, nl, tm } from './i18n.js';
+  import { asis, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, tick, untrack } from 'svelte';
   import { shared, say, call, isSaveKey } from './shared.svelte.js';
   import { pagediff } from './pagediff.js';
   import { sectionOf } from './summary.js';
+  import { phrase } from './phrases.js';
+  import { languageOf } from './wiki.js';
   import { undoRow } from './diff.js';
   import { followLinks, previewPage } from './preview.js';
   import { open as openTab } from './tabs.svelte.js';
@@ -27,6 +29,7 @@
   const keepReason = () => { const r = reason.trim(); if (r) localStorage.setItem('reasons', [r, ...reasons.filter((x) => x !== r)].slice(0, 10).join('\n')); };
   if (untrack(() => single)) invoke('summaries', { wiki: p.wiki }).then((r) => (earlier = [...new Set(r.map((e) => e.replace(/^\/\*.*?\*\/\s*/, '')).filter(Boolean))]), () => {});
 
+  const language = untrack(() => languageOf(p.wiki));
   const beginChoice = untrack(() => p.dp.map((l) => l.chosen ?? ''));
   let minor = $state(untrack(() => oldDraft?.minor ?? p.minor));
   let choice = $state(untrack(() => (oldDraft?.choice?.length === p.dp.length ? oldDraft.choice : [...beginChoice])));
@@ -43,8 +46,8 @@
     return w.sort((a, b) => b[0] - a[0]).reduce((t, [b, n, s]) => t.slice(0, b) + s + t.slice(b + n), p.updated);
   }
   function summaryAlong(ks) {
-    const d = [...new Set(p.dp.map((l, i) => (!ks[i] ? null : ks[i] === '-' ? nl(p.wiki ? `unlinked ${l.target}` : `link ${l.target} weg`) : `[[${l.target}]] → [[${ks[i]}]]`)).filter(Boolean))];
-    return [p.summary, d.length ? nl(p.wiki ? `disambiguated: ${d.join(', ')}` : `doorverwijslinks: ${d.join(', ')}`) : ''].filter(Boolean).join('; ').slice(0, 480);
+    const d = [...new Set(p.dp.map((l, i) => (!ks[i] ? null : ks[i] === '-' ? phrase(language, 'unlinked', l.target) : `[[${l.target}]] → [[${ks[i]}]]`)).filter(Boolean))];
+    return [p.summary, d.length ? phrase(language, 'solved', d.join(', ')) : ''].filter(Boolean).join('; ').slice(0, 480);
   }
   let computed = $state(untrack(() => alongChoices(choice)));
   let ownSummary = untrack(() => summaryAlong(choice));
@@ -258,7 +261,7 @@
       {#if !single && text !== p.old}<p><button onclick={rules}>Apply the rules again</button></p>{/if}
       <Toolbar bind:this={bar} {field} bind:text bind:summary bind:marks title={p.title} original={single ? p.old : undefined} old={p.old} help={single} />
       <div class="pair" class:together>
-      <WikiText rows={single ? 24 : 18} grow={single} {marks} bind:field bind:value={text} aria-label="New text of the page" lang={p.wiki ? undefined : 'nl'} dir={p.wiki ? 'auto' : undefined} spellcheck="true" />
+      <WikiText rows={single ? 24 : 18} grow={single} {marks} bind:field bind:value={text} aria-label="New text of the page" lang={language} dir={language === 'nl' ? undefined : 'auto'} spellcheck="true" />
       {#if together}<LivePreview html={live} title={p.title} />{/if}
       </div>
     {:else if view === 'example'}

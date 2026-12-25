@@ -184,7 +184,7 @@ pub async fn single_help(
         author: String::new(),
     };
     let round = Round {
-        other: settings.other.is_some(),
+        language: settings.wikilanguage().into(),
         ai,
         typos: vec![],
         account: String::new(),

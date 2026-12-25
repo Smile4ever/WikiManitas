@@ -3,6 +3,8 @@
   import { asis } from './i18n.js';
   import { call } from './shared.svelte.js';
   import { tabWiki } from './tabs.svelte.js';
+  import { imageLink } from './phrases.js';
+  import { languageOf } from './wiki.js';
   // Finds an image on Wikimedia Commons and puts it at the cursor.
   let { title, text, insert, close } = $props();
   const wiki = tabWiki();
@@ -35,8 +37,7 @@
   }
   const used = (i) => { const t = text.replaceAll('_', ' '); return t.includes(i.name); };
   function add(whole) {
-    const words = caption.trim();
-    insert(!whole ? asis(chosen.name) : wiki ? asis(`[[File:${chosen.name}|thumb${words ? `|${words}` : ''}]]`) : asis(`[[Bestand:${chosen.name}|mini${words ? `|${words}` : ''}]]`));
+    insert(whole ? imageLink(languageOf(wiki), chosen.name, caption.trim()) : asis(chosen.name));
     close();
   }
   const about = (i) => [i.year, i.author, i.license].filter(Boolean).join(' · ');
@@ -53,7 +54,7 @@
       <img src={chosen.thumb} alt="" />
       <div>
         <p><strong translate="no">{chosen.name}</strong><br /><span translate="no">{chosen.description}</span><br /><span class="muted" translate="no">{about(chosen)}</span></p>
-        <label>Caption<input bind:this={captionField} bind:value={caption} lang={wiki ? undefined : 'nl'} spellcheck="true" /></label>
+        <label>Caption<input bind:this={captionField} bind:value={caption} lang={languageOf(wiki)} spellcheck="true" /></label>
         <p class="row"><button class="main">Insert at the cursor</button><button type="button" onclick={() => add(false)}>Only the file name</button><button type="button" onclick={() => call('open_web', { url: chosen.page })}>View on Commons</button><button type="button" onclick={back}>Back to the results</button></p>
       </div>
     </form>
