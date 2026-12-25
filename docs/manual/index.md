@@ -26,7 +26,7 @@ The numbers are those on the start screen.
 | 6 | [New article](new-article.md) | finding a subject, writing and publishing |
 | | [Translating an article](translating.md) | from another language |
 | 7 | [Wikidata](wikidata.md) | linking, labels, descriptions and statements |
-| 8 | [Outdated sentences](outdated-sentences.md) | updating Dutch sentences with "momenteel" (currently) or "zal in 2009" (will in 2009) |
+| 8 | [Outdated sentences](outdated-sentences.md) | updating sentences with words such as "currently" or "will in 2009" |
 | 9 | [Log](log.md) | viewing and reverting what you published |
 
 ## Reference

@@ -18,6 +18,7 @@
   import { keyOf } from './models.js';
   import UpdateNotice from './UpdateNotice.svelte';
   import AiChoice from './AiChoice.svelte';
+  import { languageOf } from './wiki.js';
   import { shared, checkUpdate, isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
@@ -155,7 +156,7 @@
             <label>Maximum number of articles<input type="number" min="1" max="50000" bind:value={i.max_articles} required /></label>
           </div>
           <label>Signal words, one per line<textarea rows="6" bind:value={words}></textarea></label>
-          <p class="muted">The app always finds sentences such as "zal in 2009" and "anno 2010".</p>
+          {#if languageOf('') === 'nl'}<p class="muted">The app always finds sentences such as "zal in 2009" and "anno 2010".</p>{/if}
         </fieldset>
       </div>
       <div data-section="ai" hidden={view.section !== 'ai'}>

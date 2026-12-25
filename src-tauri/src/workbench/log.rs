@@ -33,9 +33,9 @@ pub(super) fn log_lines(
 ) -> Res<Vec<Logline>> {
     let mut q = c.prepare(
         "SELECT * FROM (SELECT 'page' AS kind,id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id) FROM page WHERE status IN ('published','reverted')
-         UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,'' FROM item WHERE status IN ('published','reverted')
+         UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,wiki FROM item WHERE status IN ('published','reverted')
          UNION ALL SELECT 'vandalism',rev,title,summary,time,decision='undone',updated,wiki FROM vandal WHERE decision IN ('reverted','undone')
-         UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,reverted,rev,'' FROM publication)
+         UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,reverted,rev,CASE WHEN translation=-1 THEN '' ELSE wiki END FROM publication)
          WHERE instr(lower(title||' '||summary),lower(?1))>0 AND ?2 IN ('',kind) ORDER BY time DESC LIMIT 500").map_err(db_error)?;
     let r = q
         .query_map([find.trim(), kind], |r| {

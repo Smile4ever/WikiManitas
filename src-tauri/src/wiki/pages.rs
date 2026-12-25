@@ -1,6 +1,6 @@
 //! Reading pages: wikitext, HTML and facts about them.
 use super::{
-    continuation, full_addresses, page, style_address, Facts, Page, Res, Sourcearticle, Wiki,
+    continuation, full_addresses, page, style_address, Facts, Marks, Page, Res, Sourcearticle, Wiki,
 };
 use crate::scan::normal;
 use serde_json::Value;
@@ -104,6 +104,43 @@ impl Wiki {
             }
         }
         Ok(out)
+    }
+
+    /// Per title, as the wiki writes it: is it a disambiguation page, and does it have an image and a visible category,
+    /// also when a template adds them? For at most 50 titles.
+    pub async fn page_marks(
+        &self,
+        titles: &[String],
+    ) -> Res<std::collections::HashMap<String, Marks>> {
+        let together = titles.join("|");
+        let mut out: std::collections::HashMap<String, Marks> = Default::default();
+        let mut further: Vec<(String, String)> = vec![];
+        loop {
+            let mut q = vec![
+                ("action", "query"),
+                ("prop", "pageprops|categories"),
+                ("ppprop", "disambiguation|page_image|page_image_free"),
+                ("clshow", "!hidden"),
+                ("cllimit", "500"),
+                ("titles", together.as_str()),
+            ];
+            q.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+            let v = self.query(&q).await?;
+            for p in v["query"]["pages"].as_array().into_iter().flatten() {
+                let props = &p["pageprops"];
+                let m = out
+                    .entry(p["title"].as_str().unwrap_or("").into())
+                    .or_default();
+                m.disambiguation |= props.get("disambiguation").is_some();
+                m.image |=
+                    props.get("page_image").is_some() || props.get("page_image_free").is_some();
+                m.category |= p["categories"].as_array().is_some_and(|c| !c.is_empty());
+            }
+            further = continuation(&v);
+            if further.is_empty() {
+                return Ok(out);
+            }
+        }
     }
 
     /// Text of at most 50 titles. Missing pages are not in the answer.

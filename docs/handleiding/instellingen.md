@@ -46,6 +46,8 @@ Voegde je andere wiki's toe, dan staan ze hier ook. Per wiki vink je "Mijn bot h
 | "Maximaal aantal artikelen" | 1 tot 50.000, verdeeld over de categorieën | 1000 |
 | "Signaalwoorden, één per regel" | woorden die op een verouderde zin wijzen | elf woorden |
 
+Deze zijn voor je standaardwiki. Elke andere wiki heeft eigen categorieën, niveaus en signaalwoorden: open daar *Verouderde zinnen* en klik op "Wijzigen". Het maximale aantal artikelen is voor alle wiki's hetzelfde.
+
 ## AI
 
 Zie [AI gebruiken](ai-gebruiken.md) voor de route, het model, de grenzen en de sleutels van archive.org. Verder staan hier:

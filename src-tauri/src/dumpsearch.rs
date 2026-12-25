@@ -32,16 +32,33 @@ pub(crate) async fn choose_dump(app: AppHandle, state: State<'_, AppState>) -> R
     Ok(Some(p))
 }
 
+/// The wiki in the name of a dump file, such as nlwiki in nlwiki-20260101-pages-articles.xml.bz2.
+fn dumped_wiki(path: &str) -> Option<&str> {
+    let name = path.rsplit(['/', '\\']).next()?;
+    let (site, rest) = name.split_once('-')?;
+    let dated = rest.starts_with("latest-") || rest.split('-').next()?.parse::<u32>().is_ok();
+    (dated && site.contains("wiki")).then_some(site)
+}
+
 /// Searches a dump. With `task` the titles go into that task, otherwise they become candidate sentences.
 #[tauri::command]
 pub(crate) async fn dump_search(
     app: AppHandle,
     s: State<'_, AppState>,
+    wiki: String,
     task: Option<i64>,
     question: dump::Question,
 ) -> Res<String> {
     let _busy = s.start()?;
     let mut settings = s.db().settings()?;
+    let here = settings.for_wiki(&wiki)?;
+    if let Some(site) = dumped_wiki(&question.path).filter(|d| task.is_none() && *d != here.site())
+    {
+        return Err(format!(
+            "This is a dump of {site}. Choose one of {}.",
+            here.site()
+        ));
+    }
     if settings.dump_path != question.path {
         settings.dump_path = question.path.clone();
         s.db().save_settings(&settings)?;
@@ -53,13 +70,13 @@ pub(crate) async fn dump_search(
         Some(id) => Some(workbench::compute::dry(&s, id)?),
         None => None,
     };
-    let (words, app2) = (settings.words.clone(), app.clone());
+    let (local, app2) = (here.local(), app.clone());
     let (hits, n, stopped) = tauri::async_runtime::spawn_blocking(move || {
         let s = app2.state::<AppState>();
         let last = std::cell::Cell::new(std::time::Instant::now());
         dump::search_dump(
             &question,
-            task.is_none().then_some(&words[..]),
+            task.is_none().then_some(&local),
             year,
             trial.as_ref(),
             |done, total, n, t| {
@@ -67,10 +84,7 @@ pub(crate) async fn dump_search(
                     last.set(std::time::Instant::now());
                     report(
                         &app2,
-                        format!(
-                            "{n} pagina's gelezen, {t} gevonden, {}%",
-                            done * 100 / total.max(1)
-                        ),
+                        format!("{n} pages read, {t} found, {}%", done * 100 / total.max(1)),
                         (done * 100 / total.max(1)) as usize,
                         100,
                     );
@@ -93,8 +107,30 @@ pub(crate) async fn dump_search(
     let mut k = 0;
     for t in &hits {
         for v in &t.sentences {
-            k += s.db().add_to(t.id, &t.title, "Database dump", v)? as usize;
+            k += s
+                .db()
+                .add_to(&here.host(), t.id, &t.title, "Database dump", v)?
+                as usize;
         }
     }
     Ok(format!("{before}{n} pages read, {k} new candidates."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn wiki_in_the_name_of_a_dump() {
+        for (path, site) in [
+            (
+                r"C:\a-b\dewiki-20260101-pages-articles.xml.bz2",
+                Some("dewiki"),
+            ),
+            ("/x/nlwiki-latest-pages-articles.xml", Some("nlwiki")),
+            ("/x/nlwiki-test-pages-articles.xml.bz2", None),
+            ("/x/my-20260101-dump.xml", None),
+        ] {
+            assert_eq!(dumped_wiki(path), site);
+        }
+    }
 }

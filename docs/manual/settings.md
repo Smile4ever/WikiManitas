@@ -46,6 +46,8 @@ If you added other wikis, they are listed here too. For each wiki, tick "My bot 
 | "Maximum number of articles" | 1 to 50,000, divided over the categories | 1000 |
 | "Signal words, one per line" | words that suggest an outdated sentence | eleven Dutch words and phrases |
 
+These are for your default wiki. Every other wiki has its own: open *Outdated sentences* there and click "Change". The maximum number of articles is the same for all wikis.
+
 ## AI
 
 See [Using AI](using-ai.md) for the route, the model, the limits and the archive.org keys. You also find here:

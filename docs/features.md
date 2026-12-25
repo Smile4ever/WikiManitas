@@ -147,7 +147,7 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 - *New article*: AI chat, your own writing and translated sections in one text. Invented footnotes are removed, and numbers that are in no source are reported
 - Ideas for a new article: what is still missing on a wish list, such as your own or one of Wikipedia's, or articles in another language without a Dutch version, with those in the most languages first, or the missing articles that most pages link to
 - Translating: links, categories, files and citation templates are converted without AI; you translate each section yourself or start from an AI draft, and tick it off after comparing it with the original
-- *Outdated sentences*: finds phrases like "currently" in your categories or a dump, and proposes an updated version
+- *Outdated sentences*: finds phrases like "currently" in your categories or a dump, and proposes an updated version. Each wiki has its own categories and signal words, with a starting list for fourteen languages
 
 ## Wikidata
 
@@ -224,6 +224,7 @@ The same app and the same parts as on a computer, with these differences:
 | Bot edits, vandalism, single pages, template help, InternetArchiveBot | yes | yes |
 | Wikidata values in the editor | yes | yes |
 | Writing to Wikidata, comparing an infobox | yes, with the most fields in 14 languages | yes |
-| Assessing, new articles, translating, outdated sentences | no | yes |
+| Assessing, outdated sentences | yes | yes |
+| New articles, translating | no | yes |
 | Finding dead links itself, corrections for Dutch text | no | yes |
 | Risk score for vandalism | Wikipedias only | yes |

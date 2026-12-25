@@ -7,7 +7,9 @@
   import Dump from './Dump.svelte';
   import Insight from './Insight.svelte';
   import { view } from './Settings.svelte';
+  import SentenceChoice from './SentenceChoice.svelte';
   import { open } from './tabs.svelte.js';
+  import { languageOf } from './wiki.js';
   import { shared, say, runCommand, loadInst, inField, letter, isApproveKey } from './shared.svelte.js';
 
   let { tab: given } = $props();
@@ -25,21 +27,26 @@
   let detail = $state();
   let dump = $state(false);
   let insight = $state(null);
-  async function showInsight() { if (insight) { insight = null; return; } try { insight = await invoke('sentences_insight'); } catch (e) { say(e, true); } }
+  async function showInsight() { if (insight) { insight = null; return; } try { insight = await invoke('sentences_insight', { wiki: tab.wiki }); } catch (e) { say(e, true); } }
   const item = $derived(items.find((i) => i.id === chosen));
   const inst = $derived(shared.inst);
   const busy = $derived(shared.busy);
+  // The categories and signal words of this wiki. Those of the default wiki are in Settings.
+  let choice = $state.raw(null);
+  let choosing = $state(false);
 
   async function load() {
     const f = filter;
-    const [l, t] = await Promise.all([invoke('list', { status: f }), invoke('counts'), loadInst()]);
+    const { wiki } = tab;
+    const [l, t, c] = await Promise.all([invoke('list', { wiki, status: f }), invoke('counts', { wiki }), invoke('sentence_choice', { wiki }), loadInst()]);
+    choice = c;
     if (f !== filter) return;
     items = l; tally = t;
     if (!l.some((x) => x.id === chosen)) chosen = l[0]?.id ?? null;
   }
   async function task(cmd, to) {
     // Also when you are on another tab by then: this one shows the result when you come back.
-    if (await runCommand(cmd)) { filter = to; chosen = null; tab.s = { filter: to, chosen: null }; }
+    if (await runCommand(cmd, { wiki: tab.wiki })) { filter = to; chosen = null; tab.s = { filter: to, chosen: null }; }
     await load();
   }
   // After a decision, on to the next item.
@@ -69,7 +76,7 @@
     e.preventDefault();
   }
   onMount(() => {
-    load().catch((e) => say(e, true));
+    load().then(() => { if (tab.wiki && !choice?.categories.length) choosing = true; }).catch((e) => say(e, true));
     const u = listen('refreshed', () => load());
     return () => u.then((f) => f());
   });
@@ -84,10 +91,11 @@
   </button>
   {#if !PHONE}<button aria-expanded={dump} onclick={() => (dump = !dump)}>Database dump</button>{/if}
   <button aria-expanded={!!insight} onclick={showInsight}>Insight</button>
-  <span class="muted">Searches {inst?.categories.join(', ')} for sentences that seem outdated.</span> <button class="link" onclick={() => { view.section = 'sentences'; open('settings'); }}>Change</button>
+  {#if choice?.categories.length}<span class="muted">Searches {choice.categories.join(', ')} for sentences that seem outdated.</span>{/if} <button class="link" aria-expanded={tab.wiki ? choosing : undefined} onclick={() => { if (tab.wiki) choosing = !choosing; else { view.section = 'sentences'; open('settings'); } }}>Change</button>
 </div>
+{#if choosing && choice}<div class="dump"><SentenceChoice wiki={tab.wiki} {choice} ready={async () => { choosing = false; await load(); }} /></div>{/if}
 {#if insight}<div class="insight"><Insight data={insight} heading="Signal" /></div>{/if}
-{#if dump}<div class="dump"><Dump ready={async () => { dump = false; filter = 'candidate'; chosen = null; await load(); }} /></div>{/if}
+{#if dump}<div class="dump"><Dump wiki={tab.wiki} ready={async () => { dump = false; filter = 'candidate'; chosen = null; await load(); }} /></div>{/if}
   <main class="split">
     <nav aria-label="Sentences">
       <label><span class="muted">Show</span>
@@ -104,7 +112,7 @@
       </ul>
     </nav>
     {#if item}
-      {#key item.id + item.status}<Detail bind:this={detail} {item} trial={inst?.testmode} {ready} {say} reload={load} />{/key}
+      {#key item.id + item.status}<Detail bind:this={detail} {item} language={languageOf(tab.wiki)} trial={inst?.testmode} {ready} {say} reload={load} />{/key}
     {:else}
       <section class="empty">
         {#if filter === 'proposal'}

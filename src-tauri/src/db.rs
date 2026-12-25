@@ -1,7 +1,8 @@
 use crate::scan::{Find, FALLBACK_WORDS};
+use crate::{customs, signals};
 use rusqlite::{functions::FunctionFlags, params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub type Res<T> = Result<T, String>;
 
@@ -17,6 +18,8 @@ pub struct Settings {
     pub depth: u32,
     pub max_articles: usize,
     pub words: Vec<String>,
+    /// The same three for the other wikis, by the name of their server. What is missing here follows the language of the wiki.
+    pub sentences: BTreeMap<String, SentenceChoice>,
     pub per_round: u32,
     pub model: String,
     pub searches: u32,
@@ -89,6 +92,7 @@ impl Default for Settings {
             depth: 2,
             max_articles: 1000,
             words: FALLBACK_WORDS.iter().map(|s| s.to_string()).collect(),
+            sentences: BTreeMap::new(),
             per_round: 10,
             model: "claude-sonnet-5-6".into(),
             searches: 3,
@@ -126,6 +130,40 @@ impl Default for Settings {
             claude_path: String::new(),
             fallback_api: false,
         }
+    }
+}
+
+/// Where to look for outdated sentences on a wiki, and by which words.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SentenceChoice {
+    pub categories: Vec<String>,
+    pub depth: u32,
+    pub words: Vec<String>,
+}
+
+impl SentenceChoice {
+    /// What a wiki starts with: signal words in its language, and no categories, because those are different everywhere.
+    fn fresh(host: &str, language: &str) -> Self {
+        if host == DUTCH {
+            let i = Settings::default();
+            return Self {
+                categories: i.categories,
+                depth: i.depth,
+                words: i.words,
+            };
+        }
+        Self {
+            categories: vec![],
+            depth: 2,
+            words: signals::words(language),
+        }
+    }
+    pub fn tidy(mut self) -> Self {
+        self.categories.retain(|c| !c.trim().is_empty());
+        self.words.retain(|c| !c.trim().is_empty());
+        self.depth = self.depth.min(5);
+        self
     }
 }
 
@@ -224,6 +262,72 @@ impl Settings {
             self.other = Some(known.unwrap_or_else(|| WikiChoice::guess(&host)));
         }
         self
+    }
+    /// The categories and signal words of the wiki these settings apply to.
+    pub fn sentence_choice(&self) -> SentenceChoice {
+        if !self.away {
+            return SentenceChoice {
+                categories: self.categories.clone(),
+                depth: self.depth,
+                words: self.words.clone(),
+            };
+        }
+        let host = self.host();
+        let own = self.sentences.get(&host).cloned();
+        own.unwrap_or_else(|| SentenceChoice::fresh(&host, self.wikilanguage()))
+    }
+    /// Keeps them, for the wiki these settings apply to.
+    pub fn set_sentence_choice(&mut self, wiki: &str, choice: SentenceChoice) {
+        let choice = choice.tidy();
+        if wiki.is_empty() || wiki == self.host() {
+            (self.categories, self.depth, self.words) =
+                (choice.categories, choice.depth, choice.words);
+        } else {
+            self.sentences.insert(wiki.into(), choice);
+        }
+    }
+    /// With another default wiki than in `old`: every wiki keeps its own categories and signal words.
+    pub fn move_sentences(&mut self, old: &Self) {
+        let (was, host) = (old.host(), self.host());
+        if was == host {
+            return;
+        }
+        let new = self.sentences.remove(&host);
+        // Lists that were changed together with the wiki are meant for the new one.
+        let same =
+            (&self.categories, self.depth, &self.words) == (&old.categories, old.depth, &old.words);
+        if same {
+            let known = self.wikis.iter().find(|w| w.host == host);
+            let language = known.map_or(customs::language(&host), |w| &w.language);
+            let choice = new.unwrap_or_else(|| SentenceChoice::fresh(&host, language));
+            (self.categories, self.depth, self.words) =
+                (choice.categories, choice.depth, choice.words);
+        }
+        self.sentences.insert(
+            was,
+            SentenceChoice {
+                categories: old.categories.clone(),
+                depth: old.depth,
+                words: old.words.clone(),
+            },
+        );
+    }
+    /// What the search for outdated sentences and the assessment must know about this wiki.
+    pub fn local(&self) -> signals::Local {
+        let names = self.other.iter().flat_map(|w| w.file.iter().chain(&w.cat));
+        signals::Local {
+            host: self.host(),
+            language: self
+                .wikilanguage()
+                .split('-')
+                .next()
+                .unwrap_or("")
+                .to_lowercase(),
+            words: self.sentence_choice().words,
+            media: names
+                .map(|n| format!("{}:", n.trim().to_lowercase()))
+                .collect(),
+        }
     }
     /// The wiki as a tab names it: empty for the default wiki.
     pub fn tab(&self) -> String {
@@ -382,11 +486,13 @@ pub struct Item {
     /// The AI proposal, if you adjusted it before approving.
     pub ai_new: String,
     pub reject_reason: String,
+    /// Name of the server of the wiki it is on.
+    pub wiki: String,
 }
 
 pub struct Db(pub(crate) Connection);
 
-const COLS: &str = "id,page_id,title,category,sentence,paragraph,signal,anchor,score,added,status,kind,reason,updated,source_url,source_title,source_quote,source_error,summary,note,revision,origin,draft,ai_new,reject_reason";
+const COLS: &str = "id,page_id,title,category,sentence,paragraph,signal,anchor,score,added,status,kind,reason,updated,source_url,source_title,source_quote,source_error,summary,note,revision,origin,draft,ai_new,reject_reason,wiki";
 
 fn item(r: &Row) -> rusqlite::Result<Item> {
     Ok(Item {
@@ -415,6 +521,7 @@ fn item(r: &Row) -> rusqlite::Result<Item> {
         draft: r.get(22)?,
         ai_new: r.get(23)?,
         reject_reason: r.get(24)?,
+        wiki: r.get(25)?,
     })
 }
 
@@ -539,10 +646,10 @@ impl Db {
             .map_err(db_error)?;
         Ok(())
     }
-    /// Recent reviews the AI can learn from.
-    pub fn sentence_examples(&self) -> Res<Vec<serde_json::Value>> {
-        let mut q = self.0.prepare("SELECT sentence,ai_new,updated,status,reject_reason FROM item WHERE (status='rejected' AND updated<>'') OR (status IN ('trial','published') AND ai_new<>'') ORDER BY changed DESC,id DESC LIMIT 6").map_err(db_error)?;
-        let r = q.query_map([], |r| {
+    /// Recent reviews on this wiki the AI can learn from.
+    pub fn sentence_examples(&self, wiki: &str) -> Res<Vec<serde_json::Value>> {
+        let mut q = self.0.prepare("SELECT sentence,ai_new,updated,status,reject_reason FROM item WHERE wiki=?1 AND ((status='rejected' AND updated<>'') OR (status IN ('trial','published') AND ai_new<>'')) ORDER BY changed DESC,id DESC LIMIT 6").map_err(db_error)?;
+        let r = q.query_map([wiki], |r| {
             let t = |i: usize| -> rusqlite::Result<String> { Ok(crate::rules::summary::short(&r.get::<_, String>(i)?, 400)) };
             Ok(if r.get::<_, String>(3)? == "rejected" {
                 serde_json::json!({"old_sentence": t(0)?, "proposal": t(2)?, "assessment": "rejected", "reason": t(4)?})
@@ -567,11 +674,11 @@ impl Db {
         Ok(())
     }
     /// Only adds unknown sentences, so that rejected ones do not come back.
-    pub fn add_to(&self, page_id: i64, title: &str, cat: &str, v: &Find) -> Res<bool> {
-        self.0.execute("INSERT OR IGNORE INTO item(page_id,title,category,sentence,paragraph,signal,anchor,score) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
-            params![page_id, title, cat, v.sentence, v.paragraph, v.signal, v.anchor, v.score]).map(|n| n > 0).map_err(db_error)
+    pub fn add_to(&self, wiki: &str, page_id: i64, title: &str, cat: &str, v: &Find) -> Res<bool> {
+        self.0.execute("INSERT OR IGNORE INTO item(page_id,title,category,sentence,paragraph,signal,anchor,score,wiki) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+            params![page_id, title, cat, v.sentence, v.paragraph, v.signal, v.anchor, v.score, wiki]).map(|n| n > 0).map_err(db_error)
     }
-    pub fn list(&self, status: &str, max: u32) -> Res<Vec<Item>> {
+    pub fn list(&self, wiki: &str, status: &str, max: u32) -> Res<Vec<Item>> {
         let order = if matches!(status, "published" | "rejected" | "trial" | "reverted") {
             "changed DESC, id DESC"
         } else {
@@ -580,11 +687,11 @@ impl Db {
         let mut s = self
             .0
             .prepare(&format!(
-                "SELECT {COLS} FROM item WHERE status=?1 ORDER BY {order} LIMIT ?2"
+                "SELECT {COLS} FROM item WHERE status=?1 AND wiki=?3 ORDER BY {order} LIMIT ?2"
             ))
             .map_err(db_error)?;
         let r = s
-            .query_map(params![status, max], item)
+            .query_map(params![status, max, wiki], item)
             .map_err(db_error)?
             .collect::<Result<_, _>>()
             .map_err(db_error);
@@ -595,13 +702,13 @@ impl Db {
             .query_row(&format!("SELECT {COLS} FROM item WHERE id=?1"), [id], item)
             .map_err(db_error)
     }
-    pub fn counts(&self) -> Res<HashMap<String, i64>> {
+    pub fn counts(&self, wiki: &str) -> Res<HashMap<String, i64>> {
         let mut s = self
             .0
-            .prepare("SELECT status,count(*) FROM item GROUP BY status")
+            .prepare("SELECT status,count(*) FROM item WHERE wiki=?1 GROUP BY status")
             .map_err(db_error)?;
         let r = s
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_map([wiki], |r| Ok((r.get(0)?, r.get(1)?)))
             .map_err(db_error)?
             .collect::<Result<_, _>>()
             .map_err(db_error);
@@ -732,6 +839,83 @@ mod wikitests {
                 "be_x_oldwiki"
             ]
         );
+    }
+    #[test]
+    fn sentences_per_wiki() {
+        let mut i = Settings {
+            wikis: vec![WikiChoice::guess("de.wikipedia.org")],
+            words: vec!["nu".into()],
+            ..Default::default()
+        };
+        let de = |i: &Settings| i.for_wiki("de.wikipedia.org").unwrap().sentence_choice();
+        assert_eq!(i.sentence_choice().words, ["nu"]);
+        // Without a choice of your own: words in the language of the wiki, and none of the Dutch categories.
+        assert!(de(&i).words.contains(&"derzeit".to_string()) && de(&i).categories.is_empty());
+        let own = SentenceChoice {
+            categories: vec!["Technik".into(), " ".into()],
+            depth: 9,
+            words: vec!["jetzt".into()],
+        };
+        i.set_sentence_choice("de.wikipedia.org", own.clone());
+        assert_eq!(de(&i), own.clone().tidy());
+        assert_eq!(
+            (i.sentence_choice().words, own.tidy().depth),
+            (vec!["nu".into()], 5)
+        );
+        // Another default wiki: both keep what they had.
+        let mut moved = Settings {
+            api_url: "https://de.wikipedia.org/w/api.php".into(),
+            ..i.clone()
+        };
+        moved.wikis.push(WikiChoice::guess(DUTCH));
+        moved.move_sentences(&i);
+        let moved = moved.at_home();
+        assert_eq!(moved.words, ["jetzt"]);
+        assert!(!moved.sentences.contains_key("de.wikipedia.org"));
+        assert_eq!(
+            moved.for_wiki(DUTCH).unwrap().sentence_choice().words,
+            ["nu"]
+        );
+        let local = moved.local();
+        assert_eq!((local.language.as_str(), local.is_dutch()), ("de", false));
+        // Settings of an older version have no such list.
+        assert!(Settings::default().sentences.is_empty());
+        assert!(serde_json::from_str::<Settings>("{\"words\":[]}").is_ok());
+    }
+    #[test]
+    fn lists_belong_to_a_wiki() {
+        let d = Db::open(std::path::Path::new(":memory:")).unwrap();
+        let v = Find {
+            sentence: "Zin".into(),
+            paragraph: "Zin".into(),
+            signal: "nu".into(),
+            anchor: "nu".into(),
+            score: 50,
+        };
+        let en = Find {
+            sentence: "Sentence".into(),
+            ..v.clone()
+        };
+        assert!(d.add_to(DUTCH, 1, "Gent", "A", &v).unwrap());
+        assert!(!d.add_to(DUTCH, 1, "Gent", "A", &v).unwrap());
+        assert!(d.add_to("en.wikipedia.org", 1, "Ghent", "A", &en).unwrap());
+        let mut it = d
+            .list("en.wikipedia.org", "candidate", 9)
+            .unwrap()
+            .remove(0);
+        assert_eq!(
+            (it.title.as_str(), it.wiki.as_str()),
+            ("Ghent", "en.wikipedia.org")
+        );
+        (it.status, it.updated) = ("rejected".into(), "New".into());
+        d.save(&it).unwrap();
+        assert_eq!(d.sentence_examples("en.wikipedia.org").unwrap().len(), 1);
+        assert!(d.sentence_examples(DUTCH).unwrap().is_empty());
+        assert_eq!(
+            d.counts(DUTCH).unwrap(),
+            HashMap::from([("candidate".into(), 1)])
+        );
+        assert_eq!(d.fetch(it.id).unwrap().wiki, "en.wikipedia.org");
     }
     #[test]
     fn opens_again_but_not_a_newer_one() {

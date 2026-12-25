@@ -23,6 +23,14 @@ pub struct Page {
     pub author: String,
 }
 
+/// What the wiki itself knows about a page.
+#[derive(Debug, Default, PartialEq)]
+pub struct Marks {
+    pub disambiguation: bool,
+    pub image: bool,
+    pub category: bool,
+}
+
 /// One version of a page. The text is missing if a moderator hid it.
 pub struct Version {
     pub rev: i64,

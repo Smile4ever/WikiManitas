@@ -6,7 +6,7 @@
   import { diff } from './diff.js';
   import Confirm from './Confirm.svelte';
   import { isSaveKey } from './shared.svelte.js';
-  let { item, trial, ready, say, reload } = $props();
+  let { item, language = 'nl', trial, ready, say, reload } = $props();
 
   const oldDraft = untrack(() => { try { return item.draft ? JSON.parse(item.draft) : null; } catch { return null; } });
   let text = $state(untrack(() => oldDraft?.text ?? item.updated));
@@ -64,7 +64,8 @@
   async function edit() {
     if (!open) return;
     if (!text) text = item.sentence;
-    if (!summary) summary = nl('Verouderde informatie bijgewerkt');
+    // On another wiki the core filled in a summary in its language.
+    if (!summary && language === 'nl') summary = nl('Verouderde informatie bijgewerkt');
     editing = !editing;
     if (editing) { await tick(); field?.focus(); }
   }
@@ -97,7 +98,7 @@
     {#if text || editing}
       <h3>Proposal</h3>
       {#if editing}
-        <textarea bind:this={field} bind:value={text} rows="6" aria-label="New sentence in wikitext" spellcheck="true" lang="nl"></textarea>
+        <textarea bind:this={field} bind:value={text} rows="6" aria-label="New sentence in wikitext" spellcheck="true" lang={language}></textarea>
       {:else}
         <p class="block wiki" dir="auto">{#each d.updated as s}{#if s.w}<ins>{s.t}</ins>{:else}{s.t}{/if}{/each}</p>
       {/if}

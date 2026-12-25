@@ -125,6 +125,7 @@ pub(crate) async fn save_settings(
             updated.wikis.push(w);
         }
     }
+    updated.move_sentences(&db.settings()?);
     let u = url::Url::parse(&updated.api_url).map_err(|_| "Invalid API address")?;
     if u.scheme() != "https" && !cfg!(debug_assertions) {
         return Err("The API address must start with https.".into());
@@ -156,6 +157,26 @@ pub(crate) async fn save_settings(
     }
     updated.max_articles = updated.max_articles.clamp(1, 50_000);
     db.save_settings(&updated)
+}
+
+/// The categories and signal words for outdated sentences on a wiki.
+#[tauri::command]
+pub(crate) fn sentence_choice(state: State<AppState>, wiki: String) -> Res<db::SentenceChoice> {
+    Ok(state.db().settings()?.for_wiki(&wiki)?.sentence_choice())
+}
+
+#[tauri::command]
+pub(crate) fn sentence_choice_save(
+    state: State<AppState>,
+    wiki: String,
+    choice: db::SentenceChoice,
+) -> Res<()> {
+    let db = state.db();
+    let mut settings = db.settings()?;
+    // An unknown wiki is an error.
+    settings.for_wiki(&wiki)?;
+    settings.set_sentence_choice(&wiki, choice);
+    db.save_settings(&settings)
 }
 
 /// The language of the screens. The AI writes its explanation for the editor in it; everything for Wikipedia stays Dutch.

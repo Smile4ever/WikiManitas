@@ -7,6 +7,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import Points from './Points.svelte';
   import { allRight, checkedAgain } from './assess.js';
+  import { languageOf } from './wiki.js';
   import { followLinks, previewPage } from './preview.js';
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
@@ -18,7 +19,7 @@
   // Once there are results they get the room.
   let choosing = $state(untrack(() => !s.rows.length));
   const row = $derived(s.rows.find((r) => r.title === s.chosen));
-  onMount(async () => (tasks = ((await call('tasks', { wiki: '' })) ?? []).filter((t) => t.counts.waiting)));
+  onMount(async () => (tasks = ((await call('tasks', { wiki: tab.wiki })) ?? []).filter((t) => t.counts.waiting)));
   const added = (t) => { tab.s.text = [...new Set([...s.text.split('\n').map((x) => x.trim()).filter(Boolean), ...t])].join('\n'); };
   async function copyTitles() { added(((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title)); }
   async function runLong(cmd, args) {
@@ -26,10 +27,10 @@
     shared.busy = true; shared.progress = null; say('');
     try { return await invoke(cmd, args); } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
   }
-  async function fromSource() { const r = await runLong('assess_source', { source: s.source }); if (r) { added(r); say(`${r.length} titles added.`); } }
+  async function fromSource() { const r = await runLong('assess_source', { wiki: tab.wiki, source: s.source }); if (r) { added(r); say(`${r.length} titles added.`); } }
   const along = (x) => checkedAgain(s.rows.find((y) => y.title === x.title), x);
   async function check() {
-    const r = await runLong('assess', { titles: s.text, deadLinks: s.links });
+    const r = await runLong('assess', { wiki: tab.wiki, titles: s.text, deadLinks: s.links });
     if (!r) return;
     tab.s.rows = r.map(along); tab.s.chosen = r[0]?.title ?? ''; choosing = !r.length;
     say(`${r.length} articles checked.`);
@@ -37,13 +38,13 @@
   /** Checks one article again and keeps the points of the AI. */
   async function again() {
     const t = row.title;
-    const r = await runLong('assess', { titles: t, deadLinks: s.links });
+    const r = await runLong('assess', { wiki: tab.wiki, titles: t, deadLinks: s.links });
     const n = tab.s.rows.findIndex((x) => x.title === t);
     if (r?.[0] && n >= 0) tab.s.rows[n] = along(r[0]);
   }
   async function questionAi() {
     const t = row.title;
-    const r = await runLong('assess_ai', { title: t });
+    const r = await runLong('assess_ai', { wiki: tab.wiki, title: t });
     const x = tab.s.rows.find((y) => y.title === t);
     if (!r || !x) return;
     x.points = [...r.points, ...x.points.filter((p) => !p.ai)];
@@ -76,15 +77,15 @@
   async function improve() {
     opening = true;
     const { title, points } = $state.snapshot(row);
-    const id = await call('single_open', { wiki: '', title, fresh: false, create: false });
+    const id = await call('single_open', { wiki: tab.wiki, title, fresh: false, create: false });
     opening = false;
     if (!id) return;
     // What you ticked off in the editor stays ticked off.
     const old = tabs.list.find((t) => t.kind === 'page' && t.s.id === id)?.s.points ?? [];
-    open('page', { id, points: points.map((p) => (old.some((o) => o.ready && o.kind === p.kind && o.text === p.text && o.quote === p.quote) ? { ...p, ready: true } : p)) }, title, '');
+    open('page', { id, points: points.map((p) => (old.some((o) => o.ready && o.kind === p.kind && o.text === p.text && o.quote === p.quote) ? { ...p, ready: true } : p)) }, title, tab.wiki);
   }
   /** How many points are left in the editor, when the article is open there. */
-  const left = (title) => tabs.list.find((t) => t.kind === 'page' && !t.wiki && t.name === title && t.s.points?.length)?.s.points.filter((p) => !p.ready).length;
+  const left = (title) => tabs.list.find((t) => t.kind === 'page' && t.wiki === tab.wiki && t.name === title && t.s.points?.length)?.s.points.filter((p) => !p.ready).length;
   function onkey(e) {
     if (!row || inField(e)) return;
     const k = e.key.toLowerCase();
@@ -108,7 +109,7 @@
 {#if choosing || !s.rows.length}<div class="heading">
   <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
   <div>
-    <PageFinder bind:text={tab.s.text} category={false} />
+    <PageFinder wiki={tab.wiki} bind:text={tab.s.text} category={false} />
     <form class="row" onsubmit={(e) => { e.preventDefault(); fromSource(); }}><label>Add from a category, or address on Quarry<input bind:value={tab.s.source} /></label><button disabled={shared.busy || !s.source.trim()}>Add</button></form>
     {#if tasks.length}<p class="row"><label>Or the waiting pages of a task<select bind:value={task}><option value={null}>Choose a task</option>{#each tasks as t}<option value={t.id}>{`${t.name} (${t.counts.waiting})`}</option>{/each}</select></label><button disabled={!task} onclick={copyTitles}>Accept</button></p>{/if}
     <p class="row middle"><button class="main" disabled={shared.busy || !s.text.trim()} onclick={check}>Check</button>
@@ -124,7 +125,7 @@
     {#if row}
       <section aria-label={row.title}>
         <h2>{row.title}</h2>
-        <p class="muted"><button class="link" onclick={() => call('open_wiki', { title: row.title })}>History</button></p>
+        <p class="muted"><button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: row.title })}>History</button></p>
         {#if row.reason}<p>{tm(row.reason)}</p>
           <p class="row middle">{#if row.reason === MISSING}<button onclick={() => open('article', { title: row.title })}>Start new article</button>{/if}<button onclick={leave}>Remove from the list</button></p>
         {:else}
@@ -132,7 +133,7 @@
             {#if row.fine}<span class="muted">All right</span><button onclick={() => (row.fine = false)}>Undo</button>{:else}<button onclick={fine}>All right</button>{/if}
             <button disabled={shared.busy} onclick={questionAi}>Have the AI check it too</button>
             <button disabled={shared.busy} onclick={again}>Check again</button>{#if !choosing}{@render deadLinks()}{/if}</p>
-          <Points points={row.points} />
+          <Points points={row.points} language={languageOf(tab.wiki)} />
           {#if !row.points.length}<p class="block">No measurable points found. That does not mean the article is fine: the app does not check facts.</p>{/if}
           <h3>Article</h3>
           {#if preview.html}<iframe title="Preview of {row.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={preview.html}></iframe>{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
