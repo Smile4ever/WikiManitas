@@ -1,6 +1,6 @@
 # New article
 
-**What is it for?** From idea to published article: finding a subject, collecting sources, writing, and publishing in your sandbox or as an article. This part only works on your default wiki.
+**What is it for?** From idea to published article: finding a subject, collecting sources, writing, and publishing in your sandbox or as an article. It works on every wiki: the article is for the wiki of the tab. The outline, the headings, the footnotes and the text of the AI follow the language and the habits of that wiki.
 
 - [Looking for a subject?](#looking-for-a-subject)
 - [Getting started](#getting-started)
@@ -10,14 +10,14 @@
 - [Publishing](#publishing)
 - [Afterwards](#afterwards)
 
-> The Dutch Wikipedia has no consensus on AI text. An article written with it may be deleted. Read `Wikipedia:AI en Wikipedia` there before you begin. You are responsible for what you publish.
+> Many Wikipedias restrict AI text, and some forbid it. The Dutch Wikipedia has no consensus on it: an article written with it may be deleted. Read the rules of your wiki before you begin (on the Dutch Wikipedia `Wikipedia:AI en Wikipedia`). You are responsible for what you publish.
 
 ## Looking for a subject?
 
 Choose a way to search and click "Show subjects":
 
-- **"On a wish list"**: give a page with wanted articles, such as your own list (`Gebruiker:Naam/gewenst`, a page under your user page) or a page under `Wikipedia:Gewenste artikelen` (wanted articles) on the Dutch Wikipedia. An ordinary article works too. You see which links have no article yet, under which heading they are, and in which other languages the article exists. Watch the capitals: `/gewenst` and `/Gewenst` are different pages.
-- **"In another language"**: search for a subject in another Wikipedia. You only see articles without a Dutch version, with those in the most languages first. You can choose English, German, French, Spanish or Italian.
+- **"On a wish list"**: give a page with wanted articles, such as your own list (`Gebruiker:Naam/gewenst`, a page under your user page) or a page with requested articles, such as those under `Wikipedia:Gewenste artikelen` on the Dutch Wikipedia. For ten large Wikipedias the app suggests such pages; on others you type the title yourself. An ordinary article works too. You see which links have no article yet, under which heading they are, and in which other languages the article exists. Watch the capitals: `/gewenst` and `/Gewenst` are different pages.
+- **"In another language"**: search for a subject in another Wikipedia. You only see articles that do not exist on your wiki, with those in the most languages first. Choose one of the largest Wikipedias, or "Another language" and type its code, such as `cy`.
 - **"Most linked"**: the missing articles that most pages link to. Wikipedia refreshes this list a few times a month. The app leaves out what has been written in the meantime. Many of these links come from navigation boxes.
 
 Click a subject to start an article, or use the button to translate it from another language.
@@ -63,11 +63,12 @@ This is how to keep the article reliable: add good sources first, then ask for a
 
 1. Under "Publish as", choose "Sandbox" or "Article". A sandbox is a page under your own user page, where you can keep working in peace.
 2. For an article, first tick "Whole text checked against the sources".
-3. Check the summary and click "Publish". If you publish again later, the button is called "Update".
+3. Check the summary and click "Publish". If parts of the article are translated, the summary names the source. Leave that in. If you publish again later, the button is called "Update".
 
 ## Afterwards
 
 - "View" opens the published page.
+- On the English Wikipedia, the talk page of a translated article also names the source. The app shows the template for that, which you copy to the talk page yourself.
 - "Link on Wikidata" links the article to the other languages.
 - "Link from other articles" finds articles that already mention the title, and makes a task to link them.
 

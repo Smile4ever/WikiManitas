@@ -316,8 +316,13 @@ impl Wiki {
         Ok(out)
     }
 
-    /// Articles about a subject that have no counterpart on the wiki that asks, out of the first `max` that the search finds.
-    pub async fn without_dutch(&self, subject: &str, max: usize) -> Res<Vec<crate::ideas::Idea>> {
+    /// Articles about a subject without a counterpart in the language `to`, out of the first `max` that the search finds.
+    pub async fn without_counterpart(
+        &self,
+        subject: &str,
+        to: &str,
+        max: usize,
+    ) -> Res<Vec<crate::ideas::Idea>> {
         let mut out: Vec<crate::ideas::Idea> = vec![];
         let mut further: Vec<(String, String)> = vec![];
         for _ in 0..max.div_ceil(50) {
@@ -328,7 +333,7 @@ impl Wiki {
                 ("gsrnamespace", "0"),
                 ("gsrlimit", "50"),
                 ("prop", "langlinks|langlinkscount|description|pageprops"),
-                ("lllang", &self.asker),
+                ("lllang", to),
                 ("lllimit", "500"),
                 ("ppprop", "disambiguation"),
             ];
@@ -591,12 +596,12 @@ impl Wiki {
         Ok(out)
     }
 
-    /// Title on the wiki that asks (see `asked_by`) per title, also through redirects. Titles without a page there are missing.
-    pub async fn in_dutch(&self, titles: &[String]) -> Res<Vec<(String, String)>> {
+    /// Title on the Wikipedia in the language `to` per title, also through redirects. Titles without a page there are missing.
+    pub async fn in_language(&self, titles: &[String], to: &str) -> Res<Vec<(String, String)>> {
         let mut out = vec![];
         for part in titles.chunks(50) {
             let together = part.join("|");
-            let (mut per, mut to): (
+            let (mut per, mut door): (
                 std::collections::HashMap<String, String>,
                 std::collections::HashMap<String, String>,
             ) = Default::default();
@@ -605,7 +610,7 @@ impl Wiki {
                 let mut q = vec![
                     ("action", "query"),
                     ("prop", "langlinks"),
-                    ("lllang", &self.asker),
+                    ("lllang", to),
                     ("lllimit", "500"),
                     ("redirects", "1"),
                     ("titles", together.as_str()),
@@ -619,7 +624,7 @@ impl Wiki {
                     ));
                 }
                 for k in ["normalized", "redirects"] {
-                    to.extend(
+                    door.extend(
                         v["query"][k]
                             .as_array()
                             .into_iter()
@@ -652,7 +657,7 @@ impl Wiki {
             for t in part {
                 let mut n = t;
                 for _ in 0..3 {
-                    match to.get(n) {
+                    match door.get(n) {
                         Some(x) => n = x,
                         None => break,
                     }

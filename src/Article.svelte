@@ -12,10 +12,17 @@
   import Diff from './Diff.svelte';
   import Confirm from './Confirm.svelte';
   import Ideas from './Ideas.svelte';
+  import LanguageChoice from './LanguageChoice.svelte';
+  import TalkCredit from './TalkCredit.svelte';
+  import { linksTo } from './newtask.js';
+  import { exampleSource, isDutchWikipedia, sourceLanguages } from './sourcelanguages.js';
+  import { languageOf } from './wiki.js';
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
   const tab = untrack(() => given);
-  const LANGUAGES = [['en', 'English'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish'], ['it', 'Italian']];
+  // Another default wiki can be chosen while this is open; the tab then stays on its own wiki.
+  const language = $derived(languageOf(tab.wiki));
+  const dutch = $derived(isDutchWikipedia(tab.wiki));
   const QUICK = ['Find reliable sources on this subject.', 'Write a first version based on the sources.', 'What information is still missing?', 'Make the text more factual and shorter.'];
   let a = $state(null);
   // The title when it was loaded: only of that one it is known whether the article exists.
@@ -29,7 +36,7 @@
   let example = $state('');
   let check = $state([]);
   let sourceUrl = $state('');
-  let vert = $state({ input: '', language: 'en' });
+  let vert = $state(untrack(() => ({ input: '', language: sourceLanguages(tab.wiki)[0][0] })));
   let sandbox = $state(untrack(() => tab.s.sandbox ?? true));
   let summary = $state(untrack(() => tab.s.summary ?? ''));
   let ownSummary = $state(untrack(() => tab.s.summary !== undefined));
@@ -41,7 +48,7 @@
   $effect(() => { const place = { part, question, sandbox, summary: ownSummary ? summary : undefined }; untrack(() => { if (tab.s.id) tab.s = { id: tab.s.id, ...place }; }); });
 
   async function load() {
-    if (!tab.s.id) { a = null; list = (await call('articles')) ?? []; if (tab.s.title) { const t = tab.s.title; tab.s = {}; await begin(t); } return; }
+    if (!tab.s.id) { a = null; list = (await call('articles', { wiki: tab.wiki })) ?? []; if (tab.s.title) { const t = tab.s.title; tab.s = {}; await begin(t); } return; }
     try { a = await invoke('article', { id: tab.s.id }); tab.name = a.title; named = a.title; saved = snapshot(); }
     catch { tab.s = {}; await load(); return; }
     await tick(); conversation?.scrollTo(0, conversation.scrollHeight);
@@ -49,13 +56,13 @@
   onMount(() => { load(); });
   async function begin(t, d = 'chat', idea = null) {
     loading = true;
-    const id = await call('article_new', { title: t });
+    const id = await call('article_new', { wiki: tab.wiki, title: t });
     loading = false;
     if (!id || alreadyOpen(id, tab.id)) return;
     part = d; tab.s = { id, part: d, question: '' };
     await load();
     // An idea with an article in another language: that one is filled in.
-    if (idea?.source) vert = { input: LANGUAGES.some((x) => x[0] === idea.language) ? idea.source : asis(`https://${idea.language}.wikipedia.org/wiki/${encodeURIComponent(idea.source)}`), language: idea.language };
+    if (idea?.source) vert = { input: sourceLanguages(tab.wiki).some((x) => x[0] === idea.language) ? idea.source : asis(`https://${idea.language}.wikipedia.org/wiki/${encodeURIComponent(idea.source)}`), language: idea.language };
     if (d === 'translation' && idea?.source && !a?.translations.length) await translation();
     if (d === 'itself') { part = 'sources'; await tick(); field?.focus(); }
   }
@@ -83,7 +90,7 @@
     if (!a) return;
     const [t, n] = [a.text, a.title];
     let old = false;
-    const h = setTimeout(() => invoke('article_check', { title: n, text: t }).then((r) => { if (!old) check = r; }, () => {}), 350);
+    const h = setTimeout(() => invoke('article_check', { id: a.id, title: n, text: t }).then((r) => { if (!old) check = r; }, () => {}), 350);
     return () => { old = true; clearTimeout(h); };
   });
   // Every change undoes the check.
@@ -135,7 +142,7 @@
     if (shared.busy) return;
     shared.busy = true; shared.progress = null;
     let id;
-    try { id = await invoke('translate_new', { input: vert.input, language: vert.language, article: a.id }); say(''); } catch (x) { say(x, true); }
+    try { id = await invoke('translate_new', { wiki: tab.wiki, input: vert.input, language: vert.language, article: a.id }); say(''); } catch (x) { say(x, true); }
     shared.busy = false; shared.progress = null;
     if (id) { await save(); open('translation', { id }); }
   }
@@ -144,27 +151,32 @@
     const r = await call('article_translation', { id: a.id, translation: v.id });
     if (r) { previousText = null; await load(); say(r); }
   }
-  async function outline() { const r = await call('article_outline', { title: a.title, text: a.text }); if (r) a.text = r; }
+  async function outline() { const r = await call('article_outline', { id: a.id, title: a.title, text: a.text }); if (r) a.text = r; }
   async function showExample() {
     if (example) { example = ''; return; }
     viewed = null; busy = true;
-    const r = await call('article_example', { title: a.title, text: a.text });
+    const r = await call('article_example', { id: a.id, title: a.title, text: a.text });
     busy = false;
     if (r) example = previewPage(r);
   }
-  const target = $derived(!a ? '' : sandbox ? nl(`Gebruiker:${a.account}/${a.title}`) : a.title);
+  const target = $derived(!a ? '' : sandbox ? nl(`${a.space}:${a.account}/${a.title}`) : a.title);
   const outTranslation = $derived(a?.text.match(/\{\{Bronvermelding anderstalige Wikipedia\|taal=([^|}]+)\|titel=([^|}]+)/));
-  // Summaries end up on Wikipedia and therefore stay Dutch.
+  // Translations of which something is in the text. On the Dutch Wikipedia the text itself says so.
+  const used = $derived(a?.translations.filter((v) => v.used) ?? []);
+  const talk = $derived(used.map((v) => v.talk).filter(Boolean));
+  // Summaries end up on the wiki and therefore stay in its language. Only the Dutch Wikipedia expects a remark about AI in them.
   $effect(() => {
     if (!a || ownSummary) return;
-    summary = [nl('nieuw artikel'), outTranslation ? nl(`deels vertaald vanaf [[:${outTranslation[1]}:${outTranslation[2]}]]`) : '', a.ai ? nl(`met hulp van AI, ${a.checked ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}`) : ''].filter(Boolean).join('; ');
+    summary = (dutch
+      ? [a.new, outTranslation ? nl(`deels vertaald vanaf [[:${outTranslation[1]}:${outTranslation[2]}]]`) : '', a.ai ? nl(`met hulp van AI, ${a.checked ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}`) : '']
+      : [a.new, ...used.map((v) => v.credit)]).filter(Boolean).join('; ');
   });
   async function place() {
     busy = true;
     await save();
     const r = await call('article_publish', { id: a.id, sandbox, summary });
     busy = false;
-    if (r) { say(r); const n = await call('article', { id: a.id }); if (n) a.placed = n.placed; }
+    if (r) { say(r); const n = await call('article', { id: a.id }); if (n) { a.placed = n.placed; a.translations = n.translations; } }
   }
   const rows = $derived(viewed ? pagediff(a.text, viewed.proposal) : []);
 </script>
@@ -180,7 +192,7 @@
         <button onclick={outline}>Insert outline</button>
         <button aria-pressed={!!example} disabled={busy || !a.text.trim()} onclick={showExample}>{example ? 'Keep writing' : 'Preview'}</button>
       </div>
-      {#if a.present && a.title === named && !a.placed[a.title]}<p class="block caution">An article with this title already exists. <button class="link" onclick={() => call('open_wiki', { title: a.title, view: true })}>View</button></p>{/if}
+      {#if a.present && a.title === named && !a.placed[a.title]}<p class="block caution">An article with this title already exists. <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: a.title, view: true })}>View</button></p>{/if}
       {#if viewed}
         <div class="proposal">
           <p class="row"><strong>AI proposal</strong><span class="space"></span>
@@ -191,8 +203,9 @@
       {:else if example}<iframe title="Preview of {a.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={example}></iframe>
       {:else}
         <Toolbar bind:this={bar} {field} bind:text={a.text} bind:summary bind:marks title={a.title} help ai={false} />
-        <WikiText grow {marks} bind:field bind:value={a.text} aria-label="Article text" lang="nl" spellcheck="true" placeholder="Write wikitext here, or ask for a proposal on the right." />
+        <WikiText grow {marks} bind:field bind:value={a.text} aria-label="Article text" lang={language} dir={dutch ? undefined : 'auto'} spellcheck="true" placeholder="Write wikitext here, or ask for a proposal on the right." />
       {/if}
+      {#if a.placed[a.title] && talk.length}<TalkCredit title={a.title} lines={talk} />{/if}
       {#if !viewed && check.length}<ul class="attention">{#each check as m}<li>{tm(m)}</li>{/each}</ul>{/if}
     </div>
 
@@ -202,7 +215,7 @@
       </div>
       {#if part === 'chat'}
         <div class="conversation" bind:this={conversation}>
-          <p class="muted">Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. The AI only uses your sources. Check everything and rewrite where needed.</p>
+          <p class="muted">{#if dutch}Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. The AI only uses your sources. Check everything and rewrite where needed.{:else}Many Wikipedias restrict AI text, and some forbid it: read the rules of this wiki first. The AI only uses your sources. Check everything and rewrite where needed.{/if}</p>
           {#each a.messages as b (b.id)}
             <div class="message" class:me={b.role === 'me'}>
               <p class="text">{b.text}</p>
@@ -237,8 +250,8 @@
       {:else}
         <div class="conversation">
           <form onsubmit={translation}>
-            <label>Address or title of an article in another language<input bind:value={vert.input} required placeholder="https://en.wikipedia.org/wiki/..." /></label>
-            <label>Language, if you give a title<select bind:value={vert.language}>{#each LANGUAGES as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
+            <label>Address or title of an article in another language<input bind:value={vert.input} required placeholder={exampleSource(tab.wiki)} /></label>
+            <LanguageChoice label="Language, if you give a title" wiki={tab.wiki} bind:value={vert.language} />
             <p><button disabled={shared.busy || !vert.input.trim()}>Start translation</button></p>
           </form>
           <p class="muted">The translation opens in its own tab. You then add checked sections to your text here, with the required attribution.</p>
@@ -256,8 +269,8 @@
     <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox</option><option value={false}>Article{a.checked ? '' : ' (check everything first)'}</option></select></label>
     <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
     <button class="main" disabled={busy || !a.text.trim() || !summary.trim() || (!sandbox && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
-    {#if a.placed[target]}<button onclick={() => call('open_wiki', { title: target, view: true })}>View</button>{/if}
-    {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button><button title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo('', a.title)}>Link from other articles</button>{/if}
+    {#if a.placed[target]}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: target, view: true })}>View</button>{/if}
+    {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button><button title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo(tab.wiki, a.title)}>Link from other articles</button>{/if}
     <span class="muted">{#if sandbox && !a.account}Log in to publish this in your sandbox.{:else}Becomes {target}{/if}</span>
   </footer>
   </div>
@@ -274,7 +287,7 @@
       <h3>Your drafts</h3>
       <ul class="drafts">{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button><span class="space"></span>{#if x.placed}<span class="muted">published</span>{/if} <Confirm label="Remove" yes={'Yes, delete'} action={() => dropped(x.id)} /></li>{/each}</ul>
     {/if}
-    <Ideas languages={LANGUAGES} drafts={list} disabled={loading} start={begin} />
+    <Ideas wiki={tab.wiki} drafts={list} disabled={loading} start={begin} />
     <p><button class="link" onclick={() => open('translation')}>Separate translations</button></p>
   </section>
 {/if}
