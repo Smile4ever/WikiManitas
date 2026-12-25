@@ -49,6 +49,7 @@ pub mod bz2;
 pub mod customs;
 pub mod dump;
 pub mod dumpsearch;
+pub mod habits;
 pub mod inline;
 pub mod listtools;
 pub mod problemlist;
@@ -130,6 +131,7 @@ pub fn run() {
             let (db, place) = backup::open(&map);
             app.manage(place);
             accounts::take_over(&db);
+            let _ = habits::load(&db);
             app.manage(AppState {
                 db: Mutex::new(db),
                 busy: false.into(),
@@ -332,6 +334,9 @@ pub fn run() {
             sentences::sentences_insight,
             sentences::usage,
             sentences::verify,
+            habits::habits,
+            translate::importing::translate_import_ask,
+            translate::importing::translate_import_check,
             translate::translate_ai,
             translate::translate_check,
             translate::translate_delete,

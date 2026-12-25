@@ -220,7 +220,6 @@ pub async fn idea_places(state: State<'_, AppState>, wiki: String) -> Res<Places
 #[tauri::command]
 pub async fn ideas_page(state: State<'_, AppState>, wiki: String, title: String) -> Res<Vec<Idea>> {
     let settings = state.db().settings()?.for_wiki(&wiki)?;
-    let to = Target::of(&state.db(), &settings)?;
     let title = crate::workbench::list::titles_from(&title)
         .into_iter()
         .next()
@@ -234,7 +233,7 @@ pub async fn ideas_page(state: State<'_, AppState>, wiki: String, title: String)
         .ok_or_else(|| format!("The page {title} does not exist."))?
         .1;
     // A page such as the start of the wanted articles only points to other lists; that is no reason to forget your own.
-    let mut out = from_page_on(&p.text, &to.code);
+    let mut out = from_page_on(&p.text, &settings.real_host());
     let there = wiki
         .revisions(&out.iter().map(|x| x.title.clone()).collect::<Vec<_>>())
         .await?;

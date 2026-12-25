@@ -97,7 +97,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 ² Not included in the "Clean up markup" button of [Editing a single page](editing-a-page.md), because not every wiki wants this. You choose it for each task.
 ³ Only on wikis where this is the custom and the app knows the language. On the French Wikipedia, for example, the footnote comes before the full stop and years have a hyphen. The list only shows what suits the wiki of the task.
 
-The corrections follow the wiki: 03 mei 2009 becomes 3 mei 2009 in Dutch and 3 Mei 2009 in Indonesian, and the list of footnotes is `{{Appendix}}` on the Dutch Wikipedia and "References" with `{{Reflist}}` on the English one. The app knows the customs of the Wikipedias in Dutch, English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian.
+The corrections follow the wiki: 03 mei 2009 becomes 3 mei 2009 in Dutch and 3 Mei 2009 in Indonesian, and the list of footnotes is `{{Appendix}}` on the Dutch Wikipedia and "References" with `{{Reflist}}` on the English one. The app knows the customs of the Wikipedias in Dutch, English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On any other wiki the app learns the customs the first time you use it: it asks the wiki for its names, and counts in fifty of its articles how they write footnotes, dates and dashes. What the articles do not agree on is left out.
 
 ## Dead links
 

@@ -10,8 +10,9 @@
   import TranslatePart from './TranslatePart.svelte';
   import LanguageChoice from './LanguageChoice.svelte';
   import TalkCredit from './TalkCredit.svelte';
-  import { exampleSource, IMPORTS, isDutchWikipedia, sourceLanguages } from './sourcelanguages.js';
-  import { hostOf, languageOf } from './wiki.js';
+  import { exampleSource, IMPORTS, isDutchWikipedia, projectOf, sourceLanguages } from './sourcelanguages.js';
+  import { languageOf } from './wiki.js';
+  import ImportHistory from './ImportHistory.svelte';
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
   const tab = untrack(() => given);
@@ -61,7 +62,7 @@
   const empty = $derived(v?.parts.filter((d) => !d.text.trim()) ?? []);
   const ready = $derived(v?.parts.filter((d) => d.checked && d.text.trim()).length ?? 0);
   const all = $derived(!!v && ready === v.parts.length);
-  const target = $derived(!v ? '' : sandbox ? nl(`${v.space}:${v.account}/${v.title}`) : v.title);
+  const target = $derived(!v ? '' : sandbox && v.history?.ready ? v.history.page : sandbox ? nl(`${v.space}:${v.account}/${v.title}`) : v.title);
   const ai = $derived(v?.parts.some((d) => d.ai && d.text.trim()));
   $effect(() => {
     if (!v || ownSummary) return;
@@ -104,8 +105,10 @@
     await invoke('translate_title', { id: v.id, title: v.title }).catch(() => {});
     const r = await call('translate_publish', { id: v.id, sandbox, summary });
     busy = false;
-    if (r) { say(r); const n = await call('translation', { id: v.id }); if (n) { v.placed = n.placed; v.talk = n.talk; } }
+    if (r) { say(r); await fresh(); }
   }
+  /** What changed on the wiki; the sections stay as they are on the screen. */
+  async function fresh() { const n = await call('translation', { id: v.id }); if (n) { v.placed = n.placed; v.talk = n.talk; v.history = n.history; } }
 </script>
 
 <svelte:window onkeydown={saveKey} />
@@ -114,9 +117,9 @@
   <div class="role">
     <div class="heading">
       {#if !v.article}<label class="title">Title on this wiki<input bind:value={v.title} oninput={title} /></label>{/if}
-      <p>Source: <button class="link" onclick={() => call('open_source', { language: v.language, rev: v.rev, wikidata: '' })}>{v.source}</button> ({v.language}). {ready} of {v.parts.length} sections checked.</p>
+      <p>Source: <button class="link" onclick={() => call('open_source', { wiki: tab.wiki, language: v.language, rev: v.rev, wikidata: '' })}>{v.source}</button> ({v.language}). {ready} of {v.parts.length} sections checked.</p>
       {#if v.existing}<p class="block caution">There is already an article about this on this wiki: <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: v.existing, view: true })}>{v.existing}</button>. Better to expand that one.</p>{/if}
-      {#if hostOf(tab.wiki) === 'de.wikipedia.org'}<p class="block">German Wikipedia wants the history of the source imported before you publish a translation. Ask for it on <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: IMPORTS, view: true })}>{IMPORTS}</button>.</p>{/if}
+      {#if v.history && !v.article}<ImportHistory id={v.id} wiki={tab.wiki} history={v.history} changed={fresh} />{:else if v.history}<p class="block">German Wikipedia wants the history of the source imported before you publish a translation. Ask for it on <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: IMPORTS, view: true })}>{IMPORTS}</button>.</p>{/if}
       <p class="block">{#if dutch}Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. Use an AI draft as a rough version, check the sources and rewrite where needed.{:else}Many Wikipedias restrict AI text, and some forbid it: read the rules of this wiki first. Use an AI draft as a rough version, check the sources and rewrite where needed.{/if}</p>
       {#if v.talk && v.placed[v.title]}<TalkCredit title={v.title} lines={[v.talk]} />{/if}
       {#if lost.length}<details><summary>Not carried over</summary>{#each lost as [n, xs]}<p><strong>{n}:</strong> {xs.join(', ')}</p>{/each}</details>{/if}
@@ -139,11 +142,11 @@
 {:else if !tab.s.id}
   <section>
     <h2>Translate article</h2>
-    <form onsubmit={begin}>
+    {#if !projectOf(tab.wiki)}<p>This wiki has no versions in other languages to translate from.</p>{:else}<form onsubmit={begin}>
       <label>Address or title of the source article<input bind:value={updated.input} required placeholder={exampleSource(tab.wiki)} /></label>
       <LanguageChoice label="Language, if you give a title" wiki={tab.wiki} bind:value={updated.language} />
       <p><button class="main" disabled={shared.busy || !updated.input.trim()}>Get source</button></p>
-    </form>
+    </form>{/if}
     <p class="muted">The app converts links, categories, images and citation templates. After that you translate yourself, or ask for an AI draft per section.</p>
     {#if list.length}
       <h3>Your translations</h3>

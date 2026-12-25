@@ -110,13 +110,24 @@ pub(crate) fn open_wiki(
 
 /// Opens the translated source revision or the Wikidata item in the browser.
 #[tauri::command]
-pub(crate) fn open_source(app: AppHandle, language: String, rev: i64, wikidata: String) -> Res<()> {
+pub(crate) fn open_source(
+    app: AppHandle,
+    state: State<AppState>,
+    wiki: Option<String>,
+    language: String,
+    rev: i64,
+    wikidata: String,
+) -> Res<()> {
     use tauri_plugin_opener::OpenerExt;
     let ok = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
     let u = if ok(&wikidata) {
         format!("https://www.wikidata.org/wiki/{wikidata}")
     } else if ok(&language) {
-        format!("https://{language}.wikipedia.org/w/index.php?oldid={rev}")
+        let db = state.db();
+        let host = db.settings()?.for_wiki(wiki.as_deref().unwrap_or(""))?;
+        let project = crate::translate::target::project(&host.real_host());
+        let project = project.map_or("wikipedia", |p| p.0);
+        format!("https://{language}.{project}.org/w/index.php?oldid={rev}")
     } else {
         return Err("Invalid link".into());
     };

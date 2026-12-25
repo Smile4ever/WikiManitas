@@ -502,6 +502,7 @@ pub fn reference_list(t: &str, cat: &Regex, host: &str) -> String {
 fn has_list(name: &str) -> bool {
     let n = name.to_lowercase();
     crate::customs::FOOTNOTE_LIST.contains(&n.as_str())
+        || crate::habits::is_list(&n)
         || [
             "reflist",
             "notelist",

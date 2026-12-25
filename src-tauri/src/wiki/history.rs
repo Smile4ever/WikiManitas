@@ -4,6 +4,42 @@ use serde_json::Value;
 use std::collections::HashSet;
 
 impl Wiki {
+    /// Whether somebody imported the history of `from`, such as en:Ghent, into this page.
+    pub async fn imported(&self, page: &str, from: &str) -> Res<Option<super::Imported>> {
+        let v = self
+            .query(&[
+                ("action", "query"),
+                ("list", "logevents"),
+                ("letype", "import"),
+                ("letitle", page),
+                ("lelimit", "10"),
+                ("leprop", "user|details"),
+                ("titles", page),
+                ("prop", "revisions"),
+                ("rvprop", "ids|user"),
+            ])
+            .await?;
+        let same = |e: &&Value| {
+            // An import from a file does not say where it came from.
+            let title = e["params"]["interwiki_title"].as_str();
+            title.is_none_or(|t| t.replace('_', " ") == from)
+        };
+        let log = v["query"]["logevents"].as_array().into_iter().flatten();
+        let Some(by) = log.filter(same).find_map(|e| e["user"].as_str()) else {
+            return Ok(None);
+        };
+        let p = &v["query"]["pages"][0];
+        let last = &p["revisions"][0];
+        let (Some(page_id), Some(revision)) = (p["pageid"].as_i64(), last["revid"].as_i64()) else {
+            return Ok(None);
+        };
+        Ok(Some(super::Imported {
+            page_id,
+            revision,
+            untouched: last["user"] == by,
+        }))
+    }
+
     /// The summary this wiki itself suggests for undoing, in its own language.
     pub async fn undone(&self, rev: i64, user: &str) -> Res<Option<String>> {
         let args = format!("{rev}|{user}");

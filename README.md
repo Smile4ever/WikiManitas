@@ -85,7 +85,7 @@ Or open a whole item, and change its names, statements, sources and links.
 
 ### Other wikis
 
-WikiManitas started on the Dutch Wikipedia, and now works on every Wikimedia wiki. Choose a wiki per tab, or another default wiki in Settings. Corrections, citation templates, dead links, edit summaries, translations and labels on Wikidata follow the language and the customs of that wiki. The app knows those of 14 big Wikipedias best, and leaves out what it is not sure of elsewhere.
+WikiManitas started on the Dutch Wikipedia, and now works on every Wikimedia wiki. Choose a wiki per tab, or another default wiki in Settings. Corrections, citation templates, dead links, edit summaries, translations and labels on Wikidata follow the language and the customs of that wiki. The app knows those of 14 big Wikipedias, and learns those of any other wiki from fifty of its articles. What it is not sure of, it leaves out.
 
 Bot edits on another wiki are only saved once you confirm that your bot has permission there.
 

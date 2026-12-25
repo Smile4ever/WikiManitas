@@ -731,6 +731,23 @@ def every_part():
     marks = a.js("return [...document.querySelectorAll('.tab .wiki')].map(b=>b.innerText.trim())"); print(marks); assert len(marks) == 1 and marks[0] != "en", marks
     a.close()
 
+def customs():
+    """The app learns the customs of a wiki that is not built in; and the German import of a history, up to the article."""
+    a = App(begin=None, testmode=False, mainuser="Hoofd@x"); W = "Wiki for this tab"
+    add = lambda code: (a.fill(W, "+"), a.fill("Language code or address", code), a.click("Add"), a.wait(f"document.querySelector('.wiki select')?.value==='{code}.wikipedia.org'", code))
+    add("fi"); a.pick("Link maintenance"); time.sleep(1.5); a.click("Settings"); a.click("Publish"); a.text("Customs learned from 50 articles."); a.text("== Lähteet == {{Viitteet}}"); a.text("3. toukokuuta 2009"); a.shot("g1-learned")
+    assert len(a.db("select key from setting where key='habits fi.wikipedia.org'")) == 1
+    a.js("document.querySelector('.plus').click()"); time.sleep(.4); add("de"); a.pick("New article"); a.click("Separate translations"); a.fill("Address or title", "https://en.wikipedia.org/wiki/Example_tram"); a.click("Get source"); a.text("0 of 2 sections checked")
+    a.text("for the page Benutzer:Hoofd/Example tram"); a.click("Ask for the import"); a.click("Yes, place the request"); a.text("The request is on Wikipedia:Importwünsche."); e = a.edits()[-1]; print(e)
+    assert "|Fremdlemma=Example tram\n|Ziel=Benutzer:Hoofd/Example tram\n" in e["appendtext"]
+    a.shot("g2-asked"); a.click("Check whether it is there"); a.text("The app puts your translation on top"); a.shot("g3-there")
+    a.fill("Title on this wiki", "Beispielbahn"); a.fill("Translation of Introduction", "Die '''Beispielbahn''' ist eine Bahn von 1950."); a.fill("Translation of History", "== Geschichte ==\nSeit 1972.")
+    time.sleep(.6); a.click("Update"); a.text("Benutzer:Hoofd/Example tram: published."); assert (a.edits()[-1]["pageid"], a.edits()[-1]["baserevid"]) == ("88", "8801")
+    a.js("[...document.querySelectorAll('article input[type=checkbox]')].forEach(x=>x.click())"); a.text("2 of 2 sections checked"); time.sleep(.6)
+    a.js("const s=document.querySelector('footer select');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.3); a.click("Publish"); a.wait("document.querySelector('[role=status]').innerText.includes('Beispielbahn: published.')", "article")
+    e = a.edits()[-2:]; print(e); assert e[0]["baserevid"] == "8802" and (e[1]["from"], e[1]["to"]) == ("Benutzer:Hoofd/Example tram", "Beispielbahn")
+    assert "Ask for the import" not in a.js("return document.body.innerText"); a.shot("g4-article"); a.close()
+
 def backups():
     """A backup put back from Settings, a damaged database, and one from a newer version."""
     import sqlite3
@@ -953,7 +970,7 @@ def screens():
     a.tab("Dead links"); a.text("Approve and publish"); a.close()
 
 # The longest ones first: then nothing long is left at the end, when the other places are empty.
-TESTS = [automatic, parity, comfort, editor, updates, extensions, screens, backups, data, sentences_all, other_wikis, every_part, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, parity, comfort, editor, updates, extensions, screens, backups, data, sentences_all, other_wikis, every_part, customs, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 

@@ -667,6 +667,19 @@ impl Db {
             .optional()
             .map_err(db_error)
     }
+    /// All values whose name begins like this.
+    pub fn values(&self, begin: &str) -> Res<Vec<(String, String)>> {
+        let mut q = self
+            .0
+            .prepare("SELECT key,value FROM setting WHERE substr(key,1,length(?1))=?1")
+            .map_err(db_error)?;
+        let r = q
+            .query_map([begin], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(db_error)?
+            .collect::<Result<_, _>>()
+            .map_err(db_error);
+        r
+    }
     pub fn set_value(&self, key: &str, w: &str) -> Res<()> {
         self.0
             .execute("INSERT OR REPLACE INTO setting VALUES(?1,?2)", [key, w])

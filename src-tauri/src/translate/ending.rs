@@ -12,7 +12,8 @@ lazy!(
 pub fn list_at(t: &str) -> Option<(usize, usize)> {
     let template = templates::every(t).into_iter().find(|s| {
         let name = s.name.to_lowercase();
-        name != "appendix" && customs::FOOTNOTE_LIST.contains(&name.as_str())
+        name != "appendix"
+            && (customs::FOOTNOTE_LIST.contains(&name.as_str()) || crate::habits::is_list(&name))
     });
     let tag = |m: regex::Match| (m.start(), m.end());
     [

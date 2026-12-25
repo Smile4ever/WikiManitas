@@ -7,11 +7,15 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Every part works on every wiki
 
-WikiManitas was made for the Dutch Wikipedia. Now every part works on every Wikimedia wiki, in its language and with its templates. The app knows the customs of 14 Wikipedias (English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian); elsewhere it leaves out what it is not sure of.
+WikiManitas was made for the Dutch Wikipedia. Now every part works on every Wikimedia wiki, in its language and with its templates. The app knows the customs of 14 Wikipedias (English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian); any other wiki it learns.
 
+- The app learns the customs of a wiki it does not know: the names of namespaces, the list of footnotes and its heading, dates, numbers, dashes and the citation template. It counts in fifty articles, and leaves out what they do not agree on. You see the result in "Settings", under "Publish".
+- Edit summaries in sixteen more languages: Ukrainian, Catalan, Czech, Finnish, Hungarian, Turkish, Korean, Persian, Vietnamese, Romanian, Norwegian, Danish, Hebrew, Greek, Bulgarian and Slovak.
+- Translate between the languages of Wikivoyage, Wikibooks, Wikinews, Wikiquote, Wikisource, Wikiversity and Wiktionary too.
+- German Wikipedia: the app asks for the import of the history of your source, sees when it is there, puts your translation on top of it and moves that page to the articles.
 - Choose your default wiki in "Settings", under "General". Open tabs stay on their own wiki.
 - More wikis: mediawiki.org, Outreach, Wikimania and the wikis of the chapters. A page that you open from the browser adds its wiki to your list.
-- Write a new article on any wiki, and translate from any Wikipedia into the language of yours: links, categories, images, dates, footnotes and citation templates are converted, and the attribution follows the rules of that wiki.
+- Write a new article on any wiki, and translate into its language: links, categories, images, dates, footnotes and citation templates are converted, and the attribution follows the rules of that wiki.
 - Assess articles and look for outdated sentences on any wiki. Each wiki has its own categories and signal words.
 - Find and repair dead links on any wiki, with its own citation templates. Skipping disambiguation pages works everywhere too.
 - The standard corrections follow the habits of the wiki. A correction that may not be wanted there is not offered.

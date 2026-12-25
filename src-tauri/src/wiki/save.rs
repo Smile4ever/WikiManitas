@@ -358,6 +358,43 @@ impl Wiki {
         ))
     }
 
+    /// Adds text at the end of a page that exists.
+    pub async fn append(&self, title: &str, text: &str, summary: &str) -> Res<()> {
+        let text = format!("\n\n{text}");
+        let v = self
+            .with_token(&[
+                ("action", "edit"),
+                ("title", title),
+                ("appendtext", &text),
+                ("summary", summary),
+                ("nocreate", "1"),
+                ("notminor", "1"),
+            ])
+            .await?;
+        if v["edit"]["result"] == "Success" {
+            return Ok(());
+        }
+        Err(format!("Not saved: {}", refusal(&v)))
+    }
+
+    /// Gives a page another title, with its history. The old title leads to the new one.
+    pub async fn move_page(&self, from: &str, to: &str, why: &str) -> Res<()> {
+        let v = self
+            .with_token(&[
+                ("action", "move"),
+                ("from", from),
+                ("to", to),
+                ("reason", why),
+                ("movetalk", "1"),
+                ("watchlist", self.watch.as_str()),
+            ])
+            .await?;
+        if v["move"]["to"].is_string() {
+            return Ok(());
+        }
+        Err(format!("Not saved: {}", refusal(&v)))
+    }
+
     /// New heading on somebody's talk page.
     pub async fn talk(&self, user: &str, heading: &str, text: &str) -> Res<()> {
         let token = self.token("csrf").await?;

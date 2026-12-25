@@ -102,12 +102,12 @@ Elk nieuw tabblad begint op je standaardwiki. Je kiest die bij "Instellingen", o
 
 Alleen wiki's van Wikimedia worden aanvaard. Het tabblad krijgt een merkje, en rechtsboven staat op welke wiki je publiceert. De wiki hoort bij de taak of pagina zelf en verandert niet meer. Plak je een adres van een andere wiki, dan weigert de app dat.
 
-Elk onderdeel van de app werkt op elke wiki, in de taal van die wiki en met haar sjablonen. De gewoontes van de grote Wikipedia's kent de app het best: Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch en Indonesisch. Op andere wiki's laat ze weg wat ze niet zeker weet, zoals een correctie die daar misschien niet gewenst is.
+Elk onderdeel van de app werkt op elke wiki, in de taal van die wiki en met haar sjablonen. De gewoontes van de grote Wikipedia's kent de app het best: Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch en Indonesisch. Op elke andere wiki leert de app de gewoontes als je die voor het eerst gebruikt: ze vraagt de wiki haar namen, en telt in vijftig artikelen hoe die voetnoten, datums en streepjes schrijven. Waar de artikelen het niet over eens zijn, laat ze weg. Wat ze leerde, staat bij "Instellingen", onder "Publiceren", met een knop om opnieuw te leren. Na een half jaar kijkt de app opnieuw.
 
 Goed om te weten:
 
 - **Toestemming voor een bot geldt per wiki.** Botwijzigingen op een andere wiki worden pas opgeslagen als je bij "Instellingen", onder "Publiceren", "Mijn bot heeft hier toestemming" aanvinkt.
-- **Samenvattingen** die de app maakt, zijn in de taal van de wiki: Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch of Indonesisch. Op een wiki in een andere taal zijn ze in het Engels. Je kunt ze altijd aanpassen. Bij het terugdraaien van vandalisme gebruikt de app de standaardtekst van die wiki.
+- **Samenvattingen** die de app maakt, zijn in de taal van de wiki: Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch, Indonesisch, Oekraïens, Catalaans, Tsjechisch, Fins, Hongaars, Turks, Koreaans, Perzisch, Vietnamees, Roemeens, Noors, Deens, Hebreeuws, Grieks, Bulgaars of Slowaaks. Op een wiki in een andere taal zijn ze in het Engels, of in een taal die de lezers daar begrijpen, zoals Duits op de Alemannische Wikipedia. Je kunt ze altijd aanpassen. Bij het terugdraaien van vandalisme gebruikt de app de standaardtekst van die wiki.
 - **De risicoscore** bij vandalisme bestaat alleen voor Wikipedia's.
 
 ## Talen

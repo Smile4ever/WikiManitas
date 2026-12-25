@@ -669,7 +669,8 @@ pub(super) fn sorting(t: &str) -> String {
         GIVEN,
         &format!(r"(?i)\{{\{{\s*(?:{})\s*[:：]", customs::SORT_NAMES)
     );
-    if GIVEN.is_match(t) {
+    let own = crate::habits::of(&super::host());
+    if GIVEN.is_match(t) || own.is_some_and(|h| h.has_sort(t)) {
         return t.into();
     }
     let m = scan::edit_mask(t, false);

@@ -417,7 +417,6 @@ Stopped after {0} edits. {1}
 {0} changes assessed by the AI.{1}
 Enter a subject and a message.
 Test mode: the message was not placed.
-This is not the address of a Wikipedia.
 Enter the title or address of the source article.
 This is a redirect. Give the article itself.
 This article has no text to translate.
@@ -603,7 +602,6 @@ This is a dump of {0}. Choose one of {1}.
 Looking up links on your wiki
 Looking up templates on your wiki
 Looking up categories on your wiki
-You can only translate articles for a Wikipedia.
 Choose another language than that of this wiki, for example en, de or fr.
 No article on this wiki yet, so no link: {0}.
 Dates: no zero in front of the day, and the usual capitals in names of months
@@ -611,3 +609,15 @@ English dates in citation templates: 3 May 2009 becomes 2009-05-03
 Remove double words such as 'the the'
 Names of namespaces in the language of the wiki, instead of File, Image and Category
 Add a list of footnotes if the page has footnotes without one
+This wiki has no versions in other languages to translate from.
+This is not the address of a {0}.
+Log in first.
+You already asked for this import.
+{0} already has a request for {1}.
+Test mode: the request was not placed.
+The request is on {0}.
+Ask for the import first.
+The history is not there yet.
+The history is there.
+Somebody changed {0} after the import. Look at that page first.
+Your translation is on {0}, but that page was not moved. {1}

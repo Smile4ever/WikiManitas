@@ -13,6 +13,7 @@
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import Accounts from './Accounts.svelte';
   import Confirm from './Confirm.svelte';
+  import Customs from './Customs.svelte';
   import ExtensionSettings from './ExtensionSettings.svelte';
   import Fold from './Fold.svelte';
   import { keyOf } from './models.js';
@@ -143,7 +144,7 @@
           <fieldset>
             <legend>Other wikis</legend>
             <p class="muted">Your accounts work on all Wikimedia wikis. Bot approval is per wiki: request it there first.</p>
-            {#each i.wikis.filter((w) => !URL.canParse(i.api_url) || w.host !== new URL(i.api_url).hostname) as w (w.host)}<p class="wiki"><strong>{w.host}</strong><label class="checkrow"><input type="checkbox" bind:checked={w.bot} aria-label="Bot is approved on {w.host}" /> My bot is approved here</label><button type="button" class="link" onclick={() => (i.wikis = i.wikis.filter((x) => x !== w))}>Remove</button></p>{/each}
+            {#each i.wikis.filter((w) => !URL.canParse(i.api_url) || w.host !== new URL(i.api_url).hostname) as w (w.host)}<p class="wiki"><strong>{w.host}</strong><label class="checkrow"><input type="checkbox" bind:checked={w.bot} aria-label="Bot is approved on {w.host}" /> My bot is approved here</label><button type="button" class="link" onclick={() => (i.wikis = i.wikis.filter((x) => x !== w))}>Remove</button></p>{#if view.section === 'publish' && inst.wikis.some((x) => x.host === w.host)}<p><Customs wiki={w.host} /></p>{/if}{/each}
           </fieldset>
         {/if}
       </div>

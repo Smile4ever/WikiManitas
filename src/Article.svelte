@@ -15,7 +15,7 @@
   import LanguageChoice from './LanguageChoice.svelte';
   import TalkCredit from './TalkCredit.svelte';
   import { linksTo } from './newtask.js';
-  import { exampleSource, isDutchWikipedia, sourceLanguages } from './sourcelanguages.js';
+  import { exampleSource, isDutchWikipedia, projectOf, sourceLanguages } from './sourcelanguages.js';
   import { languageOf } from './wiki.js';
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
@@ -62,7 +62,7 @@
     part = d; tab.s = { id, part: d, question: '' };
     await load();
     // An idea with an article in another language: that one is filled in.
-    if (idea?.source) vert = { input: sourceLanguages(tab.wiki).some((x) => x[0] === idea.language) ? idea.source : asis(`https://${idea.language}.wikipedia.org/wiki/${encodeURIComponent(idea.source)}`), language: idea.language };
+    if (idea?.source) vert = { input: sourceLanguages(tab.wiki).some((x) => x[0] === idea.language) ? idea.source : asis(`https://${idea.language}.${projectOf(tab.wiki) || 'wikipedia'}.org/wiki/${encodeURIComponent(idea.source)}`), language: idea.language };
     if (d === 'translation' && idea?.source && !a?.translations.length) await translation();
     if (d === 'itself') { part = 'sources'; await tick(); field?.focus(); }
   }

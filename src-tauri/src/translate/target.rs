@@ -1,5 +1,6 @@
 //! The wiki that a new article or a translation is for: its words, its names and how it writes sources.
 use super::cites::Style;
+use crate::{customs, habits};
 use crate::{
     db::{Db, Settings, WikiChoice},
     state::AppState,
@@ -7,6 +8,8 @@ use crate::{
     Res,
 };
 use regex::Regex;
+use std::collections::BTreeMap;
+use std::sync::Mutex;
 
 /// What the app itself writes in an article or a summary, in one language.
 pub struct Words {
@@ -357,6 +360,73 @@ const WORDS: [Words; 14] = [
     },
 ];
 
+/// Summaries for a new article, a partial and a whole translation in more languages. The rest of what the app writes there is learned.
+#[rustfmt::skip]
+const SUMMARIES: [(&str, [&str; 3]); 16] = [
+    ("uk", ["нова стаття", "частковий переклад {page}, версія {rev}", "Переклад {page}, версія {rev}"]),
+    ("ca", ["article nou", "traduït parcialment de {page}, versió {rev}", "Traduït de {page}, versió {rev}"]),
+    ("cs", ["nový článek", "částečně přeloženo z {page}, verze {rev}", "Přeloženo z {page}, verze {rev}"]),
+    ("fi", ["uusi artikkeli", "osittain käännetty sivusta {page}, versio {rev}", "Käännetty sivusta {page}, versio {rev}"]),
+    ("hu", ["új szócikk", "részben fordítás innen: {page}, változat: {rev}", "Fordítás innen: {page}, változat: {rev}"]),
+    ("tr", ["yeni madde", "kısmen {page} sayfasından çevrildi, sürüm {rev}", "{page} sayfasından çevrildi, sürüm {rev}"]),
+    ("ko", ["새 문서", "{page} {rev}판의 일부를 번역", "{page} {rev}판을 번역"]),
+    ("fa", ["مقاله تازه", "ترجمه بخشی از {page}، نسخه {rev}", "ترجمه از {page}، نسخه {rev}"]),
+    ("vi", ["bài mới", "dịch một phần từ {page}, phiên bản {rev}", "Dịch từ {page}, phiên bản {rev}"]),
+    ("ro", ["articol nou", "tradus parțial din {page}, versiunea {rev}", "Tradus din {page}, versiunea {rev}"]),
+    ("nb", ["ny artikkel", "delvis oversatt fra {page}, versjon {rev}", "Oversatt fra {page}, versjon {rev}"]),
+    ("da", ["ny artikel", "delvist oversat fra {page}, version {rev}", "Oversat fra {page}, version {rev}"]),
+    ("he", ["ערך חדש", "תרגום חלקי של {page}, גרסה {rev}", "תרגום של {page}, גרסה {rev}"]),
+    ("el", ["νέο λήμμα", "μερική μετάφραση από {page}, έκδοση {rev}", "Μετάφραση από {page}, έκδοση {rev}"]),
+    ("bg", ["нова статия", "частичен превод от {page}, версия {rev}", "Превод от {page}, версия {rev}"]),
+    ("sk", ["nový článok", "čiastočne preložené z {page}, verzia {rev}", "Preložené z {page}, verzia {rev}"]),
+];
+/// The words for a wiki that is not in `WORDS`, with what the app learned about it. Stays in memory, once per wiki.
+fn learned(host: &str, language: &str) -> &'static Words {
+    static MADE: Mutex<BTreeMap<String, &'static Words>> = Mutex::new(BTreeMap::new());
+    let known = habits::of(host);
+    let code = crate::wdlang::code(language);
+    let key = format!("{host} {code} {}", known.map_or("", |k| k.learned()));
+    let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(w) = made.get(&key) {
+        return w;
+    }
+    let base = WORDS.iter().find(|w| w.code == code).unwrap_or(&OTHER);
+    // Names of chapters and templates are those of this wiki, not of the Wikipedia in the language.
+    let mut w = Words {
+        // What only one Wikipedia does goes by this code. Without spaces between words, it still matters elsewhere.
+        code: if ["ja", "zh"].contains(&base.code) {
+            base.code
+        } else {
+            ""
+        },
+        file: ENGLISH.file,
+        category: ENGLISH.category,
+        user: ENGLISH.user,
+        sort: ENGLISH.sort,
+        list: OTHER.list,
+        notes: "",
+        after: &[],
+        outline: &[],
+        ..*base
+    };
+    if let Some((_, [new, part, whole])) = SUMMARIES.iter().find(|s| s.0 == code) {
+        (w.new, w.part, w.whole) = (new, part, whole);
+    }
+    if let Some(k) = known {
+        (w.file, w.category, w.user, w.sort) = (k.file(), k.category(), k.user(), k.sort());
+        if k.signs().is_some() {
+            (w.thousands, w.decimal) = k.numbers();
+        }
+        if let Some(f) = k.footnotes() {
+            (w.list, w.notes) = (f.list, f.heading);
+            w.after = k.chapters();
+        }
+    }
+    let w: &'static Words = Box::leak(Box::new(w));
+    made.insert(key, w);
+    w
+}
+
 /// English names of languages, for the AI.
 const NAMES: [(&str, &str); 44] = [
     ("nl", "Dutch"),
@@ -408,6 +478,11 @@ const NAMES: [(&str, &str); 44] = [
 pub struct Target {
     /// Code of the wiki in links between languages, such as "en" or "no".
     pub code: String,
+    /// Name of the wiki on Wikidata, as in "enwiki" or "dewikivoyage".
+    site: String,
+    project: &'static str,
+    /// Its server.
+    pub host: String,
     /// Code of the language itself.
     pub language: String,
     /// The Dutch Wikipedia has {{Appendix}} and other habits of its own.
@@ -425,14 +500,18 @@ impl Target {
     /// `other` is None for the Dutch Wikipedia itself.
     fn new(host: &str, language: &str, other: Option<&WikiChoice>) -> Self {
         let dutch = other.is_none();
+        let own = customs::is_wikipedia(host) || dutch;
         let words = WORDS
             .iter()
-            .find(|w| w.code == language && (dutch || w.code != "nl"))
-            .unwrap_or(&OTHER);
+            .find(|w| own && w.code == language && (dutch || w.code != "nl"))
+            .unwrap_or_else(|| learned(host, language));
         // The templates of a Wiktionary can differ from those of the Wikipedia in that language.
         let known = host.ends_with(".wikipedia.org") && (dutch || language != "nl");
         Self {
             code: host.split('.').next().unwrap_or("").into(),
+            site: site(host),
+            host: host.into(),
+            project: project(host).map_or("Wikipedia", |p| p.1),
             language: language.into(),
             dutch,
             words,
@@ -490,9 +569,12 @@ impl Target {
             |x| x.1.into(),
         )
     }
-    /// Name of the wiki, as in "enwiki".
+    /// Name of the project, such as Wikivoyage.
+    pub fn project(&self) -> &'static str {
+        self.project
+    }
     pub fn site(&self) -> String {
-        format!("{}wiki", self.code.replace('-', "_"))
+        self.site.clone()
     }
     /// "Categorie:X" for a category without its namespace.
     pub fn category(&self, name: &str) -> String {
@@ -547,6 +629,33 @@ impl Target {
         self.dutch || letters(&self.language) == letters(language)
     }
 }
+/// Name of a wiki on Wikidata.
+fn site(host: &str) -> String {
+    let (code, project) = host.split_once('.').unwrap_or((host, ""));
+    let project = project.trim_end_matches(".org");
+    let project = if project == "wikipedia" {
+        "wiki"
+    } else {
+        project
+    };
+    format!("{}{project}", code.replace('-', "_"))
+}
+/// The projects with a wiki per language, of which a page can be translated into another language.
+const PROJECTS: [(&str, &str); 8] = [
+    ("wikipedia", "Wikipedia"),
+    ("wikivoyage", "Wikivoyage"),
+    ("wikibooks", "Wikibooks"),
+    ("wikinews", "Wikinews"),
+    ("wikiquote", "Wikiquote"),
+    ("wikisource", "Wikisource"),
+    ("wikiversity", "Wikiversity"),
+    ("wiktionary", "Wiktionary"),
+];
+/// The project of a wiki: its part of the address and its name. None if it has no versions in other languages.
+pub fn project(host: &str) -> Option<(&'static str, &'static str)> {
+    let name = host.strip_suffix(".org")?.split_once('.')?.1;
+    PROJECTS.iter().find(|p| p.0 == name).copied()
+}
 fn key(host: &str) -> String {
     format!("cites {host}")
 }
@@ -575,8 +684,12 @@ mod tests {
             "Übersetzt aus [[:en:X]], Version 5"
         );
         assert_eq!(
-            t("fi").part("en", "X", 5),
+            t("mt").part("en", "X", 5),
             "partly translated from [[:en:X]], revision 5; see its history for attribution"
+        );
+        assert_eq!(
+            t("fi").whole("en", "X", 5),
+            "Käännetty sivusta [[:en:X]], versio 5"
         );
         assert_eq!(
             t("fr").credit("en", "A=B", 5, "x"),
@@ -591,6 +704,10 @@ mod tests {
             (t("ja").name(), t("xx").name()),
             ("Japanese".into(), "the language with code xx".into())
         );
+        assert_eq!(t("de").site(), "dewiki");
+        assert_eq!(site("zh-min-nan.wikivoyage.org"), "zh_min_nanwikivoyage");
+        assert_eq!(project("de.wikivoyage.org").unwrap().1, "Wikivoyage");
+        assert!(project("commons.wikimedia.org").is_none());
         assert!(t("de").sorts_like("en") && !t("ja").sorts_like("en") && t("ru").sorts_like("uk"));
         assert!(t("nl").sorts_like("ru"));
     }
@@ -602,5 +719,12 @@ mod tests {
         assert!(!t.dutch && t.style.is_empty() && t.words.category == "Category");
         let t = Target::new("en.wiktionary.org", "en", Some(&choice));
         assert!(t.style.is_empty());
+        // The credit templates are those of the Wikipedias.
+        let t = Target::new("fr.wikivoyage.org", "fr", Some(&choice));
+        assert!(t.credit("en", "X", 5, "x").is_empty());
+        assert_eq!(
+            t.part("en", "X", 5),
+            "partiellement traduit de [[:en:X]], version 5"
+        );
     }
 }

@@ -40,6 +40,9 @@ pub fn date_nl(d: NaiveDate) -> String {
 /// The citation template for a web page, and its parameters for address, title, publisher and date of visit.
 /// All of these templates take a date such as 2026-12-22.
 fn template(host: &str) -> Option<[&'static str; 5]> {
+    if let Some(h) = crate::habits::of(host) {
+        return h.web();
+    }
     if !host.ends_with(".wikipedia.org") && host.ends_with(".org") {
         return None;
     }
@@ -89,8 +92,9 @@ pub fn footnote(o: &Verdict, today: NaiveDate, host: &str) -> String {
         };
         return format!("<ref>[{url} {title}]{publisher}</ref>");
     };
-    let publisher = if publisher.is_empty() {
-        publisher
+    // Not every template has a parameter for the publisher.
+    let publisher = if publisher.is_empty() || p.is_empty() {
+        String::new()
     } else {
         format!(" |{p}={publisher}")
     };

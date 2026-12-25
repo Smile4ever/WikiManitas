@@ -1,6 +1,6 @@
 //! What Wikidata looks like in each language: codes, dates, numbers, footnotes, and which field of an infobox belongs to which property.
 //! What is not certain for a language is left out: then a date is shown as 1950-05-03 and a field is not recognised.
-use crate::{db::Settings, templatehelp};
+use crate::{db::Settings, habits, templatehelp};
 
 /// The code that Wikidata uses for the language of a wiki. Some wikis have an older or a made-up one.
 pub fn code(language: &str) -> &str {
@@ -23,7 +23,7 @@ pub fn of(settings: &Settings) -> &str {
     code(settings.wikilanguage())
 }
 /// Languages whose names a reader of this one understands. Only where MediaWiki does the same.
-fn related(language: &str) -> &'static [&'static str] {
+pub fn related(language: &str) -> &'static [&'static str] {
     match language {
         "zh" => &["zh-hans", "zh-hant", "zh-cn", "zh-tw"],
         "yue" => &["zh-hant", "zh"],
@@ -221,10 +221,15 @@ fn before_era(language: &str) -> Option<(&'static str, &'static str)> {
 /// A moment in words. `precision` is that of Wikidata: 11 is a day, 10 a month, 9 a year, 8 a decade and 7 a century.
 /// `None`: the app does not know how this language writes it. An empty text: too vague to show.
 pub fn time(language: &str, date: (i32, u32, u32), precision: i64, bc: bool) -> Option<String> {
-    if !reads_dates(language) {
-        return None;
-    }
     let (y, m, d) = date;
+    if !reads_dates(language) {
+        // Of a wiki that the app learned about, only a whole day is certain.
+        let known = habits::of_language(language).filter(|_| !bc)?;
+        return match precision {
+            11 => known.day(chrono::NaiveDate::from_ymd_opt(y, m, d)?),
+            _ => None,
+        };
+    }
     let (before, after) = if bc { before_era(language)? } else { ("", "") };
     let valid = |d| chrono::NaiveDate::from_ymd_opt(y, m, d).is_some();
     let text = match precision {
@@ -252,7 +257,7 @@ fn signs(language: &str) -> Option<(char, char, usize)> {
         "nl" | "de" | "it" | "id" => ('.', ',', 5),
         "fr" | "es" | "pt" | "pl" | "sv" | "ru" | "nb" | "nn" => ('\u{a0}', ',', 5),
         "en" | "ja" | "zh" | "ar" => (',', '.', 4),
-        _ => return None,
+        l => return habits::of_language(l)?.signs(),
     })
 }
 /// An amount of Wikidata, such as +12345.5, the way this language writes it.
@@ -337,7 +342,10 @@ fn cite(language: &str) -> Option<[&'static str; 4]> {
         "pl" => ["Cytuj", "url", "tytuł", "data dostępu"],
         "sv" => ["Webbref", "url", "titel", "hämtdatum"],
         "ar" => ["استشهاد ويب", "مسار", "عنوان", "تاريخ الوصول"],
-        _ => return None,
+        l => {
+            let [name, url, title, _, visit] = habits::of_language(l)?.web()?;
+            [name, url, title, visit]
+        }
     })
 }
 /// A footnote with a web address. Without a title that is the address. `visited` is a full date such as 2025-02-03, or empty.

@@ -118,7 +118,7 @@ The compiler refuses a command that keeps the lock in a variable over an `.await
 2. Add a line with that `short` in 13 languages to `PHRASES` in `rules/phrases.rs`. A test fails if you forget.
 3. Add a branch with the same `id` to `apply_fix`.
 4. Add a test in `rules/tests.rs`: a text that must change, and one that looks like it but must stay the same. The second one matters most.
-5. Does it depend on the language or the customs of a wiki? Say in `suits` in `customs.rs` where it applies. What is not certain for a wiki counts as a no.
+5. Does it depend on the language or the customs of a wiki? Say in `suits` in `customs.rs` where it applies. What is not certain for a wiki counts as a no. For wikis that are not in `customs.rs`, `habits.rs` counts it in fifty articles.
 6. Add the name to `i18n-core.txt` and to every file in `src/languages/`.
 
 ### Add a citation template of a wiki

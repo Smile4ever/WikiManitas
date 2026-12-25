@@ -183,6 +183,14 @@ pub struct Facts {
     pub redirect: bool,
 }
 
+/// The import of the history of a source into a page.
+pub struct Imported {
+    pub page_id: i64,
+    pub revision: i64,
+    /// Nobody but the importer changed the page since.
+    pub untouched: bool,
+}
+
 impl Wiki {
     pub fn new(api: &str, user: &str) -> Res<Self> {
         let contact = user.split('@').next().unwrap_or("").trim();

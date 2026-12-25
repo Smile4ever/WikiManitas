@@ -1,4 +1,5 @@
 //! Dates as each Wikipedia writes them in its articles: names of months, their order and capitals.
+use crate::habits;
 use chrono::{Datelike, NaiveDate};
 use regex::Regex;
 use std::collections::HashMap;
@@ -25,6 +26,7 @@ fn months(language: &str) -> Option<Vec<&'static str>> {
         .iter()
         .find(|m| m.0 == language)
         .map(|m| m.1.split(' ').collect())
+        .or_else(|| habits::of_language(language)?.months())
 }
 
 /// Whether an English month has the same name in this language, such as "september" in Swedish.
@@ -38,6 +40,9 @@ pub fn full(language: &str, d: NaiveDate) -> String {
     let (day, year) = (d.day(), d.year());
     if ["ja", "zh"].contains(&language) {
         return format!("{year}年{}月{day}日", d.month());
+    }
+    if let Some(text) = habits::of_language(language).and_then(|h| h.day(d)) {
+        return text;
     }
     let Some(names) = months(language) else {
         return d.to_string();
@@ -100,7 +105,9 @@ static WRITTEN: LazyLock<HashMap<&str, Regex>> = LazyLock::new(|| {
         .collect()
 });
 pub fn written(language: &str) -> Option<&'static Regex> {
-    WRITTEN.get(language)
+    WRITTEN
+        .get(language)
+        .or_else(|| habits::of_language(language)?.written())
 }
 /// 03 Mei 2009 becomes 3 mei 2009. `c` is a match of `written`.
 pub fn tidied(language: &str, c: &regex::Captures) -> Option<String> {

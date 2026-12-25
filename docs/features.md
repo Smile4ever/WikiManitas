@@ -146,7 +146,7 @@ Only here: revert everything a task did, risks per rule, *Insight*, AI instructi
 - *Assess and improve articles*: paragraphs without a footnote, outdated sentences, a short introduction, long paragraphs, maintenance templates, a missing image, infobox, category or Wikidata item, and articles that no other article links to; optionally the AI's view of neutrality, structure and readability. Read the article below its points, and mark one that needs no change as all right to go to the next one
 - *New article*: AI chat, your own writing and translated sections in one text. Invented footnotes are removed, and numbers that are in no source are reported
 - Ideas for a new article: what is still missing on a wish list, such as your own or one of Wikipedia's, or articles in another language without a Dutch version, with those in the most languages first, or the missing articles that most pages link to
-- Translating: links, categories, files and citation templates are converted without AI; you translate each section yourself or start from an AI draft, and tick it off after comparing it with the original
+- Translating, on Wikipedia and seven sister projects: links, categories, files and citation templates are converted without AI; you translate each section yourself or start from an AI draft, and tick it off after comparing it with the original
 - *Outdated sentences*: finds phrases like "currently" in your categories or a dump, and proposes an updated version. Each wiki has its own categories and signal words, with a starting list for fourteen languages
 
 ## Wikidata

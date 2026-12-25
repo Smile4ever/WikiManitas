@@ -104,12 +104,12 @@ Every new tab starts on your default wiki. You choose it in "Settings", under "G
 
 Only Wikimedia wikis are accepted. The tab gets a mark, and the top right corner shows which wiki you publish on. The wiki belongs to the task or page itself and does not change afterwards. If you paste an address from a different wiki, the app refuses it.
 
-Every part of the app works on every wiki, in the language of that wiki and with its templates. The app knows the customs of the big Wikipedias best: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On other wikis it leaves out what it is not sure of, such as a correction that may not be wanted there.
+Every part of the app works on every wiki, in the language of that wiki and with its templates. The app knows the customs of the big Wikipedias best: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On any other wiki the app learns the customs the first time you use it: it asks the wiki for its names, and counts in fifty of its articles how they write footnotes, dates and dashes. What the articles do not agree on is left out. What it learned is in "Settings", under "Publish", with a button to learn it again. The app looks again after half a year.
 
 Good to know:
 
 - **Approval for a bot counts per wiki.** Bot edits on another wiki are only saved once you tick "My bot is approved here" in "Settings", under "Publish".
-- **Summaries** that the app makes are in the language of the wiki: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On a wiki in another language they are in English. You can always change them. When you revert vandalism, the app uses the standard text of that wiki.
+- **Summaries** that the app makes are in the language of the wiki: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic, Indonesian, Ukrainian, Catalan, Czech, Finnish, Hungarian, Turkish, Korean, Persian, Vietnamese, Romanian, Norwegian, Danish, Hebrew, Greek, Bulgarian and Slovak. On a wiki in another language they are in English, or in a language that its readers understand, such as German on the Alemannic Wikipedia. You can always change them. When you revert vandalism, the app uses the standard text of that wiki.
 - **The risk score** for vandalism only exists for Wikipedias.
 
 ## Languages

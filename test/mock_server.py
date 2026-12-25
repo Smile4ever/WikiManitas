@@ -75,8 +75,8 @@ TALK = [700, "TestBot", ""]
 PAG.update(WORK); PAG[790] = ["Wikipedia:Wensen", "== Vervoer ==\n* [[Gent]]\n* [[Zweefbrug van X]] ([[:en:Example bridge]])\n* [[Oude tram]]"]; REV = {i: i * 100 + 9 for i in PAG}
 CATS["Categorie:Werk"] = ([11, 12, 13, 14, 15], [])
 # Other wikis, deliberately with the same titles, page numbers and revisions as above: only the address differs.
-OTHER = {"en.wikipedia.org": {11: ["Gent", "'''Ghent''' is teh city. [[File:teh.jpg|thumb|x]]\n\n[[Category:Old]]"]}, "fr.wikipedia.org": {11: ["Gent", "'''Gand''' est une ville."]}}
-SPACE = {"en.wikipedia.org": ("en", "Category", "File"), "fr.wikipedia.org": ("fr", "Catégorie", "Fichier")}
+OTHER = {"en.wikipedia.org": {11: ["Gent", "'''Ghent''' is teh city. [[File:teh.jpg|thumb|x]]\n\n[[Category:Old]]"]}, "fr.wikipedia.org": {11: ["Gent", "'''Gand''' est une ville."]}, "fi.wikipedia.org": {11: ["Gent", "Kaupunki."]}, "de.wikipedia.org": {11: ["Gent", "Stadt."]}}
+SPACE = {"en.wikipedia.org": ("en", "Category", "File"), "fr.wikipedia.org": ("fr", "Catégorie", "Fichier"), "fi.wikipedia.org": ("fi", "Luokka", "Tiedosto"), "de.wikipedia.org": ("de", "Kategorie", "Datei")}
 HIST = {7001: "Een\nTwee\nDrie", 7002: "Een\nTwee fout\nDrie", 7003: "Een\nTwee fout\nDrie\nVier"}
 AREV = {h: 1109 for h in OTHER}
 def other(host, p):
@@ -86,6 +86,24 @@ def other(host, p):
         if g("amlang") == "content": return {"error": {"code": "x", "info": "onbekende taal"}}
         r, u = g("amargs").split("|"); return {"query": {"allmessages": [{"name": "undo-summary", "content": f"Annulation de la modification {r} de {u}"}]}}
     if g("action") == "login" or g("meta") == "tokens" or g("list") in ("users", "recentchanges") or g("titles").startswith("User talk:") or g("action") == "parse": return q(p)
+    if g("action") == "templatedata" or g("prop") in ("revisions|langlinks|pageprops", "langlinks", "imageinfo"): return q(p)
+    if g("meta").startswith("siteinfo|allmessages"):  # the customs of a wiki that is not built in
+        names = lambda n, own, en: {str(n): {"id": n, "name": own, "canonical": en}}
+        month = "tammikuu helmikuu maaliskuu huhtikuu toukokuu kesäkuu heinäkuu elokuu syyskuu lokakuu marraskuu joulukuu".split(); asked = g("ammessages").split("|")
+        return {"query": {"general": {"lang": host.split(".")[0], "linktrail": "/^([a-zäö]+)(.*)$/sDu"}, "namespaces": {**names(2, "Käyttäjä", "User"), **names(6, "Tiedosto", "File"), **names(10, "Malline", "Template"), **names(14, "Luokka", "Category")}, "namespacealiases": [],
+                "magicwords": [{"name": "defaultsort", "aliases": ["AAKKOSTUS:", "DEFAULTSORT:"]}], "allmessages": [{"name": m, "content": month[i % 12] + ("n" if i > 11 else "")} for i, m in enumerate(asked)]}}
+    if g("action") == "expandtemplates": return {"expandtemplates": {"wikitext": "1\u00a0234|1\u00a0234\u00a0567,5"}}
+    if g("prop") == "redirects": return {"query": {"pages": [{"title": "Malline:Viitteet", "redirects": [{"title": "Malline:Reflist"}]}]}}
+    if g("generator") == "search": return {"query": {"pages": [{"revisions": [{"slots": {"main": {"content": "Alku.<ref>A</ref> 3. toukokuuta 2009.<ref>B</ref>\n\n== Lähteet ==\n{{Viitteet}}\n\n== Aiheesta muualla ==\n* X"}}}]}] * 50}}
+    # The German Wikipedia: a request, an administrator who imports, and a page that moves to the articles.
+    if g("titles") == "Wikipedia:Importwünsche": return {"query": {"pages": [{"pageid": 77, "title": g("titles"), "revisions": [{"revid": 1, "slots": {"main": {"content": "{{/Intro}}"}}}]}]}}
+    if g("list") == "logevents":
+        assert g("letitle") == "Benutzer:Hoofd/Example tram", p
+        return {"query": {"logevents": [{"user": "Admin", "params": {"count": 9, "interwiki_title": "en:Example tram"}}], "pages": [{"pageid": 88, "title": g("letitle"), "revisions": [{"revid": 8801, "user": "Admin"}]}]}}
+    if g("pageids") == "88": return {"curtimestamp": "2026-12-23T00:00:00Z", "query": {"pages": [{"pageid": 88, "revisions": [{"revid": 8801 + sum(e.get("pageid") == "88" for e in EDITS)}]}]}}
+    if g("action") == "move": assert g("token") == "C+\\" and g("assert") == "user"; EDITS.append({k: g(k) for k in ("from", "to", "reason")}); return {"move": {"from": g("from"), "to": g("to")}}
+    if g("action") == "edit" and g("title") == "Wikipedia:Importwünsche": assert g("assert") == "user" and g("nocreate"); EDITS.append({k: g(k) for k in ("title", "appendtext", "summary")}); return {"edit": {"result": "Success", "newrevid": 2}}
+    if g("action") == "edit" and g("pageid") == "88": EDITS.append({k: g(k) for k in ("pageid", "text", "summary", "baserevid")}); return {"edit": {"result": "Success", "newrevid": int(g("baserevid")) + 1}}
     if g("action") == "edit":
         assert g("token") == "C+\\" and g("assert") == "user"
         EDITS.append({"wiki": host, **{k: g(k) for k in ("pageid", "text", "summary", "bot", "undo") if k in p}})

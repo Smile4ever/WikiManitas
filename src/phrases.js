@@ -17,11 +17,29 @@ const PHRASES = {
   zh: { unlinked: '移除链接 {0}', solved: '消歧义: {0}', restored: '恢复{1}于{0}的版本', undid: '撤销{1}于{0}的编辑' },
   ar: { unlinked: 'إزالة وصلة {0}', solved: 'فك وصلات التوضيح: {0}', restored: 'استعادة نسخة {1} ({0})', undid: 'التراجع عن تعديل {1} ({0})' },
   id: { unlinked: 'menghapus pranala {0}', solved: 'disambiguasi: {0}', restored: 'mengembalikan versi {0} oleh {1}', undid: 'membatalkan suntingan {0} oleh {1}' },
+  uk: { unlinked: 'посилання {0} вилучено', solved: 'розв’язано неоднозначності: {0}', restored: 'відновлено версію {1} ({0})', undid: 'скасовано редагування {1} ({0})' },
+  ca: { unlinked: 'enllaç {0} eliminat', solved: 'desambiguació: {0}', restored: 'restaurada la versió del {0} de {1}', undid: 'desfeta l’edició del {0} de {1}' },
+  cs: { unlinked: 'odstraněn odkaz {0}', solved: 'rozcestníky vyřešeny: {0}', restored: 'obnovena verze od {1} ({0})', undid: 'zrušena editace od {1} ({0})' },
+  fi: { unlinked: 'poistettu linkki {0}', solved: 'täsmennetty linkkejä: {0}', restored: 'palautettu versio {0}, {1}', undid: 'kumottu muokkaus {0}, {1}' },
+  hu: { unlinked: 'hivatkozás törölve: {0}', solved: 'egyértelműsítés: {0}', restored: 'visszaállítva {1} változata ({0})', undid: 'visszavonva {1} szerkesztése ({0})' },
+  tr: { unlinked: '{0} bağlantısı kaldırıldı', solved: 'anlam ayrımı: {0}', restored: '{1} tarafından yapılan sürüme dönüldü ({0})', undid: '{1} tarafından yapılan değişiklik geri alındı ({0})' },
+  ko: { unlinked: '링크 제거: {0}', solved: '동음이의 링크 수정: {0}', restored: '{1}의 {0} 판으로 복구', undid: '{1}의 {0} 편집을 되돌림' },
+  fa: { unlinked: 'حذف پیوند {0}', solved: 'ابهام‌زدایی: {0}', restored: 'بازگردانی به نسخه {1} ({0})', undid: 'خنثی‌سازی ویرایش {1} ({0})' },
+  vi: { unlinked: 'bỏ liên kết {0}', solved: 'định hướng: {0}', restored: 'khôi phục phiên bản {0} của {1}', undid: 'hoàn tác sửa đổi {0} của {1}' },
+  ro: { unlinked: 'legătură eliminată: {0}', solved: 'dezambiguizare: {0}', restored: 'restaurată versiunea din {0} de {1}', undid: 'anulată modificarea din {0} de {1}' },
+  nb: { unlinked: 'fjernet lenken {0}', solved: 'pekerlenker rettet: {0}', restored: 'gjenopprettet versjonen fra {0} av {1}', undid: 'omgjorde redigeringen fra {0} av {1}' },
+  da: { unlinked: 'fjernede linket {0}', solved: 'flertydige links rettet: {0}', restored: 'gendannede versionen fra {0} af {1}', undid: 'fjernede redigeringen fra {0} af {1}' },
+  he: { unlinked: 'הסרת הקישור {0}', solved: 'פירושונים: {0}', restored: 'שחזור לגרסה של {1} ({0})', undid: 'ביטול העריכה של {1} ({0})' },
+  el: { unlinked: 'αφαίρεση συνδέσμου {0}', solved: 'αποσαφήνιση: {0}', restored: 'επαναφορά έκδοσης {0} από {1}', undid: 'αναίρεση επεξεργασίας {0} από {1}' },
+  bg: { unlinked: 'премахната препратка {0}', solved: 'пояснителни препратки: {0}', restored: 'възстановена версия на {1} ({0})', undid: 'отменена редакция на {1} ({0})' },
+  sk: { unlinked: 'odstránený odkaz {0}', solved: 'rozlišovacie odkazy vyriešené: {0}', restored: 'obnovená verzia od {1} ({0})', undid: 'zrušená úprava od {1} ({0})' },
 };
+/** Norwegian has more than one code. */
+const known = (language) => (['no', 'nn'].includes(language) ? 'nb' : language);
 /** A summary in this language; English where the app does not know the language. */
-export const phrase = (language, what, ...values) => (PHRASES[language] ?? PHRASES.en)[what].replace(/\{(\d)\}/g, (_, n) => values[n]);
+export const phrase = (language, what, ...values) => (PHRASES[known(language)] ?? PHRASES.en)[what].replace(/\{(\d)\}/g, (_, n) => values[n]);
 /** Date and time for such a summary. Wikipedia in Arabic uses the digits 0 to 9. */
-export const momentIn = (language, time) => new Date(time).toLocaleString(!PHRASES[language] ? 'en' : language === 'ar' ? 'ar-u-nu-latn' : language, { dateStyle: 'medium', timeStyle: 'short' });
+export const momentIn = (language, time) => new Date(time).toLocaleString(!PHRASES[known(language)] ? 'en' : language === 'ar' ? 'ar-u-nu-latn' : language, { dateStyle: 'medium', timeStyle: 'short' });
 
 // The namespace and the word for a small image at the side, as most articles have them. Every wiki also knows File and thumb.
 const IMAGE = {

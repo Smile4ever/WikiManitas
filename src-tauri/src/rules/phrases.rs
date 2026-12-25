@@ -1,6 +1,8 @@
 //! What the app itself writes in edit summaries, in the languages of the big Wikipedias.
 //! The rules describe their work in Dutch; the first column is that text, and {0} and {1} are the parts that change.
-//! A new description of a rule needs a line here. A language that is not here gets English.
+//! A new description of a rule needs a line here. Sixteen more languages are in `phrases_more.rs`; any other gets English.
+
+use super::phrases_more::MORE;
 
 const LANGUAGES: [&str; 13] = [
     "en", "de", "fr", "es", "it", "pt", "pl", "sv", "ru", "ja", "zh", "ar", "id",
@@ -98,10 +100,23 @@ const SPELLING: Phrase = (
     ],
 );
 
-fn in_language(p: &Phrase, language: &str) -> &'static str {
+/// The first of these languages that the app has summaries in: the language itself, or one that its readers understand.
+fn known(language: &str) -> &str {
+    let language = crate::wdlang::code(language);
+    std::iter::once(&language)
+        .chain(crate::wdlang::related(language))
+        .find(|l| **l == "nl" || LANGUAGES.contains(l) || MORE.iter().any(|m| m.0 == **l))
+        .copied()
+        .unwrap_or("en")
+}
+/// `n` is the place in `PHRASES`; the one behind the last is `SPELLING`.
+fn in_language(n: usize, language: &str) -> &'static str {
+    if let Some(m) = MORE.iter().find(|m| m.0 == language) {
+        return m.1[n];
+    }
     // English is the first column.
-    let n = LANGUAGES.iter().position(|l| *l == language).unwrap_or(0);
-    p.1[n]
+    let column = LANGUAGES.iter().position(|l| *l == language).unwrap_or(0);
+    PHRASES.get(n).unwrap_or(&SPELLING).1[column]
 }
 
 /// Puts the values in the places {0} and {1}. In one pass, so a value may contain such a mark itself.
@@ -152,6 +167,7 @@ fn times(a: &str) -> Option<(&str, &str)> {
 
 /// A description by the app in the language of the wiki. Your own descriptions stay as they are.
 pub fn translate(action: &str, language: &str) -> String {
+    let language = known(language);
     if language == "nl" {
         return action.into();
     }
@@ -159,11 +175,12 @@ pub fn translate(action: &str, language: &str) -> String {
         return format!("{} ({times}", translate(what, language));
     }
     if let Some(list) = action.strip_prefix(SPELLING.0) {
-        return format!("{}{list}", in_language(&SPELLING, language));
+        return format!("{}{list}", in_language(PHRASES.len(), language));
     }
     PHRASES
         .iter()
-        .find_map(|p| values(p.0, action).map(|v| fill(in_language(p, language), &v)))
+        .enumerate()
+        .find_map(|(n, p)| values(p.0, action).map(|v| fill(in_language(n, language), &v)))
         .unwrap_or_else(|| action.into())
 }
 
@@ -182,8 +199,10 @@ mod tests {
     /// A place that is missing or typed wrongly would lose a title in the summary.
     #[test]
     fn every_language_has_the_same_places() {
-        for (dutch, all) in PHRASES {
-            for (language, text) in LANGUAGES.iter().zip(all) {
+        assert_eq!(PHRASES.len() + 1, super::super::phrases_more::COUNT);
+        for (n, (dutch, _)) in PHRASES.iter().enumerate() {
+            for language in LANGUAGES.iter().copied().chain(MORE.iter().map(|m| m.0)) {
+                let text = in_language(n, language);
                 assert!(!text.is_empty(), "{language}: {dutch}");
                 for place in ["{0}", "{1}"] {
                     assert_eq!(
@@ -221,7 +240,13 @@ mod tests {
                 "удалено из списка обработанных страниц: 2",
             ),
             // A language without its own column, and a description by the user.
-            ("tr", "titel vet", "title in bold"),
+            ("mt", "titel vet", "title in bold"),
+            ("tr", "titel vet", "başlık kalın yapıldı"),
+            ("no", "categorie A verwijderd", "fjernet kategori A"),
+            ("uk", "spelling: a → b", "правопис: a → b"),
+            // Languages whose readers understand another one.
+            ("als", "categorie A verwijderd", "Kategorie A entfernt"),
+            ("li", "titel vet", "titel vet"),
             ("de", "Jan verwijderd", "Jan verwijderd"),
             ("de", "bestand {1}.jpg verwijderd", "Datei {1}.jpg entfernt"),
         ] {

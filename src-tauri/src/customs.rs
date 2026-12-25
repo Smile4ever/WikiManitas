@@ -1,8 +1,9 @@
 //! What differs between the language versions: names of magic words, and which corrections suit which wiki.
 //! The names come from the messages files of MediaWiki.
+use crate::habits;
 
 /// Every name of DEFAULTSORT on the wikis with the most articles, for use in a pattern that ignores case.
-pub const SORT_NAMES: &str = "DEFAULTSORT(?:KEY)?|DEFAULTCATEGORYSORT|STANDAARDSORTERING|SORTIERUNG|CLEF?DETRI|ORDENAR|CLAVEDEORDENPREDETERMINADO|ORDENDECATEGOR[IÍ]APREDETERMINAD[OA]|ORDENA[CÇ][AÃ]OPADR[AÃ]O|ORDEMPADR[AÃ]O|SORTUJ|DOMYŚLNIESORTUJ|STANDARDSORTERING|СОРТИРОВКА_ПО_УМОЛЧАНИЮ|КЛЮЧ_СОРТИРОВКИ|URUTANBAKU|UBUR|默认排序|默認排序|预设排序|預設排序|デフォルトソート";
+pub const SORT_NAMES: &str = "DEFAULTSORT(?:KEY)?|DEFAULTCATEGORYSORT|STANDAARDSORTERING|SORTIERUNG|CLEF?DETRI|ORDENAR|CLAVEDEORDENPREDETERMINADO|ORDENDECATEGOR[IÍ]APREDETERMINAD[OA]|ORDENA[CÇ][AÃ]OPADR[AÃ]O|ORDEMPADR[AÃ]O|SORTUJ|DOMYŚLNIESORTUJ|STANDARDSORTERING|СОРТИРОВКА_ПО_УМОЛЧАНИЮ|КЛЮЧ_СОРТИРОВКИ|СТАНДАРТНЕ_СОРТУВАННЯ|КЛЮЧ_СОРТУВАННЯ|ORDENA|CLAUDETRIADA|KLÍČŘAZENÍ|URUTANBAKU|UBUR|默认排序|默認排序|预设排序|預設排序|デフォルトソート|СОРТКАТ|ΠΡΟΚΑΘΟΡΙΣΜΕΝΗΤΑΞΙΝΟΜΗΣΗ|ΚΛΕΙΔΙΠΡΟΚΑΘΟΡΙΣΜΕΝΗΣΤΑΞΙΝΟΜΗΣΗΣ|ΠΡΟΚΑΘΟΡΙΣΜΕΝΗΤΑΞΙΝΟΜΗΣΗΚΑΤΗΓΟΡΙΑΣ|ΠΡΟΚΤΑΞ|ترتیب|ترتیب‌پیش‌فرض|ترتیب_پیش_فرض|AAKKOSTUS|OLETUSAAKKOSTUS|מיון רגיל|RENDEZÉS|KULCS|기본정렬|SORTERINGSNYKEL|SORTERINGSNØKKEL|SORTAREIMPLICITA|CHEIESORTAREIMPLICITA|CATEGORIESORTAREIMPLICITA|VARSAYILANSIRALA|VARSAYILANSIRALAMAANAHTARI|VARSAYILANKATEGORİSIRALA|XẾP_MẶC_ĐỊNH|XẾPMẶCĐỊNH";
 
 /// The language in the name of a wiki. Without a name it is the Dutch Wikipedia; the test wikis are in English.
 pub fn language(host: &str) -> &str {
@@ -18,9 +19,20 @@ pub fn is_wikipedia(host: &str) -> bool {
     host.is_empty() || host.ends_with(".wikipedia.org")
 }
 
+/// Whether the habits of the Wikipedia in this language are in this file. Those of other wikis are learned: see `habits`.
+pub fn is_known(host: &str) -> bool {
+    [
+        "nl", "en", "de", "fr", "es", "it", "pt", "pl", "sv", "ru", "ja", "zh", "ar", "id",
+    ]
+    .contains(&language(host))
+}
+
 /// Whether a correction fits the habits of a wiki. Unknown habits count as a no.
 pub fn suits(fix: &str, host: &str) -> bool {
     let l = language(host);
+    if let Some(yes) = habits::of(host).and_then(|h| h.suits(fix)) {
+        return yes;
+    }
     match fix {
         "wiki_address" => is_wikipedia(host),
         "dates" => crate::wikidate::written(l).is_some(),
@@ -66,6 +78,9 @@ pub struct Footnotes {
 }
 /// The Dutch list has no heading and always comes at the end. None if the habits are not known.
 pub fn footnotes(host: &str) -> Option<Footnotes> {
+    if let Some(h) = habits::of(host) {
+        return h.footnotes();
+    }
     if !is_wikipedia(host) {
         return None;
     }
@@ -137,6 +152,9 @@ pub fn footnotes(host: &str) -> Option<Footnotes> {
 }
 /// The name of DEFAULTSORT that articles of this wiki use.
 pub fn sort_name(host: &str) -> &'static str {
+    if let Some(h) = habits::of(host) {
+        return h.sort();
+    }
     match language(host) {
         "de" => "SORTIERUNG",
         "es" => "ORDENAR",
@@ -161,6 +179,9 @@ pub fn dates_can_be_vague(host: &str) -> bool {
 
 /// Whether the wiki makes this letter, right behind ]], part of the link. Only what is certain.
 pub fn in_trail(host: &str, c: char) -> bool {
+    if let Some(h) = habits::of(host) {
+        return h.in_trail(c);
+    }
     let more = match language(host) {
         "zh" | "zh-yue" | "yue" | "zh-classical" | "wuu" | "gan" => return false,
         "nl" => "äöüïëéèà",
@@ -276,18 +297,21 @@ fn space(title: &str) -> String {
     before.trim().replace('_', " ").to_lowercase()
 }
 pub fn is_category(title: &str) -> bool {
-    CATEGORIES.contains(&space(title).as_str())
+    let s = space(title);
+    CATEGORIES.contains(&s.as_str()) || habits::is_category(&s)
 }
 /// A file or a category, on any wiki.
 pub fn is_media(title: &str) -> bool {
     let s = space(title);
-    FILES.contains(&s.as_str()) || CATEGORIES.contains(&s.as_str())
+    FILES.contains(&s.as_str()) || habits::is_file(&s) || is_category(title)
 }
 pub fn is_user(title: &str) -> bool {
-    USERS.contains(&space(title).as_str())
+    let s = space(title);
+    USERS.contains(&s.as_str()) || habits::is_user(&s)
 }
 pub fn is_template(title: &str) -> bool {
-    TEMPLATES.contains(&space(title).as_str())
+    let s = space(title);
+    TEMPLATES.contains(&s.as_str()) || habits::is_template(&s)
 }
 /// Templates that mark a dead link.
 pub const DEAD_LINK: [&str; 17] = [

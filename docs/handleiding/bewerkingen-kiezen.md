@@ -97,7 +97,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 ² Zit niet in de knop "Opmaak opruimen" van [Eén pagina bewerken](een-pagina-bewerken.md), omdat niet elke wiki dit wil. Je kiest het per taak.
 ³ Alleen op wiki's waar dat de gewoonte is en waarvan de app de taal kent. Op de Franse Wikipedia bijvoorbeeld staat de voetnoot vóór de punt en krijgen jaartallen een koppelteken. De lijst toont alleen wat bij de wiki van de taak past.
 
-De correcties volgen de wiki: 03 mei 2009 wordt 3 mei 2009 in het Nederlands en 3 Mei 2009 in het Indonesisch, en de voetnotenlijst is `{{Appendix}}` op de Nederlandstalige Wikipedia en "References" met `{{Reflist}}` op de Engelstalige. De app kent de gewoonten van de Wikipedia's in het Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch en Indonesisch.
+De correcties volgen de wiki: 03 mei 2009 wordt 3 mei 2009 in het Nederlands en 3 Mei 2009 in het Indonesisch, en de voetnotenlijst is `{{Appendix}}` op de Nederlandstalige Wikipedia en "References" met `{{Reflist}}` op de Engelstalige. De app kent de gewoonten van de Wikipedia's in het Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch en Indonesisch. Op elke andere wiki leert de app de gewoontes als je die voor het eerst gebruikt: ze vraagt de wiki haar namen, en telt in vijftig artikelen hoe die voetnoten, datums en streepjes schrijven. Waar de artikelen het niet over eens zijn, laat ze weg.
 
 ## Dode links
 

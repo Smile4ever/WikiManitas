@@ -67,6 +67,28 @@ impl Wiki {
         })
     }
 
+    /// Fifty random articles with footnotes, to count the customs of the wiki in.
+    pub async fn sample(&self) -> Res<Vec<String>> {
+        let v = self
+            .query(&[
+                ("action", "query"),
+                ("generator", "search"),
+                ("gsrsearch", "insource:\"/ref\""),
+                ("gsrsort", "random"),
+                ("gsrnamespace", "0"),
+                ("gsrlimit", "50"),
+                ("prop", "revisions"),
+                ("rvprop", "content"),
+                ("rvslots", "main"),
+            ])
+            .await?;
+        let pages = v["query"]["pages"].as_array().into_iter().flatten();
+        Ok(pages
+            .filter_map(|p| p["revisions"][0]["slots"]["main"]["content"].as_str())
+            .map(String::from)
+            .collect())
+    }
+
     /// Per title as given: its namespace, whether it is missing and whether it is a redirect. Titles of other wikis are not in the answer.
     pub async fn facts(&self, titles: &[String]) -> Res<std::collections::HashMap<String, Facts>> {
         let mut out = std::collections::HashMap::new();

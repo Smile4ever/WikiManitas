@@ -1,6 +1,6 @@
 # Translating
 
-**What is it for?** Turning an article from one Wikipedia into an article for another, section by section, with the required attribution. You translate into the language of the wiki of the tab, from any other language.
+**What is it for?** Turning an article from one Wikipedia into an article for another, section by section, with the required attribution. You translate into the language of the wiki of the tab, from any other language. It works the same for Wikivoyage, Wikibooks, Wikinews, Wikiquote, Wikisource, Wikiversity and Wiktionary, from another language of the same project.
 
 ## Step by step
 
@@ -35,10 +35,21 @@ The attribution is added for you. It is required: the authors of the original mu
 | Dutch | `{{Bronvermelding anderstalige Wikipedia}}` in the article, and the summary. If you used an AI draft, the summary says so |
 | French, Portuguese | `{{Traduction/Référence}}` or `{{Tradução/ref}}` in the article, and the summary |
 | English | the summary, and `{{Translated page}}` on the talk page. The app shows that template after publishing; you put it there yourself |
-| German | the summary. This wiki wants the history of the source imported first: ask for it on `Wikipedia:Importwünsche` |
+| German | the summary. This wiki wants the history of the source imported first: see below |
 | Others | the summary, with a link to the source and its version |
 
 If you change the summary, leave the link to the source in it.
+
+## The history of the source on the German Wikipedia
+
+An administrator puts the history of the source on a page under your user page. Your translation goes on top of it, and that page becomes the article.
+
+1. Click "Ask for the import" at the top of the translation. The app places the request on `Wikipedia:Importwünsche` with your account, in the form that page asks for.
+2. Translate in the app. An administrator does the import; the app cannot do that for you.
+3. Click "Check whether it is there". Once it is, the app publishes your sandbox on that page.
+4. Publish as an article. The app moves the page, so the article has the whole history. Your account needs the right to move pages.
+
+If you already published the article without the history, the same button asks for an import afterwards. For sections that you put into an article of your own, ask for the import yourself.
 
 ## Tips
 

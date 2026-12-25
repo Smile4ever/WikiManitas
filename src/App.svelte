@@ -51,6 +51,14 @@
   // Every failed save can be the stop switch.
   $effect(() => { shared.text; shared.failed.length; look(); });
   async function clear() { try { await invoke('stopswitch_reset'); say('Saving works again.'); } catch (e) { say(e, true); } await look(); }
+  // The app learns the customs of a wiki that is not built in, once. If that fails it tries again next time.
+  const learned = new Set();
+  $effect(() => {
+    const wiki = tab?.wiki ?? '';
+    if (!tabs.ready || !shared.inst?.welcomed || learned.has(wiki)) return;
+    learned.add(wiki);
+    invoke('habits', { wiki, again: false }).catch(() => learned.delete(wiki));
+  });
   let help = $state(false);
   // What is open under the header: 'account' or 'mode'.
   let panel = $state('');

@@ -69,6 +69,18 @@ impl Style {
             forms: vec![web, news, book, journal],
         }
     }
+    /// The template for a web page, and its names for address, title, publisher and date of visit. The publisher may be empty.
+    pub fn web(&self) -> Option<[String; 5]> {
+        let f = self.form(Kind::Web)?;
+        let name = |x: &str| f.name(x).map(String::from);
+        Some([
+            f.template.clone(),
+            name("url")?,
+            name("title")?,
+            name("publisher").unwrap_or_default(),
+            name("access-date")?,
+        ])
+    }
     pub fn is_empty(&self) -> bool {
         self.forms.iter().all(|f| f.template.is_empty())
     }

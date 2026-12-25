@@ -1,6 +1,6 @@
 # Een artikel vertalen
 
-**Waarvoor?** Een artikel van de ene Wikipedia omzetten naar een artikel voor een andere, sectie per sectie, met de verplichte bronvermelding. Je vertaalt naar de taal van de wiki van het tabblad, uit elke andere taal.
+**Waarvoor?** Een artikel van de ene Wikipedia omzetten naar een artikel voor een andere, sectie per sectie, met de verplichte bronvermelding. Je vertaalt naar de taal van de wiki van het tabblad, uit elke andere taal. Het werkt net zo voor Wikivoyage, Wikibooks, Wikinews, Wikiquote, Wikisource, Wikiversity en WikiWoordenboek, uit een andere taal van hetzelfde project.
 
 ## Stap voor stap
 
@@ -35,10 +35,21 @@ De bronvermelding komt er vanzelf bij. Dat is verplicht: de schrijvers van het o
 | Nederlands | `{{Bronvermelding anderstalige Wikipedia}}` in het artikel, en de samenvatting. Gebruikte je een AI-ontwerp, dan staat dat in de samenvatting |
 | Frans, Portugees | `{{Traduction/Référence}}` of `{{Tradução/ref}}` in het artikel, en de samenvatting |
 | Engels | de samenvatting, en `{{Translated page}}` op de overlegpagina. De app toont dat sjabloon na het publiceren; je zet het er zelf op |
-| Duits | de samenvatting. Deze wiki wil dat eerst de geschiedenis van de bron geïmporteerd wordt: vraag dat op `Wikipedia:Importwünsche` |
+| Duits | de samenvatting. Deze wiki wil dat eerst de geschiedenis van de bron geïmporteerd wordt: zie hieronder |
 | Andere | de samenvatting, met een link naar de bron en de versie |
 
 Wijzig je de samenvatting, laat dan de link naar de bron staan.
+
+## De geschiedenis van de bron op de Duitstalige Wikipedia
+
+Een beheerder zet de geschiedenis van de bron op een pagina onder je gebruikerspagina. Je vertaling komt daar bovenop, en die pagina wordt het artikel.
+
+1. Klik boven de vertaling op "De import aanvragen". De app zet het verzoek met jouw account op `Wikipedia:Importwünsche`, in de vorm die daar gevraagd wordt.
+2. Vertaal in de app. Een beheerder doet de import; dat kan de app niet voor je doen.
+3. Klik op "Kijken of ze er is". Zodra dat zo is, publiceert de app je kladblok op die pagina.
+4. Publiceer als artikel. De app verplaatst de pagina, zodat het artikel de hele geschiedenis heeft. Je account moet pagina's mogen verplaatsen.
+
+Heb je het artikel al zonder die geschiedenis gepubliceerd, dan vraagt dezelfde knop een import achteraf aan. Voor secties die je in een eigen artikel zet, vraag je de import zelf aan.
 
 ## Tips
 
