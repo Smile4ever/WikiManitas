@@ -36,6 +36,7 @@ pub struct Version {
 
 pub struct Sourcearticle {
     pub page: Page,
+    /// Title of the counterpart on the wiki that asks.
     pub dutch: String,
     pub wikidata: String,
 }
@@ -123,6 +124,8 @@ pub struct Wiki {
     bearer: Option<String>,
     /// What saving does to the watchlist.
     watch: String,
+    /// The wiki that asks about articles here, as links between languages call it. See `asked_by`.
+    asker: String,
 }
 
 #[derive(Debug, PartialEq)]
@@ -208,6 +211,7 @@ impl Wiki {
             api: api.into(),
             bearer: None,
             watch: "preferences".into(),
+            asker: "nl".into(),
         })
     }
     /// The same, for an account that logged in through the browser. `login` is not needed then.
@@ -216,6 +220,12 @@ impl Wiki {
             bearer: Some(token),
             ..Self::new(api, user)?
         })
+    }
+    /// For which wiki `sourcearticle`, `in_dutch` and `without_dutch` look up the counterpart: `Settings::prefix` of that wiki.
+    /// Without this it is the Dutch Wikipedia.
+    pub fn asked_by(mut self, prefix: &str) -> Self {
+        self.asker = prefix.into();
+        self
     }
     pub fn watching(mut self, how: &str) -> Self {
         if ["nochange", "watch", "unwatch"].contains(&how) {

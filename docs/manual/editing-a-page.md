@@ -115,7 +115,7 @@ For an infobox, choose "Only the file name". "View on Commons" opens the full de
 
 ## Wikidata in the editor
 
-The "Wikidata" button shows what is known about the subject, with date and source. Click a value to insert it, or "With footnote" to include the source. On your default wiki you can also compare with the infobox and add statements. See [Wikidata](wikidata.md#comparing-with-the-infobox).
+The "Wikidata" button shows what is known about the subject, with date and source. Click a value to insert it, or "With footnote" to include the source. You can also compare with the infobox and add statements. See [Wikidata](wikidata.md#comparing-with-the-infobox).
 
 ## Asking the AI
 

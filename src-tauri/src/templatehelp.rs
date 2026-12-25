@@ -349,6 +349,14 @@ pub async fn template_info(state: State<'_, AppState>, wiki: String, name: Strin
 }
 /// Documentation of a template, or else what its code reveals.
 pub async fn fetch(settings: &crate::db::Settings, name: &str) -> Res<Info> {
+    let mut info = documentation(settings, name).await?;
+    let language = crate::wdlang::of(settings);
+    for f in &mut info.fields {
+        f.wikidata = crate::wdlang::properties(&f.name, language);
+    }
+    Ok(info)
+}
+async fn documentation(settings: &crate::db::Settings, name: &str) -> Res<Info> {
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let name = templates::name_from(name);
     let title = format!("Template:{name}");

@@ -244,11 +244,24 @@ impl Settings {
     pub fn site(&self) -> String {
         let h = self.real_host();
         let (a, rest) = h.split_once('.').unwrap_or(("nl", ""));
-        let a = a.replace('-', "_");
+        // Some Wikipedias have another address than when they started, but kept their old name here.
+        let a = match a {
+            "be-tarask" if rest == "wikipedia.org" => "be-x-old",
+            "yue" => "zh-yue",
+            "nan" => "zh-min-nan",
+            "lzh" => "zh-classical",
+            a => a,
+        }
+        .replace('-', "_");
         match rest.trim_end_matches(".org") {
             "wikipedia" | "wikimedia" => format!("{a}wiki"),
             r => format!("{a}{r}"),
         }
+    }
+    /// How links between languages call this wiki, such as nl, simple or zh-yue.
+    pub fn prefix(&self) -> String {
+        let h = self.real_host();
+        h.split('.').next().unwrap_or("nl").into()
     }
     /// Language of data that ends up in the wikitext.
     pub fn wikilanguage(&self) -> &str {

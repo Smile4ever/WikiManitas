@@ -1201,7 +1201,8 @@ pub async fn translate_new(
     let _busy = state.start()?;
     let (language, title) = source_out(&input, &language)?;
     let settings = state.db().settings()?;
-    let wiki = Wiki::new(&source_url(&settings, &language), &settings.user)?;
+    let wiki =
+        Wiki::new(&source_url(&settings, &language), &settings.user)?.asked_by(&settings.prefix());
     report(&app, format!("Fetching {title}"), 0, 0);
     let b = wiki.sourcearticle(&title).await?;
     if crate::scan::is_redirect(&b.page.text) {

@@ -4,9 +4,11 @@
   import { invoke } from '@tauri-apps/api/core';
   import { call, shared, say } from './shared.svelte.js';
   import { language, tm } from './i18n.js';
+  import { tabWiki } from './tabs.svelte.js';
   import ItemPicker from './ItemPicker.svelte';
   // `begin` comes from the comparison: { p, article, q, sources }. `sources` are all web sources in the footnotes.
   let { id, begin = {}, sources = [], ready, close } = $props();
+  const wiki = tabWiki();
   let heading = $state(null);
   let e = $state(null);
   let item = $state(null);
@@ -18,7 +20,7 @@
   let clash = $state('');
   let priority = $state(false);
   const list = $derived([...(begin.sources ?? []), ...sources.filter((b) => !(begin.sources ?? []).some((x) => x.url === b.url))]);
-  async function load(p) { e = (await call('wd_property', { p, language })) ?? null; }
+  async function load(p) { e = (await call('wd_property', { wiki, p, language })) ?? null; }
   $effect(() => { if (begin.p) load(begin.p); });
   // The item of the link in the infobox is already known; show it as a proposal.
   $effect(() => { if (begin.q) untrack(() => { item = { id: begin.q, label: begin.article, description: begin.q }; }); });
@@ -27,7 +29,7 @@
     const source = choice === '+' ? own : list.find((b) => b.url === choice) ?? { url: '', title: '' };
     busy = true; clash = '';
     try {
-      const m = await invoke('wd_add', { id, p: e.p, value: e.datatype === 'wikibase-item' ? (item?.id ?? '') : value, when, sourceUrl: source.url, sourceTitle: source.title, also, priority: also && priority });
+      const m = await invoke('wd_add', { wiki, id, p: e.p, value: e.datatype === 'wikibase-item' ? (item?.id ?? '') : value, when, sourceUrl: source.url, sourceTitle: source.title, also, priority: also && priority });
       say(m); ready();
     } catch (x) { if (String(x).startsWith('There is already another value')) clash = String(x); else say(x, true); }
     busy = false;

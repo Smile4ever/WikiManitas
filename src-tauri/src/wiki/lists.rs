@@ -316,7 +316,7 @@ impl Wiki {
         Ok(out)
     }
 
-    /// Articles about a subject that have no Dutch counterpart, out of the first `max` that the search finds.
+    /// Articles about a subject that have no counterpart on the wiki that asks, out of the first `max` that the search finds.
     pub async fn without_dutch(&self, subject: &str, max: usize) -> Res<Vec<crate::ideas::Idea>> {
         let mut out: Vec<crate::ideas::Idea> = vec![];
         let mut further: Vec<(String, String)> = vec![];
@@ -328,7 +328,7 @@ impl Wiki {
                 ("gsrnamespace", "0"),
                 ("gsrlimit", "50"),
                 ("prop", "langlinks|langlinkscount|description|pageprops"),
-                ("lllang", "nl"),
+                ("lllang", &self.asker),
                 ("lllimit", "500"),
                 ("ppprop", "disambiguation"),
             ];
@@ -591,7 +591,7 @@ impl Wiki {
         Ok(out)
     }
 
-    /// Dutch title per title, also through redirects. Titles without a Dutch page are missing.
+    /// Title on the wiki that asks (see `asked_by`) per title, also through redirects. Titles without a page there are missing.
     pub async fn in_dutch(&self, titles: &[String]) -> Res<Vec<(String, String)>> {
         let mut out = vec![];
         for part in titles.chunks(50) {
@@ -605,7 +605,7 @@ impl Wiki {
                 let mut q = vec![
                     ("action", "query"),
                     ("prop", "langlinks"),
-                    ("lllang", "nl"),
+                    ("lllang", &self.asker),
                     ("lllimit", "500"),
                     ("redirects", "1"),
                     ("titles", together.as_str()),

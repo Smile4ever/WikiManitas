@@ -4,8 +4,9 @@
 use crate::{
     db::Settings,
     state::AppState,
+    wdlang,
     wdwrite::{check_source, date, edit, entity, equal, read, snak, without_source},
-    wikidata::{self, client, is_item, text},
+    wikidata::{self, client, is_item, named, text},
     Res,
 };
 use regex::Regex;
@@ -78,6 +79,8 @@ pub struct Link {
 #[derive(Serialize)]
 pub struct Whole {
     id: String,
+    /// Language of the wiki, as Wikidata calls it.
+    home: String,
     label: String,
     description: String,
     names: Vec<Names>,
@@ -254,15 +257,13 @@ fn names(e: &Value) -> Vec<Names> {
     });
     all.into_values().collect()
 }
-/// The name in this language, or else in English, or the one that holds for every language. Dutch is the language of the home wiki.
-pub fn best(e: &Value, kind: &str, language: &str) -> String {
-    [language, "mul", "en", "nl"]
-        .iter()
-        .map(|l| text(e, kind, l))
-        .find(|t| !t.is_empty())
-        .unwrap_or_default()
+/// The name in the language of the reader, or else the one for all languages, in English or in the language of the wiki.
+fn best(e: &Value, kind: &str, language: &str, home: &str) -> String {
+    Some(named(e, kind, language))
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| text(e, kind, home))
 }
-fn whole(e: &Value, labels: &Labels, language: &str) -> Whole {
+fn whole(e: &Value, labels: &Labels, language: &str, home: &str) -> Whole {
     let mut groups: Vec<Group> = e["claims"]
         .as_object()
         .into_iter()
@@ -293,8 +294,9 @@ fn whole(e: &Value, labels: &Labels, language: &str) -> Whole {
     let links = e["sitelinks"].as_object().into_iter().flatten();
     Whole {
         id: string(&e["id"]),
-        label: best(e, "labels", language),
-        description: best(e, "descriptions", language),
+        home: home.into(),
+        label: best(e, "labels", language, home),
+        description: best(e, "descriptions", language, home),
         names: names(e),
         groups,
         links: links
@@ -315,12 +317,18 @@ fn language_code(l: &str) -> bool {
 }
 
 #[tauri::command]
-pub async fn wd_whole(state: State<'_, AppState>, id: String, language: String) -> Res<Whole> {
+pub async fn wd_whole(
+    state: State<'_, AppState>,
+    wiki: String,
+    id: String,
+    language: String,
+) -> Res<Whole> {
     let id = id.trim().to_uppercase();
     if !is_item(&id) || !language_code(&language) {
         return Err("First choose an item.".into());
     }
-    let settings = state.db().settings()?;
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let (language, home) = (wdlang::code(&language), wdlang::of(&settings));
     let c = client(&settings)?;
     let v = c
         .query(&[
@@ -338,20 +346,25 @@ pub async fn wd_whole(state: State<'_, AppState>, id: String, language: String) 
         .filter(|e| e.get("missing").is_none() && e["id"].is_string())
         .ok_or_else(|| format!("Item {id} does not exist on Wikidata."))?;
     let mut labels = Labels::new();
+    let mut languages = wdlang::chain(language);
+    languages.push(home);
     for part in mentioned(&e["claims"]).chunks(50) {
         let v = c
             .query(&[
                 ("action", "wbgetentities"),
                 ("ids", &part.join("|")),
                 ("props", "labels"),
-                ("languages", &format!("{language}|en|mul|nl")),
+                ("languages", &languages.join("|")),
             ])
             .await?;
         for (k, e) in v["entities"].as_object().into_iter().flatten() {
-            labels.insert(k.clone(), (best(e, "labels", &language), String::new()));
+            labels.insert(
+                k.clone(),
+                (best(e, "labels", language, home), String::new()),
+            );
         }
     }
-    Ok(whole(e, &labels, &language))
+    Ok(whole(e, &labels, language, home))
 }
 
 // ---------------------------------------------------------------- changing
@@ -475,13 +488,7 @@ fn datavalue(i: &Input, datatype: &str) -> Res<Value> {
         {
             Err("This is not a web address.".into())
         }
-        "commonsMedia" => {
-            let name = s.split_once(':').filter(|x| {
-                ["bestand", "file", "image"].contains(&x.0.trim().to_lowercase().as_str())
-            });
-            let name = name.map_or(s, |x| x.1).trim().replace('_', " ");
-            of("string", json!(name))
-        }
+        "commonsMedia" => of("string", json!(wikidata::filename(s))),
         "url" | "string" | "external-id" => of("string", json!(s)),
         _ => Err("The app cannot add this kind of value. Do it on Wikidata itself.".into()),
     }
@@ -565,9 +572,12 @@ async fn properties(
         return Err("First choose a property.".into());
     }
     let ids: Vec<String> = ids.into_iter().collect();
-    let e = wikidata::entities(&client(settings)?, &ids, "labels|datatype", "", "nl").await?;
+    let language = wdlang::of(settings);
+    let e = wikidata::entities(&client(settings)?, &ids, "labels|datatype", "", language).await?;
     let types = e.iter().map(|(p, e)| (p.clone(), string(&e["datatype"])));
-    let names = e.iter().map(|(p, e)| (p.clone(), best(e, "labels", "nl")));
+    let names = e
+        .iter()
+        .map(|(p, e)| (p.clone(), named(e, "labels", language)));
     Ok((types.collect(), names.collect()))
 }
 fn check(c: &Change, claims: &Value, types: &HashMap<String, String>, new: &Value) -> Res<()> {
@@ -598,8 +608,13 @@ const TEST: &str = "Test mode: {id} was not changed.";
 
 /// Adds a statement, or changes one.
 #[tauri::command]
-pub async fn wd_claim(state: State<'_, AppState>, id: String, change: Change) -> Res<String> {
-    let settings = state.db().settings()?.as_main_account();
+pub async fn wd_claim(
+    state: State<'_, AppState>,
+    wiki: String,
+    id: String,
+    change: Change,
+) -> Res<String> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
     if !is_item(&id) {
         return Err("First choose an item.".into());
     }
@@ -918,9 +933,17 @@ mod tests {
         now.aliases.clear();
         assert_eq!(difference(&n[1], &now)["aliases"]["nl"], json!([]));
         assert_eq!(
-            best(&json!({"labels": {"mul": {"value": "X"}}}), "labels", "nl"),
+            best(
+                &json!({"labels": {"mul": {"value": "X"}}}),
+                "labels",
+                "nl",
+                "nl"
+            ),
             "X"
         );
+        // The reader sees English, the wiki is Swedish.
+        let e = json!({"labels": {"sv": {"value": "Lund"}}});
+        assert_eq!(best(&e, "labels", "en", "sv"), "Lund");
         assert!(language_code("pt-br") && !language_code("NL") && !language_code("n"));
     }
 }

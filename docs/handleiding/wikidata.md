@@ -19,13 +19,15 @@
 - Een **label** is de naam in een taal. Een **beschrijving** is een korte toelichting, zoals "stad in Oost-Vlaanderen".
 - Een **verklaring** is een gegeven: een eigenschap (P569, geboortedatum) met een waarde.
 
-Schrijven op Wikidata kan alleen vanuit de standaardwiki. Het gebeurt altijd per stuk, na een klik.
+Dit werkt op elke wiki. De wiki van het tabblad bepaalt de taal: op de Franstalige Wikipedia vul je Franse labels en beschrijvingen in, en zie je datums en getallen op zijn Frans. Opslaan gebeurt altijd per stuk, na een klik.
+
+Woorden in een WikiWoordenboek hebben geen items op Wikidata. Die kun je dus niet koppelen.
 
 ## Een lijst artikelen nakijken
 
 1. Kies "Wikidata" op het startscherm. Plak titels, laat ze voorstellen of neem ze over van een taak. Hoogstens 500 per keer.
 2. Klik op "Nakijken op Wikidata".
-3. Je ziet welke artikelen geen item, Nederlands label of Nederlandse beschrijving hebben. Met "Tonen" kies je "Waar iets ontbreekt" of "Alle pagina's".
+3. Je ziet welke artikelen geen item hebben, of geen label of beschrijving in de taal van de wiki. Met "Tonen" kies je "Waar iets ontbreekt" of "Alle pagina's".
 4. Vul aan en klik op "Opslaan". Enter bewaart de regel en gaat naar de volgende.
 
 Wil je hulp bij de beschrijvingen, klik dan op de knop voor een AI-beschrijving. Lees elk voorstel na en bewaar het zelf. Een beschrijving is kort (hoogstens 250 tekens), begint meestal met een kleine letter en eindigt zonder punt.
@@ -34,7 +36,7 @@ Kijk je opnieuw na, dan blijft staan wat je typte en nog niet bewaarde.
 
 ## Koppelen of een nieuw item maken
 
-Staat er "Niet gekoppeld aan Wikidata.", klik dan op "Item zoeken". De app zoekt op naam in het Nederlands en Engels, en op dezelfde titel in vier andere Wikipedia's.
+Staat er "Niet gekoppeld aan Wikidata.", klik dan op "Item zoeken". De app zoekt op naam in de taal van de wiki en in het Engels, en op dezelfde titel in vier andere Wikipedia's.
 
 - **Staat het juiste item erbij**, klik dan op "Koppelen". Kijk eerst na of het echt over hetzelfde onderwerp gaat.
 - **Bestaat het nog niet**, zeg dan bij "Het nieuwe item is een" wat het is, zoals mens, gemeente of film. Vul een beschrijving in, klik op "Nieuw item maken" en bevestig met "Ja, bestaat nog niet".
@@ -50,12 +52,20 @@ Klik in de lijst op "Infobox vergelijken", of in de editor op "Wikidata" en dan 
 
 Een verschil betekent niet dat Wikidata gelijk heeft. Kijk de bron na.
 
+De app kent de gebruikelijke namen van velden in het Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Pools, Zweeds, Russisch, Japans, Chinees, Arabisch en Indonesisch. Ze herkent ook een veld dat precies zo heet als een eigenschap die het item heeft. Velden waarvan ze niet zeker is, laat ze weg. Op andere wiki's zie je dus minder velden, en op de Italiaanstalige Wikipedia wordt het sjabloon `Bio` niet vergeleken.
+
+"Kijk zelf na" betekent dat de app de waarde niet kan lezen, bijvoorbeeld een datum in een taal die ze niet kent, of een getal in een andere eenheid.
+
+Buiten de Nederlandstalige Wikipedia komt een getal in de infobox zonder teken voor duizendtallen en zonder voetnoot, omdat veel sjablonen ermee rekenen.
+
 ## Een verklaring toevoegen
 
 1. Klik op "Verklaring toevoegen".
 2. Kies een "Eigenschap", bijvoorbeeld inwonertal, en vul de waarde in.
 3. Kies een "Bron" uit de voetnoten van het artikel, of "Ander adres".
 4. Klik op "Toevoegen op Wikidata".
+
+Schrijf getallen zoals op je wiki: `265.086` op de Nederlandstalige Wikipedia, `265,086` op de Engelstalige. `265086` kan altijd.
 
 Een bron is verplicht, behalve bij afbeeldingen, "is een", de eigen website en identificatiecodes. Wikipedia en Wikidata zelf zijn geen bron.
 
@@ -93,7 +103,7 @@ Dit kan alleen op Wikidata zelf: decennia en eeuwen, datums van voor onze jaarte
 
 ## Waarden in een artikel zetten
 
-**Met de hand.** De knop "Wikidata" in de editor toont elke waarde met datum en bron. Klik op een waarde om ze in te voegen. "Met voetnoot" zet de bron mee in het artikel. "Overgenomen van Wikipedia" telt niet als bron.
+**Met de hand.** De knop "Wikidata" in de editor toont elke waarde met datum en bron. Klik op een waarde om ze in te voegen. "Met voetnoot" zet de bron mee in het artikel, met het bronsjabloon van de wiki. Kent de app dat sjabloon niet, dan schrijft ze het adres en de titel. "Overgenomen van Wikipedia" telt niet als bron.
 
 **In veel artikelen.** In een taak vult `%%wikidata:P569%%` als sjabloonwaarde het gegeven in. Zie [Codewoorden](bewerkingen-kiezen.md#codewoorden).
 
@@ -107,7 +117,7 @@ Een bewerking van een bestaand item draai je terug vanuit het [Logboek](logboek.
 
 ## Wat kan er misgaan?
 
-- **"Deze datum is onleesbaar."** Schrijf bijvoorbeeld 1950-05-03, 1950-05 of 1950. Een datum in woorden kan ook, zoals 3 mei 1950.
-- **"Dit getal is onleesbaar."** Schrijf bijvoorbeeld 265086 of 12,5. Kan het twee dingen betekenen, zoals 265,086, dan vraagt de app wat je bedoelt.
+- **"Deze datum is onleesbaar."** Schrijf bijvoorbeeld 1950-05-03, 1950-05 of 1950. Een datum in woorden kan ook, zoals 3 mei 1950, als de app de maanden in de taal van de wiki kent.
+- **"Dit getal is onleesbaar."** Schrijf bijvoorbeeld 265086 of 12,5. Kan het in de taal van de wiki twee dingen betekenen, dan vraagt de app wat je bedoelt.
 - **"Dit staat al op Wikidata".** Er is niets te doen.
 - **"De zoekvraag duurde te lang of mislukte."** Maak de voorwaarden strenger of verlaag het maximum.

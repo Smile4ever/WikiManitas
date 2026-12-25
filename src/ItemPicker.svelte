@@ -1,11 +1,13 @@
 <script>
   import { call } from './shared.svelte.js';
+  import { tabWiki } from './tabs.svelte.js';
   // Searches an item or property on Wikidata; `chosen` is empty or { id, label, description }.
   let { label, chosen = $bindable(), begin = '', kind = 'item', placeholder = '', language = null, different } = $props();
+  const wiki = tabWiki();
   let text = $state('');
   let list = $state(null);
   let timer;
-  async function find(t) { const r = t.trim() ? ((await call('wd_find', { wiki: '', text: t, kind, language })) ?? []) : null; if (t === text) list = r; }
+  async function find(t) { const r = t.trim() ? ((await call('wd_find', { wiki, text: t, kind, language })) ?? []) : null; if (t === text) list = r; }
   function ontype() { chosen = null; clearTimeout(timer); const t = text; timer = setTimeout(() => find(t), 300); }
   $effect(() => { if (begin && !chosen) { text = begin; find(begin); } });
   function choose(x) { chosen = x; list = null; text = ''; different?.(x); }

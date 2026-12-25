@@ -19,8 +19,8 @@
   async function fetch(id = '') { loading = true; found = null; item = (await call('wd_item', { wiki, title, id })) ?? null; loading = false; if (!item) { find = title; await locate(); } }
   async function locate() { found = find.trim() ? ((await call('wd_find', { wiki, text: find })) ?? []) : null; }
   let base = '';
-  async function compare() { part = 'compare'; loading = true; base = text; v = (await call('wd_compare', { title, id: item.id, text })) ?? null; loading = false; }
-  async function add(begin = {}) { if (!v) v = (await call('wd_compare', { title, id: item.id, text })) ?? null; updated = begin; }
+  async function compare() { part = 'compare'; loading = true; base = text; v = (await call('wd_compare', { wiki, title, id: item.id, text })) ?? null; loading = false; }
+  async function add(begin = {}) { if (!v) v = (await call('wd_compare', { wiki, title, id: item.id, text })) ?? null; updated = begin; }
   async function ready() { updated = null; v = null; await fetch(item.id); if (part === 'compare') await compare(); }
   onMount(async () => { await fetch(); if (comparing && item) await compare(); });
   const rows = $derived(item?.statements.filter((u) => !filter || `${u.name} ${u.p} ${u.values.map((w) => w.text).join(' ')}`.toLowerCase().includes(filter.toLowerCase())) ?? []);
@@ -29,7 +29,7 @@
   const diffs = $derived((v?.rows ?? []).filter((r) => all || r.outcome !== 'same').toSorted((a, b) => ORDER.indexOf(a.outcome) - ORDER.indexOf(b.outcome)));
   const same = $derived((v?.rows ?? []).filter((r) => r.outcome === 'same').length);
   /** The address in the footnote of a value from Wikidata. */
-  const urlOf = (w) => /\|\s*url=([^\s|}]+)/.exec(w.footnote ?? '')?.[1];
+  const urlOf = (w) => /(?:<ref>\[|=)(https?:[^\s|}\]]+)/.exec(w.footnote ?? '')?.[1];
   const now = (r) => (r.choice.length ? r.choice.map((k) => r.values[k]) : r.values);
   /** Puts one or more values from Wikidata in the infobox, with their footnote. */
   async function over(r, ws) {
@@ -37,7 +37,7 @@
     if (text !== base) return compare();
     loading = true;
     const plain = ['commonsMedia', 'url', 'string'].includes(r.datatype);
-    const w = ws.map((x) => (plain ? x.text : x.wiki)).join(', ') + (r.datatype === 'commonsMedia' ? '' : ws.map((x) => x.footnote).find(Boolean) ?? '');
+    const w = ws.map((x) => (plain ? x.text : x.wiki)).join(', ') + (r.footnote ? ws.map((x) => x.footnote).find(Boolean) ?? '' : '');
     const old = text.slice(v.begin, v.end);
     const n = await call('template_build', { old, name: v.template, values: [[r.param, w]], block: true });
     if (n === undefined || text !== base) { loading = false; return; }
@@ -58,11 +58,11 @@
   </form>
   {#if found}<ul>{#each found as g}<li><button class="link" onclick={() => fetch(g.id)}>{g.label || g.id}</button> <span class="muted">{g.description}</span></li>{:else}<li>Nothing found.</li>{/each}</ul>{/if}
   {#if item}
-    {#if !wiki}<div class="parts" role="group" aria-label="Part">
+    <div class="parts" role="group" aria-label="Part">
       <button aria-pressed={part === 'data'} onclick={() => (part = 'data')}>Data</button>
       <button aria-pressed={part === 'compare'} onclick={compare}>Compare with the infobox</button>
       <button aria-expanded={!!updated} onclick={() => (updated ? (updated = null) : add())}>Add statement</button>
-    </div>{/if}
+    </div>
     {#if updated}{#key updated}<Statement id={item.id} begin={updated} sources={v?.sources ?? []} {ready} close={() => (updated = null)} />{/key}{/if}
     {#if part === 'data'}
       <label class="filter">Filter<input bind:value={filter} /></label>
