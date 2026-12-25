@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { singular, singularEnglish } from './singular.js';
-// The ten most spoken languages (Ethnologue 2026), and Dutch, German, Italian, Japanese and Russian. The English text is the key.
-export const LANGUAGES = [['en', 'English'], ['nl', 'Nederlands'], ['de', 'Deutsch'], ['zh', '中文'], ['hi', 'हिन्दी'], ['es', 'Español'], ['ar', 'العربية'], ['fr', 'Français'], ['bn', 'বাংলা'], ['pt', 'Português'], ['id', 'Bahasa Indonesia'], ['ur', 'اردو'], ['ru', 'Русский'], ['ja', '日本語'], ['it', 'Italiano']];
-const LOCALES = { en: 'en-GB', nl: 'nl-BE', de: 'de-DE', zh: 'zh-CN', hi: 'hi-IN', es: 'es-ES', ar: 'ar', fr: 'fr-FR', bn: 'bn-BD', pt: 'pt-PT', id: 'id-ID', ur: 'ur-PK', ru: 'ru-RU', ja: 'ja-JP', it: 'it-IT' };
+// The ten most spoken languages (Ethnologue 2026), and those of the other large Wikipedias. The English text is the key.
+export const LANGUAGES = [['en', 'English'], ['nl', 'Nederlands'], ['de', 'Deutsch'], ['zh', '中文'], ['hi', 'हिन्दी'], ['es', 'Español'], ['ar', 'العربية'], ['fr', 'Français'], ['bn', 'বাংলা'], ['pt', 'Português'], ['id', 'Bahasa Indonesia'], ['ur', 'اردو'], ['ru', 'Русский'], ['ja', '日本語'], ['it', 'Italiano'], ['sv', 'Svenska'], ['pl', 'Polski'], ['uk', 'Українська'], ['vi', 'Tiếng Việt'], ['fa', 'فارسی']];
+const LOCALES = { en: 'en-GB', nl: 'nl-BE', de: 'de-DE', zh: 'zh-CN', hi: 'hi-IN', es: 'es-ES', ar: 'ar', fr: 'fr-FR', bn: 'bn-BD', pt: 'pt-PT', id: 'id-ID', ur: 'ur-PK', ru: 'ru-RU', ja: 'ja-JP', it: 'it-IT', sv: 'sv-SE', pl: 'pl-PL', uk: 'uk-UA', vi: 'vi-VN', fa: 'fa-IR' };
 // Only the chosen language is loaded.
 const FILES = import.meta.glob('./languages/*.json', { import: 'default' });
 export let language = 'en';
@@ -36,12 +36,14 @@ export async function chooseLanguage(k) {
 }
 export async function loadLanguage() {
   const w = (await invoke('settings').catch(() => null))?.language;
-  const system = (navigator.language || 'en').slice(0, 2).toLowerCase();
+  const own = (navigator.language || 'en').split('-')[0].toLowerCase();
+  // Egyptian Arabic has no texts of its own.
+  const system = own === 'arz' ? 'ar' : own;
   const known = (x) => LANGUAGES.some((y) => y[0] === x);
   language = known(w) ? w : known(system) ? system : 'en';
   LOCALE = LOCALES[language];
   document.documentElement.lang = language;
-  document.documentElement.dir = ['ar', 'ur'].includes(language) ? 'rtl' : 'ltr';
+  document.documentElement.dir = ['ar', 'ur', 'fa'].includes(language) ? 'rtl' : 'ltr';
   await invoke('uilanguage', { language }).catch(() => {});
   if (language === 'en') return;
   words = await FILES[`./languages/${language}.json`]();

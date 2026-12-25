@@ -10,6 +10,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 WikiManitas was made for the Dutch Wikipedia. Now every part works on every Wikimedia wiki, in its language and with its templates. The app knows the customs of 14 Wikipedias (English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian); any other wiki it learns.
 
 - The app learns the customs of a wiki it does not know: the names of namespaces, the list of footnotes and its heading, dates, numbers, dashes and the citation template. It counts in fifty articles, and leaves out what they do not agree on. You see the result in "Settings", under "Publish".
+- The app itself in five more languages: Swedish, Polish, Ukrainian, Vietnamese and Persian. That makes twenty. The texts were translated by AI; corrections by native speakers are welcome.
 - Edit summaries in 36 more languages, from Ukrainian and Catalan to Hindi, Thai, Georgian and Esperanto. A wiki in a language close to one of them gets that one.
 - For any other language, write the edit summaries yourself or let the AI translate them: "Settings", under "Publish". You can improve those of the app there too.
 - Report a problem: a button next to an error, and in "Settings" under "About WikiManitas", opens a report on GitHub with the message and the version filled in. You read it before you send it.

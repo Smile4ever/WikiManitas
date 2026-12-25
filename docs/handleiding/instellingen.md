@@ -16,7 +16,7 @@ Open ze met de knop rechtsboven, of zoek er een met Ctrl+P. Links kies je een gr
 | Instelling | Uitleg | Standaard |
 |---|---|---|
 | "Standaardwiki" | de wiki waarop elk nieuw tabblad begint | nl.wikipedia.org |
-| "Taal van de app" | vijftien talen, of "Taal van het systeem" | systeem |
+| "Taal van de app" | twintig talen, of "Taal van het systeem" | systeem |
 | "Losse letters als sneltoets (G keurt goed, A keurt af)" | zet dit uit als je per ongeluk toetsen raakt | aan |
 | "Kleuren in wikitekst" | kleur voor sjablonen, links en voetnoten | aan |
 | "De tabbladen onder elkaar aan de zijkant tonen" | | uit |

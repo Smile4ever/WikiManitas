@@ -118,7 +118,7 @@ The English text in the code is the key; while building, `i18n-plugin.js` collec
 - Text meant for the Dutch Wikipedia goes through `nl("…")` and is never translated; text for the AI goes through `asis("…")`.
 - `src/singular.js` turns "1 pagina's" into "1 pagina" in Dutch messages, and "1 pages" into "1 page" in English ones. Add a noun there when a new message counts something else.
 - To correct a translation, change only the text after the colon, and keep `{0}`, `{1}` and so on.
-- A new language: add its file in `src/languages/` and its code to `LANGUAGES` and `LOCALES` in `src/i18n.js`.
+- A new language: add its file in `src/languages/` and its code to `LANGUAGES` and `LOCALES` in `src/i18n.js`. Does it run from right to left? Add it to the list in `loadLanguage` too. Check that `language_name` in `src-tauri/src/assistant.rs` knows the code, so the AI answers in it.
 
 ## Logging in through the browser (OAuth)
 

@@ -59,21 +59,9 @@ pub(crate) fn language_name(code: &str) -> String {
 
 pub(crate) fn langrule(language: &str, other: Option<&db::WikiChoice>) -> String {
     let name = match language {
-        "en" => "English",
-        "zh" => "Chinese (simplified)",
-        "hi" => "Hindi",
-        "es" => "Spanish",
-        "ar" => "Arabic",
-        "fr" => "French",
-        "bn" => "Bengali",
-        "pt" => "Portuguese",
-        "id" => "Indonesian",
-        "ur" => "Urdu",
-        "de" => "German",
-        "ru" => "Russian",
-        "ja" => "Japanese",
-        "it" => "Italian",
-        _ => "Dutch",
+        "" => "Dutch".into(),
+        "zh" => "Chinese (simplified)".into(),
+        _ => language_name(language),
     };
     if let Some(a) = other {
         return format!("\n\nThis instruction is about {}, not about the Dutch Wikipedia. Follow the layout and customs of that wiki. The editor reads {name}: write answer, explanation, comment, doubts, why and fix in {name}. Write everything that can end up on the wiki, such as wikitext, new sentences, reason, summary and message, in {} (language code {}), the language of that wiki. This goes before anything above that asks for Dutch.", a.host, language_name(&a.language), a.language);
@@ -258,6 +246,8 @@ mod language_tests {
         assert_eq!(super::language_name("pl"), "Polish");
         assert_eq!(super::language_name("xx"), "the language with code xx");
         assert_eq!(super::langrule("nl", None), "");
+        assert_eq!(super::langrule("", None), "");
+        assert!(super::langrule("uk", None).contains("in Ukrainian"));
         assert!(
             super::langrule("ur", None).contains("in Urdu")
                 && super::langrule("ur", None).contains("stay Dutch")
