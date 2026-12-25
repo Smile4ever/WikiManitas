@@ -97,6 +97,8 @@ def other(host, p):
     if g("prop") == "revisions" and "content" in g("rvprop"):
         return {"query": {"pages": [{"pageid": 11, "title": t, "revisions": [{"revid": AREV[host], "slots": {"main": {"content": pag[11][1]}}}]} if t == "Gent" else {"title": t, "missing": True} for t in g("titles").split("|")]}}
     if g("pageids"): return {"curtimestamp": "2026-12-23T00:00:00Z", "query": {"pages": [{"pageid": 11, "title": "Gent", "revisions": [{"revid": AREV[host], "slots": {"main": {"content": pag[11][1]}}}]}]}}
+    if g("list") == "allpages": return {"query": {"allpages": []}}
+    if g("prop") in ("revisions", "info") and g("titles"): return {"query": {"pages": [{"title": t, **({"pageid": 11, "ns": 0, "revisions": [{"revid": AREV[host]}]} if t == "Gent" else {"missing": True})} for t in g("titles").split("|")]}}
     return {"error": {"code": "x", "info": "onbekende vraag aan " + host}}
 def rev(pid, r): return PAG[pid][1] if r % 100 >= 4 else "Oude tekst zonder de zin."
 def wd(p):

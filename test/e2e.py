@@ -712,6 +712,25 @@ def other_wikis():
     m = marker(); assert m == ["en", "en", "fr"], m
     time.sleep(.6); http("DELETE", a.u); time.sleep(1); a.start(); a.text("What do you want to do?"); a.wait("document.querySelectorAll('.tab .wiki').length===3", "tabbladen houden hun wiki"); a.close()
 
+def every_part():
+    """Every part opens on another wiki, and another default wiki leaves the open tabs where they are."""
+    a = App(begin=None, testmode=False, mainuser="Hoofd@x"); W = "Wiki for this tab"; body = lambda: a.js("return document.body.innerText")
+    there = lambda: a.js("return document.querySelector('.tab[data-active=true] .wiki')?.innerText.trim()??''")
+    a.fill(W, "+"); a.fill("Language code or address", "en"); a.click("Add"); a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en")
+    for n, part in enumerate(["Outdated sentences", "Assess and improve articles", "Wikidata", "Link maintenance", "New article"]):
+        if n: a.js("document.querySelector('.plus').click()"); time.sleep(.4); a.fill(W, "en.wikipedia.org")
+        a.pick(part); time.sleep(.8); a.shot(f"w{n}-en"); assert there() == "en" and not a.js("return document.querySelector('[role=status] .error, .status .error')?.innerText"), (part, there(), body()[:600])
+        assert "Dutch" not in body() and "Citeer" not in body(), (part, body())
+        if n == 0:
+            a.wait("[...document.querySelectorAll('textarea')].some(t=>t.value.includes('currently'))", "English signal words"); a.shot("w0-en-words")
+    a.fill("What is it about", "Testtram"); a.click("Write it myself"); a.wait("!!document.querySelector(\"[aria-label='Article text']\")", "article")
+    assert a.js("return document.querySelector(\"[aria-label='Article text']\").lang") == "en"
+    assert a.db("SELECT title,wiki FROM article") == [("Testtram", "en.wikipedia.org")], a.db("SELECT title,wiki FROM article")
+    # The English Wikipedia as the default one: its tabs lose their mark, the others keep the wiki they were on.
+    a.newtab("Bot edits"); a.click("Settings"); a.click("General"); a.fill("Default wiki", "en.wikipedia.org"); a.click("Save"); a.text("Settings saved.")
+    marks = a.js("return [...document.querySelectorAll('.tab .wiki')].map(b=>b.innerText.trim())"); print(marks); assert len(marks) == 1 and marks[0] != "en", marks
+    a.close()
+
 def backups():
     """A backup put back from Settings, a damaged database, and one from a newer version."""
     import sqlite3
@@ -934,7 +953,7 @@ def screens():
     a.tab("Dead links"); a.text("Approve and publish"); a.close()
 
 # The longest ones first: then nothing long is left at the end, when the other places are empty.
-TESTS = [automatic, parity, comfort, editor, updates, extensions, screens, backups, data, sentences_all, other_wikis, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, parity, comfort, editor, updates, extensions, screens, backups, data, sentences_all, other_wikis, every_part, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 
