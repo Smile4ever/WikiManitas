@@ -22,6 +22,9 @@ pub struct AppState {
     pub(crate) login: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
     /// Titles that still have to be filled in in IABot's window.
     pub(crate) iabot: Mutex<Vec<String>>,
+    /// The address of IABot for the tab that is about to open.
+    #[cfg_attr(mobile, allow(dead_code))]
+    pub(crate) iabot_to: Mutex<Option<url::Url>>,
     /// Query that still has to be filled in in Quarry's window: the SQL and the database.
     pub(crate) quarry: Mutex<Option<(String, String)>>,
     pub(crate) last: Mutex<Option<std::time::Instant>>,

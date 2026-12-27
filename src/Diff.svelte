@@ -2,6 +2,8 @@
   // With `undo` you can take back one change, with `go` jump to its line in the editor.
   let { rows, headings = ['Now', 'New'], undo = null, go = null } = $props();
   const several = (r) => !!undo && r.kind === '~' && r.changes.filter((c) => !c.same).length > 1;
+  /** A line that is there but has nothing in it: without a word and a colour nobody sees that it was added or removed. */
+  const empty = (r, side) => r.kind !== (side === 'old' ? '+' : '-') && !r[side].some((d) => d.t.trim());
   // Selecting text to copy it is no click on a change.
   const one = (r, n) => { if (!String(getSelection())) undo(r, n); };
 </script>
@@ -14,7 +16,7 @@
   {#each rows as r}
     {#if r.kind === '…'}<tr class="hole"><td colspan={undo ? 4 : 3}>Unchanged lines</td></tr>
     {:else if r.kind === '='}<tr class="same"><td class="nr">{r.nr}</td><td>{r.t}</td><td>{r.t}</td>{#if undo}<td class="do"></td>{/if}</tr>
-    {:else}<tr><td class="nr">{@render line(r)}</td><td class="old">{@render parts(r, r.old, 'del')}</td><td class="updated">{@render parts(r, r.updated, 'ins')}</td>{#if undo}<td class="do"><button title="Undo all changes in this line" aria-label="Undo the change in line {r.nr ?? r.at + 1}" onclick={() => undo(r)}>↶</button></td>{/if}</tr>{/if}
+    {:else}<tr><td class="nr">{@render line(r)}</td><td class="old" class:empty={empty(r, 'old')}>{#if empty(r, 'old')}<span>Empty line</span>{:else}{@render parts(r, r.old, 'del')}{/if}</td><td class="updated" class:empty={empty(r, 'updated')}>{#if empty(r, 'updated')}<span>Empty line</span>{:else}{@render parts(r, r.updated, 'ins')}{/if}</td>{#if undo}<td class="do"><button title="Undo all changes in this line" aria-label="Undo the change in line {r.nr ?? r.at + 1}" onclick={() => undo(r)}>↶</button></td>{/if}</tr>{/if}
   {/each}
 </tbody></table>
 
@@ -29,6 +31,9 @@
   .hole td { text-align: center; color: var(--muted); font: 12px system-ui, sans-serif; background: var(--calm); }
   del { background: var(--dropped); }
   ins { background: var(--at); }
+  .old.empty { background: var(--dropped); }
+  .updated.empty { background: var(--at); }
+  .empty span { font: italic 12px system-ui, sans-serif; user-select: none; }
   .do { width: 40px; padding: 2px 4px; text-align: center; }
   .do button { padding: 0 6px; font: 15px/1.35 system-ui, sans-serif; border-color: transparent; background: none; }
   .do button:is(:hover, :focus-visible) { border-color: var(--edge); background: var(--calm); }

@@ -50,6 +50,12 @@ pub const FIXES: &[Fix] = &[
         cosmetic: false,
     },
     Fix {
+        id: "mark_gap",
+        name: "Remove a space before a comma, full stop or other punctuation mark",
+        short: "whitespace",
+        cosmetic: false,
+    },
+    Fix {
         id: "duplicate_cat",
         name: "Remove duplicate categories",
         short: "removed duplicate category",
@@ -215,7 +221,7 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         id: "blanklines",
-        name: "Remove superfluous blank lines and trailing spaces",
+        name: "Remove superfluous blank lines, double spaces and spaces at the end of a line",
         short: "whitespace",
         cosmetic: true,
     },
@@ -257,6 +263,38 @@ static DUPLICATE: LazyLock<HashMap<&str, fancy_regex::Regex>> = LazyLock::new(||
         .collect()
 });
 
+/// The Dutch Wikipedia writes {{Appendix}} with a capital.
+fn appendix_capital(t: &str) -> String {
+    lazy!(SMALL, r"\{\{(\s*)appendix(\s*[|}])");
+    if language() != "nl" || !super::host().is_empty() && !super::host().contains("wikipedia") {
+        return t.into();
+    }
+    replace(t, &SMALL, false, |c| {
+        Some(format!("{{{{{}Appendix{}", &c[1], &c[2]))
+    })
+}
+
+/// Months without a capital, as the Dutch Wikipedia writes them: "24 Februari 2014", and "in Februari 2014" behind a word
+/// in lower case. Elsewhere the capital can be right, such as at the beginning of a sentence. Also in tables.
+fn small_months(t: &str) -> String {
+    lazy!(
+        MONTH,
+        r"(\b(?:[12]?\d|3[01]|\p{Ll}+,?) )(Januari|Februari|Maart|April|Mei|Juni|Juli|Augustus|September|Oktober|November|December)( \d{4}\b)"
+    );
+    lazy!(TABLE, r"(?m)^[ \t:]*(?:\{\||\|\}(?:[^}]|$))");
+    // The mask leaves tables alone, so it gets a text of the same length without their marks.
+    let open = TABLE.replace_all(t, |c: &Captures| c[0].replace(['{', '|', '}'], " "));
+    let m = scan::edit_mask(&open, true);
+    MONTH
+        .replace_all(t, |c: &Captures| {
+            if m[c.get(0).unwrap().start()] {
+                c[0].to_string()
+            } else {
+                format!("{}{}{}", &c[1], c[2].to_lowercase(), &c[3])
+            }
+        })
+        .into_owned()
+}
 /// The language of the wiki this thread works for.
 fn language() -> String {
     customs::language(&super::host()).into()
@@ -422,7 +460,11 @@ fn one_fix(id: &str, t: &str, title: &str) -> String {
             replace(t, &REFSP, false, |c| Some(format!("{}{}", &c[1], &c[2])))
         }
         "br" => replace(t, &BR, false, |_| Some("<br />".into())),
-        "links" => replace(t, &PIPE, false, simplify_link),
+        "mark_gap" => mark_gap(t),
+        "links" => {
+            let t = replace(t, &PIPE, false, simplify_link);
+            even_links(&t)
+        }
         "namespace" => replace(t, &NS, false, |c| {
             Some(if c[1].eq_ignore_ascii_case("category") {
                 cat_link("").trim_end_matches(']').into()
@@ -430,27 +472,126 @@ fn one_fix(id: &str, t: &str, title: &str) -> String {
                 format!("[[{}:", file_name())
             })
         }),
-        "template_spaces" => crate::templates::even_spaces(t),
+        "template_spaces" => appendix_capital(&crate::templates::even_spaces(t)),
         "headings" => replace(t, &HEADING, false, |c| {
             (c[1] == c[3]).then(|| format!("{} {} {}", &c[1], c[2].trim(), &c[1]))
         }),
         "blanklines" => {
-            let t = replace(t, &END, false, |_| Some(String::new()));
-            replace(&t, &WHITE, false, |_| Some("\n\n".into()))
+            let t = line_ends(t);
+            let t = double_spaces(&t);
+            let t = replace(&t, &WHITE, false, |_| Some("\n\n".into()));
+            let t = tidy::intro_line(&t);
+            tidy::end_gap(&t, &cat_re())
         }
         "duplicate_word" => duplicate_word(t),
         "duplicate_refs" => duplicate_refs(t),
         "sorting" => sorting(t),
         "dates" => {
             let l = language();
-            wikidate::written(&l).map_or(t.into(), |re| {
+            let t = wikidate::written(&l).map_or(t.into(), |re| {
                 replace(t, re, true, |c| wikidate::tidied(&l, c))
-            })
+            });
+            if ["", crate::db::DUTCH].contains(&super::host().as_str()) {
+                small_months(&t)
+            } else {
+                t
+            }
         }
         "citationdates" => citationdates(t, &language()),
         "duplicate_cat" => duplicate_cat(t),
         _ => t.into(),
     }
+}
+
+/// "word ," becomes "word,". French and its neighbours do put a space before ; : ? and !, and in "1 : 100" it is meant.
+fn mark_gap(t: &str) -> String {
+    lazy!(
+        MARK,
+        r"(?m)([\p{L}\p{N}\])}'’%°])[ \t]+([.,;:?!])([ \t]+[^ \t\n]?|<ref|$)"
+    );
+    let wide = [
+        "nl", "en", "simple", "de", "es", "it", "pt", "pl", "sv", "ru", "uk", "id", "vi", "tr",
+        "cs", "da", "no", "fi", "ca", "ro", "hu",
+    ]
+    .contains(&language().as_str());
+    let m = scan::edit_mask(t, true);
+    MARK.replace_all(t, |c: &Captures| {
+        let whole = c.get(0).unwrap();
+        let mark = c.get(2).unwrap();
+        let line = t[..whole.start()].rfind('\n').map_or(0, |i| i + 1);
+        let digit = |s: &str| s.chars().last().is_some_and(|c| c.is_ascii_digit());
+        // In "; term : meaning" the colon is markup, and a line with a space or a table is laid out on purpose.
+        let layout = t[line..].starts_with([';', ' ', '|', '!', '{']);
+        let sum = &c[2] == ":" && digit(&c[1]) && digit(&c[3]);
+        if m[mark.start()] || layout || sum || !wide && !matches!(&c[2], "." | ",") {
+            whole.as_str().to_string()
+        } else {
+            format!("{}{}{}", &c[1], &c[2], &c[3])
+        }
+    })
+    .into_owned()
+}
+/// "[[A | B]]" becomes "[[A|B]]", unless a space there is the only one between two words.
+fn even_links(t: &str) -> String {
+    let m = scan::edit_mask(t, false);
+    PIPE.replace_all(t, |c: &Captures| {
+        let g = c.get(0).unwrap();
+        let (target, label) = (c[1].trim(), &c[2]);
+        if m[g.start()] || target.is_empty() || label.trim().is_empty() {
+            return g.as_str().to_string();
+        }
+        let apart =
+            |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric() && c != ']' && c != '[');
+        let mut label = label;
+        if apart(t[..g.start()].chars().next_back()) {
+            label = label.trim_start();
+        }
+        if apart(t[g.end()..].chars().next()) {
+            label = label.trim_end();
+        }
+        format!("[[{target}|{label}]]")
+    })
+    .into_owned()
+}
+
+/// Without spaces at the end of a line. A parameter such as "| name = " may keep them: that is where the value goes.
+pub(crate) fn line_ends(t: &str) -> String {
+    let m = scan::edit_mask(t, false);
+    END.replace_all(t, |c: &Captures| {
+        let g = c.get(0).unwrap();
+        let line = t[..g.start()].rfind('\n').map_or(0, |i| i + 1);
+        if m[g.start()] || t[line..].trim_start().starts_with('|') {
+            g.as_str().to_string()
+        } else {
+            String::new()
+        }
+    })
+    .into_owned()
+}
+
+/// One space instead of several in the middle of a line. Templates and tables are often lined up with spaces, and a
+/// line that begins with a space is shown as it is.
+pub(crate) fn double_spaces(t: &str) -> String {
+    lazy!(SEVERAL, r"[^\s] {2,}[^\s]");
+    if !SEVERAL.is_match(t) {
+        return t.into();
+    }
+    let (m, code) = (scan::mask(t), scan::edit_mask(t, false));
+    let (mut out, mut pos) = (String::with_capacity(t.len()), 0);
+    for line in t.split_inclusive('\n') {
+        let whole = line.starts_with([' ', '|', '!', '{']);
+        let text = line.trim_end();
+        let mut before = ' ';
+        for (i, c) in line.char_indices() {
+            let extra = c == ' ' && before == ' ' && i > 0 && i < text.len();
+            if whole || !extra || m[pos + i] || code[pos + i] {
+                out.push(c);
+            }
+            before = c;
+        }
+        pos += line.len();
+    }
+    out
 }
 
 /// Repairs addresses such as `http//a.org` and `http://http://a.org`.

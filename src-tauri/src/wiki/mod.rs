@@ -1,4 +1,5 @@
 //! Small MediaWiki client: read, date sentences and save one approved edit.
+pub mod follow;
 pub mod history;
 pub mod lists;
 pub mod login;
@@ -77,6 +78,11 @@ fn continuation(v: &Value) -> Vec<(String, String)> {
                 .collect()
         })
         .unwrap_or_default()
+}
+/// The text of a parsed page with its categories below it, as on the page itself. The text comes first: its first tag gives the language.
+fn with_categories(parse: &Value) -> Option<String> {
+    let categories = parse["categorieshtml"].as_str().unwrap_or("");
+    Some(format!("{}{categories}", parse["text"].as_str()?))
 }
 
 /// Where the wiki serves its layout: that of the classic Vector skin, of the wiki itself, and of what is on this page.
@@ -178,6 +184,8 @@ pub fn unreachable(e: reqwest::Error) -> String {
 pub const NO_CONNECTION: &str = "No connection to Wikipedia. Check your internet connection.";
 
 pub struct Facts {
+    /// The title as the wiki writes it.
+    pub title: String,
     pub space: i64,
     pub missing: bool,
     pub redirect: bool,

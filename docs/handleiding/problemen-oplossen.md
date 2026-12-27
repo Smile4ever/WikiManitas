@@ -95,7 +95,7 @@ Een pagina met een waarschuwing wordt nooit automatisch opgeslagen.
 | Melding | Wat betekent het? |
 |---|---|
 | "Dood, zonder archiefversie: ..." | zoek zelf een andere bron |
-| "Stuurt door naar een start- of foutpagina; kijk na of de bron echt weg is: ..." | open de link en de archiefversie |
+| "Stuurt door naar een algemene pagina of foutpagina; kijk na of de bron echt weg is: ..." | open de link en de archiefversie |
 | "Het domein staat te koop. Zoek zelf een archiefversie van daarvoor: ..." | neem een versie van rond de bezochtdatum |
 | "Reageert niet, niet aangepast: ..." | misschien tijdelijk |
 | "Het Internet Archive reageerde niet. Probeer deze link later opnieuw: ..." | tijdelijk |
@@ -105,10 +105,11 @@ Een pagina met een waarschuwing wordt nooit automatisch opgeslagen.
 
 | Melding | Wat doe je? |
 |---|---|
-| "Claude Code is niet gevonden. Installeer het, of vul het pad in bij Instellingen." | zie [AI gebruiken](ai-gebruiken.md#een-route-kiezen) |
-| "Claude Code is niet aangemeld. Voer in een terminal 'claude auth login' uit." | doe dat, en klik op "Opnieuw controleren" |
+| "Claude Code is niet gevonden..." of "Codex is niet gevonden. Installeer het, of vul het pad in bij Instellingen." | zie [AI gebruiken](ai-gebruiken.md#een-route-kiezen) |
+| "Claude Code is niet aangemeld. Voer in een terminal 'claude auth login' uit.", of hetzelfde voor Codex met 'codex login' | doe dat, en klik op "Opnieuw controleren" |
 | "ANTHROPIC_API_KEY staat in je omgeving. Claude Code gebruikt dan die sleutel in plaats van je abonnement." | verwijder die omgevingsvariabele als je dat niet wilt |
 | "De limiet van Claude Code is bereikt. ..." | wacht, of laat de API overnemen |
+| "De limiet van Codex is bereikt. ..." | wacht, of kies een andere route |
 | "Vul eerst je Anthropic API-sleutel in bij Instellingen.", of hetzelfde voor OpenAI | vul hem in, of kies de andere route |
 | "Vul bij Instellingen de prijs per miljoen tokens in; zonder prijs kan de kostengrens niet werken." | vul beide prijzen in, of zet de grens op 0 |
 | "Je grens per ronde is bereikt (...)." | start een nieuwe ronde, of verhoog de grens |

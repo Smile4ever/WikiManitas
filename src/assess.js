@@ -1,3 +1,24 @@
+import { invoke } from '@tauri-apps/api/core';
+import { call, say, shared } from './shared.svelte.js';
+import { open, tabs } from './tabs.svelte.js';
+/** Runs a long command that gives something back. */
+export async function runLong(cmd, args) {
+  if (shared.busy) return;
+  shared.busy = true; shared.progress = null; say('');
+  try { return await invoke(cmd, args); } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
+}
+/** Opens an article from the list in the editor, with its points next to it. True if that worked. */
+export async function improve(row, wiki) {
+  const { title, points } = row;
+  const id = await call('single_open', { wiki, title, fresh: false, create: false });
+  if (!id) return false;
+  // What you ticked off in the editor stays ticked off.
+  const old = tabs.list.find((t) => t.kind === 'page' && t.s.id === id)?.s.points ?? [];
+  open('page', { id, points: ticked(points, old) }, title, wiki);
+  return true;
+}
+/** The points, with those that were done already in `old` ticked off. */
+export const ticked = (points, old) => points.map((p) => (old.some((o) => o.ready && o.kind === p.kind && o.text === p.text && o.quote === p.quote) ? { ...p, ready: true } : p));
 /** Marks an article in the list as all right without a change, and goes to the next one that still needs a look. */
 export function allRight(s, title) {
   const n = s.rows.findIndex((r) => r.title === title);

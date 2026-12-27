@@ -74,7 +74,7 @@ cd src-tauri && cargo fmt --check               # layout of the Rust code; witho
 cd src-tauri && cargo test --lib                # backend tests
 cd src-tauri && cargo clippy -- -D warnings     # Rust lints
 npm run i18n                                    # every text translated
-node --test test/diff.test.js test/texts.test.js   # comparing two lines, singular and plural
+node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with
 npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 ```
 
@@ -122,7 +122,13 @@ The English text in the code is the key; while building, `i18n-plugin.js` collec
 
 ## Logging in through the browser (OAuth)
 
-The app can log in with OAuth 2.0, but it has to be registered with Wikimedia once. Until then it only offers bot passwords. *Settings > Advanced > Register your own OAuth app* opens the form with the name, description, callback URL and "not confidential" filled in; the permissions you tick yourself. To register it:
+The app logs in with OAuth 2.0. WikiManitas is registered on Meta-Wiki: its key is `CLIENT_ID` in `src-tauri/src/oauth.rs`. That key is public, everybody can see it in the [list of applications](https://meta.wikimedia.org/wiki/Special:OAuthListConsumers).
+
+**The secret that came with it may never be in the code, in Git or in the app.** Anyone can read what is in an installed app, so WikiManitas is a public client that uses PKCE, and does not need the secret. Keep it outside this folder. `.gitignore` refuses the usual names, as a last resort.
+
+Until an OAuth administrator approves the registration, only its owner can log in this way. So a released version does not offer it: `APPROVED` in the same file is only true in a build for development. Make it `true` once the [registration](https://meta.wikimedia.org/wiki/Special:OAuthListConsumers) is approved. The permissions of a registration cannot change afterwards: for more, register a new version and replace the key.
+
+*Settings > Advanced > Register your own OAuth app* opens the form with the name, description, callback URL and "not confidential" filled in; the permissions you tick yourself. To register a version:
 
 1. Log in on Meta-Wiki with the account that will own the app, with a confirmed email address, and open <https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose>. Choose an **OAuth 2.0** client.
 2. Fill in:
@@ -131,10 +137,10 @@ The app can log in with OAuth 2.0, but it has to be registered with Wikimedia on
    - **Client is confidential:** off. Anyone can read a secret in an installed app, so the app uses PKCE instead.
    - **OAuth flow:** the one where users log in and give permission (*authorization code*), not client credentials. An older form asks for the grant types instead: choose *Authorization code* and *Refresh token*. Without refresh tokens, users have to log in again every few hours, so the app refuses.
    - **Applicable project:** all projects.
-   - **Permissions:** high-volume (bot) access, edit existing pages, edit protected pages, create/edit/move pages, rollback changes to pages, and view and edit your watchlist. These are the same as for a bot password. Administrators who want to delete or protect pages in the app also need those two permissions.
+   - **Permissions:** high-volume (bot) access, edit existing pages, edit protected pages, create/edit/move pages, patrol changes to pages, rollback changes to pages, view and edit your watchlist, and read your notifications. These are the same as for a bot password. Administrators who want to delete or protect pages in the app also need those two permissions.
 3. Copy the **client application key**. The secret is not needed.
-4. Try it: enter the key in *Settings*, under *Advanced*, and log in under *Accounts*. Before it is approved, only the owner can log in.
-5. Works? Put the key in `CLIENT_ID` in `src-tauri/src/oauth.rs`. It is not a secret. Release after an OAuth administrator has approved the app.
+4. Try it: enter the key in *Settings*, under *Advanced*, and log in under *Accounts*.
+5. Works? Put the key in `CLIENT_ID`.
 
 This flow has been tested against a simulated wiki, not yet against Wikimedia itself. On wikis outside Wikimedia it uses `rest.php` next to `api.php`, and needs a client ID from that wiki.
 
@@ -142,7 +148,7 @@ Each account keeps its client ID and refresh token in the keychain. Wikimedia re
 
 ## Code layout
 
-New here? Read [architecture.md](architecture.md) first: it follows one click through the code and has recipes for the most common changes. [extensions-plan.md](extensions-plan.md) is a plan for extensions; nothing of it is built yet.
+New here? Read [architecture.md](architecture.md) first: it follows one click through the code and has recipes for the most common changes. [extensions-plan.md](extensions-plan.md) explains the choices behind extensions, and what may come later.
 
 The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the text field for wikitext: an ordinary text field with a layer of colours under it, made by `highlight.js`. `phone.js` says whether the app runs on Android. The backend is in `src-tauri/src/`:
 
@@ -172,7 +178,10 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `dump.rs`, `dumpsearch.rs`, `bz2.rs` | searching a database dump, unpacking on all cores |
 | `problemlist.rs` | reading and ticking off problem lists |
 | `quarry.rs` | Quarry: reading results, making queries, and its window |
+| `followai.rs` | the AI that sorts changes on the watchlist and ticks pages that can go |
+| `quarryai.rs` | a query for Quarry, written by the AI from a description, and what the app checks in it |
 | `vandal.rs` | recent changes, risk score, AI view, reverting |
+| `follow.rs`, `wiki/follow.rs` | watchlist, notifications and patrolling |
 | `links.rs`, `iabot.rs` | dead links and archived versions; InternetArchiveBot's window |
 | `sources.rs`, `wikidate.rs` | citation templates and their parameters per wiki; dates in the language of a wiki |
 | `check.rs` | looks over a text in the editor: markup, and what its links lead to |
@@ -188,9 +197,9 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `signals.rs`, `checklist.rs` | what differs per language: signal words, abbreviations and summaries; template and heading names for assessing |
 | `wiki/` | the MediaWiki API: `login.rs`, `lists.rs`, `pages.rs` (reading), `save.rs`, `history.rs`, `services.rs` |
 | `assistant.rs` | picks the AI route and keeps count of the usage |
-| `claude_code.rs`, `ai.rs`, `openai.rs` | the three AI routes: Claude Code, the API of Anthropic and that of OpenAI. `ai.rs` also has what the two APIs share |
-| `archive.rs` | the AI's tool for archive links; Claude Code starts the app itself with `--archive-tool` to use it over MCP |
-| `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there |
+| `claude_code.rs`, `codex.rs`, `ai.rs`, `openai.rs`, `openrouter.rs`, `ollama.rs` | the AI routes: Claude Code, Codex, the API of Anthropic, those of OpenAI and OpenRouter (`openai.rs` does both; `openrouter.rs` connects through the browser), and Ollama. `claude_code.rs` also has what the two programs share, and `ai.rs` what the two APIs share |
+| `archive.rs` | the AI's tool for archive links; Claude Code and Codex start the app themselves with `--archive-tool` to use it over MCP |
+| `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there. Extensions for pages: `web.rs` serves their documents, `web.js` is what they get as `browser`, `shell.js` is the frame around a preview, `userscript.rs` makes such an extension from a user script, and `src/webext.svelte.js` does what they ask. `catalog.rs` has the list for the catalog and gets the rest from addons.mozilla.org |
 | `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |
 | `db.rs` | SQLite; raise `SCHEMA` when a table changes, and convert older databases there |
 | `update/` | looks for a newer version on GitHub; `install.rs` downloads it, checks the signature and installs it |

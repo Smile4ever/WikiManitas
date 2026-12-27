@@ -32,7 +32,7 @@ WikiManitas starts with four short steps. You can skip the account and AI, and t
 
 1. **Language.**
 2. **Log in to Wikipedia.** WikiManitas opens *Special:BotPasswords* for you; make a bot password there and enter it. If you have a bot, add that account too: then bot edits go out under the bot, and single pages, reverts and messages under your own name. The button at the top right shows who you are logged in as, and lets you switch.
-3. **AI, if you want it.** Either install [Claude Code](https://claude.com/claude-code) and log in there with `claude auth login`, or enter your own API key from Anthropic or OpenAI. Then choose a model.
+3. **AI, if you want it.** Either install [Claude Code](https://claude.com/claude-code) and log in there with `claude auth login` (paid Claude subscription), or install [Codex](https://developers.openai.com/codex/cli) and log in with `codex login` (ChatGPT Plus or higher), or connect to [OpenRouter](https://openrouter.ai) with your browser, or enter your own API key from Anthropic or OpenAI, or use a model on your own computer with [Ollama](https://ollama.com). OpenRouter is the easiest way to start: it has a free model. Then choose a model.
 4. **Test mode or publishing.** Test mode publishes nothing. Switch at any time with the button at the top right.
 
 After that it asks what you want to do; each part opens in a tab. Later, the start screen also lists the tasks and pages you can continue with.

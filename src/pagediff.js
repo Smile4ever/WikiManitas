@@ -50,6 +50,8 @@ export function lineOps(old, updated) {
   }
   return [...a.slice(0, s).map((t) => ['=', t]), ...ops, ...a.slice(ea).map((t) => ['=', t])];
 }
+/** The first line of a redirect, in any language: "#REDIRECT [[Coffee]]". */
+const redirects = (t) => /^\s*#\s?[\p{L}\p{M}_-]+\s*:?\s*\[\[[^\]]+\]\]/u.test(t ?? '');
 /** Compares lines; returns blocks of equal, changed, removed and new lines. */
 export function pagediff(old, updated) {
   const all = lineOps(old, updated);
@@ -60,6 +62,12 @@ export function pagediff(old, updated) {
     if (all[i][0] === '=') { rows.push({ kind: '=', nr: nr++, at: at_++, t: all[i++][1] }); continue; }
     const dropped = [], at = [];
     while (i < all.length && all[i][0] !== '=') { (all[i][0] === '-' ? dropped : at).push(all[i][1]); i++; }
+    // A redirect that became an article, or the other way around: next to each other at the top, and not next to a line
+    // somewhere in the article that happens to have the same link.
+    if (nr === 1 && at_ === 0 && dropped.length && at.length && redirects(dropped[0]) !== redirects(at[0])) {
+      const [was, now] = [dropped.shift(), at.shift()];
+      rows.push({ kind: '~', nr: nr++, at: at_++, old: [{ t: was, w: true, n: 0 }], updated: [{ t: now, w: true, n: 0 }], changes: [{ old: was, updated: now }] });
+    }
     for (const [was, now] of pairs(dropped, at)) {
       if (was !== undefined && now !== undefined) rows.push({ kind: '~', nr: nr++, at: at_++, ...diff(was, now) });
       else if (was !== undefined) rows.push({ kind: '-', nr: nr++, at: at_, old: [{ t: was, w: true }], updated: [] });

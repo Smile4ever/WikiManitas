@@ -43,7 +43,7 @@ export function linkAt(text, pos) {
   return !title || title.startsWith('/') ? null : { title, other: OTHER.test(title) };
 }
 
-/** The item in "Q1296" or in an address of Wikidata, or an empty string. */
+/** The item in "Q84" or in an address of Wikidata, or an empty string. */
 export const itemIn = (s) => /^(?:https?:\/\/(?:www\.|m\.)?(?:m\.)?wikidata\.org\/(?:wiki\/|w\/index\.php\?title=)(?:Special:EntityPage\/)?)?(Q[1-9]\d*)(?:$|[?#&])/i.exec(s.trim())?.[1].toUpperCase() ?? '';
 
 /** The link under the mouse, or at the cursor when the menu was opened with the keyboard. */

@@ -87,7 +87,7 @@
 
 <section>
   {#if !s.rows.length}<h2>Wikidata</h2><p class="muted intro">Choose articles. The app shows which ones are not linked to Wikidata yet, or have no label or description there, and you fill in what is missing.</p>{/if}
-  <div class="item"><ItemPicker label="Open an item" {language} placeholder="Name or number, for example Q1296" bind:chosen={item} different={(x) => { item = null; open('item', { id: x.id }, x.label || x.id); }} /></div>
+  <div class="item"><ItemPicker label="Open an item" {language} placeholder="Name or number, for example Q84" bind:chosen={item} different={(x) => { item = null; open('item', { id: x.id }, x.label || x.id); }} /></div>
   <div class="heading">
     <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
     <div>

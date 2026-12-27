@@ -3,14 +3,22 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { aiOn, shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
-  import { followLinks, previewPage } from './preview.js';
+  import { previewPage } from './preview.js';
+  import Preview from './Preview.svelte';
+  import LivePreview from './LivePreview.svelte';
+  import Thinking from './Thinking.svelte';
+  import { waiting } from './chats.svelte.js';
   import OpenUrl from './OpenUrl.svelte';
   import { open, alreadyOpen } from './tabs.svelte.js';
   import { pagediff } from './pagediff.js';
   import Toolbar from './Toolbar.svelte';
   import WikiText from './WikiText.svelte';
   import Diff from './Diff.svelte';
+  import AiNote from './AiNote.svelte';
+  import CategoryField from './CategoryField.svelte';
   import Confirm from './Confirm.svelte';
+  import { undoRow } from './diff.js';
+  import { tagged } from './summary.js';
   import Ideas from './Ideas.svelte';
   import LanguageChoice from './LanguageChoice.svelte';
   import TalkCredit from './TalkCredit.svelte';
@@ -33,11 +41,15 @@
   let part = $state(untrack(() => (!aiOn() && (tab.s.part ?? 'chat') === 'chat' ? 'sources' : tab.s.part ?? 'chat')));
   let question = $state(untrack(() => tab.s.question ?? ''));
   let viewed = $state(null);
+  // The proposal you look at, without the changes that you took out of it.
+  let offered = $state('');
   let example = $state('');
   let check = $state([]);
   let sourceUrl = $state('');
   let vert = $state(untrack(() => ({ input: '', language: sourceLanguages(tab.wiki)[0][0] })));
-  let sandbox = $state(untrack(() => tab.s.sandbox ?? true));
+  // Where to publish: 'sandbox', 'article', or 'page' for the full title in `page`.
+  let where = $state(untrack(() => tab.s.where ?? (tab.s.sandbox === false ? 'article' : 'sandbox')));
+  let page = $state(untrack(() => tab.s.page ?? ''));
   let summary = $state(untrack(() => tab.s.summary ?? ''));
   let ownSummary = $state(untrack(() => tab.s.summary !== undefined));
   let busy = $state(false);
@@ -45,7 +57,7 @@
   let marks = $state.raw();
   let bar = $state();
   let conversation = $state();
-  $effect(() => { const place = { part, question, sandbox, summary: ownSummary ? summary : undefined }; untrack(() => { if (tab.s.id) tab.s = { id: tab.s.id, ...place }; }); });
+  $effect(() => { const place = { part, question, where, page, summary: ownSummary ? summary : undefined }; untrack(() => { if (tab.s.id) tab.s = { id: tab.s.id, ...place }; }); });
 
   async function load() {
     if (!tab.s.id) { a = null; list = (await call('articles', { wiki: tab.wiki })) ?? []; if (tab.s.title) { const t = tab.s.title; tab.s = {}; await begin(t); } return; }
@@ -60,6 +72,7 @@
     loading = false;
     if (!id || alreadyOpen(id, tab.id)) return;
     part = d; tab.s = { id, part: d, question: '' };
+    if (d !== 'itself') showTools(true);
     await load();
     // An idea with an article in another language: that one is filled in.
     if (idea?.source) vert = { input: sourceLanguages(tab.wiki).some((x) => x[0] === idea.language) ? idea.source : asis(`https://${idea.language}.${projectOf(tab.wiki) || 'wikipedia'}.org/wiki/${encodeURIComponent(idea.source)}`), language: idea.language };
@@ -98,22 +111,48 @@
   let previousText = null;
   $effect(() => { const t = a?.text ?? null; untrack(() => { if (previousText !== null && t !== null && t !== previousText && a.checked) changed(); previousText = t; }); });
 
+  const toEnd = async () => { await tick(); conversation?.scrollTo(0, conversation.scrollHeight); };
+  // The question goes into the conversation right away, and the field is empty for the next one.
+  const asked = $derived(a ? waiting[a.id] : undefined);
   async function send(text = question) {
-    if (shared.busy || !text.trim()) return;
+    text = text.trim();
+    if (shared.busy || asked || !text) return;
+    const { id } = a;
+    waiting[id] = { question: text, since: Date.now(), state: 'busy' };
+    if (question.trim() === text) question = '';
+    toEnd();
     await save();
-    if (await runCommand('article_chat', { id: a.id, question: text }, true)) {
-      question = '';
-      const n = await call('article', { id: a.id });
-      if (n) { a.messages = n.messages; const b = n.messages.at(-1); if (b?.proposal) look(b); }
-    }
-    await tick(); conversation?.scrollTo(0, conversation.scrollHeight);
+    const ok = await runCommand('article_chat', { id, question: text }, true);
+    waiting[id].state = ok ? 'answered' : 'failed';
   }
-  function look(b) { viewed = b; example = ''; }
+  // Also when you were in another tab in the meantime: the screen that is there now takes the answer.
+  $effect(() => { if (asked && asked.state !== 'busy') untrack(() => settle(a.id, asked)); });
+  async function settle(id, { question: text, state }) {
+    if (state === 'failed') {
+      delete waiting[id];
+      // A question that fails goes back to the field, before what you typed since.
+      question = [text, question].filter((x) => x.trim()).join('\n');
+      return;
+    }
+    const n = await call('article', { id });
+    delete waiting[id];
+    if (!n || a?.id !== id) return;
+    a.messages = n.messages;
+    // The AI can add sources itself.
+    a.sources = n.sources;
+    const b = n.messages.at(-1);
+    if (b?.proposal) look(b);
+    toEnd();
+  }
+  function look(b) { if (viewed?.id !== b.id) offered = b.proposal; viewed = b; example = ''; }
   async function decision(b, over) {
+    const text = over && viewed?.id === b.id ? offered : null;
     await save();
-    await call('article_proposal', { id: a.id, message: b.id, over });
+    await call('article_proposal', { id: a.id, message: b.id, over, text });
     viewed = null;
     if (over) previousText = null;
+    // Also behind a summary of your own.
+    if (over && ownSummary && summary.trim()) summary = tagged(summary);
     await load();
   }
   async function source(url) {
@@ -125,6 +164,13 @@
     const n = await call('article', { id: a.id });
     if (n) a.sources = n.sources;
     return true;
+  }
+  // The check says so in English; the screen translates it.
+  const bare = $derived(!!a?.text.trim() && check.includes(asis('There is no category in it yet.')));
+  async function categorise(name) {
+    const r = await call('article_category', { wiki: tab.wiki, text: a.text, name });
+    if (r) a.text = r;
+    return !!r;
   }
   const has = (url) => a.sources.some((b) => b.url === url);
   async function deleteSource(nr) {
@@ -159,7 +205,35 @@
     busy = false;
     if (r) example = previewPage(r);
   }
-  const target = $derived(!a ? '' : sandbox ? nl(`${a.space}:${a.account}/${a.title}`) : a.title);
+  // The preview next to the text, as in the editor for one page; the choice is the same one. The tools make room for it if they have to.
+  const TEXT = 900, SIDE = 380;
+  let width = $state(0);
+  let beside = $state(localStorage.getItem('beside') === '1');
+  let tools = $state(localStorage.getItem('articletools') !== '0');
+  const showTools = (on) => { tools = on; localStorage.setItem('articletools', on ? '1' : '0'); };
+  const showBeside = $derived(beside && width - (tools ? SIDE : 0) >= TEXT);
+  const together = $derived(showBeside && !viewed && !example && !!a?.text.trim());
+  function toggleBeside() {
+    beside = !showBeside;
+    localStorage.setItem('beside', beside ? '1' : '');
+    if (width - SIDE < TEXT) showTools(!beside);
+  }
+  let live = $state('');
+  let previewed = '';
+  $effect(() => {
+    if (!together) return;
+    const now = { id: a.id, title: a.title, text: a.text }, key = JSON.stringify(now);
+    if (key === previewed) return;
+    let late = false;
+    const h = setTimeout(() => invoke('article_example', now).then((r) => { if (!late) { live = previewPage(r); previewed = key; } }, () => {}), untrack(() => live) ? 1200 : 0);
+    return () => { late = true; clearTimeout(h); };
+  });
+  const inSandbox = $derived(a ? nl(`${a.space}:${a.account}/${a.title}`) : '');
+  const target = $derived(!a ? '' : where === 'page' ? page.trim() : where === 'sandbox' ? inSandbox : a.title);
+  // The page it was published as before, or else the sandbox as an example to change.
+  function chosen() {
+    if (where === 'page' && !page.trim()) page = Object.keys(a.placed).find((x) => x !== a.title && x !== inSandbox) ?? inSandbox;
+  }
   const outTranslation = $derived(a?.text.match(/\{\{Bronvermelding anderstalige Wikipedia\|taal=([^|}]+)\|titel=([^|}]+)/));
   // Translations of which something is in the text. On the Dutch Wikipedia the text itself says so.
   const used = $derived(a?.translations.filter((v) => v.used) ?? []);
@@ -167,66 +241,80 @@
   // Summaries end up on the wiki and therefore stay in its language. Only the Dutch Wikipedia expects a remark about AI in them.
   $effect(() => {
     if (!a || ownSummary) return;
-    summary = (dutch
+    const s = (dutch
       ? [a.new, outTranslation ? nl(`deels vertaald vanaf [[:${outTranslation[1]}:${outTranslation[2]}]]`) : '', a.ai ? nl(`met hulp van AI, ${a.checked ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}`) : '']
       : [a.new, ...used.map((v) => v.credit)]).filter(Boolean).join('; ');
+    summary = a.ai ? tagged(s) : s;
   });
   async function place() {
     busy = true;
     await save();
-    const r = await call('article_publish', { id: a.id, sandbox, summary });
+    const r = await call('article_publish', { id: a.id, sandbox: where === 'sandbox', page: where === 'page' ? page : null, summary });
     busy = false;
-    if (r) { say(r); const n = await call('article', { id: a.id }); if (n) { a.placed = n.placed; a.translations = n.translations; } }
+    if (r) { say(r.message); if (where === 'page') page = r.target; const n = await call('article', { id: a.id }); if (n) { a.placed = n.placed; a.translations = n.translations; } }
   }
-  const rows = $derived(viewed ? pagediff(a.text, viewed.proposal) : []);
+  const rows = $derived(viewed ? pagediff(a.text, offered) : []);
 </script>
 
 <svelte:window onkeydown={saveKey} />
 
+{#snippet choice(b)}{#if b.base === a.text}<button class="main" disabled={viewed?.id === b.id && offered === a.text} onclick={() => decision(b, true)}>Accept</button>{:else}{#key b.id}<Confirm label="Accept" yes={'Accept anyway, my later changes are lost'} action={() => decision(b, true)} />{/key}{/if}<button onclick={() => decision(b, false)}>Do not accept</button>{/snippet}
+
 {#if a}
-  <div class="frame">
-  <main>
+  <div class="frame" bind:clientWidth={width}>
+  <main class:alone={!tools}>
     <div class="links">
       <div class="heading">
         <input class="title" aria-label="Article title" bind:value={a.title} oninput={() => (tab.name = a.title || 'New article')} />
         <button onclick={outline}>Insert outline</button>
         <button aria-pressed={!!example} disabled={busy || !a.text.trim()} onclick={showExample}>{example ? 'Keep writing' : 'Preview'}</button>
+        {#if width >= TEXT && !viewed && !example}<button aria-pressed={showBeside} disabled={!a.text.trim()} onclick={toggleBeside}>Preview beside the text</button>{/if}
+        <button aria-pressed={tools} onclick={() => showTools(!tools)}>Tools</button>
       </div>
       {#if a.present && a.title === named && !a.placed[a.title]}<p class="block caution">An article with this title already exists. <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: a.title, view: true })}>View</button></p>{/if}
       {#if viewed}
         <div class="proposal">
           <p class="row"><strong>AI proposal</strong><span class="space"></span>
-            {#if viewed.base === a.text}<button class="main" onclick={() => decision(viewed, true)}>Accept</button>{:else}{#key viewed.id}<Confirm label="Accept" yes={'Accept anyway, my later changes are lost'} action={() => decision(viewed, true)} />{/key}{/if}<button onclick={() => decision(viewed, false)}>Do not accept</button><button onclick={() => (viewed = null)}>Decide later</button></p>
+            {@render choice(viewed)}<button onclick={() => (viewed = null)}>Decide later</button></p>
           {#if viewed.notes.length}<ul class="block caution">{#each viewed.notes as m}<li>{tm(m)}</li>{/each}</ul>{/if}
-          <Diff {rows} />
+          {#if !tools || part !== 'chat'}<AiNote />{/if}
+          <Diff {rows} undo={(r, n) => (offered = undoRow(offered, r, n))} />
         </div>
-      {:else if example}<iframe title="Preview of {a.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={example}></iframe>
+      {:else if example}<Preview html={example} title={a.title} look="in-article" />
       {:else}
         <Toolbar bind:this={bar} {field} bind:text={a.text} bind:summary bind:marks title={a.title} help ai={false} />
+        <div class="pair" class:together>
         <WikiText grow {marks} bind:field bind:value={a.text} aria-label="Article text" lang={language} dir={dutch ? undefined : 'auto'} spellcheck="true" placeholder="Write wikitext here, or ask for a proposal on the right." />
+        {#if together}<LivePreview html={live} title={a.title} />{/if}
+        </div>
       {/if}
       {#if a.placed[a.title] && talk.length}<TalkCredit title={a.title} lines={talk} />{/if}
+      {#if !viewed && bare}<CategoryField wiki={tab.wiki} add={categorise} />{/if}
       {#if !viewed && check.length}<ul class="attention">{#each check as m}<li>{tm(m)}</li>{/each}</ul>{/if}
     </div>
 
-    <aside>
+    <aside hidden={!tools}>
       <div class="steps" role="group" aria-label="Tools">
         {#each [...(aiOn() ? [['chat', 'AI chat']] : []), ['sources', `Sources (${a.sources.length})`], ['translation', 'Translation']] as [k, n]}<button aria-current={part === k ? 'true' : undefined} onclick={() => (part = k)}>{n}</button>{/each}
       </div>
       {#if part === 'chat'}
         <div class="conversation" bind:this={conversation}>
-          <p class="muted">{#if dutch}Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. The AI only uses your sources. Check everything and rewrite where needed.{:else}Many Wikipedias restrict AI text, and some forbid it: read the rules of this wiki first. The AI only uses your sources. Check everything and rewrite where needed.{/if}</p>
+          <p class="muted">{#if dutch}Dutch Wikipedia has no consensus on AI text: an article written with it may be deleted. The AI uses your sources, and can add sources itself.{:else}Many Wikipedias restrict AI text, and some forbid it: read the rules of this wiki first. The AI uses your sources, and can add sources itself.{/if}</p>
           {#each a.messages as b (b.id)}
             <div class="message" class:me={b.role === 'me'}>
               <p class="text">{b.text}</p>
               {#if b.sources.length}<ul>{#each b.sources as x}<li><strong>{x.title || x.url}</strong> {x.why}<br /><span class="muted address">{x.url}</span><br /><OpenUrl url={x.url} /> {#if has(x.url)}<span class="muted">Added</span>{:else}<button class="minor" disabled={busy} onclick={() => source(x.url)}>Add as source</button>{/if}</li>{/each}</ul>{/if}
-              {#if b.proposal}<p><button class="minor" aria-pressed={viewed?.id === b.id} onclick={() => look(b)}>View proposal</button></p>
+              {#if b.proposal}<p class="row">{#if viewed?.id !== b.id}{@render choice(b)}{/if}<button class="minor" aria-pressed={viewed?.id === b.id} onclick={() => look(b)}>View proposal</button></p>
               {:else if b.status}<p class="muted">{b.status === 'accepted' ? 'Accepted' : 'Not accepted'}</p>{/if}
             </div>
           {/each}
-          {#if !a.messages.length}<div class="quick">{#each QUICK as t}<button disabled={shared.busy} onclick={() => send(t)}>{t}</button>{/each}</div>{/if}
-          {#if shared.busy}<p class="muted">AI is thinking</p>{/if}
+          {#if !a.messages.length && !asked}<div class="quick">{#each QUICK as t}<button disabled={shared.busy} onclick={() => send(t)}>{t}</button>{/each}</div>{/if}
+          {#if asked}
+            <div class="message me"><p class="text">{asked.question}</p></div>
+            <div class="message" role="status"><Thinking since={asked.since} now={asked.now} stop={() => { shared.stopped = true; invoke('stop'); }} /></div>
+          {/if}
         </div>
+        <AiNote />
         <form class="input" onsubmit={(e) => { e.preventDefault(); send(); }}>
           <textarea rows="3" aria-label="Message to the AI" placeholder="Ask something, or say what should change" bind:value={question} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}></textarea>
           <button class="main" disabled={shared.busy || !question.trim()}>Send</button>
@@ -266,12 +354,14 @@
   </main>
   <footer>
     <label class="checkrow"><input type="checkbox" bind:checked={a.checked} disabled={!a.text.trim()} /> Whole text checked against the sources</label>
-    <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox</option><option value={false}>Article{a.checked ? '' : ' (check everything first)'}</option></select></label>
+    <label>Publish as<select bind:value={where} onchange={chosen}><option value="sandbox">Sandbox</option><option value="article">Article{a.checked ? '' : ' (check everything first)'}</option><option value="page">Other page</option></select></label>
+    {#if where === 'page'}<label class="sam">Page title<input dir="auto" bind:value={page} disabled={busy} /></label>{/if}
     <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
-    <button class="main" disabled={busy || !a.text.trim() || !summary.trim() || (!sandbox && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>
+    {#if where === 'article' && bare && !a.placed[target]}<Confirm label="Publish" yes="Publish without a category" disabled={busy || !summary.trim() || !target || !a.checked} action={place} />
+    {:else}<button class="main" disabled={busy || !a.text.trim() || !summary.trim() || !target || (where === 'article' && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>{/if}
     {#if a.placed[target]}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: target, view: true })}>View</button>{/if}
     {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button><button title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo(tab.wiki, a.title)}>Link from other articles</button>{/if}
-    <span class="muted">{#if sandbox && !a.account}Log in to publish this in your sandbox.{:else}Becomes {target}{/if}</span>
+    <span class="muted">{#if where === 'sandbox' && !a.account}Log in to publish this in your sandbox.{:else if target}Becomes {target}{/if}</span>
   </footer>
   </div>
 {:else if !tab.s.id}
@@ -303,17 +393,21 @@
   .links { display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; overflow-y: auto; }
   .heading { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
   .title { flex: 1 1 240px; font-size: 18px; font-weight: 650; min-width: 0; }
-  iframe { flex: 1; min-height: 300px; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 10px; }
+  :global(iframe.in-article) { flex: 1; min-height: 300px; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 10px; }
+  .pair { flex: 1 1 0; min-height: 232px; display: flex; gap: 14px; }
+  .together > :global(*) { flex: 1 1 0; min-width: 0; }
+  .heading button[aria-pressed='true'] { border-color: var(--accent); font-weight: 600; }
   .proposal { margin-top: 10px; }
   .attention { margin: 8px 0 0; padding-inline-start: 20px; font-size: 13px; color: var(--muted); }
   .block { margin-top: 10px; font-size: 14px; } ul.block { padding-inline-start: 30px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
   .space { flex: 1; }
   aside { display: flex; flex-direction: column; min-height: 0; border-inline-start: 1px solid var(--edge); font-size: 14px; }
+  aside[hidden] { display: none; }
   .steps { display: flex; gap: 4px; padding: 10px 12px; border-bottom: 1px solid var(--edge); }
   .steps button { padding: 5px 10px; } .steps button[aria-current='true'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }
   .conversation { flex: 1; overflow-y: auto; padding: 10px 12px; }
-  .conversation p { margin-top: 7px; } .conversation form label { display: block; margin-top: 6px; }
+  .conversation p { margin-top: 7px; } .message > :global(.thinking) { margin: 0; } .conversation form label { display: block; margin-top: 6px; }
   .message { margin-top: 12px; padding: 8px 11px; border: 1px solid var(--edge); border-radius: 7px; }
   .message.me { background: var(--choose); margin-inline-start: 28px; }
   .message .text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -333,4 +427,5 @@
   @container (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr) 280px; } }
   /* Too narrow for two columns: the tools below the text. */
   @container (max-width: 580px) { main { grid-template-columns: minmax(0, 1fr); grid-template-rows: 100% 100%; overflow-y: auto; } aside { border-inline-start: 0; border-top: 1px solid var(--edge); } }
+  main.alone { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 </style>

@@ -12,6 +12,66 @@ pub struct Action {
     pub id: String,
     pub title: String,
 }
+/// Scripts for the pages that `matches` and `exclude` choose.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct Part {
+    pub matches: Vec<String>,
+    pub exclude: Vec<String>,
+    /// `include_globs` and `exclude_globs`: also have to fit, or must not.
+    pub globs: Vec<String>,
+    pub exclude_globs: Vec<String>,
+    pub css: Vec<String>,
+    pub js: Vec<String>,
+}
+/// The button of an extension.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct Button {
+    pub title: String,
+    /// The page that it opens, or empty.
+    pub popup: String,
+    /// A `data:` address, or empty.
+    pub icon: String,
+}
+/// A shortcut, such as `Ctrl+Alt+D`, and what the extension calls it.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct Shortcut {
+    pub name: String,
+    pub keys: String,
+}
+/// What an extension for a browser has: see `web.rs`.
+#[derive(Serialize, Clone, Debug, Default)]
+pub struct Page {
+    /// Its number in the database, which is also in its address.
+    pub slot: i64,
+    pub content: Vec<Part>,
+    /// Its page with settings.
+    pub options: Option<String>,
+    /// Those settings want a tab, instead of a window over the app.
+    pub in_tab: bool,
+    /// Its own page for the background. Most only have scripts.
+    pub background: Option<String>,
+    /// The scripts of the background are modules.
+    #[serde(skip)]
+    pub module: bool,
+    pub action: Option<Button>,
+    /// Its panel beside the page. `popup` is the page in it.
+    pub sidebar: Option<Button>,
+    /// That panel is a list of the tabs, so the app does not show its own beside it.
+    pub lists_tabs: bool,
+    pub shortcuts: Vec<Shortcut>,
+    /// Addresses it may send something to and read from: what it asked for in `host_permissions`.
+    pub net: Vec<String>,
+    /// Addresses of pages it may put scripts in or see the address of.
+    pub hosts: Vec<String>,
+    /// Where the other files of a user script come from.
+    pub sources: Vec<String>,
+    /// Its scripts use `mw`, which MediaWiki gives to a page.
+    pub mediawiki: bool,
+    /// 2 or 3: a few functions differ.
+    pub generation: i64,
+    /// Made from a user script. Only those also work on the changes of the watchlist.
+    pub userscript: bool,
+}
 #[derive(Serialize, Clone, Debug, Default)]
 pub struct Manifest {
     pub id: String,
@@ -19,12 +79,16 @@ pub struct Manifest {
     pub version: String,
     pub description: String,
     pub author: String,
+    /// A `data:` address, or empty.
+    pub icon: String,
     pub commands: Vec<Action>,
     pub checks: Vec<Action>,
     /// page.read, page.propose and storage.
     pub permissions: Vec<String>,
     /// Keys that a browser knows and this app does not use.
     pub ignored: Vec<String>,
+    /// Only for an extension that works on pages.
+    pub page: Option<Page>,
     #[serde(skip)]
     pub scripts: Vec<String>,
     #[serde(skip)]
@@ -37,6 +101,26 @@ const REFUSED: [&str; 4] = [
     "web_accessible_resources",
     "externally_connectable",
     "declarative_net_request",
+];
+/// These also do something in an extension for pages.
+const USED_ON_PAGES: [&str; 17] = [
+    "commands",
+    "sidebar_action",
+    "side_panel",
+    "resources",
+    "sources",
+    "content_scripts",
+    "host_permissions",
+    "options_ui",
+    "options_page",
+    "action",
+    "browser_action",
+    "applications",
+    "web_accessible_resources",
+    "optional_host_permissions",
+    "optional_permissions",
+    "short_name",
+    "userscript",
 ];
 const USED: [&str; 12] = [
     "manifest_version",
@@ -147,32 +231,26 @@ pub fn read(files: &Files, language: &str) -> Res<Manifest> {
     let m: Map<String, Value> = serde_json::from_slice(plain(bytes))
         .map_err(|e| format!("The file manifest.json is unreadable: {e}"))?;
     let own = m.get("wikimanitas").cloned().unwrap_or_default();
-    if m.get("manifest_version") != Some(&3.into()) || !own.is_object() {
-        return Err("This extension was not made for WikiManitas. Extensions for a browser do not work here.".into());
+    let pages = !m.contains_key("wikimanitas") && super::web::on_pages(&m);
+    // Many extensions for Firefox are still Manifest V2. For the editor there never was one.
+    let version = m.get("manifest_version").and_then(Value::as_i64);
+    if !(version == Some(3) || (pages && version == Some(2))) || !(own.is_object() || pages) {
+        return Err("This extension has nothing that works in WikiManitas.".into());
     }
-    if let Some(k) = REFUSED.iter().find(|k| m.contains_key(**k)) {
+    if let Some(k) = REFUSED.iter().find(|k| !pages && m.contains_key(**k)) {
         return Err(format!(
             "This extension asks for '{k}', which WikiManitas does not give."
         ));
     }
     match own["api"].as_i64() {
+        _ if pages => {}
         Some(API) => {}
         Some(n) if n > API => {
             return Err("This extension needs a newer version of WikiManitas.".into())
         }
         _ => return Err("This extension was made for an older version of WikiManitas.".into()),
     }
-    let id = m
-        .get("browser_specific_settings")
-        .map_or("", |b| b["gecko"]["id"].as_str().unwrap_or(""));
-    if id.is_empty()
-        || id.len() > 80
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"-._@".contains(&b))
-    {
-        return Err("The extension has no valid id in browser_specific_settings.gecko.id.".into());
-    }
+    let id = id(&m, files, pages)?;
     let texts = messages(&m, files, language);
     let text = |k: &str| filled(m.get(k).and_then(Value::as_str).unwrap_or(""), &texts);
     let background = m.get("background").cloned().unwrap_or_default();
@@ -188,32 +266,87 @@ pub fn read(files: &Files, language: &str) -> Res<Manifest> {
         .iter()
         .map(|s| s.trim_start_matches("./").trim_start_matches('/').into())
         .collect();
-    if scripts.is_empty() || !scripts.iter().all(|s: &String| files.contains_key(s)) {
+    if (scripts.is_empty() && !pages) || !scripts.iter().all(|s: &String| files.contains_key(s)) {
         return Err("A script that manifest.json mentions is not in the extension.".into());
     }
+    let (permissions, missing) = if pages {
+        super::web::permissions(&m)?
+    } else {
+        (permissions(&m, &own)?, vec![])
+    };
     let r = Manifest {
-        id: id.into(),
         name: Some(text("name"))
             .filter(|n| !n.is_empty())
-            .unwrap_or(id.into()),
+            .unwrap_or(id.clone()),
+        id,
         version: text("version"),
         description: text("description"),
         author: text("author"),
+        icon: super::web::icon(
+            files,
+            &[
+                m.get("icons").unwrap_or(&Value::Null),
+                &m.get("action")
+                    .or_else(|| m.get("browser_action"))
+                    .unwrap_or(&Value::Null)["default_icon"],
+            ],
+        ),
         commands: actions(&own["commands"], 10, &texts)?,
         checks: actions(&own["checks"], 5, &texts)?,
-        permissions: permissions(&m, &own)?,
+        permissions,
         ignored: m
             .keys()
             .filter(|k| !USED.contains(&k.as_str()))
+            .filter(|k| !(pages && USED_ON_PAGES.contains(&k.as_str())))
             .cloned()
+            .chain(missing)
             .collect(),
+        page: if pages {
+            let mut p = super::web::page(&m, files)?;
+            for b in [&mut p.action, &mut p.sidebar].into_iter().flatten() {
+                b.title = Some(filled(&b.title, &texts))
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or_else(|| text("name"));
+            }
+            Some(p)
+        } else {
+            None
+        },
         scripts,
         messages: Value::Object(texts),
     };
-    if r.commands.is_empty() && r.checks.is_empty() {
+    if r.commands.is_empty() && r.checks.is_empty() && !pages {
         return Err("This extension has no commands and no checks.".into());
     }
     Ok(r)
+}
+
+fn id(m: &Map<String, Value>, files: &Files, pages: bool) -> Res<String> {
+    let own = m
+        .get("browser_specific_settings")
+        .or_else(|| m.get("applications").filter(|_| pages))
+        .map_or("", |b| b["gecko"]["id"].as_str().unwrap_or(""));
+    let id = if own.is_empty() && pages {
+        signed_id(files)
+    } else {
+        own.to_string()
+    };
+    let fine = |b: u8| b.is_ascii_alphanumeric() || b"-._@{}".contains(&b);
+    if id.is_empty() || id.len() > 80 || !id.bytes().all(fine) {
+        return Err("The extension has no valid id in browser_specific_settings.gecko.id.".into());
+    }
+    Ok(id)
+}
+/// Older extensions have no id of their own: Mozilla gave them one, that is only in the signature. Nothing is checked with
+/// it: an id in the manifest is not checked either.
+fn signed_id(files: &Files) -> String {
+    let signature = files.get("META-INF/mozilla.rsa").map_or(&[][..], |b| b);
+    let fine = |w: &&[u8]| {
+        let hex = |b: &u8| b.is_ascii_hexdigit() || *b == b'-';
+        w[0] == b'{' && w[37] == b'}' && w[1..37].iter().all(hex)
+    };
+    let found = signature.windows(38).find(fine).unwrap_or_default();
+    String::from_utf8_lossy(found).into_owned()
 }
 
 #[cfg(test)]
@@ -252,10 +385,25 @@ pub(super) mod tests {
         assert_eq!(m.permissions, ["page.read", "page.propose", "storage"]);
     }
     #[test]
+    fn ids_as_mozilla_gives_them() {
+        let id = "{0c8fbd76-bdeb-4c52-9b24-d587ce7b9dc3}";
+        let mut m = json!({"manifest_version": 2, "name": "x", "version": "1", "permissions": ["menus"], "background": {"scripts": ["background.js"]},
+            "applications": {"gecko": {"id": id}}});
+        assert_eq!(read(&files(&m), "en").unwrap().id, id);
+        m.as_object_mut().unwrap().remove("applications");
+        assert!(read(&files(&m), "en").is_err());
+        let mut signed = files(&m);
+        signed.insert(
+            "META-INF/mozilla.rsa".into(),
+            format!("..{{x}}{id}..").into(),
+        );
+        assert_eq!(read(&signed, "en").unwrap().id, id);
+    }
+    #[test]
     fn refuses_what_it_cannot_do() {
         for (path, value, said) in [
-            ("/manifest_version", json!(2), "not made for"),
-            ("/wikimanitas", json!(null), "not made for"),
+            ("/manifest_version", json!(2), "nothing that works"),
+            ("/wikimanitas", json!(null), "nothing that works"),
             ("/wikimanitas/api", json!(2), "newer version"),
             ("/permissions", json!(["storage", "tabs"]), "'tabs'"),
             (

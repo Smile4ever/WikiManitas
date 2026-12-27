@@ -16,11 +16,12 @@
         "width": 1280,
         "height": 840,
         "minWidth": 760,
-        "minHeight": 520
+        "minHeight": 520,
+        "dragDropEnabled": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; media-src https://upload.wikimedia.org; img-src 'self' data: https://wikimedia.org https://*.wikimedia.org https://*.wikipedia.org"
+      "csp": "default-src 'self'; frame-src wmext: http://*.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; media-src https://upload.wikimedia.org; img-src 'self' data: https://wikimedia.org https://*.wikimedia.org https://*.wikipedia.org"
     }
   },
   "plugins": {

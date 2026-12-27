@@ -62,12 +62,12 @@ These are for your default wiki. Every other wiki has its own: open *Outdated se
 
 ## AI
 
-See [Using AI](using-ai.md) for the route, the model, the limits and the archive.org keys. "No AI: hide everything that uses it" [turns AI off completely](using-ai.md#working-without-ai). You also find here:
+See [Using AI](using-ai.md) for the route, the model and the limits. "No AI: hide everything that uses it" [turns AI off completely](using-ai.md#working-without-ai). You also find here:
 
 | Setting | Explanation | Default |
 |---|---|---|
 | "Sentences per round" | for outdated sentences, 1 to 100 | 10 |
-| "Searches per sentence" | how often the AI may search the web, 0 to 10 | 3 |
+| "Searches per sentence" | how often the AI may search the web, 0 to 10. With 0, the AI does not read web pages in a conversation either | 3 |
 | "For outdated sentences, learn from what I rejected or edited" | | on |
 
 ## Storage
@@ -79,15 +79,72 @@ Here you see how large the database is.
 
 ## Extensions
 
-An extension is a small program by somebody else that adds buttons and checks to the editor. Not on Android.
+An extension is a small program by somebody else that adds buttons and checks to the editor, or works in previews. Not on Android.
 
-1. Click "Install from a file" and choose a `.zip` or `.xpi` that was made for WikiManitas.
+1. Click "Install from a file" and choose a `.zip` or `.xpi`, made for WikiManitas or one of the [extensions for Firefox](#extensions-for-firefox) that work here, or a [user script](#user-scripts) (`.user.js`).
 2. Read what it may do, and click "Install and allow". WikiManitas does not check who made it, so only do this if you trust that person.
 3. In the editor there is now a button "Extensions". What an extension proposes comes in your text; look at the difference before you publish. Its checks are in "Check text".
 
-An extension cannot publish, log in, reach the internet or open your files. It can still propose something that looks right and is wrong.
+An extension cannot publish, log in or open your files. One made for WikiManitas has no internet either; an [extension for Firefox](#extensions-for-firefox) or user script only reaches the websites that you see before you install it. It can still propose something that looks right and is wrong.
 
-Under *Extensions* you also switch one off, see what it wrote the last time, or remove it. If it fails three times in a row, the app switches it off. To update one, install the newer file; what it remembered stays. Extensions for a browser do not work here.
+Under *Extensions* you also switch one off, see what it wrote the last time, or remove it. If it fails three times in a row, the app switches it off. To update one, install the newer file; what it remembered stays.
+
+### Extensions for Firefox
+
+These work in every preview in WikiManitas:
+
+| Extension | What it does here |
+|---|---|
+| [Middle Click On Page Closes Tab](https://addons.mozilla.org/firefox/addon/middle-click-on-page-close-tab/) | a click with the middle button next to a link closes the tab |
+| [Double Click On Page Closes Tab](https://addons.mozilla.org/firefox/addon/double-click-on-page-close-tab/) | a double click closes the tab |
+| [Delete Tab](https://addons.mozilla.org/firefox/addon/delete-tab/) | Delete closes the tab, after you clicked in the preview |
+| [Multi Links Plus](https://addons.mozilla.org/firefox/addon/multi-links-plus/) | drag a box around links with the right button to open or copy all of them |
+| [ScrollKey](https://addons.mozilla.org/firefox/addon/scrollkey/) | J and K scroll the page, G goes to the end and GG to the beginning, after you clicked in the preview |
+| [Translate Now](https://addons.mozilla.org/firefox/addon/translate-now/) | opens a translation of the page or of the selected text in your browser |
+| [Swift Bookmarks for Diigo](https://addons.mozilla.org/firefox/addon/swift-bookmarks-for-diigo/) | saves the page to Diigo, and shows your Diigo library in a tab |
+| [Tab Center Reborn](https://addons.mozilla.org/firefox/addon/tabcenter-reborn/) | shows the tabs of WikiManitas below each other in a panel beside the page |
+| [Who Wrote That?](https://addons.mozilla.org/firefox/addon/whowrotethat/) | shows who wrote which part of an article: click "Who Wrote That?" above the text, then a piece of text |
+| [Wikipedia Peek](https://addons.mozilla.org/firefox/addon/wikipedia-peek/) | shows the beginning of an article, with a picture, when you point at a link |
+| [Entity Explosion](https://addons.mozilla.org/firefox/addon/entity-explosion/) | shows what Wikidata knows about the page, with links to other websites about it |
+| [Wikimedia Commons Search](https://addons.mozilla.org/firefox/addon/wikimedia-commons-search/) | looks for pictures about the selected text |
+| [Resurrect Pages](https://addons.mozilla.org/firefox/addon/resurrect-pages/) | opens an archived version of a page or a dead link |
+| [Reverse Image Search](https://addons.mozilla.org/firefox/addon/image-reverse-search/) | looks for other places with the same picture: right-click on it |
+
+They are in *Catalog*, the page after *Extensions*. Click "Install", read what the extension may do, and click "Install and allow". The app gets the names, pictures and files from addons.mozilla.org and greasyfork.org when you open this part of the settings. When there is a newer version, the button says "Update"; nothing is updated by itself.
+
+Many other extensions can work too, if they need nothing that only a browser has, such as history: save the `.xpi` file and use "Install from a file". The app says so when it asks for more.
+
+- "Tab" is a tab of WikiManitas. Pages of the wiki open in a tab here, and other links in your browser. "New window" is always your browser.
+- A tab that you closed by accident comes back with Ctrl+Shift+T.
+- An extension with a button has it at the top of the app, next to "Shortcuts". A click opens its popup or does something with the page.
+- What an extension adds to the menu, you find with a right-click in the preview, on a tab or on its button. Shift + right-click gives the ordinary menu, for example to copy text.
+- Its own options are under the button "Settings" next to the extension.
+- A panel beside the page opens and closes with the button of the extension. Drag its edge to change the width. In a narrow window there is no panel.
+- When the panel is a list of your tabs, WikiManitas hides its own tabs, at the top or at the side. They come back when you close the panel, switch the extension off or make the window narrow. "Go to" (Ctrl+P) always finds them.
+- Shortcuts of an extension work when WikiManitas does not use the same keys itself.
+- Some extensions let you log in at a website. That happens in a separate window of WikiManitas, on the website itself, because the extension cannot use the login in your browser. Removing the extension also removes that login.
+- There are no bookmarks of a browser and no downloads.
+- An extension for Wikipedia finds here what it expects around the text of an article, such as the title and the tools. You only see those when it adds something to them. What changes the menus or the skin of Wikipedia itself does nothing here, and neither does what needs you to be logged in.
+- *Who Wrote That?*: the data come from WikiWho, a service on servers of Wikimedia. The first time for an article can take a minute. It works for some of the languages of Wikipedia.
+- *Swift Bookmarks for Diigo*: click its button to log in at Diigo the first time. It does not change the website of Diigo itself, and cannot move bookmarks from your browser. A screenshot only works on Windows. Some small pictures in the library may be missing.
+- *Tab Center Reborn*: the dot for changes that are not published yet is not in its list; pinning and muting tabs, containers and private windows do not exist here.
+- Such an extension sees the page in the preview. It cannot reach the rest of the app. If it may use a website, it can send the text of the page there, so look at the list before you click "Install and allow". It never gets your login at Wikipedia or the cookies of your browser, and can only read from a wiki. The websites of Wikimedia that it reads from are in that list too.
+
+### User scripts
+
+A user script is one file ending in `.user.js`, as for Greasemonkey, Tampermonkey or Violentmonkey. It works in previews and on the changes of your [watchlist](watchlist.md).
+
+| User script | What it does here |
+|---|---|
+| [Firepatrol](https://greasyfork.org/scripts/8135) | on your watchlist: M or F9 marks the change as patrolled and goes to the next one, T thanks its author |
+
+Firepatrol is in *Catalog* too. For another script, save its file and use "Install from a file". Only simple scripts work: the app says so when one asks for something it does not have, such as cookies.
+
+- On your watchlist a script can only patrol or thank right after you press a key, and once for each key. Both are public. T does not ask you to confirm.
+- Some scripts need other files, such as jQuery. The app fetches them once, when you install the script, and shows where they come from.
+- When there is no next change, the watchlist stays open.
+- In test mode nothing changes on the wiki.
+- When you switch off the shortcuts with single letters, scripts do not get those letters either.
 
 Do you want to make one? See [Writing an extension](../writing-extensions.md).
 

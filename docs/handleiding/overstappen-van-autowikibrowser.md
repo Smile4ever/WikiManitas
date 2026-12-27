@@ -69,7 +69,7 @@ De laatste twee zijn een keuze voor je veiligheid. Een bestand van iemand anders
 - **Tekst in sjablonen, voetnoten en linkdoelen is standaard beschermd.** AWB wijzigde die vaak wel. Wil je dat hier ook, haal dan het vinkje onder de regels weg.
 - **Je beoordeelt vooruit.** De app rekent een reeks voorstellen uit terwijl jij de eerste al bekijkt. Je hoeft niet per pagina te wachten.
 - **Alles blijft bewaard.** Je kunt halverwege stoppen en volgende week verdergaan.
-- **`$1`, `${naam}` en de codewoorden** `%%title%%`, `%%pagename%%`, `%%fullpagename%%`, `%%namespace%%`, `%%key%%` en de meeste andere werken zoals je gewend bent. In categorieën ook: `Bruggen|%%key%%`.
+- **`$1`, `${naam}` en de codewoorden** `%%title%%`, `%%pagename%%`, `%%fullpagename%%`, `%%namespace%%`, `%%key%%` en de meeste andere werken zoals je gewend bent. In categorieën ook: `Bridges|%%key%%`.
 - **Reguliere expressies** lijken sterk op die van .NET, maar zijn niet helemaal gelijk. Een patroon dat hier niet werkt, krijgt een foutmelding. In een spellinglijst worden zulke patronen overgeslagen en geteld.
 - **Automatisch opslaan** kan niet samen met een AI-opdracht.
 - **Pagina's met alleen kleine of cosmetische wijzigingen** worden standaard overgeslagen.
@@ -101,7 +101,7 @@ De app laadt geen plug-ins van AWB: die zijn gemaakt voor het venster van AWB. W
 
 | Plug-in | Hier |
 |---|---|
-| CFD, IFD | categorieën en bestanden bij "2. Bewerkingen". Je kunt regels plakken van een overlegpagina, zoals `* [[:Categorie:Oud]] naar [[:Categorie:Nieuw]]` |
+| CFD, IFD | categorieën en bestanden bij "2. Bewerkingen". Je kunt regels plakken van een overlegpagina, zoals `* [[:Category:Old]] to [[:Category:New]]` |
 | Delinker | ["Links naar een site"](bewerkingen-kiezen.md#links-naar-een-site). Een kopje dat leeg wordt, verdwijnt ook |
 | TheTemplator | [sjabloonacties](bewerkingen-kiezen.md#sjablonen-en-bestanden), met `%%param:naam%%` voor de waarde van een andere parameter |
 | CSVLoader | de bron ["Eigen tabel (CSV)"](lijsten-maken.md#een-eigen-tabel) |

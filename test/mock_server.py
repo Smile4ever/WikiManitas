@@ -1,5 +1,5 @@
 """Simulated Wikipedia and AI service for local tests: python3 test/mock_server.py 8099"""
-import json, os, sys, threading, time
+import functools, hashlib, io, json, os, sys, threading, time, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 P = int(sys.argv[1]) if len(sys.argv) > 1 else 8099
@@ -9,6 +9,34 @@ Z3 = "Het pakket wordt momenteel door 300 bedrijven gebruikt."
 PAG = {1: ["Voorbeeldtram", "'''Voorbeeldtram''' is een tramnet. " + Z1 + "\n\n== Geschiedenis ==\nHet net opende in 1950."],
        2: ["Voorbeeldsoftware", "'''Voorbeeldsoftware''' is een programma. " + Z2 + " " + Z3]}
 CATS = {"Categorie:Informatica": ([2], []), "Categorie:Mobiliteit": ([], ["Categorie:Tram"]), "Categorie:Tram": ([1], ["Categorie:Mobiliteit"])}
+# Does what Firepatrol does on the page of a change, and also tries to patrol without a key.
+SCRIPT = """// ==UserScript==
+// @name        Firepatrol
+// @namespace   itsafeature.org
+// @version     1.0
+// @description About Firepatrol
+// @match       https://*/*diff=*
+// @match       http://*/*diff=*
+// @grant       window.close
+// @grant       GM_notification
+// ==/UserScript==
+document.querySelector('.patrollink a')?.click();
+document.addEventListener('keydown', async (e) => {
+  const next = document.querySelector('#differences-nextlink'), patrol = document.querySelector('.patrollink a');
+  if (e.key === 'm' && location.href.includes('diff')) {
+    if (patrol) { patrol.click(); await GM.notification({ text: 'Patrolled!', timeout: 1000 }); }
+    if (next) window.location.href = next; else setTimeout(() => window.close(), 200);
+  }
+  if (e.key === 't') { document.querySelector('.mw-thanks-thank-link')?.click(); setTimeout(() => document.querySelectorAll('.mw-thanks-thank-link')[1]?.click(), 100); }
+});
+"""
+@functools.cache
+def addon():
+    """The file of an extension on the simulated addons.mozilla.org."""
+    b = io.BytesIO(); m = {"manifest_version": 3, "name": "Closer", "version": "1.0", "browser_specific_settings": {"gecko": {"id": "deletetabnorestart@hugsmile.eu"}}, "content_scripts": [{"matches": ["<all_urls>"], "js": ["a.js"]}], "permissions": ["tabs"]}
+    with zipfile.ZipFile(b, "w") as z: z.writestr("manifest.json", json.dumps(m)); z.writestr("a.js", "")
+    return b.getvalue()
+PATROL = []  # after /patrol: the changes that wait for a patroller
 EDITS = []; AWAY = [0]; QUOTA = []; ROUTES = []
 WORK = {
     11: ["Gent", "'''Gent''' is een stad. Het is definitif de de mooiste [[Stad|stad]].\n\n==Kop==\nTekst.<ref>{{Citeer web |url=http://127.0.0.1:%d/dood |titel=Oud |bezochtdatum=3 mei 2009}}</ref>\n\n[[Categorie:Oud]]" % P],
@@ -211,14 +239,21 @@ def q(p):
     if g("list") == "backlinks" and g("blredirect"): return {"query": {"backlinks": [{"title": "Brugge"}, {"title": "Omleiding", "redirect": True, "redirlinks": [{"title": "Leuven"}]}]}}
     if g("prop") == "info":
         t = g("titles").split("|"); name = {PAG[i][0] for i in PAG}
-        return {"query": {"pages": [{"title": x, "ns": 1 if x.startswith("Overleg:") else 3 if x.startswith("User talk:") else 0, **({"redirect": True} if x == "Omleiding" else {}), **({} if x in name or ":" in x else {"missing": True})} for x in t]}}
+        return {"query": {"pages": [{"title": x, "ns": 1 if x.startswith("Overleg:") else 3 if x.startswith("User talk:") else 2 if x.startswith("Gebruiker:Ander/") else 0, **({"redirect": True} if x == "Omleiding" else {}), **({} if x in name or ":" in x else {"missing": True})} for x in t]}}
     if g("redirects") == "1" and not g("prop"): return {"query": {"redirects": [{"from": "Omleiding", "to": "Gent"}] if "Omleiding" in g("titles").split("|") else [], "pages": []}}
     if g("list") == "random": assert g("rnfilterredir") == "nonredirects" and g("rnnamespace") == "0"; return {"continue": {"rncontinue": "0.1|0.2|3|0", "continue": "-||"}, "query": {"random": [{"id": 11, "ns": 0, "title": "Gent"}, {"id": 12, "ns": 0, "title": "Brugge"}]}}
     if g("list") == "search" and "definitif" in g("srsearch"): assert g("srsearch") == '"definitif"', p; return {"query": {"search": [{"title": "Gent"}, {"title": "Leuven"}]}}
     if g("list") == "querypage": return {"query": {"querypage": {"name": g("qppage"), "results": [{"ns": 0, "title": "Weesje", "value": "42"}, {"ns": 1, "title": "Overleg:Weesje"}]}}}
     if g("list") == "watchlistraw": assert g("assert") == "user"; return {"watchlistraw": [{"ns": 0, "title": "Gent"}, {"ns": 0, "title": "Aalst"}]}
+    if g("uiprop") == "rights": return {"query": {"userinfo": {"name": "TestBot", "rights": ["edit", *(["patrol"] if PATROL else [])]}}}
+    if g("action") == "setnotificationtimestamp": assert g("token") and g("assert") == "user"; return {"setnotificationtimestamp": [{"title": g("titles")}]}
+    if g("action") == "patrol": assert g("token") and g("assert") == "user"; EDITS.append({"patrol": g("revid")}); PATROL.remove(int(g("revid"))); return {"patrol": {"rcid": 1}}
+    if g("list") == "recentchanges" and g("rctitle") in VAND: return {"query": {"recentchanges": [{"revid": r, "user": u, "unpatrolled": r in PATROL} for r, u in VAND[g("rctitle")][1]]}}
+    if g("meta") == "notifications": return {"query": {"notifications": {"rawcount": 0, "list": []}}}
+    if g("list") == "watchlist" and g("wlshow") == "unread": return {"query": {"watchlist": []}}
     if g("list") == "watchlist":
         assert g("assert") == "user"; v = VAND["Fiets"]
+        if PATROL: return {"query": {"watchlist": [{"title": n, "ns": 0, "type": "edit", "revid": r, "user": VAND[n][1][0][1], "timestamp": f"2026-12-23T08:0{m}:00Z", "notificationtimestamp": "2026-12-23T08:00:00Z", "unpatrolled": r in PATROL, "comment": "", "newlen": 30, "oldlen": 20} for m, n, r in ((9, "Tram 1", 3103), (8, "Fiets", 3202), (7, "Bus", 3302))]}}
         return {"query": {"watchlist": [{"title": "Fiets", "revid": 3202, "user": "Nieuweling", "timestamp": "2026-12-23T08:00:00Z", "comment": "", "newlen": 30, "oldlen": 20}]}}
     if g("list") == "recentchanges" and g("rctoponly"):
         assert g("rcshow") == "!bot"
@@ -255,7 +290,7 @@ def q(p):
     if g("action") == "parse":
         import html
         if os.environ.get("ENGLISH"): return {"parse": {"text": "<p><b>Coffee</b> is a drink.</p><p>HAHA cheese LOL</p>"}}
-        return {"parse": {"text": "<p>Voorbeeld van <b>" + html.escape(g("title") or g("page")) + "</b> <script>document.title='ERROR'</script></p>"}}
+        return {"parse": {"text": "<p>Voorbeeld van <b>" + html.escape(g("title") or g("page")) + "</b> <script>document.title='ERROR'</script></p>" + ('<ul><li><a href="/wiki/Gent">Gent</a></li><li><a href="/wiki/Leuven">Leuven</a></li><li><a href="/wiki/Speciaal:Voorkeuren">Voorkeuren</a></li></ul>' if g("title") == "Brugge" else "")}}
     if g("list") == "categorymembers" and g("cmtype") == "page|file":
         # Two batches, to test the continuation.
         t = [PAG[i][0] for i in CATS[g("cmtitle")][0]]; n = int(g("cmcontinue") or 0)
@@ -305,6 +340,9 @@ def about_wiki(t, read):
         c = w["conversation_so_far"]; p = c[0]["your_proposals"]
         assert [x["decision"] for x in p] == ["posted", "posted", "opened", "opened", "refused"] and p[0]["text"] == "Hallo, welkom.", c
         return {"answer": "Klaar.", "proposals": []}
+    if v.startswith("Lees "):
+        if not read: return ("read_web_page", {"url": v[5:]})
+        p = json.loads(read[0]); return {"answer": f"{p['title']}: {p['text'].splitlines()[1]}", "proposals": []}
     if v == "Wat deed Nieuweling?":
         assert w["about"] == {"page": "Fiets", "revision": 3202, "user": "Nieuweling"}, w
         if not read: return ("compare_revisions", {"revision": 3202, "older_revision": 3201})
@@ -334,7 +372,7 @@ def instruction(t):
         if v.startswith(("Schrijf", "Write")):
             assert "In 2025 telde het net 52 haltes" in w["sources"][0]["text"] and w["sources"][0]["marker"] == "⟦B1⟧", w
             return {"answer": "Hier is een eerste versie.", "kind": "full", "wikitext": "'''Testtram''' is een [[tram]]net in [[Gent]] en [[Nergenshuizen]].⟦B1⟧<ref>verzonnen</ref> In 2025 telde het 52 haltes.⟦B1⟧ Het bestaat sinds 1887.⟦B7⟧"}
-        assert "⟦B1⟧" in w["current_text"] and "<ref" not in w["current_text"] and len(w["conversation_so_far"]) >= 4, w
+        assert '<ref name="bron1">' in w["current_text"] and "⟦" not in w["current_text"] and w["sources"][0]["name_in_text"] == "bron1" and len(w["conversation_so_far"]) >= 4, w
         return {"answer": "Korter gemaakt.", "kind": "edits", "edits": [{"old": "is een", "updated": "vormt een"}]}
     if "Translate this section" in t:
         w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; s = w["section"]; assert "<ref" not in s and "{{" not in s, s
@@ -403,7 +441,7 @@ if os.environ.get("ENGLISH"):
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send(self, o, kind="application/json"):
-        d = o.encode() if isinstance(o, str) else json.dumps(o).encode()
+        d = o if isinstance(o, bytes) else o.encode() if isinstance(o, str) else json.dumps(o).encode()
         self.send_response(200); self.send_header("content-type", kind + "; charset=utf-8"); self.send_header("content-length", str(len(d))); self.end_headers(); self.wfile.write(d)
     def parse_request(self):
         # As a proxy, the server gets whole addresses.
@@ -450,8 +488,14 @@ class H(BaseHTTPRequestHandler):
             return self.send({"latest_run": run, "latest_rev": {"id": 4, "sql": "SELECT 1", "query_database": "dewiki_p"}, "query": {"id": 1234, "title": "Steden met weinig links", "description": "Voor het onderhoud"}})
         if u.path == "/query/1234/result/latest/0/json": return self.send({"meta": {}, "headers": ["page_namespace", "page_title", "aantal_links"], "rows": [[0, "Gent", 3], [0, "Brugge", 1], [0, "Gent", 8]]})
         if u.path == "/query/1234/result/latest/1/json": return self.send({"meta": {}, "headers": ["artikelnaam", "jaar"], "rows": [["Gent", 1900]]})
+        if u.path == "/patrol": PATROL[:] = [3103, 3202]; return self.send({})
+        if u.path == "/scripts/8135/Firepatrol.user.js": return self.send(SCRIPT.encode(), "text/javascript")
         if u.path == "/release": return self.send({"tag_name": RELEASE[-1]})
         if u.path == "/new_message": MESSAGE.append(1); return self.send({})
+        if u.path == "/api/v5/addons/search/":
+            m = f"http://127.0.0.1:{P}"; one = lambda i, n, h: {"guid": i, "name": {"en-US": n}, "summary": {"en-US": "About " + n}, "authors": [{"name": "Maker"}], "average_daily_users": 5, "ratings": {"average": 4.5}, "url": m + "/addon", "icon_url": m + "/addon.png", "previews": [], "current_version": {"version": "1.0", "file": {"url": m + "/addon.xpi", "hash": "sha256:" + h}}}
+            return self.send({"results": [one("deletetabnorestart@hugsmile.eu", "Closer", hashlib.sha256(addon()).hexdigest()), one("multilinksplus@itsafeature.org", "Damaged", "00"), one("other@example.org", "Unknown", "00")]})
+        if u.path == "/addon.xpi": return self.send(addon(), "application/x-xpinstall")
         if u.path == "/release/latest.json": return self.send({"version": RELEASE[-1], "platforms": {"test": {"signature": SIGNATURE, "url": f"http://127.0.0.1:{P}/release/package"}}})
         if u.path == "/release/package": return self.send(PACKAGE + ("changed on the way" if "damaged" in RELEASE else ""), "application/octet-stream")
         if u.path == "/damaged_release": RELEASE[:] = ["damaged", "9.9.9"]; return self.send({})

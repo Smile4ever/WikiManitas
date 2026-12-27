@@ -5,7 +5,7 @@ use crate::{aitools::Toolbox, archive};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
@@ -28,17 +28,30 @@ pub struct Status {
     pub key_in_environment: bool,
 }
 
-const NOT_FOUND: &str = "Claude Code was not found. Install it, or enter the path in Settings.";
+const NAME: &str = "Claude Code";
 const NOT_LOGGEDIN: &str = "Claude Code is not logged in. Run 'claude auth login' in a terminal.";
 
-/// Finds the program. Apps with a window often get a shorter PATH than the terminal.
 pub fn locate(configured: &str) -> Result<PathBuf, String> {
+    let names: &[&str] = if cfg!(windows) {
+        &["claude.exe", "claude.cmd"]
+    } else {
+        &["claude"]
+    };
+    find_program(NAME, configured, names, vec![])
+}
+/// Finds a program. Apps with a window often get a shorter PATH than the terminal. `extra` are folders to look in as well.
+pub(crate) fn find_program(
+    name: &str,
+    configured: &str,
+    names: &[&str],
+    extra: Vec<PathBuf>,
+) -> Result<PathBuf, String> {
     if !configured.trim().is_empty() {
         let p = PathBuf::from(configured.trim());
         return if p.is_file() {
             Ok(p)
         } else {
-            Err(format!("Claude Code is not at {}.", p.display()))
+            Err(format!("{name} is not at {}.", p.display()))
         };
     }
     let mut folders: Vec<PathBuf> = std::env::var_os("PATH")
@@ -52,19 +65,17 @@ pub fn locate(configured: &str) -> Result<PathBuf, String> {
     if !cfg!(windows) {
         folders.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
     }
-    let names: &[&str] = if cfg!(windows) {
-        &["claude.exe", "claude.cmd"]
-    } else {
-        &["claude"]
-    };
+    folders.extend(extra);
     names
         .iter()
         .flat_map(|n| folders.iter().map(move |m| m.join(n)))
         .find(|p| p.is_absolute() && p.is_file())
-        .ok_or(NOT_FOUND.into())
+        .ok_or(format!(
+            "{name} was not found. Install it, or enter the path in Settings."
+        ))
 }
 
-fn instruction(path: &Path, map: &Path) -> Command {
+pub(crate) fn instruction(path: &Path, map: &Path) -> Command {
     let mut c = Command::new(path);
     c.current_dir(map)
         .stdin(Stdio::null())
@@ -76,11 +87,11 @@ fn instruction(path: &Path, map: &Path) -> Command {
     c
 }
 
-async fn turn(mut c: Command, seconds: u64) -> Result<std::process::Output, String> {
+pub(crate) async fn turn(name: &str, mut c: Command, seconds: u64) -> Result<Output, String> {
     tokio::time::timeout(Duration::from_secs(seconds), c.output())
         .await
-        .map_err(|_| "Claude Code does not answer".to_string())?
-        .map_err(|e| format!("Claude Code does not start: {e}"))
+        .map_err(|_| format!("{name} does not answer"))?
+        .map_err(|e| format!("{name} does not start: {e}"))
 }
 
 pub async fn status(path: &Path, map: &Path) -> Result<Status, String> {
@@ -88,7 +99,7 @@ pub async fn status(path: &Path, map: &Path) -> Result<Status, String> {
     v.arg("--version");
     let mut a = instruction(path, map);
     a.args(["auth", "status"]);
-    let (v, a) = tokio::join!(turn(v, 30), turn(a, 30));
+    let (v, a) = tokio::join!(turn(NAME, v, 30), turn(NAME, a, 30));
     let j: Value = serde_json::from_slice(&a?.stdout).unwrap_or_default();
     Ok(Status {
         path: path.display().to_string(),
@@ -148,12 +159,87 @@ fn read(stdout: &[u8], stderr: &[u8]) -> Result<(Value, Usage), Failure> {
     Ok((o, u))
 }
 
-/// File for or from the tools of the app. Disappears by itself.
-struct Log(PathBuf);
-impl Drop for Log {
+/// File for or from a program for the AI, outside its own folder. Disappears by itself.
+pub(crate) struct Temporary(pub PathBuf);
+impl Temporary {
+    pub fn with(name: &str, text: &str) -> Result<Self, String> {
+        let f = Self(crate::program::temporary()?);
+        std::fs::write(&f.0, text).map_err(|e| format!("{name}: {e}"))?;
+        Ok(f)
+    }
+}
+impl Drop for Temporary {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
     }
+}
+
+/// How a program for the AI starts this app as an MCP server, with the tools in it.
+pub(crate) struct OwnTools {
+    pub app: PathBuf,
+    pub args: Vec<String>,
+    /// What the tools looked at, to show meanwhile.
+    log: Temporary,
+    _config: Option<Temporary>,
+}
+impl OwnTools {
+    pub fn new(name: &str, own: &Toolbox) -> Result<Self, String> {
+        let log = Temporary(crate::program::temporary()?);
+        let app = std::env::current_exe().map_err(|e| format!("{name}: {e}"))?;
+        let mut args = vec![archive::ARGUMENT.to_string(), log.0.display().to_string()];
+        let config = own
+            .config()
+            .map(|t| Temporary::with(name, &t))
+            .transpose()?;
+        args.extend(config.iter().map(|f| f.0.display().to_string()));
+        Ok(Self {
+            app,
+            args,
+            log,
+            _config: config,
+        })
+    }
+}
+
+/// Starts the program, gives it `text` and waits. Meanwhile it tells what the AI is looking at.
+pub(crate) async fn run(
+    name: &str,
+    mut c: Command,
+    text: &str,
+    own: Option<(&Toolbox, &OwnTools)>,
+) -> Result<Output, String> {
+    let mut kind = c
+        .spawn()
+        .map_err(|e| format!("{name} does not start: {e}"))?;
+    if let Some(mut i) = kind.stdin.take() {
+        // A failed write means the program already stopped; its output says why.
+        let _ = i.write_all(text.as_bytes()).await;
+    }
+    // Reading and waiting for new captures takes time.
+    let (minutes, late) = if own.is_some() {
+        (15, "fifteen")
+    } else {
+        (5, "five")
+    };
+    let mut lines = 0;
+    let mut look = || {
+        if let Some((own, tools)) = own {
+            let log = std::fs::read_to_string(&tools.log.0).unwrap_or_default();
+            lines = own.take_over(&log, lines);
+        }
+    };
+    let ready = tokio::time::timeout(Duration::from_secs(minutes * 60), kind.wait_with_output());
+    tokio::pin!(ready);
+    let out = loop {
+        tokio::select! {
+            out = &mut ready => break out,
+            _ = tokio::time::sleep(Duration::from_millis(500)) => look(),
+        }
+    }
+    .map_err(|_| format!("{name} took longer than {late} minutes"))?
+    .map_err(|e| format!("{name}: {e}"))?;
+    look();
+    Ok(out)
 }
 
 impl ClaudeCode {
@@ -194,20 +280,9 @@ impl ClaudeCode {
             find,
         ]);
         let mut allowed = vec![find.to_string()];
-        let mut log = None;
-        let mut config = None;
-        if let Some(own) = own {
-            // Outside the folder of Claude Code itself.
-            let l = Log(crate::program::temporary()?);
-            let app = std::env::current_exe().map_err(|e| format!("Claude Code: {e}"))?;
-            let mut args = vec![archive::ARGUMENT.to_string(), l.0.display().to_string()];
-            if let Some(text) = own.config() {
-                let f = Log(crate::program::temporary()?);
-                std::fs::write(&f.0, text).map_err(|e| format!("Claude Code: {e}"))?;
-                args.push(f.0.display().to_string());
-                config = Some(f);
-            }
-            let server = json!({"mcpServers": {"wikimanitas": {"type": "stdio", "command": app, "args": args, "alwaysLoad": true}}});
+        let tools = own.map(|o| OwnTools::new(NAME, o)).transpose()?;
+        if let (Some(own), Some(tools)) = (own, &tools) {
+            let server = json!({"mcpServers": {"wikimanitas": {"type": "stdio", "command": tools.app, "args": tools.args, "alwaysLoad": true}}});
             c.args(["--mcp-config", &server.to_string()]).env(
                 "MCP_TOOL_TIMEOUT",
                 (archive::PATIENCE.as_millis() + 120_000).to_string(),
@@ -217,46 +292,13 @@ impl ClaudeCode {
                     .iter()
                     .map(|d| format!("mcp__wikimanitas__{}", d.0)),
             );
-            log = Some(l);
         }
         allowed.retain(|x| !x.is_empty());
         if !allowed.is_empty() {
             c.args(["--allowedTools", &allowed.join(",")]);
         }
         c.stdin(Stdio::piped());
-        let mut kind = c
-            .spawn()
-            .map_err(|e| format!("Claude Code does not start: {e}"))?;
-        if let Some(mut i) = kind.stdin.take() {
-            // A failed write means the program already stopped; its output says why.
-            let _ = i.write_all(text.as_bytes()).await;
-        }
-        // Reading and waiting for new captures takes time.
-        let (minutes, late) = if own.is_some() {
-            (15, "Claude Code took longer than fifteen minutes")
-        } else {
-            (5, "Claude Code took longer than five minutes")
-        };
-        let mut lines = 0;
-        let mut look = || {
-            if let (Some(own), Some(l)) = (own, &log) {
-                lines = own.take_over(&std::fs::read_to_string(&l.0).unwrap_or_default(), lines);
-            }
-        };
-        let ready =
-            tokio::time::timeout(Duration::from_secs(minutes * 60), kind.wait_with_output());
-        tokio::pin!(ready);
-        // Meanwhile, tell what the AI is looking at.
-        let out = loop {
-            tokio::select! {
-                out = &mut ready => break out,
-                _ = tokio::time::sleep(Duration::from_millis(500)) => look(),
-            }
-        }
-        .map_err(|_| late.to_string())?
-        .map_err(|e| format!("Claude Code: {e}"))?;
-        look();
-        drop(config);
+        let out = run(NAME, c, text, own.zip(tools.as_ref())).await?;
         read(&out.stdout, &out.stderr)
     }
 }

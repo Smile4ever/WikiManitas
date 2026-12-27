@@ -1,7 +1,5 @@
 //! Telling the interface how far a long action is.
 use serde::Serialize;
-#[cfg(desktop)]
-use tauri::Manager;
 use tauri::{AppHandle, Emitter};
 
 #[derive(Clone, Serialize)]
@@ -16,10 +14,7 @@ pub(crate) fn finished(app: &AppHandle) {
     #[cfg(mobile)]
     let _ = app;
     #[cfg(desktop)]
-    if let Some(w) = app
-        .get_webview_window("main")
-        .filter(|w| !w.is_focused().unwrap_or(true))
-    {
+    if let Some(w) = crate::main_window(app).filter(|w| !w.is_focused().unwrap_or(true)) {
         let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
     }
 }

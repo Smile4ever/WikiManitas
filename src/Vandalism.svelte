@@ -6,17 +6,19 @@
   import { aiOn, shared, say, runCommand, call, inField, letter } from './shared.svelte.js';
   import { open, refreshed } from './tabs.svelte.js';
   import { pagediff } from './pagediff.js';
-  import { followLinks, previewPage } from './preview.js';
+  import { previewPage } from './preview.js';
+  import Preview from './Preview.svelte';
   import { noteAfterRevert, plain } from './summary.js';
   import { blockPage } from './phrases.js';
   import { hostOf, languageOf } from './wiki.js';
   import Diff from './Diff.svelte';
   import Confirm from './Confirm.svelte';
+  import { isThanked, loadThanks } from './thanks.svelte.js';
   let { tab: given } = $props();
   // After a switch the property is the visible tab; an answer that comes late belongs to this one.
   const tab = untrack(() => given);
   // The list belongs to the tab; the texts are loaded per edit.
-  untrack(() => { if (!tab.s.rows) tab.s = { rows: [], verdicts: {}, chosen: null, count: 100, without: false, limit: 50, live: false, watchlist: false, messages: [] }; });
+  untrack(() => { if (!tab.s.rows) tab.s = { rows: [], verdicts: {}, chosen: null, count: 100, without: false, waiting: false, limit: 50, live: false, watchlist: false, messages: [] }; });
   const s = $derived(tab.s);
   const VERDICT = { vandalism: 'Vandalism', goodfaith: 'Good faith', fine: 'All right', unsure: 'Uncertain' };
   let d = $state.raw(null);
@@ -58,7 +60,7 @@
       own.s.chosen ??= own.s.rows[0]?.rev ?? null;
     });
     try {
-      const r = await invoke('vandal_fetch', { wiki: own.wiki, count: own.s.count, withoutAccount: own.s.without, known: [], quiet: false, watchlist: own.s.watchlist });
+      const r = await invoke('vandal_fetch', { wiki: own.wiki, count: own.s.count, withoutAccount: own.s.without, known: [], quiet: false, watchlist: own.s.watchlist, waiting: !!own.s.waiting });
       if (!came.size) own.s.passed = null;
       const there = new Map(own.s.rows.map((x) => [x.rev, x]));
       // What you handled in the meantime stays away, and the change you are looking at stays the same one.
@@ -89,7 +91,7 @@
       if (fetchingNew || shared.busy) return;
       fetchingNew = true;
       try {
-        const r = await invoke('vandal_fetch', { wiki: tab.wiki, count: s.count, withoutAccount: s.without, known: s.rows.map((x) => x.rev), quiet: true, watchlist: s.watchlist });
+        const r = await invoke('vandal_fetch', { wiki: tab.wiki, count: s.count, withoutAccount: s.without, known: s.rows.map((x) => x.rev), quiet: true, watchlist: s.watchlist, waiting: !!s.waiting });
         const titles = new Set(r.rows.map((x) => x.title));
         // A newer edit replaces the old one of the same page, except if you are looking at it.
         const over = s.rows.filter((x) => x.rev === s.chosen || !titles.has(x.title));
@@ -166,14 +168,18 @@
     tick().then(() => { if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) document.querySelector('.row[aria-current=true]')?.focus(); });
   }
   async function inOrder() {
-    if (!row || busy) return;
-    const r = row;
+    if (row && !busy) await mark(row, judge);
+  }
+  /** Takes a change off the list. With `seen` it counts as judged, so it does not come back. */
+  async function mark(r, seen) {
     // Kept with its place and judgement, so that a wrong key press can be put right.
-    const passed = { row: $state.snapshot(r), place: s.rows.indexOf(r), verdict: $state.snapshot(verdict) };
-    if (judge) await call('vandal_seen', { wiki: tab.wiki, title: r.title, rev: r.rev, user: r.user });
+    const passed = { row: $state.snapshot(r), place: s.rows.indexOf(r), verdict: $state.snapshot(s.verdicts[r.rev]) };
+    if (seen) { await call('vandal_seen', { wiki: tab.wiki, title: r.title, rev: r.rev, user: r.user }); patrolled(r); }
     next(r.rev);
     tab.s.passed = passed;
   }
+  /** Tells the wiki that this change, with the others of the same user around it, needs no more attention. In the background. */
+  const patrolled = (r) => { if (r.unpatrolled && !shared.inst?.testmode) call('patrol', { wiki: tab.wiki, title: r.title, rev: r.rev, after: 0, user: r.user }); };
   /** Puts the change you last marked as all right back in the list. */
   async function putBack() {
     const { row: r, place, verdict: v } = $state.snapshot(s.passed);
@@ -185,19 +191,22 @@
     tick().then(() => document.querySelector('.row[aria-current=true]')?.focus());
   }
   /** Opens the page in the editor, with the AI's judgement next to it. With `apply` the AI puts its suggestion in the text right away. */
-  /** `apply` works out the proposal of the AI, `undo` takes this one change out of the newest text. */
-  async function edit(apply = false, undo = false) {
+  /** `apply` works out the proposal of the AI, `undo` takes this one change out of the newest text, `fine` also marks it as all right. */
+  async function edit(apply = false, undo = false, fine = false) {
     if (!row || busy) return;
     const [r, v, wiki] = [row, $state.snapshot(verdict), tab.wiki];
     busy = true;
     const id = await call('single_open', { wiki, title: r.title, fresh: false, create: false });
     busy = false;
+    // If the page cannot be opened, the change stays in the list.
     if (!id) return;
+    if (fine) await mark(r, true);
     const points = v ? [{ kind: 'judgement', ai: true, text: v.explanation, quote: '', instruction: v.fix ?? '', help: '' }] : undefined;
     open('page', { id, ...(points && { points }), ...(apply && { help: 'ai' }), ...(undo && { undo: r.rev }) }, r.title, wiki);
   }
   /** A conversation about this change, its user and the talk pages. */
   const askAbout = () => open('chat', { about: { page: row.title, revision: row.rev, user: row.user } }, row.title);
+  loadThanks(tab.wiki);
   async function thank() {
     if (!row || busy) return;
     const r = row;
@@ -208,6 +217,7 @@
     // In test mode nothing happened, so the edit stays.
     if (!shared.inst?.testmode) next(r.rev);
     say(m);
+    loadThanks(tab.wiki);
   }
   async function back() {
     if (!d || d.alone || !row || busy || !summary.trim()) return;
@@ -219,6 +229,7 @@
     if (!m) { if (s.chosen === r.rev) round++; return; }
     // Nothing happened in test mode: the edit is still there, and there is nothing to explain.
     if (shared.inst?.testmode) { say(m); return; }
+    patrolled(r);
     next(r.rev);
     say('');
     tab.s.last = { title: r.title, rev: r.rev };
@@ -269,6 +280,7 @@
   <label class="minor">Number<input type="number" min="1" max="500" bind:value={tab.s.count} onchange={again} /></label>
   <label class="checkrow"><input type="checkbox" bind:checked={tab.s.without} onchange={again} /> Only without account</label>
   <label class="checkrow"><input type="checkbox" bind:checked={tab.s.live} /> Follow live</label>
+  {#if s.waiting || s.rows.some((r) => r.unpatrolled)}<label class="checkrow"><input type="checkbox" bind:checked={tab.s.waiting} onchange={again} /> Only what is not patrolled yet</label>{/if}
   <span class="space"></span>
   {#if aiOn()}<label class="minor">AI from risk (%)<input type="number" min="0" max="100" bind:value={tab.s.limit} /></label>
   <button disabled={shared.busy || !suspicious.length} onclick={() => questionAi(suspicious)}>Let AI look at {suspicious.length}</button>{/if}
@@ -296,7 +308,7 @@
     <ul>{#each s.rows as r (r.rev)}
       <li><button class="row" data-page={r.title} aria-current={r.rev === s.chosen} onclick={() => (tab.s.chosen = r.rev)}>
         <span class="risk" data-high={(r.risk ?? 0) >= 0.9}>{pct(r)}</span>
-        <span class="what"><strong dir="auto">{r.title}</strong><span class="muted" dir="ltr">{r.user}</span>{#if s.verdicts[r.rev]}<span>AI: {VERDICT[s.verdicts[r.rev].verdict]}</span>{/if}</span>
+        <span class="what"><strong dir="auto">{r.title}</strong><span class="muted" dir="ltr">{r.user}</span>{#if s.verdicts[r.rev]}<span>AI: {VERDICT[s.verdicts[r.rev].verdict]}</span>{/if}{#if r.unpatrolled}<span class="mark">Not patrolled yet</span>{/if}</span>
       </button></li>
     {/each}</ul>
     {#if s.passed}<p class="passed"><button disabled={busy} title={s.passed.row.title} onclick={putBack}>Put back: {s.passed.row.title}</button></p>{/if}
@@ -336,14 +348,15 @@
           <Diff rows={diff} headings={['Before', 'After the change']} />
           {#if !d.alone}<label class="sam">Summary when reverting<input bind:value={summary} maxlength="480" /></label>{/if}
           <h3>Page after the change</h3>
-          {#if preview.html}<iframe title="Preview of {row.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={preview.html}></iframe>{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
+          {#if preview.html}<Preview html={preview.html} title={row.title} look="after-change" />{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
         {:else}<p class="muted">Loading difference</p>{/if}
       </div>
       <footer>
         {#if !missed && !d?.alone}<button class="main" disabled={!d || busy || !summary.trim()} onclick={back}>{shared.inst?.testmode ? 'Revert (test)' : 'Revert'}</button>{/if}
-        <button class:main={d?.alone || (missed && (!judge || newer.mine))} disabled={busy} onclick={inOrder}>{judge ? 'All right' : 'Remove from list'}</button>
-        {#if newer?.state !== 'gone'}<button disabled={busy} onclick={() => edit()}>Edit</button>{/if}
-        {#if !missed}{#key row.rev}<Confirm label="Thank" yes={'Yes, thank publicly'} disabled={!d || busy} action={thank} />{/key}{/if}
+        <button class:main={d?.alone || (missed && (!judge || newer.mine))} disabled={busy} title={judge && row.unpatrolled ? 'Also marks the change as patrolled, which everybody can see in the log' : undefined} onclick={inOrder}>{!judge ? 'Remove from list' : row.unpatrolled ? 'All right, patrolled' : 'All right'}</button>
+        {#if newer?.state !== 'gone'}<button disabled={busy} onclick={() => edit()}>Edit</button>
+          {#if judge}<button disabled={busy} title="Takes the change off the list and opens the page in the editor" onclick={() => edit(false, false, true)}>All right & edit</button>{/if}{/if}
+        {#if isThanked(tab.wiki, row.rev)}<button disabled title="You can thank somebody once for each edit.">✓ Thanked</button>{:else if !missed}{#key row.rev}<Confirm label="Thank" once="thank" yes={'Yes, thank publicly'} disabled={!d || busy} action={thank} />{/key}{/if}
         {#if aiOn()}{#if !missed}<button disabled={shared.busy || !d || !!verdict} onclick={() => questionAi([row])}>AI judgement</button>{/if}
           <button onclick={askAbout}>Ask AI</button>{/if}
         <span class="muted keys">F1 shows shortcuts</span>
@@ -387,7 +400,6 @@
   .ai { background: var(--choose); }
   h2 { font-size: 21px; line-height: 1.25; }
   h3 { font-size: 14px; margin-top: 18px; }
-  iframe { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 4px; }
   .sam { display: block; margin-top: 16px; font-weight: 600; font-size: 14px; } .sam input { font-weight: 400; margin-top: 4px; }
   footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; border-top: 1px solid var(--edge); font-size: 14px; }
   @container screen (max-width: 900px) { main { grid-template-columns: 210px minmax(0, 1fr); } }

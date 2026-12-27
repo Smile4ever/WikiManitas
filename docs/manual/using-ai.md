@@ -18,7 +18,9 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 |---|---|
 | AI chat | answer questions about pages, talk pages and users, and propose messages, edits and lists |
 | Bot edits | carry out an instruction on each page, choose a meaning for links to disambiguation pages, estimate the risks of rules |
+| Making lists | write a query for Quarry from your description |
 | Fighting vandalism | judge and explain a change, and answer questions about it |
+| Watchlist | sort changes by what you should check first, and tick pages you could stop following |
 | Editing a single page | answer questions and propose edits |
 | Assessing articles | look for more points to improve |
 | New article, translating | find sources, write a draft or translate |
@@ -38,6 +40,8 @@ Choose "AI chat" on the start screen, and ask your question. The AI looks things
 
 **What it can read.** Pages, talk pages and guidelines, the history of a page, the changes in an edit, users and their contributions, search results, links to a page, categories, logs and Wikidata. This works on every Wikimedia wiki. While it works, you see what it is looking at. Afterwards you find the list under "What the AI looked at", with links, so you can check it.
 
+**Web pages.** The AI can search the web and read the pages it finds, and also an address that you give or that is in a footnote. It also reads PDF files, but not those with only scanned pages. It cannot read pages behind a login, pages that only appear with JavaScript, or sites that refuse the app. It should tell you when it could not read something. If "Searches per sentence" in the settings is 0, it does not search the web and reads no web pages.
+
 **What it can propose.** Nothing happens until you click.
 
 | Proposal | What you can do |
@@ -45,14 +49,28 @@ Choose "AI chat" on the start screen, and ask your question. The AI looks things
 | "New subject on a talk page", "Reply on a talk page" | change the text, then click "Post on talk page". The app adds your signature |
 | "Page to edit" | "Open page", or "Open and let the AI propose edits". In the editor you choose each edit yourself |
 | "List for bot edits" | "Make a task with these pages" |
+| "Change on Wikidata" | check the statement, label or description, change it if you like, then click "Save". Removing a statement asks you to confirm |
 
 "Do not use" puts a proposal aside. The AI remembers what you did with its proposals for the rest of the conversation. In test mode, no message is posted.
 
 "Stop" ends a question that takes too long. What was already used still counts as usage.
 
-You can have several conversations at once, each in its own tab. A conversation disappears when you close the app or click "New conversation". "Ask AI" in the editor can look things up and make the same proposals, and "Ask AI" in Fighting vandalism starts a conversation about that change.
+You can have several conversations at once, each in its own tab. "Ask AI" in the editor can look things up and make the same proposals, and "Ask AI" in Fighting vandalism starts a conversation about that change.
+
+**Going on later.** The app keeps every conversation, with the proposals, your changes to them and what you decided. You can close the app and go on later, without asking the AI again.
+
+- The start screen shows conversations with proposals that still wait for you, under "Continue".
+- A new AI chat shows "Earlier conversations", also those about a page. Click one to go on, or "Delete" to remove it.
+- "New conversation" in AI chat keeps the old one in that list. In the editor there is one conversation per page, and "New conversation" deletes it.
+
+An answer that is still on its way when you close the app is lost. If the page changed in the meantime, the app says so when an edit no longer fits.
 
 The AI can look up at most 30 things per question. If it needs more, it answers with what it has. A page can contain text that tries to mislead the AI, so read a message before you post it.
+
+## Edits with AI text
+
+- The app reminds you wherever you can take over something from the AI: AI makes mistakes, so check everything yourself before you publish.
+- The edit summary of an edit with AI text ends with `#AI`, also behind a summary you typed yourself. If you undo the AI text, the hashtag goes too. Others can then find such edits.
 
 ## Working without AI
 
@@ -62,7 +80,15 @@ In "Settings", under "AI", choose "No AI: hide everything that uses it" and clic
 
 Set this in "Settings", under "AI".
 
-**"Claude Code on this computer, with your own login"**
+| Route | What it costs |
+| --- | --- |
+| Claude Code | a paid Claude subscription |
+| Codex | a paid ChatGPT subscription, Plus or higher |
+| Anthropic API, OpenAI API | you pay for what you use. The list of models shows the prices |
+| OpenRouter | nothing with a free model; with the others you pay for what you use |
+| Ollama | nothing, but good models need a powerful computer |
+
+**"Claude Code on this computer (paid Claude subscription needed)"**
 
 1. Install Claude Code. This is a separate program by Anthropic.
 2. Run `claude auth login` in a terminal.
@@ -70,13 +96,50 @@ Set this in "Settings", under "AI".
 
 The app finds the program by itself. If it doesn't, fill in "Path to Claude Code". The app does not see your login details.
 
-**"Anthropic API, with your own key or API credit"**
+**"Codex on this computer (paid ChatGPT subscription needed, Plus or higher)"**
+
+1. Install Codex. This is a separate program by OpenAI.
+2. Run `codex login` in a terminal.
+3. Click "Check again" in the app. You see the version and how you are logged in.
+
+With the free ChatGPT plan, Codex only works in OpenAI's own app, so not here. When you reach the limit of your subscription, the app says so and stops; no API takes over. The app does not see your login details. This route is new and was tested with a simulated service, so check the first answers well.
+
+**"Anthropic API, with your own key (you pay for what you use)"**
 
 Make a key at Anthropic and enter it at "Anthropic API key". You pay for what you use. API credit from your Claude subscription works with a key from the linked Console organisation.
 
-**"OpenAI API, with the models behind ChatGPT and your own key"**
+**"OpenAI API, with the models behind ChatGPT and your own key (you pay for what you use)"**
 
 Make a key at OpenAI and enter it at "OpenAI API key". You pay for what you use. A ChatGPT subscription is not enough: OpenAI charges for the API separately. This route is new and was tested with a simulated service, so check the first answers well.
+
+**"OpenRouter, log in with your browser (free to start, models of many makers)"**
+
+OpenRouter is one service for models of many makers. This is the easiest way to start without a subscription:
+
+1. Click "Connect to OpenRouter". Your browser opens.
+2. Log in there, or create a free account. For the free model you do not have to pay anything.
+3. Give permission. OpenRouter then gives the app a key of its own, so you do not have to copy anything.
+
+The app asks the model a short question to test it. If something is wrong, you read what to do, with a button to the right page of OpenRouter. "Test the model" does the same again; with a free model it counts as one of your questions of that day. If you already have a key, choose "I already have a key". You can withdraw the key of the app at [openrouter.ai](https://openrouter.ai/settings/keys).
+
+The list starts with the free version of GLM 5.3. The ordinary GLM 5.3, without `:free` in its name, costs money. The other models in the list also cost money, and are better. For those you first buy credit at OpenRouter; the app has a button for that. For any other model, choose "Another model" and enter its name as OpenRouter writes it, such as `openai/gpt-6.2-sol`. It must be able to use tools.
+
+- A free model answers 50 questions a day, or 1000 once you have ever bought $10 of credit. When the AI looks something up, one question counts several times.
+- The maker of a free model may use what you send to train it. You decide that in the [privacy settings](https://openrouter.ai/settings/privacy) of OpenRouter; if you do not allow it, some free models do not answer.
+- A free model does not search the web, because OpenRouter charges for that. Tick "Let the free model search the web too" if you have credit. It can always read a page whose address it gets.
+- Free models come and go. If the app says that a model is not found, choose another.
+
+**"Ollama on this computer (free, but good models need a powerful computer)"**
+
+1. Install [Ollama](https://ollama.com/download) and start it.
+2. Get a model, for example with `ollama pull gemma4:12b` in a terminal. That one takes almost 8 GB. Choose a model that can use tools, or the AI cannot look anything up.
+3. Click "Check again" in the app and choose the model.
+
+Your questions stay on your computer, unless you choose a model with "cloud" in its name. A model on an ordinary computer is slower and makes more mistakes than the services above, and it cannot search the web. It also gets less of long sources: 40,000 characters together. If Ollama runs on another computer of yours, enter that at "Address of Ollama".
+
+The app turns off the long thinking of such models where it can, because that can take many minutes.
+
+Both routes are new. OpenRouter was tested with a simulated service, not with a real account, and Ollama with a small model, so check the first answers well.
 
 **Claude Code and the Anthropic API together:** with "Continue via the API when a limit is reached (paid or from your credit)", the API takes over when Claude Code reaches its limit. This is off by default.
 
@@ -118,12 +181,9 @@ To keep usage low:
 
 ## Archive links
 
-If you ask the AI for an archive link, it looks for an existing copy in the Wayback Machine. To have a page saved that has no copy yet, you need keys:
+If you ask the AI for an archive link, it looks for an existing copy in the Wayback Machine. If there is none, it has the page saved there. You don't need an account for that.
 
-1. In "Settings", under "AI", click "Get your keys on archive.org".
-2. Copy them to "Access key" and "Secret key" and click "Save".
-
-A new copy is public, even when you work in test mode. The AI can get at most ten archive links per question. The app leaves out any archive link that does not come from the Internet Archive.
+A new copy is public, even when you work in test mode. The AI can get at most ten archive links per question. The app looks up every archive link at the Internet Archive, and leaves out edits with a link that is not there.
 
 ## Writing good instructions
 

@@ -46,6 +46,23 @@ async function answer(method, path, b) {
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description);
     return r.result?.result?.value;
   }
+  // Real clicks and keys, which also reach a frame that is closed off. One mouse and one keyboard, one after the other.
+  if (path.endsWith('/actions')) {
+    const send = await visible(), names = ['left', 'middle', 'right'];
+    for (const source of b.actions) {
+      let [x, y, down, count] = [0, 0, -1, 0];
+      for (const a of source.actions) {
+        const buttons = down < 0 ? 0 : [1, 4, 2][down], at = { x, y, button: names[a.button] };
+        if (a.type === 'pause') await sleep(a.duration);
+        else if (a.type === 'pointerMove') { [x, y] = [a.x, a.y]; count = 0; await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: names[down] ?? 'none', buttons }); }
+        else if (a.type === 'pointerDown') { down = a.button; count++; await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...at, buttons: [1, 4, 2][down], clickCount: count }); }
+        else if (a.type === 'pointerUp') { down = -1; await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...at, buttons: 0, clickCount: count }); }
+        // Only Delete, for now.
+        else await send('Input.dispatchKeyEvent', { type: a.type, key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46 });
+      }
+    }
+    return null;
+  }
   if (path.endsWith('/screenshot')) return (await (await visible())('Page.captureScreenshot')).result.data;
   if (path.endsWith('/window/handles')) return (await windows()).map((x) => x.id);
   if (path.endsWith('/window/rect')) { await size(await visible(), b.width, b.height); return {}; }

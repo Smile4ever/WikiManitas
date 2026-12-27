@@ -1,5 +1,5 @@
 //! Revisions, recent changes and users.
-use super::{Res, Version, Wiki, SESSION_EXPIRED};
+use super::{Res, Version, Wiki};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -104,32 +104,32 @@ impl Wiki {
 
     /// Newest edits in articles that are still at the top of the history, without bots.
     /// With `watchlist` only pages you watch; you have to be logged in for that.
-    pub async fn recent_edits(&self, max: usize, watchlist: bool) -> Res<Vec<crate::vandal::Edit>> {
+    /// `patrol` also asks which ones wait for a patroller, which only a patroller may know.
+    pub async fn recent_edits(
+        &self,
+        max: usize,
+        watchlist: bool,
+        patrol: bool,
+    ) -> Res<Vec<crate::vandal::Edit>> {
         let max = max.to_string();
+        let prop = "title|ids|sizes|flags|user|timestamp|comment".to_string();
         let v = if watchlist {
-            let v = self
-                .question(
-                    &[
-                        ("action", "query"),
-                        ("list", "watchlist"),
-                        ("wltype", "edit"),
-                        ("wlnamespace", "0"),
-                        ("wlshow", "!bot"),
-                        ("wlprop", "title|ids|sizes|flags|user|timestamp|comment"),
-                        ("wllimit", &max),
-                        ("assert", "user"),
-                    ],
-                    false,
-                )
-                .await?;
-            match v["error"]["code"].as_str() {
-                None => v,
-                Some("assertuserfailed") => return Err(SESSION_EXPIRED.into()),
-                Some("permissiondenied") if self.bearer.is_some() => return Err("WikiManitas has no permission to read your watchlist.".into()),
-                Some("permissiondenied") => return Err("Your bot password may not read your watchlist. Give it the right to view your watchlist on Special:BotPasswords.".into()),
-                Some(_) => return Err(format!("Wikipedia: {}", v["error"]["info"].as_str().unwrap_or("unknown error"))),
-            }
+            let prop = prop + if patrol { "|patrol" } else { "" };
+            self.own(
+                &[
+                    ("action", "query"),
+                    ("list", "watchlist"),
+                    ("wltype", "edit"),
+                    ("wlnamespace", "0"),
+                    ("wlshow", "!bot"),
+                    ("wlprop", &prop),
+                    ("wllimit", &max),
+                ],
+                crate::vandal::NO_WATCHLIST,
+            )
+            .await?
         } else {
+            let prop = prop + if patrol { "|patrolled" } else { "" };
             self.read(&[
                 ("action", "query"),
                 ("list", "recentchanges"),
@@ -137,7 +137,7 @@ impl Wiki {
                 ("rcnamespace", "0"),
                 ("rcshow", "!bot"),
                 ("rctoponly", "1"),
-                ("rcprop", "title|ids|sizes|flags|user|timestamp|comment"),
+                ("rcprop", &prop),
                 ("rclimit", &max),
             ])
             .await?
@@ -163,6 +163,7 @@ impl Wiki {
                 summary: t("comment"),
                 diff: r["newlen"].as_i64().unwrap_or(0) - r["oldlen"].as_i64().unwrap_or(0),
                 risk: None,
+                unpatrolled: r["unpatrolled"] == true,
             })
         })
         .collect())
@@ -375,6 +376,7 @@ impl Wiki {
                     summary: t("comment"),
                     diff: size(n) - size(n + 1),
                     risk: None,
+                    unpatrolled: false,
                 })
             })
             .collect())

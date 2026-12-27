@@ -58,3 +58,5 @@ ins { text-decoration: none; }
 label.file.file { position: relative; margin: 0; padding: 6px 13px; border: 1px solid var(--edge); border-radius: 6px; background: var(--surface); cursor: pointer; }
 label.file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 label.file input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+/* The page below a difference, in Vandalism and on the watchlist. */
+iframe.after-change { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 4px; }

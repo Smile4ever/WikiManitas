@@ -65,8 +65,28 @@ fn template(host: &str) -> Option<[&'static str; 5]> {
     })
 }
 
-/// A footnote for the source of a proposal, as the wiki on this server writes it.
-pub fn footnote(o: &Verdict, today: NaiveDate, host: &str) -> String {
+/// The parameter for the language of the source in the template above, if the app knows it.
+fn language_name(host: &str) -> Option<&'static str> {
+    if crate::habits::of(host).is_some() {
+        return None;
+    }
+    Some(match crate::customs::language(host) {
+        "nl" => "taal",
+        "de" => "sprache",
+        "fr" => "langue",
+        "es" => "idioma",
+        "it" => "lingua",
+        "pt" => "língua",
+        "pl" => "język",
+        "sv" => "språk",
+        "ar" => "لغة",
+        "en" | "ru" | "ja" | "zh" | "id" => "language",
+        _ => return None,
+    })
+}
+
+/// A footnote for the source of a proposal, as the wiki on this server writes it. `language` is that of the source.
+pub fn footnote(o: &Verdict, today: NaiveDate, host: &str, language: &str) -> String {
     let url = o
         .source_url
         .trim()
@@ -98,7 +118,27 @@ pub fn footnote(o: &Verdict, today: NaiveDate, host: &str) -> String {
     } else {
         format!(" |{p}={publisher}")
     };
-    format!("<ref>{{{{{name} |{a}={url} |{t}={title}{publisher} |{date}={today}}}}}</ref>")
+    // The language of the wiki itself says nothing.
+    let language = language_name(host)
+        .filter(|_| !language.is_empty() && language != crate::customs::language(host))
+        .map_or(String::new(), |p| format!(" |{p}={language}"));
+    format!(
+        "<ref>{{{{{name} |{a}={url} |{t}={title}{publisher} |{date}={today}{language}}}}}</ref>"
+    )
+}
+
+/// A footnote that was only an address, which is now in a footnote with more details.
+fn worked_out(note: &str, now: &HashSet<&str>) -> bool {
+    static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^<ref\b[^>]*>\s*\[?\s*(https?://[^\s\[\]<>{}|]+)\s*\]?\s*</ref\s*>$")
+            .unwrap()
+    });
+    ADDRESS.captures(note).is_some_and(|c| {
+        now.iter().any(|n| {
+            n.split_once(&c[1])
+                .is_some_and(|(_, rest)| rest.starts_with([' ', '|', '}', ']', '<', '\n']))
+        })
+    })
 }
 
 /// Warnings for the editor; they do not prevent approval.
@@ -114,7 +154,7 @@ pub fn checks(
     let same: HashSet<&str> = REF.find_iter(updated).map(|m| m.as_str()).collect();
     if refs
         .iter()
-        .any(|r| !same.contains(r) && !updated.contains(r))
+        .any(|r| !same.contains(r) && !updated.contains(r) && !worked_out(r, &same))
     {
         w.push("An existing footnote disappeared or changed.".into());
     } else if refresh && !refs.is_empty() {
@@ -145,17 +185,17 @@ pub fn checks(
         w.push("Internal links disappeared.".into());
     }
     for (a, b, name) in [("{{", "}}", "template"), ("[[", "]]", "link")] {
-        if updated.matches(a).count() != updated.matches(b).count() {
+        // An edit can start in the middle of a link: only what it changes itself counts.
+        let open = |s: &str| s.matches(a).count() as i64 - s.matches(b).count() as i64;
+        if open(updated) != open(old) {
             w.push(format!("A {name} is not closed properly."));
         }
     }
     // Not <references />.
     static OPEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<ref\b").unwrap());
-    if OPEN.find_iter(updated).count() != REF.find_iter(updated).count() {
+    let open = |s: &str| OPEN.find_iter(s).count() - REF.find_iter(s).count();
+    if open(updated) != open(old) {
         w.push("A footnote is not closed properly.".into());
-    }
-    if n.chars().count() > o.chars().count() * 2 + 40 {
-        w.push("The new sentence is much longer than the old one.".into());
     }
     w
 }
@@ -171,8 +211,10 @@ mod tests {
             ..Default::default()
         };
         let day = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
-        let n = footnote(&o, day, "nl.wikipedia.org");
-        assert_eq!(n, footnote(&o, day, "127.0.0.1"));
+        let n = footnote(&o, day, "nl.wikipedia.org", "nl");
+        assert_eq!(n, footnote(&o, day, "127.0.0.1", ""));
+        let spanish = footnote(&o, day, "nl.wikipedia.org", "es");
+        assert!(spanish.ends_with(" |bezochtdatum=2026-12-22 |taal=es}}</ref>"));
         assert_eq!(n, "<ref>{{Citeer web |url=https://x.be/a%7Cb |titel=A {{!}} B  &lt;ref> |bezochtdatum=2026-12-22}}</ref>");
     }
     #[test]
@@ -191,7 +233,7 @@ mod tests {
             ("fi.wikipedia.org", "<ref>[https://x.be/a A &#91;b&#93;], C</ref>"),
             ("nl.wiktionary.org", "<ref>[https://x.be/a A &#91;b&#93;], C</ref>"),
         ] {
-            assert_eq!(footnote(&o, day, host), expected);
+            assert_eq!(footnote(&o, day, host, ""), expected);
         }
     }
     #[test]
@@ -214,6 +256,21 @@ mod tests {
             false
         )
         .is_empty());
+        let half = "dienst]] onder de genie.";
+        let sourced = "dienst]] onder de genie.<ref>{{a}}</ref>";
+        assert!(checks(half, sourced, "", None, false).is_empty());
+        for bad in [
+            "[[dienst]] onder de genie.",
+            "dienst]] onder {{de genie.",
+            "dienst]] onder de genie.<ref>",
+        ] {
+            assert_eq!(checks(half, bad, "", None, false).len(), 1, "{bad}");
+        }
+        let bare = "A.<ref>https://a.be/x</ref>";
+        let more = "A.<ref name=\"a\">{{Citeer web |url=https://a.be/x |titel=T}}</ref>";
+        assert!(checks(bare, more, "", None, false).is_empty());
+        let other = more.replace("/x", "/xy");
+        assert_eq!(checks(bare, &other, "", None, false).len(), 1);
         let list = "A.<Ref>b</ref>\n<references />";
         assert!(checks(list, list, "", None, false).is_empty());
     }

@@ -5,7 +5,7 @@ use crate::{oauth, preferences::keychain_set, state::AppState, Res};
 #[cfg(target_os = "android")]
 use keyring_core as keyring;
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 
 #[derive(Serialize)]
 pub struct Account {
@@ -236,32 +236,49 @@ pub fn account_browser(state: State<AppState>) -> Res<bool> {
     Ok(!oauth::client(&state.db().settings()?).is_empty())
 }
 
-/// Logs in through the browser. `ready` and `failed` are what you read there afterwards, in the language of the app.
+/// Opens a page to log in and waits for the answer, until `account_oauth_stop`.
+pub(crate) async fn through_browser<T>(
+    app: &AppHandle,
+    state: &AppState,
+    address: &url::Url,
+    answer: impl std::future::Future<Output = Res<T>>,
+) -> Res<T> {
+    let (send, stopped) = tokio::sync::oneshot::channel();
+    // Dropping the previous one stops an attempt that was still waiting.
+    *state.login.lock().unwrap_or_else(|e| e.into_inner()) = Some(send);
+    if testing() {
+        println!("OAUTH {address}");
+    } else {
+        use tauri_plugin_opener::OpenerExt;
+        app.opener()
+            .open_url(address.as_str(), None::<&str>)
+            .map_err(|e| e.to_string())?;
+    }
+    tokio::select! {
+        r = answer => r,
+        _ = stopped => Err(STOPPED.into()),
+    }
+}
+
+/// Logs in through the browser. `ready`, `failed` and `refused` are what you read there afterwards, in the language of the app.
 #[tauri::command]
 pub async fn account_oauth(
     app: AppHandle,
     state: State<'_, AppState>,
     ready: String,
     failed: String,
+    refused: String,
 ) -> Res<String> {
     let settings = state.db().settings()?;
     let a =
         oauth::Attempt::new(&oauth::base(&settings.api_url)?, &oauth::client(&settings)).await?;
-    let (send, stopped) = tokio::sync::oneshot::channel();
-    // Dropping the previous one stops an attempt that was still waiting.
-    *state.login.lock().unwrap_or_else(|e| e.into_inner()) = Some(send);
-    if testing() {
-        println!("OAUTH {}", a.address()?);
-    } else {
-        use tauri_plugin_opener::OpenerExt;
-        app.opener()
-            .open_url(a.address()?.as_str(), None::<&str>)
-            .map_err(|e| e.to_string())?;
-    }
-    let (p, t) = tokio::select! {
-        r = a.wait(&ready, &failed) => r?,
-        _ = stopped => return Err(STOPPED.into()),
+    let address = a.address()?;
+    let texts = oauth::Texts {
+        ready: &ready,
+        failed: &failed,
+        refused: &refused,
     };
+    let (p, t) = through_browser(&app, &state, &address, a.wait(&texts)).await?;
     // Which account it is becomes clear only now: it is the one that was logged in in the browser.
     let who = Wiki::allowed(&settings.api_url, "", t.access.clone())?
         .whoami()
@@ -280,7 +297,7 @@ pub async fn account_oauth(
         add(&mut settings, &login);
         db.save_settings(&settings)?;
     }
-    if let Some(v) = app.get_webview_window("main") {
+    if let Some(v) = crate::main_window(&app) {
         let _ = v.set_focus();
     }
     Ok(format!("Logged in as {who}."))

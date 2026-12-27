@@ -18,7 +18,7 @@
 
 **Citoid.** De dienst van Wikimedia die uit een adres, DOI of ISBN de gegevens van een bron haalt.
 
-**Claude Code.** Een programma van Anthropic dat de app kan gebruiken om de AI iets te vragen.
+**Claude Code.** Een programma van Anthropic dat de app kan gebruiken om de AI iets te vragen. Codex is dat van OpenAI.
 
 **Codewoord.** Tekst zoals `%%title%%`, die de app per pagina invult. Zie [Codewoorden](bewerkingen-kiezen.md#codewoorden).
 
@@ -50,7 +50,7 @@
 
 **OAuth.** De manier om je via de browser aan te melden, zonder je wachtwoord aan de app te geven.
 
-**Parameter.** Een veld van een sjabloon, zoals `naam` in `{{Infobox brug|naam=Sint-Michielsbrug}}`.
+**Parameter.** Een veld van een sjabloon, zoals `name` in `{{Infobox bridge|name=Tower Bridge}}`.
 
 **Probleemlijst.** Een wikipagina met een lijst van pagina's en wat eraan scheelt.
 
@@ -94,4 +94,4 @@
 
 **Weespagina.** Een pagina waar geen enkele andere pagina naar linkt.
 
-**Wikitekst.** De tekst met opmaakcodes, zoals `'''vet'''` en `[[link]]`.
+**Wikitekst.** De tekst met opmaakcodes, zoals `'''bold'''` en `[[link]]`.

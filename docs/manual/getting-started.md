@@ -47,7 +47,7 @@ A bot password is a separate password that Wikipedia makes for one program. You 
 
 1. Click "Create a bot password on Wikipedia". Special:BotPasswords opens in your browser.
 2. Log in there and give the bot password a name, such as `wikimanitas`.
-3. Tick the permissions. You need at least those to edit pages and to create pages. If you want to use your watchlist, also allow the app to view it.
+3. Tick the permissions. You need at least those to edit pages and to create pages. To use your watchlist and notifications in the app, also allow it to view and edit your watchlist, patrol changes and read your notifications.
 4. Wikipedia shows you, only once, a username such as `Name@wikimanitas` and a long password. Copy them to "Username" and "App password (bot password)".
 5. Click "Log in". If it works, your account shows "Logged in".
 
@@ -65,7 +65,7 @@ If you see the button "Log in with the browser", you don't need a bot password.
 
 The app never sees your password. To use a different account, first log in to that account in your browser. Choose "Use a bot password" if you would rather have one.
 
-The button only appears once WikiManitas is registered with Wikimedia, or when you fill in a client ID yourself. See [Settings, Advanced](settings.md#advanced). You can withdraw your permission on Wikipedia, at Special:OAuthManageMyGrants.
+The button comes for Wikipedia and its sister projects as soon as Wikimedia has approved WikiManitas. Until then, use a bot password. For another wiki you need a client ID of that wiki. See [Settings, Advanced](settings.md#advanced). You can withdraw your permission on Wikipedia, at Special:OAuthManageMyGrants.
 
 ## Test mode or publishing
 

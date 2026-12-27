@@ -1,10 +1,12 @@
 //! The conversation with the AI: about the whole wiki in a tab of its own, and in the editor about one page.
 //! The AI reads with the tools of `aitools.rs` and answers, also with proposals: a message for a talk page, a page
 //! to edit, a list of pages. A proposal does nothing by itself. Only a click of the editor posts or opens something.
-use crate::aitools::{self, headings, title, Reading, Seen, Toolbox};
+use crate::aitools::{headings, title, Reading, Seen, Toolbox};
 use crate::db::Settings;
 use crate::wiki::{Storage, SESSION_EXPIRED};
-use crate::workbench::ai::{added_note, given_archives, made_up, new_urls};
+use crate::workbench::ai::{
+    added_note, existing_archives, given_archives, made_up, missing_notes, new_urls, proposed_text,
+};
 use crate::workbench::single::recent;
 use crate::{assistant::Assistant, state::AppState, Res};
 use serde_json::{json, Value};
@@ -17,12 +19,17 @@ use tokio::sync::Notify;
 const SYSTEM: &str = "You help an experienced editor of the Dutch Wikipedia with questions about the wiki: articles, talk pages, users, edits, guidelines and what to do next. The editor decides and publishes everything.\n\nGive your answer in answer. Begin with the answer itself. You may use simple Markdown: short paragraphs, headings, lists with every item on its own line, bold and links. Write links to pages of the wiki as [[Title]]. Base what you say about the wiki on what you read there, and say which page or revision it comes from. Say so when you could not find or read something. Never invent facts, users, revisions, sources or URLs. Be fair about other users: describe what they did, with the revision, and do not guess their motives.\n\nwiki is the wiki of the editor. your_editor is the account of the editor: 'my talk page' is the page User talk: of that account. about, if present, is what the editor was looking at when the conversation began. conversation_so_far is your earlier conversation, oldest first; in your_proposals, decision says what the editor did with each proposal. Do not repeat a proposal unless asked.\n\nIf you search the web, use only pages that you found in that search, with their exact address. Only use the tool archive_url when the editor asks for an archive link.";
 
 /// How the AI proposes something, both here and in the editor.
-pub const PROPOSALS: &str = "When the editor asks for something that takes more than an answer, or when it clearly helps, add it to proposals. The editor sees each proposal, can change it, and decides; nothing happens by itself, so never say that you did it. At most ten proposals, and none when an answer is enough. The kinds:\n- message: a new subject on a talk page. Give page (such as Talk:London, User talk:Example or a project page for discussion), heading and text. First read that talk page, and use reply when the subject is already there.\n- reply: an answer below an existing heading. Give page, heading exactly as it is on the page, and text, with the colons at the front that the conversation needs.\n- open_page: another page that needs editing. Give page, and in instruction what should change there, complete enough to carry out without this conversation. Use this instead of writing out new wikitext in your answer. For the page that is open in the editor, give edits instead.\n- list: pages for one task with bot edits. Give titles, only of pages that you saw in the results of your tools, and a short name.\nThe text of a message is wikitext, friendly and to the point, in the language of that talk page, about the edits and not the person, with links to the pages and revisions it is about. Do not sign it: the app does that. Only propose messages that the editor asked for or that the question is about. In why, tell the editor in a few words what each proposal is for. All proposals are for the wiki of the editor.";
+pub const PROPOSALS: &str = "When the editor asks for something that takes more than an answer, or when it clearly helps, add it to proposals. The editor sees each proposal, can change it, and decides; nothing happens by itself, so never say that you did it. At most ten proposals, and none when an answer is enough. The kinds:\n- message: a new subject on a talk page. Give page (such as Talk:London, User talk:Example or a project page for discussion), heading and text. First read that talk page, and use reply when the subject is already there.\n- reply: an answer below an existing heading. Give page, heading exactly as it is on the page, and text, with the colons at the front that the conversation needs.\n- open_page: another page that needs editing. Give page, and in instruction what should change there, complete enough to carry out without this conversation. Use this instead of writing out new wikitext in your answer. For the page that is open in the editor, give edits instead.\n- wikidata: one change on an item of Wikidata. You can propose this for every item, so never tell the editor to do it by hand because you cannot edit Wikidata. First read the item with wikidata_item. Give item (such as Q84) and action: add, change or remove for a statement, label or description for a name. For a statement give property (such as P856) and value; for change and remove also was, the value that is there now, exactly as the item has it. With change, leave value empty to keep the value and change only rank, qualifiers or sources. A value is the number of an item (Q...), a date as YYYY-MM-DD, a plain number with the item of its unit in unit, an address, or text with its language code in language; somevalue means unknown and novalue means none. Optional are rank (preferred, normal or deprecated), qualifiers (each with property and value) and sources (web addresses that you read and that state the value, never Wikipedia). For a value that was right once, such as the address of a website that is gone, do not propose to remove it: keep it and add for example an end date, an archive link or a reason for a deprecated rank. For label and description give value and language. Use one proposal for each statement or name. Never guess the number of an item or property.\n- list: pages for one task with bot edits. Give titles, only of pages that you saw in the results of your tools, and a short name.\nThe text of a message is wikitext, friendly and to the point, in the language of that talk page, about the edits and not the person, with links to the pages and revisions it is about. Do not sign it: the app does that. Only propose messages that the editor asked for or that the question is about. In why, tell the editor in a few words what each proposal is for. Apart from wikidata, all proposals are for the wiki of the editor.";
 
 pub fn proposal_schema() -> Value {
     let t = json!({"type": "string"});
+    let more = json!({"type": "object", "properties": {"property": t, "value": t, "language": t, "unit": t}, "required": ["property", "value"]});
     json!({"type": "array", "items": {"type": "object", "properties": {
-        "kind": {"type": "string", "enum": ["message", "reply", "open_page", "list"]},
+        "kind": {"type": "string", "enum": ["message", "reply", "open_page", "list", "wikidata"]},
+        "item": t, "action": {"type": "string", "enum": ["add", "change", "remove", "label", "description"]},
+        "property": t, "value": t, "was": t, "language": t, "unit": t,
+        "rank": {"type": "string", "enum": ["", "preferred", "normal", "deprecated"]},
+        "qualifiers": {"type": "array", "items": more}, "sources": {"type": "array", "items": t},
         "page": t, "heading": t, "text": t, "instruction": t, "name": t, "why": t,
         "titles": {"type": "array", "items": t}
     }, "required": ["kind", "why"]}})
@@ -32,6 +39,12 @@ pub fn proposal_schema() -> Value {
 pub struct Asked {
     pub tools: Toolbox,
     proposals: Mutex<Vec<Value>>,
+    /// The points to improve that the editor sees next to the text, numbered from 1. None where there is no such list.
+    pub points: Option<Vec<Value>>,
+    points_changed: Mutex<Value>,
+    /// What is in the field with the edit summary. None where there is no such field.
+    pub summary: Option<String>,
+    new_summary: Mutex<String>,
 }
 impl Asked {
     /// `chat` is the name that the screen gave this conversation; it hears what the AI is looking at.
@@ -45,7 +58,42 @@ impl Asked {
         Self {
             tools,
             proposals: Default::default(),
+            points: None,
+            points_changed: Default::default(),
+            summary: None,
+            new_summary: Default::default(),
         }
+    }
+    pub fn with_summary(self, summary: Option<String>) -> Self {
+        Self { summary, ..self }
+    }
+    pub fn keep_summary(&self, new: String) {
+        *self.new_summary.lock().unwrap_or_else(|e| e.into_inner()) = new;
+    }
+    /// The edit summary that the editor asked for; empty if it stays as it is.
+    pub fn new_summary(&self) -> String {
+        self.new_summary
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+    pub fn with_points(self, points: Option<Vec<Value>>) -> Self {
+        let points = points.map(|p| numbered(&p));
+        Self { points, ..self }
+    }
+    /// What the AI changed in the list of points.
+    pub fn keep_points(&self, v: &Value, page: &str) {
+        let n = self.points.as_ref().map_or(0, Vec::len);
+        *self
+            .points_changed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = changed_points(v, n, page);
+    }
+    pub fn points_changed(&self) -> Value {
+        self.points_changed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
     }
     /// Checks the proposals and keeps the good ones. Returns warnings.
     pub fn keep(&self, v: &Value, archives: &[String], given: &str) -> Vec<String> {
@@ -59,12 +107,90 @@ impl Asked {
     }
 }
 
+const POINTS: usize = 80;
+fn numbered(points: &[Value]) -> Vec<Value> {
+    let short = |v: &Value| -> String { v.as_str().unwrap_or("").chars().take(500).collect() };
+    points
+        .iter()
+        .take(POINTS)
+        .enumerate()
+        .map(|(i, p)| json!({"number": i + 1, "kind": short(&p["kind"]), "text": short(&p["text"]), "about": short(&p["quote"]), "done": p["ready"] == true}))
+        .collect()
+}
+/// Only numbers that are in the list of `n` points, and new points that say something. A quote has to be in the page.
+fn changed_points(v: &Value, n: usize, page: &str) -> Value {
+    let list = |k: &str| -> Vec<u64> {
+        let all = v[k].as_array().into_iter().flatten();
+        all.filter_map(Value::as_u64)
+            .filter(|x| (1..=n as u64).contains(x))
+            .collect()
+    };
+    let t = |p: &Value, k: &str| p[k].as_str().unwrap_or("").trim().to_string();
+    let new: Vec<Value> = v["add"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|p| !t(p, "text").is_empty())
+        .take(20)
+        .map(|p| {
+            let quote = Some(t(p, "about")).filter(|q| page.contains(q.as_str()));
+            json!({"text": t(p, "text"), "quote": quote.unwrap_or_default(), "instruction": t(p, "instruction")})
+        })
+        .collect();
+    json!({"done": list("done"), "reopen": list("reopen"), "add": new})
+}
 /// Without the signature: the app puts one there itself.
 fn unsigned(text: &str) -> &str {
     text.trim_end().trim_end_matches('~').trim_end()
 }
 fn heading_ok(h: &str) -> bool {
     !h.is_empty() && h.chars().count() <= 200 && !h.contains(['\n', '\r'])
+}
+
+/// A change on Wikidata with everything the screen needs, or nothing if a part is missing or impossible.
+fn on_wikidata(p: &Value) -> Option<Value> {
+    static PROPERTY: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"^P[1-9]\d*$").unwrap());
+    let t = |v: &Value, k: &str| v[k].as_str().unwrap_or("").trim().to_string();
+    let item = t(p, "item").to_uppercase();
+    let (action, value, was) = (t(p, "action"), t(p, "value"), t(p, "was"));
+    let property = t(p, "property").to_uppercase();
+    let name = matches!(action.as_str(), "label" | "description");
+    let fits = match action.as_str() {
+        "label" | "description" | "add" => !value.is_empty(),
+        "change" | "remove" => true,
+        _ => false,
+    };
+    if !crate::wikidata::is_item(&item) || !fits || !(name || PROPERTY.is_match(&property)) {
+        return None;
+    }
+    let mut qualifiers = vec![];
+    for q in p["qualifiers"].as_array().into_iter().flatten().take(10) {
+        let (property, value) = (t(q, "property").to_uppercase(), t(q, "value"));
+        if !PROPERTY.is_match(&property) || value.is_empty() {
+            return None;
+        }
+        qualifiers.push(json!({"property": property, "value": value, "language": t(q, "language"), "unit": t(q, "unit")}));
+    }
+    let sources: Vec<&str> = p["sources"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| Some(s.as_str()?.trim()))
+        .filter(|s| !s.is_empty() && crate::wdwrite::check_source(s).is_ok())
+        .take(5)
+        .collect();
+    let rank = t(p, "rank");
+    let rank = if matches!(rank.as_str(), "preferred" | "normal" | "deprecated") {
+        rank
+    } else {
+        String::new()
+    };
+    Some(json!({
+        "kind": "wikidata", "why": t(p, "why"), "item": item, "action": action,
+        "property": if name { String::new() } else { property }, "value": value, "was": was, "rank": rank,
+        "language": t(p, "language"), "unit": t(p, "unit"), "qualifiers": qualifiers, "sources": sources
+    }))
 }
 
 /// Only proposals that can be carried out, each with its warnings.
@@ -81,11 +207,21 @@ fn checked(v: &Value, archives: &[String], given: &str) -> (Vec<Value>, Vec<Stri
                     return None;
                 }
                 if let Some(url) = made_up(given, &text, archives) {
-                    notes.push(format!("The answer has an archive link that did not come from the Internet Archive. Do not use it: {url}"));
+                    notes.push(format!("The app could not find this archive link at the Internet Archive. Open it before you use it: {url}"));
                     return None;
                 }
                 let warnings: Vec<String> = new_urls(given, &text).into_iter().map(added_note).collect();
                 Some(json!({"kind": kind, "why": why, "page": page, "heading": heading, "text": text, "notes": warnings}))
+            }),
+            "wikidata" => on_wikidata(p).and_then(|mut w| {
+                let text = proposed_text(&json!([w]));
+                if let Some(url) = made_up(given, &text, archives) {
+                    notes.push(format!("The app could not find this archive link at the Internet Archive. Open it before you use it: {url}"));
+                    return None;
+                }
+                let warnings: Vec<String> = new_urls(given, &text).into_iter().map(added_note).collect();
+                w["notes"] = json!(warnings);
+                Some(w)
             }),
             "open_page" => title(p, "page").ok().map(|page| json!({"kind": kind, "why": why, "page": page, "instruction": t("instruction"), "notes": []})),
             "list" => {
@@ -163,7 +299,7 @@ pub async fn chat_ask(
     }
     let t = json!({"type": "string"});
     let schema = json!({"type": "object", "properties": {"answer": t, "proposals": proposal_schema()}, "required": ["answer", "proposals"]});
-    let system = format!("{SYSTEM}\n\n{}\n\n{PROPOSALS}", aitools::RULES);
+    let system = format!("{SYSTEM}\n\n{}\n\n{PROPOSALS}", asked.tools.rules());
     let text = format!("Answer the question of the editor about the wiki:\n{data:#}");
     let r = stoppable(
         &chat,
@@ -180,11 +316,19 @@ pub async fn chat_ask(
     let mut archives = asked.tools.given();
     archives.extend(given_archives(&said));
     let answer = v["answer"].as_str().unwrap_or("").trim();
+    let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+    let text = format!("{answer}\n{}", proposed_text(&v["proposals"]));
+    let known = format!("{} {}", said.join(" "), archives.join(" "));
+    let look = async { Ok(existing_archives(&text, &known, local).await) };
+    archives.extend(stoppable(&chat, look).await.unwrap_or_default());
     let mut notes = asked.keep(&v["proposals"], &archives, &said.join(" "));
     if let Some(url) = made_up("", answer, &archives) {
-        // A link that is on a page the AI read is not made up, but the app cannot tell.
-        notes.push(format!("The answer has an archive link that did not come from the Internet Archive. Do not use it: {url}"));
+        notes.push(format!("The app could not find this archive link at the Internet Archive. Open it before you use it: {url}"));
     }
+    let known = said.join(" ");
+    // Whoever stops here still gets the answer.
+    let look = async { Ok(missing_notes(&text, &known, local).await) };
+    notes.extend(stoppable(&chat, look).await.unwrap_or_default());
     let (proposals, seen) = asked.result();
     Ok(json!({"answer": answer, "proposals": proposals, "seen": seen, "notes": notes}))
 }
@@ -212,6 +356,7 @@ fn with_reply(page: &str, heading: &str, text: &str) -> Res<String> {
 }
 
 /// Posts on a talk page: a new subject, or with `reply` below an existing heading. This is the text the user saw and sent.
+/// The AI drafted it, so the edit summary says so.
 #[tauri::command]
 pub async fn talk_post(
     state: State<'_, AppState>,
@@ -258,7 +403,7 @@ pub async fn talk_post(
         let r = match &old {
             None => w.new_section(&page, heading, &signed).await,
             Some((id, revision, all)) => {
-                let summary = format!("/* {heading} */");
+                let summary = format!("/* {heading} */ {}", crate::rules::summary::AI_TAG);
                 match w
                     .edit_page(*id, *revision, all, &summary, false, false)
                     .await
@@ -298,6 +443,29 @@ mod tests {
         assert!(with_reply("== A ==\n== A ==", "A", "x").is_err());
     }
     #[test]
+    fn the_ai_can_only_change_points_that_are_there() {
+        let given = numbered(&[
+            json!({"kind": "links", "text": "Dead", "quote": "x", "ready": true}),
+            json!({}),
+        ]);
+        assert_eq!(
+            given[0],
+            json!({"number": 1, "kind": "links", "text": "Dead", "about": "x", "done": true})
+        );
+        assert_eq!(given[1]["done"], false);
+        let v = json!({"done": [1, 3, 0, "2"], "reopen": [2], "add": [
+            {"text": " Add a map ", "about": "A tram", "instruction": "Do"}, {"text": "Other", "about": "not there"}, {"text": ""}]});
+        assert_eq!(
+            changed_points(&v, 2, "A tram runs."),
+            json!({"done": [1], "reopen": [2], "add": [
+            {"text": "Add a map", "quote": "A tram", "instruction": "Do"}, {"text": "Other", "quote": "", "instruction": ""}]})
+        );
+        assert_eq!(
+            changed_points(&Value::Null, 2, ""),
+            json!({"done": [], "reopen": [], "add": []})
+        );
+    }
+    #[test]
     fn keeps_only_complete_proposals() {
         let v = json!([
             {"kind": "message", "page": "User talk:An", "heading": "== Hi ==", "text": "Hello https://x.org/a ~~~~", "why": "w"},
@@ -320,6 +488,31 @@ mod tests {
             notes.iter().any(|n| n.contains("archive link"))
                 && notes.iter().any(|n| n.contains("incomplete"))
         );
+    }
+    #[test]
+    fn a_change_on_wikidata_is_complete() {
+        let of = |v: Value| checked(&json!([v]), &[], "").0;
+        let good = of(
+            json!({"kind": "wikidata", "item": "q84", "action": "change", "property": "P856", "was": "http://a.org/", "rank": "deprecated",
+            "qualifiers": [{"property": "P582", "value": "2020-01-01"}], "sources": ["https://b.org/x", "https://en.wikipedia.org/wiki/A"], "why": "w"}),
+        );
+        assert_eq!(
+            (&good[0]["item"], &good[0]["rank"]),
+            (&json!("Q84"), &json!("deprecated"))
+        );
+        assert_eq!(good[0]["sources"], json!(["https://b.org/x"]));
+        assert_eq!(good[0]["notes"].as_array().unwrap().len(), 1);
+        assert_eq!(of(json!({"kind": "wikidata", "item": "Q84", "action": "description", "value": "city", "language": "en", "why": ""})).len(), 1);
+        for bad in [
+            json!({"kind": "wikidata", "item": "London", "action": "remove", "property": "P856"}),
+            json!({"kind": "wikidata", "item": "Q84", "action": "add", "property": "P856"}),
+            json!({"kind": "wikidata", "item": "Q84", "action": "add", "property": "website", "value": "x"}),
+            json!({"kind": "wikidata", "item": "Q84", "action": "merge", "property": "P856", "value": "x"}),
+            json!({"kind": "wikidata", "item": "Q84", "action": "change", "property": "P856", "qualifiers": [{"property": "end", "value": "2020"}]}),
+            json!({"kind": "wikidata", "item": "Q84", "action": "change", "property": "P856", "value": "https://web.archive.org/web/2020/http://x.org"}),
+        ] {
+            assert!(of(bad.clone()).is_empty(), "{bad}");
+        }
     }
     #[tokio::test]
     async fn stops_one_conversation() {

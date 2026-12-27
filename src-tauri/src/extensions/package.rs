@@ -1,7 +1,7 @@
-//! The file of an extension, a .zip or .xpi. It is only read in memory and never unpacked on the disk, so no name in it can end up elsewhere.
+//! The file of an extension, a .zip or .xpi, or a user script. It is only read in memory and never unpacked on the disk, so no name in it can end up elsewhere.
 use crate::Res;
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 
 pub type Files = BTreeMap<String, Vec<u8>>;
 pub const MOST_ZIPPED: u64 = 5 << 20;
@@ -13,6 +13,9 @@ pub fn read(bytes: &[u8]) -> Res<Files> {
     let big = || "This extension is too large.".to_string();
     if bytes.len() as u64 > MOST_ZIPPED {
         return Err(big());
+    }
+    if let Some(files) = super::userscript::files(bytes) {
+        return files;
     }
     let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(bad)?;
     if z.len() > MOST_FILES {
@@ -53,10 +56,20 @@ pub fn read(bytes: &[u8]) -> Res<Files> {
     Ok(all)
 }
 
+/// A package of these files, for a user script that needs more than its own file.
+pub fn write(files: &Files) -> Res<Vec<u8>> {
+    let mut z = zip::ZipWriter::new(Cursor::new(vec![]));
+    for (name, bytes) in files {
+        z.start_file(name.as_str(), zip::write::SimpleFileOptions::default())
+            .map_err(|e| e.to_string())?;
+        z.write_all(bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(z.finish().map_err(|e| e.to_string())?.into_inner())
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use std::io::Write;
 
     pub fn zipped(files: &[(&str, &[u8])]) -> Vec<u8> {
         let mut z = zip::ZipWriter::new(Cursor::new(vec![]));

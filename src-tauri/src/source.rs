@@ -1,8 +1,9 @@
 //! Checks whether a quote really is on the given page.
 use crate::scan::normal;
 use regex::Regex;
+use std::collections::VecDeque;
 use std::net::IpAddr;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
 use url::{Host, Url};
 
@@ -214,16 +215,32 @@ pub async fn condition(url: &str, local: bool) -> Result<Condition, String> {
     Err("Too many redirects".into())
 }
 
-/// Ok(()) if the quote was found, otherwise the reason.
-pub async fn verify(url: &str, quote: &str, local: bool) -> Result<(), String> {
-    if is_in_page(&fetch(url, local).await?, quote) {
-        Ok(())
+/// The language of the page if the quote was found, otherwise the reason.
+pub async fn verify(url: &str, quote: &str, local: bool) -> Result<String, String> {
+    let html = fetch_text(url, local).await?;
+    if is_in_page(&html, quote) {
+        Ok(language(&html))
     } else {
         Err("The quote is not literally on the source page".into())
     }
 }
 
 pub const NONE_SOURCE: &str = "Wikipedia itself is not a source";
+
+/// The code of the language that a page says it is in, such as "es", or empty.
+pub fn language(html: &str) -> String {
+    static ROOT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)<html\b[^>]*?\s(?:xml:)?lang\s*=\s*["']?([a-z]{2,3})(?:[-_][a-z0-9_-]*)?["'\s>]"#)
+            .unwrap()
+    });
+    static LOCALE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)<meta\b[^>]*\bog:locale["'][^>]*\bcontent\s*=\s*["']([a-z]{2,3})(?:[-_][a-z0-9_-]*)?["']"#)
+            .unwrap()
+    });
+    ROOT.captures(html)
+        .or_else(|| LOCALE.captures(html))
+        .map_or(String::new(), |c| c[1].to_lowercase())
+}
 
 /// Title and readable text of a web page.
 pub fn readable(html: &str) -> (String, String) {
@@ -285,15 +302,140 @@ pub fn decode(b: &[u8], kind: &str) -> String {
         .into_owned()
 }
 
+/// The text of a PDF as simple HTML, one heading for each page, so that everything that reads web pages can read it too.
+fn pdf_html(b: &[u8]) -> Result<String, String> {
+    static HYPHEN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(\p{Ll})[-\u{ad}][ \t]*\r?\n\s*(\p{Ll}+)").unwrap());
+    // The library stops with a panic at some damaged files.
+    let pages = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem_by_pages(b))
+        .ok()
+        .and_then(Result::ok)
+        .ok_or("The PDF cannot be read")?;
+    if pages
+        .iter()
+        .flat_map(|p| p.chars())
+        .filter(|c| c.is_alphanumeric())
+        .count()
+        < 20
+    {
+        return Err("The PDF has no text, probably only scanned pages".into());
+    }
+    let mut out = String::new();
+    for (i, p) in pages.iter().enumerate() {
+        // A word that was split at the end of a line, but not "pre- and postwar".
+        let p = HYPHEN.replace_all(p, |c: &regex::Captures| {
+            if matches!(
+                &c[2],
+                "en" | "of" | "and" | "or" | "und" | "oder" | "et" | "ou"
+            ) {
+                format!("{}- {}", &c[1], &c[2])
+            } else {
+                format!("{}{}", &c[1], &c[2])
+            }
+        });
+        let p = p.replace('\0', "");
+        out += &format!(
+            "<h2>Page {} of the PDF</h2>\n<p>{}</p>\n",
+            i + 1,
+            html_escape::encode_text(&p)
+        );
+    }
+    Ok(out)
+}
+
+/// The PDFs that were read last: the AI reads a long one in parts, and its quotes are looked up in it afterwards.
+static PDFS: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
+
+/// HTML of a public web page, or the text of a public PDF as HTML.
+pub async fn fetch_text(url: &str, local: bool) -> Result<String, String> {
+    let known = || PDFS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, t)) = known().iter().find(|(u, _)| u == url) {
+        return Ok(t.clone());
+    }
+    let (b, kind) = download(url, local, true).await?;
+    if !is_pdf(&b, &kind) {
+        return Ok(decode(&b, &kind));
+    }
+    let work = tokio::task::spawn_blocking(move || pdf_html(&b));
+    let t = tokio::time::timeout(Duration::from_secs(60), work)
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .ok_or("The PDF cannot be read")??;
+    let mut all = known();
+    all.push_back((url.into(), t.clone()));
+    if all.len() > 3 {
+        all.pop_front();
+    }
+    Ok(t)
+}
 /// HTML of a public web page.
 pub async fn fetch(url: &str, local: bool) -> Result<String, String> {
+    let (b, kind) = download(url, local, false).await?;
+    Ok(decode(&b, &kind))
+}
+/// Some servers do not say that a file is a PDF.
+fn is_pdf(b: &[u8], kind: &str) -> bool {
+    b.starts_with(b"%PDF-") || kind.contains("pdf")
+}
+/// One request of an extension, without cookies and without following a redirect: `webext.svelte.js` looks first whether that is allowed too.
+pub async fn request(
+    method: &str,
+    url: &str,
+    headers: Vec<(String, String)>,
+    body: Vec<u8>,
+    local: bool,
+) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+    const MOST: usize = 20 << 20;
+    let u = Url::parse(url).map_err(|_| "Invalid address".to_string())?;
+    if !allowed(&u, local).await {
+        return Err("This is not a public address".into());
+    }
+    let method: reqwest::Method = method.parse().map_err(|_| "Invalid method".to_string())?;
+    let name = concat!("Mozilla/5.0 WikiManitas/", env!("CARGO_PKG_VERSION"));
+    let mut q = client(local, 60, name)?.request(method, u).body(body);
+    for (k, v) in headers {
+        // What the connection itself needs is not for an extension.
+        let own = ["host", "content-length", "connection", "transfer-encoding"];
+        if !own.contains(&k.to_ascii_lowercase().as_str()) {
+            q = q.header(k, v);
+        }
+    }
+    let mut r = q
+        .send()
+        .await
+        .map_err(|_| "The address cannot be reached".to_string())?;
+    let status = r.status().as_u16();
+    let text =
+        |v: &reqwest::header::HeaderValue| String::from_utf8_lossy(v.as_bytes()).into_owned();
+    let given = r.headers().iter();
+    let given = given.map(|(k, v)| (k.to_string(), text(v))).collect();
+    let mut b = vec![];
+    while let Some(c) = r
+        .chunk()
+        .await
+        .map_err(|_| "The answer broke off".to_string())?
+    {
+        b.extend_from_slice(&c);
+        if b.len() > MOST {
+            return Err("The answer is too large".into());
+        }
+    }
+    Ok((status, given, b))
+}
+/// The content of a public address, and its type.
+async fn download(url: &str, local: bool, pdf: bool) -> Result<(Vec<u8>, String), String> {
     let mut u = Url::parse(url).map_err(|_| "Invalid source URL".to_string())?;
     if u.host_str()
         .is_some_and(|h| h == "wikipedia.org" || h.ends_with(".wikipedia.org"))
     {
         return Err(NONE_SOURCE.into());
     }
-    let http = client(local, 25, "Mozilla/5.0 WikiManitas source check")?;
+    let http = client(
+        local,
+        if pdf { 60 } else { 25 },
+        "Mozilla/5.0 WikiManitas source check",
+    )?;
     for _ in 0..6 {
         if !allowed(&u, local).await {
             return Err("The source cannot be reached at a public address".into());
@@ -324,7 +466,7 @@ pub async fn fetch(url: &str, local: bool) -> Result<String, String> {
             .and_then(|h| h.to_str().ok())
             .unwrap_or("")
             .to_lowercase();
-        if kind.contains("pdf") {
+        if !pdf && kind.contains("pdf") {
             return Err("The source is a PDF; check it yourself".into());
         }
         let mut b = vec![];
@@ -334,11 +476,15 @@ pub async fn fetch(url: &str, local: bool) -> Result<String, String> {
             .map_err(|_| "The source page broke off".to_string())?
         {
             b.extend_from_slice(&c);
-            if b.len() > 6_000_000 {
+            if is_pdf(&b, &kind) {
+                if b.len() > 60_000_000 {
+                    return Err("The PDF is too large to read".into());
+                }
+            } else if b.len() > 6_000_000 {
                 break;
             }
         }
-        return Ok(decode(&b, &kind));
+        return Ok((b, kind));
     }
     Err("Too many redirects".into())
 }
@@ -346,6 +492,37 @@ pub async fn fetch(url: &str, local: bool) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn a_request_of_an_extension() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/a", l.local_addr().unwrap());
+        assert!(request("GET", &url, vec![], vec![], false).await.is_err());
+        let there = tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut all = vec![];
+            while !all.ends_with(b"body") {
+                let mut b = [0; 1024];
+                let n = s.read(&mut b).await.unwrap();
+                all.extend_from_slice(&b[..n]);
+            }
+            s.write_all(
+                b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.2/\r\nContent-Length: 2\r\n\r\nok",
+            )
+            .await
+            .unwrap();
+            String::from_utf8(all).unwrap()
+        });
+        let headers = vec![("X-A".into(), "1".into()), ("Host".into(), "other".into())];
+        let (status, given, body) = request("POST", &url, headers, b"body".to_vec(), true)
+            .await
+            .unwrap();
+        // The redirect is only told, not followed.
+        assert_eq!((status, body.as_slice()), (302, &b"ok"[..]));
+        assert!(given.contains(&("location".into(), "http://127.0.0.2/".into())));
+        let sent = there.await.unwrap().to_lowercase();
+        assert!(sent.contains("x-a: 1") && !sent.contains("other"));
+    }
     #[tokio::test]
     async fn nothing_from_the_local_network() {
         for a in [
@@ -388,12 +565,68 @@ mod tests {
         assert!(!is_in_page(h, "新しい路線"));
     }
     #[test]
+    fn language_of_a_page() {
+        for (html, expected) in [
+            ("<!DOCTYPE html><html lang=\"es\"><body lang=\"en\">", "es"),
+            ("<html class=\"a\" lang='en-US'>", "en"),
+            ("<html lang=pt_BR>", "pt"),
+            ("<HTML xmlns=\"x\" xml:lang=\"DE\">", "de"),
+            (
+                "<html><meta property=\"og:locale\" content=\"es_ES\"/>",
+                "es",
+            ),
+            ("<html data-lang=\"fr\"><p lang=\"fr\">", ""),
+            ("<html lang=\"\"><p>", ""),
+        ] {
+            assert_eq!(language(html), expected, "{html}");
+        }
+    }
+    #[test]
     fn reads_one_page() {
         let (t, x) = readable("<html><head><title>Tram &amp; bus</title><style>x</style></head><body><nav>menu</nav><h1>Kop</h1><p>De <b>tram</b> rijdt.</p><script>a()</script></body>");
         assert_eq!(
             (t.as_str(), x.as_str()),
             ("Tram & bus", "Kop\nDe tram rijdt.")
         );
+    }
+    /// A PDF with these lines on one page.
+    fn pdf(lines: &[&str]) -> Vec<u8> {
+        let text: String = lines.iter().map(|l| format!("({l}) Tj T* ")).collect();
+        let text = format!("BT /F1 12 Tf 14 TL 50 700 Td {text}ET");
+        let parts = [
+            "<</Type/Catalog/Pages 2 0 R>>".to_string(),
+            "<</Type/Pages/Kids[3 0 R]/Count 1>>".into(),
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>".into(),
+            format!("<</Length {}>>stream\n{text}\nendstream", text.len()),
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>".into(),
+        ];
+        let (mut out, mut table) = (String::from("%PDF-1.4\n"), String::new());
+        for (i, p) in parts.iter().enumerate() {
+            table += &format!("{:010} 00000 n \n", out.len());
+            out += &format!("{} 0 obj{p}endobj\n", i + 1);
+        }
+        let at = out.len();
+        out += &format!("xref\n0 6\n0000000000 65535 f \n{table}trailer<</Size 6/Root 1 0 R>>\nstartxref\n{at}\n%%EOF");
+        out.into_bytes()
+    }
+    #[test]
+    fn reads_a_pdf() {
+        let h = pdf_html(&pdf(&[
+            "The signal corps became an inde-",
+            "pendent branch <in> 1949, with pre-",
+            "and postwar traditions.",
+        ]))
+        .unwrap();
+        let t = readable(&h).1;
+        assert!(t.starts_with("Page 1 of the PDF"), "{t}");
+        assert!(t.contains("an independent branch <in> 1949"), "{t}");
+        assert!(t.contains("pre- and postwar"), "{t}");
+        assert!(is_in_page(&h, "corps became an independent branch"));
+        assert!(pdf_html(&pdf(&["1"])).unwrap_err().contains("no text"));
+        let whole = pdf(&["The signal corps became independent"]);
+        for b in [&whole[..whole.len() / 2], b"%PDF-1.4", b""] {
+            assert!(pdf_html(b).is_err());
+        }
     }
     #[test]
     fn page_in_one_form() {

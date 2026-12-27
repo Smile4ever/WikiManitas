@@ -15,7 +15,8 @@
   let status = $state({});
   let busy = $state(false);
   let heading = $state();
-  onMount(() => { invoke('secret_status').then((r) => (status = r), () => {}); });
+  const refresh = async () => (status = await invoke('secret_status'));
+  onMount(() => { refresh().catch(() => {}); });
   $effect(() => { sessionStorage.setItem(STEP, step); heading?.focus(); });
   const TITLES = ['Choose your language', 'Log in to Wikipedia', 'Do you want to use AI?', 'Try first or publish right away?'];
   async function language_(k) {
@@ -27,8 +28,8 @@
     try {
       if (step === 2) {
         if (key) { await invoke('secret_set', { name: keyOf(i.ai_route), value: key }); key = ''; status = await invoke('secret_status'); }
-        const { ai_route, claude_path, fallback_api, model, price_in, price_out } = $state.snapshot(i);
-        await invoke('save_settings', { updated: { ai_route, claude_path, fallback_api, model, price_in, price_out } });
+        const { ai_route, claude_path, codex_path, ollama_url, openrouter_search, fallback_api, model, price_in, price_out } = $state.snapshot(i);
+        await invoke('save_settings', { updated: { ai_route, claude_path, codex_path, ollama_url, openrouter_search, fallback_api, model, price_in, price_out } });
       }
       say('');
       if (step < 3) step++;
@@ -53,7 +54,7 @@
     <Accounts />
   {:else if step === 2}
     <p>AI can make proposals; you always decide yourself. Everything else works without AI.</p>
-    <form id="ai" onsubmit={(e) => { e.preventDefault(); next(); }}><AiChoice bind:i bind:key {status} /></form>
+    <form id="ai" onsubmit={(e) => { e.preventDefault(); next(); }}><AiChoice bind:i bind:key {status} {refresh} /></form>
   {:else}
     <label class="checkrow choice"><input type="radio" value={true} bind:group={i.testmode} /><span><strong>Test mode</strong><span class="muted">Everything works, but nothing is published. Recommended to start with.</span></span></label>
     <label class="checkrow choice"><input type="radio" value={false} bind:group={i.testmode} /><span><strong>Publish</strong><span class="muted">What you approve appears on Wikipedia right away.</span></span></label>

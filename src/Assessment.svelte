@@ -4,11 +4,13 @@
   import { aiOn, shared, say, call, inField, letter } from './shared.svelte.js';
   import { open, tabs } from './tabs.svelte.js';
   import PageFinder from './PageFinder.svelte';
+  import TitleInput from './TitleInput.svelte';
   import { invoke } from '@tauri-apps/api/core';
   import Points from './Points.svelte';
-  import { allRight, checkedAgain } from './assess.js';
+  import { allRight, checkedAgain, improve as openEditor, runLong } from './assess.js';
   import { languageOf } from './wiki.js';
-  import { followLinks, previewPage } from './preview.js';
+  import { previewPage } from './preview.js';
+  import Preview from './Preview.svelte';
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
   const tab = untrack(() => given);
@@ -16,24 +18,41 @@
   const s = $derived(tab.s);
   let tasks = $state([]);
   let task = $state(null);
-  // Once there are results they get the room.
-  let choosing = $state(untrack(() => !s.rows.length));
+  // Usually it is about one article. The form for several is open when there are titles in it that were not checked yet.
+  let choosing = $state(untrack(() => !s.rows.length && !!s.text.trim()));
+  let title = $state('');
   const row = $derived(s.rows.find((r) => r.title === s.chosen));
+  // What is all right folds away below the work that is left. With nothing left it is open, unless you closed it.
+  const work = $derived(s.rows.filter((r) => !r.fine)), done = $derived(s.rows.filter((r) => r.fine));
+  const showDone = $derived(s.done ?? !work.length);
   onMount(async () => (tasks = ((await call('tasks', { wiki: tab.wiki })) ?? []).filter((t) => t.counts.waiting)));
   const added = (t) => { tab.s.text = [...new Set([...s.text.split('\n').map((x) => x.trim()).filter(Boolean), ...t])].join('\n'); };
   async function copyTitles() { added(((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title)); }
-  async function runLong(cmd, args) {
-    if (shared.busy) return;
-    shared.busy = true; shared.progress = null; say('');
-    try { return await invoke(cmd, args); } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
-  }
   async function fromSource() { const r = await runLong('assess_source', { wiki: tab.wiki, source: s.source }); if (r) { added(r); say(`${r.length} titles added.`); } }
   const along = (x) => checkedAgain(s.rows.find((y) => y.title === x.title), x);
   async function check() {
     const r = await runLong('assess', { wiki: tab.wiki, titles: s.text, deadLinks: s.links });
     if (!r) return;
-    tab.s.rows = r.map(along); tab.s.chosen = r[0]?.title ?? ''; choosing = !r.length;
+    tab.s.rows = r.map(along); tab.s.chosen = r[0]?.title ?? ''; choosing = false;
+    // Right on to the article that needs the most work, unless you went to another tab in the meantime.
+    const first = s.rows.find((x) => !x.reason && !x.fine);
+    if (first && tabs.active === tab.id) { tab.s.chosen = first.title; await improve(); }
     say(`${r.length} articles checked.`);
+  }
+  /** Checks the one article you filled in, and opens it with its points. A list that was there already stays. */
+  async function checkOne() {
+    const r = await runLong('assess', { wiki: tab.wiki, titles: title, deadLinks: s.links });
+    if (!r?.[0]) return;
+    const x = along(r[0]), n = s.rows.findIndex((y) => y.title === x.title);
+    if (n < 0) tab.s.rows.unshift(x); else tab.s.rows[n] = x;
+    tab.s.chosen = x.title; title = '';
+    if (!x.reason && tabs.active === tab.id) await improve();
+  }
+  /** Several titles do not fit in the field for one. */
+  function paste(e) {
+    const titles = (e.clipboardData?.getData('text') ?? '').split('\n').map((x) => x.trim()).filter(Boolean);
+    if (titles.length < 2) return;
+    e.preventDefault(); added(titles); choosing = true;
   }
   /** Checks one article again and keeps the points of the AI. */
   async function again() {
@@ -75,15 +94,13 @@
   });
   let opening = $state(false);
   async function improve() {
+    if (opening) return;
     opening = true;
-    const { title, points } = $state.snapshot(row);
-    const id = await call('single_open', { wiki: tab.wiki, title, fresh: false, create: false });
+    await openEditor($state.snapshot(row), tab.wiki);
     opening = false;
-    if (!id) return;
-    // What you ticked off in the editor stays ticked off.
-    const old = tabs.list.find((t) => t.kind === 'page' && t.s.id === id)?.s.points ?? [];
-    open('page', { id, points: points.map((p) => (old.some((o) => o.ready && o.kind === p.kind && o.text === p.text && o.quote === p.quote) ? { ...p, ready: true } : p)) }, title, tab.wiki);
   }
+  // A point that you dealt with in the editor is no work any more.
+  const todo = (r) => r.points.filter((p) => !p.ready);
   /** How many points are left in the editor, when the article is open there. */
   const left = (title) => tabs.list.find((t) => t.kind === 'page' && t.wiki === tab.wiki && t.name === title && t.s.points?.length)?.s.points.filter((p) => !p.ready).length;
   function onkey(e) {
@@ -91,8 +108,8 @@
     const k = e.key.toLowerCase();
     const step = { arrowdown: 1, arrowup: -1 }[k] ?? (letter(e, 'jk') ? (k === 'j' ? 1 : -1) : 0);
     if (step) {
-      const n = s.rows.findIndex((r) => r.title === s.chosen) + step;
-      if (s.rows[n]) { tab.s.chosen = s.rows[n].title; tick().then(() => list?.querySelector('[aria-current=true]')?.focus()); }
+      const seen = showDone ? [...work, ...done] : work, n = seen.findIndex((r) => r.title === s.chosen) + step;
+      if (seen[n]) { tab.s.chosen = seen[n].title; tick().then(() => list?.querySelector('[aria-current=true]')?.focus()); }
     } else if (letter(e, 'o') && !row.reason && !row.fine) allRight(tab.s, row.title);
     else if (letter(e, 'b') && !row.reason && !opening && !shared.busy) improve();
     else return;
@@ -104,10 +121,16 @@
 
 {#snippet deadLinks()}<label class="checkrow"><input type="checkbox" bind:checked={tab.s.links} /> Also look for dead links (slower)</label>{/snippet}
 
+{#snippet item(r)}<li class:fine={r.fine}><button class="rowbutton" data-page={r.title} aria-current={r.title === s.chosen} onclick={() => { if (opening) return; tab.s.chosen = r.title; if (!r.reason && !r.fine) improve(); }}><strong>{r.title}</strong><span class="muted">{r.reason ? tm(r.reason) : r.fine ? 'All right' : left(r.title) !== undefined ? `Still open: ${left(r.title)}` : `Points: ${todo(r).length}`}</span></button></li>{/snippet}
+
 <div class="frame">
-{#if s.rows.length}<p class="top"><button aria-expanded={choosing} onclick={() => (choosing = !choosing)}>Choose articles</button></p>{/if}
-{#if choosing || !s.rows.length}<div class="heading">
-  <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text}></textarea></label>
+<div class="top">
+  {#if !choosing}<form class="row" onsubmit={(e) => { e.preventDefault(); checkOne(); }}><label>Title or address<TitleInput bind:value={title} wiki={tab.wiki} required autofocus={!s.rows.length} onpaste={paste} /></label><button class="main" disabled={shared.busy || !title.trim()}>Check</button></form>
+    {@render deadLinks()}{/if}
+  <button aria-expanded={choosing} onclick={() => (choosing = !choosing)}>Several articles</button>
+</div>
+{#if choosing}<div class="heading">
+  <label>Articles, one title per line<textarea rows="4" bind:value={tab.s.text} {@attach (e) => e.focus()}></textarea></label>
   <div>
     <PageFinder wiki={tab.wiki} bind:text={tab.s.text} category={false} />
     <form class="row" onsubmit={(e) => { e.preventDefault(); fromSource(); }}><label>Add from a category, or address on Quarry<input bind:value={tab.s.source} /></label><button disabled={shared.busy || !s.source.trim()}>Add</button></form>
@@ -119,8 +142,12 @@
 {#if s.rows.length}
   <main>
     <nav aria-label="Articles" bind:this={list}>
-      <p class="muted">Articles needing the most work first.</p>
-      <ul>{#each s.rows as r (r.title)}<li class:fine={r.fine}><button class="rowbutton" data-page={r.title} aria-current={r.title === s.chosen} onclick={() => (tab.s.chosen = r.title)}><strong>{r.title}</strong><span class="muted">{r.reason ? tm(r.reason) : r.fine ? 'All right' : left(r.title) !== undefined ? `Still open: ${left(r.title)}` : `Points: ${r.points.length}`}</span></button></li>{/each}</ul>
+      {#if work.length}<p class="muted">Articles needing the most work first.</p>
+        <ul>{#each work as r (r.title)}{@render item(r)}{/each}</ul>{/if}
+      {#if done.length}
+        <button class="done" aria-expanded={showDone} onclick={() => (tab.s.done = !showDone)}>All right <span class="muted">({done.length})</span></button>
+        {#if showDone}<ul>{#each done as r (r.title)}{@render item(r)}{/each}</ul>{/if}
+      {/if}
     </nav>
     {#if row}
       <section aria-label={row.title}>
@@ -132,11 +159,11 @@
           <p class="row middle"><button class="main" disabled={opening || shared.busy} onclick={improve}>Improve</button>
             {#if row.fine}<span class="muted">All right</span><button onclick={() => (row.fine = false)}>Undo</button>{:else}<button onclick={fine}>All right</button>{/if}
             {#if aiOn()}<button disabled={shared.busy} onclick={questionAi}>Have the AI check it too</button>{/if}
-            <button disabled={shared.busy} onclick={again}>Check again</button>{#if !choosing}{@render deadLinks()}{/if}</p>
-          <Points points={row.points} language={languageOf(tab.wiki)} />
-          {#if !row.points.length}<p class="block">No measurable points found. That does not mean the article is fine: the app does not check facts.</p>{/if}
+            <button disabled={shared.busy} onclick={again}>Check again</button></p>
+          <Points points={todo(row)} language={languageOf(tab.wiki)} />
+          {#if row.points.length && !todo(row).length}<p class="block">You have dealt with all points.</p>{:else if !row.points.length}<p class="block">No measurable points found. That does not mean the article is fine: the app does not check facts.</p>{/if}
           <h3>Article</h3>
-          {#if preview.html}<iframe title="Preview of {row.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={preview.html}></iframe>{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
+          {#if preview.html}<Preview html={preview.html} title={row.title} look="in-assessment" />{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
         {/if}
       </section>
     {/if}
@@ -148,7 +175,9 @@
 
 <style>
   .frame { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; container-type: inline-size; border-top: 1px solid var(--edge); }
-  .top { padding: 9px 20px; font-size: 14px; }
+  .top { flex: none; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; padding: 9px 20px; font-size: 14px; }
+  .top > form { flex: 0 1 460px; }
+  .top > :global(.checkrow) { min-height: 36px; margin: 0; align-items: center; }
   .heading, .explanation { flex: none; }
   .heading { display: grid; grid-template-columns: minmax(260px, 420px) minmax(0, 520px); gap: 8px 32px; padding: 14px 20px; }
   .heading > div { display: grid; gap: 8px; align-content: start; }
@@ -164,12 +193,19 @@
   .rowbutton[aria-current='true'] { background: var(--choose); border-color: var(--accent); }
   .rowbutton strong, .rowbutton span { display: block; overflow-wrap: anywhere; }
   .rowbutton span { font-size: 13px; }
+  .done { display: flex; align-items: center; gap: 6px; width: 100%; padding: 8px 6px; border: 0; background: none; font-size: 14px; font-weight: 600; }
+  .done .muted { font-weight: 400; }
+  .done::before { content: '' / ''; flex: none; width: 7px; height: 7px; margin-inline: 2px 4px; border: solid var(--muted); border-width: 0 2px 2px 0; rotate: -45deg; }
+  :global([dir='rtl']) .done::before { rotate: 135deg; }
+  .done[aria-expanded='true']::before { rotate: 45deg; translate: 0 -2px; }
+  .done:hover { text-decoration: underline; }
+  ul + .done { margin-top: 8px; border-top: 1px solid var(--edge); border-radius: 0; }
   /* Dimmed with a colour that stays readable. */
   .fine strong { font-weight: 400; color: var(--muted); } .fine .muted::before { content: '✓ ' / ''; }
   section { overflow-y: auto; padding: 14px 20px 24px; min-width: 0; }
   h2 { font-size: 21px; }
   h3 { font-size: 15px; margin-top: 18px; }
-  iframe { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 6px; }
+  :global(iframe.in-assessment) { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 6px; }
   section > p { margin-top: 10px; font-size: 14px; max-width: 760px; }
   @container (max-width: 760px) { .heading { grid-template-columns: minmax(0, 1fr); } main { grid-template-columns: 200px minmax(0, 1fr); } }
   @container (max-width: 520px) { main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } nav { max-height: 180px; border-inline-end: 0; border-bottom: 1px solid var(--edge); } }

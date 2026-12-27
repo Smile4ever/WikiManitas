@@ -28,6 +28,53 @@ pub(super) fn single_id(state: &AppState, host: &str) -> Res<Option<i64>> {
         .map_err(db_error)
 }
 
+/// A redirect that was asked for, and the page it leads to.
+#[derive(serde::Serialize)]
+pub struct Followed {
+    from: String,
+    to: String,
+}
+/// An address such as "…?title=Coffee&redirect=no" asks for the redirect itself.
+fn wants_redirect(address: &str) -> bool {
+    address.trim_start().starts_with("http")
+        && address
+            .split(['?', '&', '#'])
+            .skip(1)
+            .any(|p| p == "redirect=no")
+}
+/// Where a redirect leads to, as on the wiki itself. Nothing if the page is no redirect, or if you were editing the
+/// redirect.
+#[tauri::command]
+pub async fn single_follow(
+    state: State<'_, AppState>,
+    wiki: String,
+    title: String,
+) -> Res<Option<Followed>> {
+    let Some(t) = titles_from(&title).into_iter().next() else {
+        return Ok(None);
+    };
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    if wants_redirect(&title) || equal_wiki(&title, &settings).is_err() {
+        return Ok(None);
+    }
+    let from = problemlist::title_on(&settings.real_host(), &t);
+    if let Some(task) = single_id(&state, &settings.host())? {
+        let unfinished: bool = state.db().0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM page WHERE task_id=?1 AND title=?2 AND status IN ('ready','trial','saving') AND (draft<>'' OR updated<>old))",
+            params![task, from],
+            |r| r.get(0),
+        ).map_err(db_error)?;
+        if unfinished {
+            return Ok(None);
+        }
+    }
+    let to = Wiki::new(&settings.api_url, &settings.user)?
+        .redirect_targets(std::slice::from_ref(&t))
+        .await?
+        .remove(&t);
+    Ok(to.map(|to| Followed { from, to }))
+}
+
 /// Opens one page to edit by hand. An unfinished edit stays, except with `fresh`.
 #[tauri::command]
 pub async fn single_open(
@@ -133,6 +180,8 @@ pub async fn single_help(
     instruction: String,
     conversation: Vec<Value>,
     chat: Option<String>,
+    points: Option<Vec<Value>>,
+    summary: Option<String>,
 ) -> Res<Value> {
     let home = state.db().settings()?;
     let settings = home.for_wiki(&wiki)?;
@@ -147,6 +196,7 @@ pub async fn single_help(
     };
     match what.as_str() {
         "cleanup" => {
+            t.tight_columns = true;
             t.fixes = rules::fixes::FIXES
                 .iter()
                 .map(|x| x.id)
@@ -196,7 +246,11 @@ pub async fn single_help(
         conversation: recent(conversation),
         so_far,
         history,
-        chat: (what == "ai").then(|| crate::chat::Asked::new(&app, &chat, &home, &settings)),
+        chat: (what == "ai").then(|| {
+            crate::chat::Asked::new(&app, &chat, &home, &settings)
+                .with_points(points)
+                .with_summary(summary)
+        }),
     };
     let r = crate::chat::stoppable(&chat, compute(&t, &p, "", "", &round)).await;
     if let Some(a) = &round.ai {
@@ -211,10 +265,31 @@ pub async fn single_help(
     } else {
         b.reason.strip_prefix("No change. AI: ").unwrap_or("")
     };
+    let points = round.chat.as_ref().map(|c| c.points_changed());
+    let new_summary = round.chat.as_ref().map(|c| c.new_summary());
     let (proposals, seen) = round
         .chat
         .map_or_else(Default::default, crate::chat::Asked::result);
     Ok(
-        json!({"proposals": proposals, "seen": seen, "answer": answer, "edits": b.ai_edits, "actions": b.u.actions, "text": b.u.text, "changed": b.u.text != p.text && b.status == "ready", "summary": b.summary, "substantive": b.u.substantive, "notes": b.u.notes, "reason": b.reason}),
+        json!({"points": points, "new_summary": new_summary, "proposals": proposals, "seen": seen, "answer": answer, "edits": b.ai_edits, "actions": b.u.actions, "text": b.u.text, "changed": b.u.text != p.text && b.status == "ready", "summary": b.summary, "substantive": b.u.substantive, "notes": b.u.notes, "reason": b.reason}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn an_address_can_ask_for_the_redirect() {
+        for (address, expected) in [
+            (
+                "https://en.wikipedia.org/w/index.php?title=Cofee&redirect=no",
+                true,
+            ),
+            ("https://en.wikipedia.org/wiki/Cofee?redirect=no", true),
+            ("https://en.wikipedia.org/wiki/Cofee", false),
+            ("Cofee", false),
+        ] {
+            assert_eq!(wants_redirect(address), expected, "{address}");
+        }
+    }
 }

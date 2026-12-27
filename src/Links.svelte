@@ -38,7 +38,7 @@
     busy = true;
     const r = await call('iabot_open', { wiki: tab.wiki, text, browser });
     busy = false;
-    if (r) say(r);
+    if (r) say(r); else if (r === '') open('iabot');
   }
   const copy = () => navigator.clipboard.writeText(text).then(() => say('Titles copied.'), () => say('Copying failed. Select the titles yourself.', true));
   async function check() {

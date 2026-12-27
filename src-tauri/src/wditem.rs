@@ -440,7 +440,7 @@ fn moment(s: &str, julian: bool) -> Res<Value> {
     )
 }
 fn place(s: &str) -> Res<Value> {
-    let bad = "These coordinates are unreadable. Write for example 51.0536, 3.7253.";
+    let bad = "These coordinates are unreadable. Write for example 51.5055, -0.0754.";
     let (a, b) = s.split_once(',').ok_or(bad)?;
     let n = |x: &str, most: f64| {
         let v = x.trim().parse::<f64>().ok();
@@ -481,7 +481,7 @@ fn datavalue(i: &Input, datatype: &str) -> Res<Value> {
             "monolingualtext",
             json!({"text": s, "language": i.language}),
         ),
-        "monolingualtext" => Err("Enter the code of the language, for example nl or en.".into()),
+        "monolingualtext" => Err("Enter the code of the language, for example en or fr.".into()),
         "url"
             if !url::Url::parse(s)
                 .is_ok_and(|u| matches!(u.scheme(), "http" | "https" | "mailto")) =>
@@ -604,6 +604,14 @@ fn check(c: &Change, claims: &Value, types: &HashMap<String, String>, new: &Valu
     }
     Ok(())
 }
+/// `ai`: the AI proposed this change.
+fn summary(ai: Option<bool>) -> &'static str {
+    if ai == Some(true) {
+        "via WikiManitas #AI"
+    } else {
+        "via WikiManitas"
+    }
+}
 const TEST: &str = "Test mode: {id} was not changed.";
 
 /// Adds a statement, or changes one.
@@ -613,6 +621,7 @@ pub async fn wd_claim(
     wiki: String,
     id: String,
     change: Change,
+    ai: Option<bool>,
 ) -> Res<String> {
     let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
     if !is_item(&id) {
@@ -644,7 +653,7 @@ pub async fn wd_claim(
     let rev = e["lastrevid"].as_i64().unwrap_or(0);
     let what = format!("{name} ({p}): {value}");
     let data = json!({"claims": [new]});
-    edit(&state, &settings, &id, rev, &data, &what, "via WikiManitas").await?;
+    edit(&state, &settings, &id, rev, &data, &what, summary(ai)).await?;
     Ok(format!("{id}: saved on Wikidata."))
 }
 
@@ -654,6 +663,7 @@ pub async fn wd_claim_remove(
     id: String,
     claim: String,
     seen: String,
+    ai: Option<bool>,
 ) -> Res<String> {
     let settings = state.db().settings()?.as_main_account();
     if !is_item(&id) || claim.is_empty() {
@@ -675,7 +685,7 @@ pub async fn wd_claim_remove(
     );
     let rev = e["lastrevid"].as_i64().unwrap_or(0);
     let data = json!({"claims": [{"id": claim, "remove": ""}]});
-    edit(&state, &settings, &id, rev, &data, &what, "via WikiManitas").await?;
+    edit(&state, &settings, &id, rev, &data, &what, summary(ai)).await?;
     Ok(format!("{id}: saved on Wikidata."))
 }
 
@@ -710,11 +720,12 @@ pub async fn wd_names(
     id: String,
     was: Names,
     now: Names,
+    ai: Option<bool>,
 ) -> Res<String> {
     let settings = state.db().settings()?.as_main_account();
     let now = tidy(now);
     if !is_item(&id) || !language_code(&now.language) || was.language != now.language {
-        return Err("Enter the code of the language, for example nl or en.".into());
+        return Err("Enter the code of the language, for example en or fr.".into());
     }
     if [&now.label, &now.description]
         .into_iter()
@@ -750,7 +761,7 @@ pub async fn wd_names(
     }
     let what = format!("{}: {}, {}", now.language, now.label, now.description);
     let rev = e["lastrevid"].as_i64().unwrap_or(0);
-    edit(&state, &settings, &id, rev, &data, &what, "via WikiManitas").await?;
+    edit(&state, &settings, &id, rev, &data, &what, summary(ai)).await?;
     Ok(format!("{id}: saved on Wikidata."))
 }
 
@@ -767,7 +778,7 @@ pub async fn wd_link(
     let (site, title) = (site.trim().to_lowercase(), title.trim().to_string());
     let good = site.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
     if !is_item(&id) || !good || !site.contains("wik") {
-        return Err("Enter the name of a wiki, for example nlwiki or commonswiki.".into());
+        return Err("Enter the name of a wiki, for example enwiki or commonswiki.".into());
     }
     if title == was {
         return Err("There is nothing to save.".into());

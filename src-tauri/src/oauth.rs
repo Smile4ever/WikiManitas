@@ -11,8 +11,13 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use url::Url;
 
-/// Client ID of WikiManitas on Meta-Wiki. Fill it in once the app is registered: see docs/development.md.
-const CLIENT_ID: &str = "";
+/// Client ID of WikiManitas on Meta-Wiki, where everybody can see it. The secret that came with it is not needed here
+/// and may never be in the code: see docs/development.md.
+const CLIENT_ID: &str = "a58bd41c0230a112b806c6e058dc4740";
+/// Until an administrator on Meta-Wiki approves the registration, only its owner can log in with it. So a released app does
+/// not offer it yet. Make this `true` once the registration is approved.
+const APPROVED: bool = cfg!(debug_assertions);
+const META: &str = "https://meta.wikimedia.org";
 /// Part after the name in the login of such an account. A bot password can never look like this.
 const MARK: &str = "@@oauth";
 /// Registered without a port: for this address the wiki accepts every port.
@@ -29,10 +34,13 @@ pub fn is(login: &str) -> bool {
 /// The client ID to use: your own, or else that of the app. Empty means that logging in through the browser is not possible yet.
 pub fn client(settings: &Settings) -> String {
     let own = settings.oauth_client.trim();
-    if own.is_empty() {
+    if !own.is_empty() {
+        own.into()
+    } else if APPROVED && base(&settings.api_url).is_ok_and(|b| b.starts_with(META)) {
         CLIENT_ID.into()
     } else {
-        own.into()
+        // Another wiki does not know our registration.
+        String::new()
     }
 }
 
@@ -57,7 +65,7 @@ pub fn base(api: &str) -> Res<String> {
         .iter()
         .any(|d| host == *d || host.ends_with(&format!(".{d}")))
     {
-        return Ok("https://meta.wikimedia.org/w/rest.php".into());
+        return Ok(format!("{META}/w/rest.php"));
     }
     api.strip_suffix("api.php")
         .map(|a| format!("{a}rest.php"))
@@ -106,14 +114,27 @@ fn challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(Sha256::digest(verifier))
 }
 
-/// One attempt to log in. It listens before the browser opens, so that the answer always arrives.
-pub struct Attempt {
+/// What you read in the browser afterwards, in the language of the app.
+pub struct Texts<'a> {
+    pub ready: &'a str,
+    pub failed: &'a str,
+    /// You chose not to give permission, perhaps because it was the wrong account.
+    pub refused: &'a str,
+}
+const REFUSED: &str = "You did not give permission in the browser.";
+
+/// Where the browser brings its answer. It listens before the browser opens, so that the answer always arrives.
+pub struct Door {
     listener: TcpListener,
+    pub redirect: String,
+    pub state: String,
+    pub verifier: String,
+}
+/// One attempt to log in to the wiki.
+pub struct Attempt {
+    door: Door,
     base: String,
     client: String,
-    redirect: String,
-    state: String,
-    verifier: String,
 }
 impl Attempt {
     pub async fn new(base: &str, client: &str) -> Res<Self> {
@@ -122,17 +143,10 @@ impl Attempt {
                 "Logging in through the browser is not available yet. Use a bot password.".into(),
             );
         }
-        let listener = TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .map_err(|e| format!("The app cannot receive the answer of the browser: {e}"))?;
-        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         Ok(Self {
-            listener,
+            door: Door::new("127.0.0.1").await?,
             base: base.into(),
             client: client.into(),
-            redirect: format!("http://127.0.0.1:{port}{PATH}"),
-            state: random()?,
-            verifier: random()?,
         })
     }
     /// The page to open in the browser.
@@ -140,29 +154,51 @@ impl Attempt {
         let q = [
             ("response_type", "code"),
             ("client_id", self.client.as_str()),
-            ("redirect_uri", &self.redirect),
-            ("state", &self.state),
-            ("code_challenge", &challenge(&self.verifier)),
+            ("redirect_uri", &self.door.redirect),
+            ("state", &self.door.state),
+            ("code_challenge", &self.door.challenge()),
             ("code_challenge_method", "S256"),
         ];
         Url::parse_with_params(&format!("{}/oauth2/authorize", self.base), q)
             .map_err(|e| e.to_string())
     }
-    /// Waits for the browser. `ready` and `failed` are what you then read there.
-    pub async fn wait(self, ready: &str, failed: &str) -> Res<(Permission, Token)> {
-        let code = tokio::time::timeout(PATIENCE, self.code(ready, failed))
-            .await
-            .map_err(|_| "You did not give permission in the browser in time. Try again.")??;
+    /// Waits for the browser.
+    pub async fn wait(self, texts: &Texts<'_>) -> Res<(Permission, Token)> {
+        let code = self.door.wait(texts).await?;
         let form = [
             ("grant_type", "authorization_code"),
             ("client_id", self.client.as_str()),
-            ("redirect_uri", &self.redirect),
+            ("redirect_uri", &self.door.redirect),
             ("code", &code),
-            ("code_verifier", &self.verifier),
+            ("code_verifier", &self.door.verifier),
         ];
         exchange(&self.base, &self.client, &form).await
     }
-    async fn code(&self, ready: &str, failed: &str) -> Res<String> {
+}
+impl Door {
+    /// `host` is the name of this computer that the service accepts.
+    pub async fn new(host: &str) -> Res<Self> {
+        let listener = TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .map_err(|e| format!("The app cannot receive the answer of the browser: {e}"))?;
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        Ok(Self {
+            listener,
+            redirect: format!("http://{host}:{port}{PATH}"),
+            state: random()?,
+            verifier: random()?,
+        })
+    }
+    pub fn challenge(&self) -> String {
+        challenge(&self.verifier)
+    }
+    /// Waits for the code of the browser.
+    pub async fn wait(&self, texts: &Texts<'_>) -> Res<String> {
+        tokio::time::timeout(PATIENCE, self.code(texts))
+            .await
+            .map_err(|_| "You did not give permission in the browser in time. Try again.")?
+    }
+    async fn code(&self, texts: &Texts<'_>) -> Res<String> {
         loop {
             let Ok((mut c, _)) = self.listener.accept().await else {
                 continue;
@@ -175,9 +211,10 @@ impl Attempt {
             };
             let answer = self.read(&line);
             let (status, text) = match &answer {
-                None => ("404 Not Found", ""),
-                Some(Ok(_)) => ("200 OK", ready),
-                Some(Err(_)) => ("200 OK", failed),
+                None => ("404 Not Found", texts.failed),
+                Some(Ok(_)) => ("200 OK", texts.ready),
+                Some(Err(e)) if e == REFUSED => ("200 OK", texts.refused),
+                Some(Err(_)) => ("200 OK", texts.failed),
             };
             let html = format!("<!doctype html><meta charset=utf-8><title>WikiManitas</title><body dir=auto style='font:18px system-ui,sans-serif;max-width:32em;margin:15vh auto;padding:0 1em'><h1 style='font-size:24px'>WikiManitas</h1><p>{}", html_escape::encode_text(text));
             let _ = c.write_all(format!("HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\ncache-control: no-store\r\nreferrer-policy: no-referrer\r\nconnection: close\r\n\r\n{html}", html.len()).as_bytes()).await;
@@ -200,12 +237,23 @@ impl Attempt {
                 .map(|(_, v)| v.into_owned())
         };
         // Another program or website could send a code of its own here; only this attempt knows the state.
-        if u.path() != PATH || q("state")? != self.state {
+        if u.path() != PATH {
+            return None;
+        }
+        let Some(state) = q("state") else {
+            // MediaWiki leaves out the state when you click "Cancel", and calls that "unauthorized_client".
+            // Anybody could send this, so it can only end the attempt, and nothing from it is shown.
+            return match q("error")?.as_str() {
+                "unauthorized_client" | "access_denied" => Some(Err(REFUSED.into())),
+                _ => Some(Err("Login failed: unknown reason".into())),
+            };
+        };
+        if state != self.state {
             return None;
         }
         Some(match (q("code"), q("error").as_deref()) {
             (Some(c), None) => Ok(c),
-            (_, Some("access_denied")) => Err("You did not give permission in the browser.".into()),
+            (_, Some("access_denied")) => Err(REFUSED.into()),
             (_, e) => Err(format!(
                 "Login failed: {}",
                 q("error_description")
@@ -396,6 +444,11 @@ mod tests {
             }),
         )
     }
+    const TEXTS: Texts = Texts {
+        ready: "Done <b>",
+        failed: "Not",
+        refused: "Refused",
+    };
     async fn visit(u: &str) -> String {
         reqwest::get(u).await.unwrap().text().await.unwrap()
     }
@@ -438,7 +491,7 @@ mod tests {
                 .contains("Done"));
             visit(&format!("{to}?code=C%2B1&state={state}")).await
         });
-        let (p, t) = a.wait("Done <b>", "Not").await.unwrap();
+        let (p, t) = a.wait(&TEXTS).await.unwrap();
         assert!(browser.await.unwrap().contains("Done &lt;b&gt;"));
         assert_eq!(
             (t.access.as_str(), t.valid(), p.refresh.as_str()),
@@ -466,18 +519,35 @@ mod tests {
         let a = Attempt::new("http://127.0.0.1:1/w/rest.php", "client")
             .await
             .unwrap();
-        let (to, state) = (a.redirect.clone(), a.state.clone());
+        let (to, state) = (a.door.redirect.clone(), a.door.state.clone());
         let b =
             tokio::spawn(
                 async move { visit(&format!("{to}?error=access_denied&state={state}")).await },
             );
         assert!(a
-            .wait("Done", "Not")
+            .wait(&TEXTS)
             .await
             .err()
             .unwrap()
             .contains("did not give permission"));
-        assert!(b.await.unwrap().contains("Not"));
+        assert!(b.await.unwrap().contains("Refused"));
+        // "Cancel" on Wikimedia comes back without the state. A code without it never counts.
+        let a = Attempt::new("http://127.0.0.1:1/w/rest.php", "client")
+            .await
+            .unwrap();
+        let to = a.door.redirect.clone();
+        let b = tokio::spawn(async move {
+            let code = visit(&format!("{to}?code=EVIL")).await;
+            let other = visit(&format!("{to}?error=unauthorized_client&state=other")).await;
+            let cancel = visit(&format!(
+                "{to}?error=unauthorized_client&error_description=x&message=x"
+            ))
+            .await;
+            (code, other, cancel)
+        });
+        assert_eq!(a.wait(&TEXTS).await.err().unwrap(), REFUSED);
+        let (code, other, cancel) = b.await.unwrap();
+        assert!(code.contains("Not") && other.contains("Not") && cancel.contains("Refused"));
         assert!(Attempt::new("https://x/w/rest.php", "").await.is_err());
         let (base, _) = wiki(vec![
             (

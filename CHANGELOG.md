@@ -3,6 +3,117 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.18.0 (not released yet)
+
+### Added
+
+- Conversations with the AI are kept, with their proposals and what you decided, also after you close the app. You don't have to ask again. The start screen shows proposals that still wait for you under "Continue", and AI chat has a list of earlier conversations. They stay on your computer until you delete them.
+- New text that the AI proposes in the editor always comes with an "Apply" button, also when it is part of an answer, such as several versions to choose from.
+- The button with your name opens a menu with your user page, talk page, contributions and watchlist. You switch accounts and log out in "Settings", under "Accounts"; the menu takes you there.
+- The list of accounts in "Settings" is clearer: you see at a glance how you log in and whether it works. With more than one account, you choose below the list which one does the edits by hand and which one the bot edits.
+- Tabs can be favourites. Right-click a tab and choose "Add to favourites"; it is then in the menu under your name, also after you close the tab.
+- "Wikify" in the editor has the AI propose links to other pages, and wiki markup for plain text. Select a part of the text to do only that.
+- "Have the AI check it too" in the editor also proposes an edit for each point it can solve, right away. You decide on each edit.
+- When you apply an edit of the AI for a point to improve, that point is done, and it disappears from the list in "Assess and improve articles". Undoing the edit brings it back.
+- When the AI adds a link to a page that does not exist or to a disambiguation page, you see a warning with that edit.
+- *Link maintenance* has more places to start: pages with the wiki's template for dead links or in its category (such as "Wikipedia:Onbereikbare externe link"), also limited to a subject; pages that link to a website you enter; and pages linked from a wiki page, such as a work list. On the Dutch Wikipedia it also reads the work list of the WikiProject Linkonderhoud: websites with many dead links, and articles with many links. The app looks up the template and category on Wikidata, so this works on many more wikis than the fourteen it knew.
+- Suggested pages with a dead link are now drawn at random from all of them, instead of from the first 500. You can add up to 500 at a time.
+- IABot opens in a tab instead of a separate window. Above it you see which site you are on, so you know where you log in, with buttons to go back, refresh and open it in your browser.
+- When a link that is marked as dead responds again, you see that with the proposal.
+- After a restart, WikiManitas opens on the tab you were in, instead of on the start screen.
+- In AI chat and with "Ask AI" in the editor, the AI can read web pages, such as a source or a search result. Before, it only saw titles and snippets. The addresses are under "What the AI looked at". It also reads PDF files, unless they only have scanned pages. It cannot read pages behind a login. If "Searches per sentence" is 0, it reads no web pages.
+
+- The AI can have a page saved in the Wayback Machine without archive.org keys. The fields for them are gone from *Settings*, and the app deletes keys that you saved earlier.
+- The app looks up the addresses in answers and messages of the AI, and warns you when there is no page. It already did that for edits.
+- When you add the first footnote to a page, with the AI or with "Footnote", the app adds the list of footnotes the way that wiki does it, such as `{{Appendix}}` on the Dutch Wikipedia.
+- "Ask AI" in the editor opens to the right of the text, over the full height of the page, so that the text keeps its room. Drag its edge to change the width, which the app remembers. In a narrow window it is still above the text.
+- "Ask AI" in the editor has some common questions that you can ask with one click.
+- "Ask AI" in the editor can change the edit summary when you ask for that, also when it has no edits for the text.
+- "Clean up markup" turns external links in a sentence into footnotes, with the title and other details of the page.
+- Points to improve are ticked automatically when your text no longer has the problem.
+- Some extensions for Firefox now work in previews: Middle Click On Page Closes Tab, Double Click On Page Closes Tab, Delete Tab and Multi Links Plus. Install them with one click from "Settings", "Catalog"; the files come from addons.mozilla.org. Bookmarks and downloads of Multi Links Plus do not work. [More about it](docs/manual/settings.md#extensions).
+- More extensions for Firefox work in previews: also those with a button and a popup, with items in the menu of a right-click (also on a tab or on their button), with user scripts of their own, with their own layout for a page, or made for the older Manifest V2. They can also use the internet, but only the websites that you see before you install them. [What works](docs/writing-extensions.md#extensions-for-pages).
+- Extensions made for Wikipedia work in previews, such as Who Wrote That?, which shows who wrote which part of an article, and Wikipedia Peek, which shows the beginning of an article when you point at a link. They find the title and the tools around the text, and `mw` of MediaWiki. [What they get](docs/writing-extensions.md#extensions-for-wikipedia).
+- Ten more extensions are in the catalog: ScrollKey, Translate Now, Swift Bookmarks for Diigo, Tab Center Reborn, Who Wrote That?, Wikipedia Peek, Entity Explosion, Wikimedia Commons Search, Resurrect Pages and Reverse Image Search. [What they do here](docs/manual/settings.md#extensions-for-firefox).
+- When the panel of an extension lists the tabs, such as Tab Center Reborn, the app hides its own tabs. They come back when you close the panel.
+- Extensions for Firefox can show a panel beside the page, open their own pages in a tab, have shortcuts, and change the picture on their button.
+- An extension can let you log in at a website, such as Diigo, in a separate window of WikiManitas. You see that before you install it. It never gets your login at Wikipedia.
+- User scripts can store settings with `GM_getValue`, use the internet with `GM_xmlhttpRequest`, bring other files with `@require` and `@resource`, and add items to the menu of a right-click.
+- User scripts (`.user.js`) can be installed like extensions. Firepatrol is in the catalog: on your watchlist, M marks a change as patrolled and goes to the next one, and T thanks its author. [More about it](docs/manual/settings.md#user-scripts).
+- The app remembers which edits you thanked somebody for, because you can do that once for each edit. The button then says "✓ Thanked".
+- In a preview, Ctrl+click opens a link in your browser. Right-click a link to open or copy it.
+- The AI can propose a change on Wikidata, such as a statement or a description. You check it and save it with one click.
+- "Assess and improve articles" opens the editor right away, with the points next to the text. There you can also have the AI check the article, and "All right" takes you to the next one.
+- When you close a tab, you go back to the tab you opened it from.
+- The start screen is a fixed tab, "Home". It always comes first, stays in view and cannot be closed.
+- When you open a redirect, the page it leads to opens, as on Wikipedia. "Edit the redirect" opens the redirect itself.
+- Under "Continue" on the start screen, × takes something off the list that you are done with. Nothing is deleted, and it comes back when something changes.
+- "Watchlist" is a new part of the app. It shows what changed on the pages you follow since your last visit, your notifications, and everything you follow. Below each difference is a preview of the page. You can mark as seen or read, thank, unwatch and open the editor. The start screen shows how much is new.
+- On wikis that work with it, Fighting vandalism shows which changes are not patrolled yet, and "All right, patrolled" marks them. "Only what is not patrolled yet" hides the rest. Give a bot password the right to patrol changes for this.
+- "All right & edit" in Fighting vandalism takes a change off the list and opens the page in the editor.
+- The AI can write a query for Quarry: describe what you are looking for under "Make a query for Quarry". You check the query and run it yourself. If it fails, the AI can repair it.
+- The AI can sort your watchlist: what you should check first comes at the top, and you can mark all routine changes as seen at once. It can also tick the pages that you may want to stop following.
+- "Thank" asks you to confirm only the first time.
+- The AI chat of a new article gets the complete wikitext, with footnotes and templates, instead of markers in their place. It can now improve and rename footnotes. The app still removes footnotes to sources that it does not know.
+- In a new article, the AI gets far more of your sources: up to 240,000 characters together instead of 90,000, and of a long source everything instead of only the beginning. It can read the rest itself, and also other web pages and PDF files. Sources you added before are read again at your next question.
+- In "Assess and improve articles", articles that are all right move out of the list, to "All right" below it. Unfold that to look at one again or to undo it.
+- "Assess and improve articles" starts with one field: enter a title or address, press Enter, and the article opens with its points. The form for a list of articles is under "Several articles".
+- "Points to improve" in the editor folds away to a strip at the edge when you click its heading, for example to make room for "Ask AI". The number of open points stays in view.
+- "Ask AI" in the editor knows the points to improve of the article. Ask what is left, or have it work on them: a point is ticked when you apply the edit for it. If you ask, it also ticks points, opens them again or adds new ones.
+- While the AI is thinking you see moving dots and how long it has been busy, in every AI chat.
+- Pages without a proposal in Bot edits, such as skipped pages with a dead link that has no archived version, have an "Edit" button (B). It opens the page in the editor.
+- When you write a new article, "Preview beside the text" shows the article next to your text and follows while you type, as in the editor. "Tools" hides the column with AI chat, sources and translation, or shows it again.
+- You can publish a new article as any page: choose "Other page" under "Publish as" and enter the full title, such as a page under the user page of somebody else.
+- Codex as a way to use AI, next to Claude Code. You need a paid ChatGPT subscription for it, Plus or higher, and log in with `codex login`. [More about it](docs/manual/using-ai.md#choosing-a-route).
+- OpenRouter as a way to use AI: models of many makers, some of them free. You log in with your browser, without copying a key, and the app tests whether the model answers.
+- Ollama as a way to use AI: a model on your own computer, free and without sending your questions anywhere.
+- When you choose how to use AI, you see what each way costs.
+- In the AI chat of a new article, the AI can add sources itself. The app reads the page first, and the source is then in your list.
+- In the AI chat of a new article, "Accept" and "Do not accept" are right below the answer. In the difference you can take out single changes before you accept the rest.
+- A new article always gets a category: the AI gives one that exists, and without one there is a field to add it. Publishing a new article or translation without a category asks you to confirm.
+- Wherever you can take over something from the AI, a note reminds you to check everything yourself.
+- The edit summary of an edit with AI text ends with `#AI`, on every wiki.
+
+### Fixed
+
+- When you clicked "Cancel" in the browser while logging in, for example because it was the wrong account, you got an empty page and the app kept waiting. The page now says what to do, and the app lets you try again right away.
+- Extensions with an id that Mozilla made up, such as `{0c8fbd76-…}`, can be installed. That is almost half of them.
+- Extensions: items for the menu that an extension makes when it starts no longer disappear, and scripts of one extension can use each other's functions. A mistake in one script no longer stops the next one.
+- The keys for tabs, such as Ctrl+Shift+T and Ctrl+W, also work after you clicked in a preview or in a page of an extension.
+- The list of extensions in "Settings" shows their icons.
+- Extensions: dragging a box around links works on the test page of Multi Links Plus. Before, nothing happened there.
+- Extensions: on the options page of Multi Links Plus, the boxes under "Actions" no longer overlap.
+- Extensions: a list of tabs, such as Tab Center Reborn, shows a picture for each tab: that of the wiki, of the extension or of WikiManitas.
+- Extensions: colours in your own CSS for Tab Center Reborn now work. Before, the colours of the app replaced them.
+- Extensions: the panel and the settings of Tab Center Reborn look as they do in Firefox. The icons are there, the panel has no empty edge and no needless scrollbar, and you can scroll to the button at the bottom of the settings.
+- Previews show the categories of the page below the text, as on Wikipedia. When the layout of the wiki cannot be fetched for a moment, the app tries again, and the simple layout it falls back on now has a box around the footnotes of `{{Appendix}}`.
+- In the AI chat of a new article, your question now goes into the conversation right away and the field is emptied. If something goes wrong, the question comes back in the field. "AI is thinking" no longer appears there while the app is busy with something else.
+- The AI writes what happened instead of when it was announced, in new and existing articles. "Have the AI check it too" points out sentences that are only about an announcement.
+- The AI uses bold only in the introduction, for the name of the subject and its synonyms, and no longer for terms elsewhere in an article.
+- On the Dutch Wikipedia, a page whose `{{Appendix}}` has text of its own but no `{{References}}`, such as only the credit for a translation, now gets `{{References}}` in it with its first footnote. The footnotes used to appear below the box.
+- A dead link that redirects to a general page of the site, instead of the page itself, is now recognised as dead. The app used to say that it responds again and that you could remove the mark.
+- On the Dutch Wikipedia, "Wikify" also writes the names of months without a capital, except at the beginning of a sentence. "Clean up markup" did that for a full date, and now also for "in Februari 2014" and in tables.
+- The outline of a new article on the Dutch Wikipedia ends with `{{Appendix}}` instead of the longer `{{Appendix|2={{References}}}}`, which shows the same.
+- "Find dead links" skipped links inside `{{Appendix}}` and similar templates, and footnotes and marked links in infoboxes. Those pages said "No change needed". They are checked now.
+- On the Dutch Wikipedia, `{{Dode link}}` behind a link now disappears when the link gets an archived version, as on other wikis. It used to stay, so the article kept its place in the category.
+- An archive link that the AI found on a page no longer gets the warning that it does not come from the Internet Archive. The app now looks up whether the copy exists.
+- Footnotes that the AI proposes, and those of a new article, say in which language the source is, such as `|taal=es` on the Dutch Wikipedia.
+- "Clean up markup" also removes a space before a comma, full stop or other punctuation mark, and the spaces around the bar in a link such as `[[Mercury_(planet) | Mercury]]`.
+- "Clean up markup" and the standard correction for blank lines also remove double spaces in the middle of a sentence. Edits of the AI no longer add double spaces, or spaces at the end of a line.
+- "Clean up markup" moves the `=` signs in an infobox to just behind the longest name, when they are lined up too far to the right.
+- "Clean up markup" leaves the space after an empty parameter of a template, such as `| result = `.
+- "Clean up markup" writes `{{appendix}}` with a capital on the Dutch Wikipedia: `{{Appendix}}`.
+- "Watch" in the editor knew only what you did in the app. It now shows whether the page is on your watchlist.
+- "Clean up markup" puts a missing blank line above the categories.
+- The address of a change that you open in your browser, such as with "View change", now has the title of the page in it, not only a number.
+- "Clean up markup" and the standard correction for blank lines put the introduction on a line of its own when it stands right behind an infobox.
+- The difference clearly shows an empty line that was added or removed, with a colour and the words "Empty line".
+- When a redirect becomes an article, or the other way around, the difference shows the redirect on the first line, and no longer somewhere halfway the article.
+- In a preview, "Open link in new window" in the menu of a link did nothing. That menu is now the one of the app.
+- An edit of the AI that starts in the middle of a link no longer gives the warning "A link is not closed properly."
+- An address that was already in an archive link on the page no longer counts as added by the AI, and a footnote with only an address that gets more details no longer counts as changed.
+- The message "Your earlier edits have been restored." can be closed without discarding your edits.
+
 ## 0.17.0 (2026-12-25)
 
 ### Added
@@ -333,7 +444,7 @@ Found by running every correction and check on 500 real articles, and by reading
 - F5 or Ctrl+R refreshes the tab. In *Bot edits*, F5 still calculates proposals.
 - Messages and progress are now at the bottom of the window, so there is no empty line at the top any more. Errors get a coloured background.
 - Switch test mode on or off with the button at the top right.
-- Bot edits: a new task is named after where its pages came from, such as "Category: Bridges" or "Gent and 1 more". A task made with *Find dead links* is named after its pages. A name you typed yourself stays.
+- Bot edits: a new task is named after where its pages came from, such as "Category: Bridges" or "Coffee and 1 more". A task made with *Find dead links* is named after its pages. A name you typed yourself stays.
 - Bot edits: each step has a button to the next one, and the review screen says what to do next. *Show* no longer lists statuses without pages, and *Export log* appears once pages have been processed.
 - *Bot edits* opens with a list of your tasks, instead of a dropdown inside a task. Each tab holds one task, and a new task or a copy gets its own tab.
 - *Fighting vandalism* fetches the recent changes as soon as you open it, and again when you choose another source, number or *Only without account*. AI judgements stay with the changes that are still in the list.

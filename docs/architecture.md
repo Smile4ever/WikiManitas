@@ -57,7 +57,8 @@ Every file starts with a line or two about what it is for. The full list is in [
 | how proposals are calculated | `workbench/compute.rs` (one page), `workbench/queue.rs` (a series) |
 | reading from or saving to a wiki | `wiki/` |
 | what the AI is told | the file of that part, for example `vandal.rs`; how it is asked is in `assistant.rs` |
-| what the AI can look up on a wiki | `aitools.rs` |
+| what the AI can look up on a wiki and on web pages | `aitools.rs` |
+| how conversations with the AI are kept | `conversations.rs`, `src/chats.svelte.js` |
 | what the AI can propose in a conversation | `chat.rs`, `src/Proposal.svelte` |
 | a table or a setting | `db.rs`, `preferences.rs` |
 

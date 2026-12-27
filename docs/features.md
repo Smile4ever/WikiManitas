@@ -18,12 +18,13 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - What is on a page: its links (all, red or blue), categories, files and templates
 - Errors from Check Wikipedia, or the links on any web page, with a pattern if you like
 - Several namespaces at once, with their talk pages
-- Wikidata: conditions such as `P27=Q31; P18=`, or your own SPARQL query
+- Wikidata: conditions such as `P27=Q145; P18=`, or your own SPARQL query
 - Problem list: a wiki page with work to do. The rest of each line is shown while reviewing and goes to the AI; published pages can be ticked off on the wiki page
 - Quarry: the latest result of a query or one particular run, with its date, database and size before you use it
   - choose the table and the column with the page; add to the list, or keep or remove the pages in the result
   - the other columns are shown while reviewing, and `%%quarry:column%%` puts their values into your edits
   - runs a query in Quarry's own window: you log in and click there, and the result comes back into the app
+  - the AI writes a query from your description, changes it, or repairs it with the error from Quarry; the app checks names and columns, and you run it yourself
   - makes ready-to-run queries per category: without an image or a Wikidata item, short, not edited for years, with a template, with red links or links to disambiguation pages
 - A table of your own (CSV): a page on each row, and the other columns in your edits with `%%csv:column%%`
 - Pages with likely spelling mistakes: searches the wiki for wrong words from a spelling list
@@ -89,16 +90,29 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - Put back a change you marked as all right by mistake
 - A message to the user, which you read and send yourself
 - Edit the page instead of reverting it; when the AI suggests a correction, one click has it worked out in the editor, where you choose what to apply and publish it
-- Thank a user for a good edit, with Wikipedia's own thanks
+- Thank a user for a good edit, with Wikipedia's own thanks. The app remembers which edits you thanked for
 - On 17 Wikipedias and Commons: a link to the page to ask for a block, when several of the user's last edits were reverted
 - A warning when you already reverted the page within 24 hours
+- Patrol changes on wikis that work with that, and show only what is not patrolled yet
+
+## Watchlist
+
+- What changed on the pages you follow since your last visit, as one difference, also after several edits
+- Mark pages as seen, one by one or all at once; Wikipedia remembers it too
+- Your notifications, with the edit they are about; mark them as read
+- The AI sorts what you have not seen: check first, worth a look, or routine; mark all the routine changes as seen at once
+- The AI ticks the pages that do not belong to what you want to keep following; you decide what goes
+- Search everything you follow, add a page or take several off at once
+- The start screen shows how much is new
 
 ## Links
 
 - Checks links in citation templates and, if you want, plain links and bare footnotes. A site that doesn't answer is reported, not changed
 - Recognizes domains that are for sale, and only adds an archived version from around the access date
-- Suggests pages when you have no titles: marked with a dead link (nl and en), random, about a subject, from a category, your recent edits or your watchlist
-- InternetArchiveBot in its own window, with the titles filled in; afterwards, see which pages changed
+- Suggests pages with the wiki's template or category for dead links, also about one subject; with links to a website; linked from a work list; and on the Dutch Wikipedia from the WikiProject Linkonderhoud
+- Removes the mark for a dead link when it adds the archived version, and tells you when a marked link responds again
+- Other suggestions when you have no titles: random, about a subject, from a category, your recent edits or your watchlist
+- InternetArchiveBot in a tab, with the titles filled in; afterwards, see which pages changed
 
 ## Editing one page
 
@@ -107,15 +121,16 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - Suggests existing titles while you type a link or a template
 - Turn a replacement in one page into a task for all pages with the same mistake
 - Special characters, lists, your signature and markup for quotes, comments and small text, and your own saved pieces of text
-- Preview beside the text that follows while you type
+- Preview beside the text that follows while you type, also for a new article
 - *History*: what each edit changed, any version compared with your text, one edit undone (also when others came after it) or an older version put back in the editor
 - *Check text*: counts mistakes in the markup while you type, and finds missing categories, files and templates, links to disambiguation pages (choose the meaning right there), red links and repeated links
 - *Image*: search Wikimedia Commons and insert the image with a caption, or only its name for an infobox
 - *Footnote*: give a web address, DOI, ISBN or PMID and the app looks up the source and fills in the citation template your wiki prescribes. A source already in the text gets a short reference, and footnotes that are only an address can be completed all at once
 - *Template*: fill in parameters with explanation, required fields and choices from TemplateData, or the names from the template's code
 - *Wikidata*, *Clean up markup*, *Repair dead links* and *Ask AI*
+- *Wikify*: the AI proposes links to other pages and wiki markup for plain text, for the page or for what you select; links to missing pages and disambiguation pages get a warning
 - The AI never changes the text by itself: you see each edit apart and choose whether to apply it
-- *Ask AI* is a conversation per page: refer to earlier questions, answers and edits, until you close the app
+- *Ask AI* is a conversation per page: refer to earlier questions, answers and edits, also after you close the app
 - If someone edits the page in between, in another place, both edits are put together for you to check. In the same place, your text stays and is compared with the newest version
 - Undo one change or one line in the difference, and click a line number to go to that line
 - *Link from other articles*: finds articles that mention the title without a link, and makes a task that links the first mention in each
@@ -126,7 +141,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 ## Articles
 
 - *Assess and improve articles*: paragraphs without a footnote, outdated sentences, a short introduction, long paragraphs, maintenance templates, a missing image, infobox, category or Wikidata item, and articles that no other article links to; optionally the AI's view of neutrality, structure and readability. Read the article below its points, and mark one that needs no change as all right to go to the next one
-- *New article*: AI chat, your own writing and translated sections in one text. Invented footnotes are removed, and numbers that are in no source are reported
+- *New article*: AI chat, your own writing and translated sections in one text. Invented footnotes are removed, and numbers that are in no source are reported. Publish it in your sandbox, as an article, or as any other page by its full title
 - Ideas for a new article: what is still missing on a wish list, such as your own or one of Wikipedia's, or articles in another language that your wiki does not have, with those in the most languages first, or the missing articles that most pages link to
 - Translating, on Wikipedia and seven sister projects: links, categories, files and citation templates are converted without AI; you translate each section yourself or start from an AI draft, and tick it off after comparing it with the original
 - *Outdated sentences*: finds phrases like "currently" in your categories or a dump, and proposes an updated version. Each wiki has its own categories and signal words, with a starting list for fourteen languages
@@ -144,12 +159,14 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 
 ## AI
 
-- Claude Code (`claude -p`), the Anthropic API, or the OpenAI API with the models behind ChatGPT, with your own login or key. The Anthropic API can take over when Claude Code reaches its limit (off by default)
-- *AI chat*: ask about pages, talk pages, users, changes, guidelines and Wikidata on any Wikimedia wiki. The AI looks things up itself, and you see what it looked at
+- Claude Code (`claude -p`), Codex (`codex exec`), the Anthropic API, the OpenAI API with the models behind ChatGPT, OpenRouter (also with free models) or Ollama on your own computer, with your own login or key. The Anthropic API can take over when Claude Code reaches its limit (off by default)
+- *AI chat*: ask about pages, talk pages, users, changes, guidelines and Wikidata on any Wikimedia wiki. The AI looks things up itself, also on web pages, and you see what it looked at
 - It can propose a message or a reply on a talk page, a page to edit, or a list for a task. You can change the text first, and nothing happens until you click
+- Conversations and their proposals are kept until you delete them, so that you can go on later without asking again
 - *No AI*: one setting that hides everything that uses AI, and refuses it in the core as well
-- Claude Code only gets web search and WikiManitas's own tools, which read public pages and look for archive links: no files, commands, hooks or other MCP servers
-- Ask for an archive link: the AI looks for a copy in the Wayback Machine, or has the page saved there with your archive.org keys. It can't make up an archive link: one that didn't come from the Internet Archive is left out
+- The edit summary of an edit with AI text ends with `#AI`
+- Claude Code and Codex only get web search and WikiManitas's own tools, which read public pages of wikis and the web and look for archive links: no files, commands, hooks or other MCP servers
+- Ask for an archive link: the AI looks for a copy in the Wayback Machine, or has the page saved there. It can't make up an archive link: one that didn't come from the Internet Archive is left out
 - An edit only counts if the old text occurs exactly once on the page
 - A limit per run in tokens or dollars
 
@@ -168,12 +185,14 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 
 - A dot shows which pages have changes you did not publish yet
 - A button in the header tells you about a new message on your own talk page
-- Every part opens in a tab, and your tabs return after a restart
+- Every part opens in a tab, and your tabs return after a restart, on the one you were in
 - The title of the window shows the tab you are working in
 - The start screen lists what you can continue with: tasks and outdated sentences to review, and pages, articles and translations you did not publish yet
 - *Go to* (Ctrl+P): a few letters take you to a tab, a part of the app, a task, unfinished work, a setting or a page of the wiki
 - With many tabs, a list of all of them that you can search
 - Right-click a tab to refresh, duplicate or close it, to close the others, or to move all tabs to the side or back to the top
+- Keep tabs as favourites, in the menu under your name
+- The menu under your name also has your user page, talk page, contributions and watchlist
 - Drag tabs into the order you want, or use Ctrl+Shift+Page Up and Page Down
 - F5 or Ctrl+R refreshes a tab (in bot edits only Ctrl+R: there, F5 calculates proposals)
 - Reopen the tabs you closed last
@@ -188,15 +207,17 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 
 ## Extensions
 
-- Small programs by others that add buttons and checks to the editor, installed from a file under *Settings*, *Extensions*. They propose; you see the difference and publish. They cannot publish, log in, reach the internet or open files
+- Small programs by others that add buttons and checks to the editor, installed from a file under *Settings*, *Extensions*. They propose; you see the difference and publish. They cannot publish, log in or open files
 - Each runs in a separate process with limits on time and memory, and is switched off after three failures in a row
+- Some extensions for Firefox work in previews, such as *Middle Click On Page Closes Tab*, *Double Click On Page Closes Tab*, *Delete Tab*, *Multi Links Plus*, *ScrollKey*, *Translate Now*, *Swift Bookmarks for Diigo*, *Tab Center Reborn*, *Who Wrote That?*, *Wikipedia Peek*, *Entity Explosion*, *Wikimedia Commons Search*, *Resurrect Pages* and *Reverse Image Search*. Extensions made for Wikipedia find the title, the tools and the scripts of MediaWiki that they expect. Extensions can have a button with a popup at the top of the app, a panel beside the page, pages in tabs and shortcuts. They can add items to the menu of a right-click in a preview, and use the websites that you allow when you install them, also with a login that you give in a separate window. A catalog with pictures installs and updates them from addons.mozilla.org
+- Simple user scripts (`.user.js`) work in previews and on the watchlist, such as *Firepatrol*, which patrols and thanks with one key
 - [How to write one](writing-extensions.md), with an [example](../examples/units)
 
 ## On Android
 
 The same app and the same parts as on a computer, with these differences:
 
-- AI only with your own API key, from Anthropic or OpenAI: Claude Code does not exist for Android
+- AI only through OpenRouter, or with your own API key from Anthropic or OpenAI: Claude Code, Codex and Ollama do not exist for Android
 - No extensions, no programs or modules on each page, and no searching a database dump
 - InternetArchiveBot and Quarry open in your browser; for a new query, the SQL is on the clipboard
 - A backup every day, but no saving one elsewhere or reading one from a file

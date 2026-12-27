@@ -74,7 +74,7 @@ These work when you are not in a text field. You can turn them off in "Settings"
 | H | history | bot edits, single page |
 | J, K | next, previous | all lists |
 | T | revert | fighting vandalism |
-| O | all right | fighting vandalism, assessing articles |
+| O | all right, or seen | fighting vandalism, assessing articles, watchlist |
 
 ## With the mouse
 

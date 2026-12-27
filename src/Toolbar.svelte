@@ -3,11 +3,13 @@
   import { tick, untrack } from 'svelte';
   import { aiOn, call, say, shared } from './shared.svelte.js';
   import { asis, tm } from './i18n.js';
+  import { hostOf } from './wiki.js';
+  import { changedPoints, pointKey } from './pointed.js';
   import { linksTo, taskWith } from './newtask.js';
   import { open, tabWiki } from './tabs.svelte.js';
   import AiChat from './AiChat.svelte';
   import { askIn, chatOf, follow } from './chats.svelte.js';
-  import { afterStep, atText, memoOf } from './summary.js';
+  import { afterStep, atText, memoOf, tagged } from './summary.js';
   import TemplateHelp from './TemplateHelp.svelte';
   import Check from './Check.svelte';
   import Extensions from './Extensions.svelte';
@@ -17,14 +19,28 @@
   import Footnote from './Footnote.svelte';
   import WikidataPanel from './WikidataPanel.svelte';
   import Note from './Note.svelte';
-  let { field, text = $bindable(), summary = $bindable(), title, original, old = '', help, ai = true, marks = $bindable() } = $props();
+  let { field, text = $bindable(), summary = $bindable(), title, original, old = '', help, ai = true, todo = $bindable(), marks = $bindable(), side = false, talking = $bindable(false) } = $props();
   // The tab cannot change wikis while this screen is open.
   const wiki = tabWiki();
   const chat = chatOf(wiki, untrack(() => title));
   // Without the original text, the screen itself takes care of the summary.
   const memo = $derived(original === undefined ? null : memoOf(`${wiki}|${title}`, original));
   $effect(() => { const [m, t] = [memo, text]; if (m) untrack(() => { summary = atText(m, summary, t); }); });
-  $effect(() => { const t = text; untrack(() => follow(chat, t)); });
+  $effect(() => { talking = !!(help && ai && aiOn() && chat.open); });
+  $effect(() => { const t = text; if (chat.loaded) untrack(() => follow(chat, t)); });
+  // The AI wrote another edit summary because you asked. It waits here if you were looking at something else.
+  $effect(() => {
+    const turn = chat.turns.findLast((t) => t.newSummary);
+    if (!turn) return;
+    untrack(() => {
+      const { was, now } = turn.newSummary;
+      turn.newSummary = null;
+      // What you typed while the AI was thinking stays.
+      if (summary !== was) { turn.message = `You changed the edit summary in the meantime, so it stays. The AI proposed: ${now}`; return; }
+      summary = memo?.ai ? tagged(now) : now;
+      turn.message = `The edit summary is now: ${now}`;
+    });
+  });
   let panel = $state('');
   let comparing = false;
   let spot = $state(null);
@@ -114,6 +130,24 @@
     if (!r.changed) say(r.notes.length ? 'No change needed.' : r.reason || 'No change needed.');
     else if (!apply(r, before, what)) { say(TOO_LATE, true); return; }
     notes = [...new Set(r.notes)];
+    if (what === 'cleanup') await outsideLinks();
+  }
+  /** An external link in a sentence does not belong there: it becomes a footnote with the details of that page. */
+  async function outsideLinks() {
+    const before = text;
+    const urls = await invoke('outside_links', { text: before }).catch(() => []);
+    if (!urls.length) return;
+    busy = 'cleanup';
+    const found = await Promise.allSettled(urls.map((what) => invoke('cite', { wiki, what, title: '' })));
+    const made = Object.fromEntries(found.flatMap((f, i) => (f.status === 'fulfilled' ? [[urls[i], f.value.cite]] : [])));
+    const n = Object.keys(made).length;
+    const r = n && await call('outside_notes', { wiki, text: before, notes: made });
+    busy = '';
+    if (n < urls.length) notes = [...notes, `External links in a sentence that stay, because the page cannot be read: ${urls.length - n}. Make a footnote of them yourself.`];
+    if (!r) return;
+    if (!apply(r, before, 'cleanup')) { say(TOO_LATE, true); return; }
+    say(`External links in a sentence that became a footnote: ${n}. Check the details. Ctrl+Z undoes it.`);
+    await withList(false);
   }
   /** Asks a command of an extension. Its proposal comes in the text at once, like that of the other tools. */
   async function extension(c) {
@@ -125,6 +159,24 @@
     if (updated === before) say(r.message ? '' : 'No change needed.');
     else if (!apply({ text: updated, summary: r.summary, substantive: true }, before, 'extension')) { say(TOO_LATE, true); return ''; }
     return r.message;
+  }
+  /** Whoever adds the first footnote also needs a list of footnotes, such as {{Appendix}} on the Dutch Wikipedia. */
+  async function withList(tell = true) {
+    const before = text;
+    if (!/<ref[\s>]/i.test(before)) return;
+    const r = await invoke('reference_list_for', { wiki, title, text: before }).catch(() => null);
+    // Whoever typed on in the meantime keeps their text.
+    if (!r || r === before || text !== before || !field?.isConnected) return;
+    let [i, j] = [0, 0];
+    while (i < before.length && before[i] === r[i]) i++;
+    while (j < before.length - i && before.at(-1 - j) === r.at(-1 - j)) j++;
+    const [from, until] = [field.selectionStart, field.selectionEnd];
+    const box = field.closest('.content'), [top, own] = [box?.scrollTop, field.scrollTop];
+    write(i, before.length - j, r.slice(i, r.length - j));
+    if (until <= i) field.setSelectionRange(from, until);
+    if (box) box.scrollTop = top;
+    field.scrollTop = own;
+    if (tell) say('Applied to your text, with a list of footnotes at the end. Ctrl+Z undoes it.');
   }
   const GONE = 'This passage is no longer like this in your text.';
   /** Selects a piece of the text and scrolls to it. */
@@ -190,33 +242,76 @@
     if (box) box.scrollTop = top;
     if (missed) say(edits.length > 1 ? `${missed} edits no longer fit your text and were not applied.` : GONE, true);
     else say('Applied to your text; view the difference. Ctrl+Z undoes it.');
+    if (missed < edits.length) withList();
   }
+  /** Text from an answer of the AI: at the cursor, or in place of what is selected. */
+  function insert(t) {
+    const [before, from, until] = [text, field.selectionStart, field.selectionEnd];
+    // You write what changed yourself; the hashtag is there already.
+    if (memo) summary = afterStep(memo, summary, before, 'insert', { text: before.slice(0, from) + t + before.slice(until), substantive: true, summary: '' });
+    addIn(t, from, until);
+    say('Applied to your text; view the difference. Ctrl+Z undoes it.');
+    withList();
+  }
+  /** What you can ask with one click. Without searches on the web, the AI finds no sources. */
+  const examples = $derived(!text.trim() ? [] : [
+    ...(shared.inst?.searches === 0 ? [] : ['Find sources for claims without a footnote, and add them.', 'Check whether the sources support the text.', 'Which sentences are outdated? Update them with a source.']),
+    'Improve the language and style, without changing the facts.', 'Improve the introduction with what is already in the article.', 'What is missing from this article?',
+    ...(todo?.some((p) => !p.ready) ? ['Which points to improve are left, and where do I begin?'] : []),
+  ]);
   /** A question or instruction for the AI, together with what was said before. Its edits wait for your decision. */
-  async function ask(instruction) {
+  async function ask(instruction, whole = instruction, points = []) {
     if (busy || chat.busy) return;
+    // The points beside the text; elsewhere there is no such list.
+    const given = help ? $state.snapshot(todo ?? []) : null;
+    const was = summary ?? '';
     say('');
-    await askIn(chat, instruction, (conversation) => call('single_help', { wiki, title, text, original, what: 'ai', instruction, conversation, chat: chat.key }), (turn, r) => {
-      Object.assign(turn, { result: r.text, summary: r.summary, edits: r.edits.map((e) => ({ ...e, state: 'open' })) });
+    await askIn(chat, instruction, (conversation) => call('single_help', { wiki, title, text, original, what: 'ai', instruction: whole, conversation, chat: chat.key, points: given, summary: was }), (turn, r) => {
+      const edits = r.edits.map((e) => ({ ...e, state: 'open', point: given?.[e.point - 1] && pointKey(given[e.point - 1]) }));
+      const meant = [...points, ...(given ?? []).filter((p) => edits.some((e) => e.point === pointKey(p)) && !points.some((x) => pointKey(x) === pointKey(p)))];
+      Object.assign(turn, { points: meant.map(({ kind, text, quote }) => ({ kind, text, quote })), result: r.text, summary: r.summary, edits });
+      const c = r.points;
+      if (given && c && c.done.length + c.reopen.length + c.add.length) todo = changedPoints($state.snapshot(todo ?? []), given, c);
       // Warnings about one edit are shown with that edit.
       const own = r.edits.flatMap((e) => e.notes);
       turn.notes = [...new Set(r.notes.filter((x) => !own.includes(x)))];
-      turn.message = r.answer || r.edits.length || r.proposals.length || turn.notes.length ? '' : tm(r.reason);
+      turn.message = r.answer || r.edits.length || r.proposals.length || turn.notes.length || r.new_summary ? '' : tm(r.reason);
+      if (r.new_summary) turn.newSummary = { was, now: r.new_summary };
     });
   }
-  /** A point from the assessment: show the place, or open the tool that fits. */
+  const WIKIFY = asis(`Wikify this text: turn it into good wikitext, without changing the words, facts, footnotes or their order.
+- Add links to other pages of this wiki, only where they help the reader: subjects that are needed to understand the text, such as people, places, organisations and technical terms. No links for everyday words, years or dates, nothing that is linked already, no link of the page to itself, only the first time a subject is mentioned, and none in headings, quotes, footnotes or titles of works. Take the most specific page.
+- Look up with search_pages, if you have that tool, whether a page exists and what it is called when you are not sure. Never link to a disambiguation page or to a page that does not exist. Use [[Page|words in the text]] when the title differs from the words.
+- Turn plain text, HTML and Markdown into wiki markup: headings, lists, bold for the subject the first time in the introduction, and italics for titles of works.
+- Do not add templates, categories, sources or new text.
+Give a separate edit for each sentence or heading, so that the editor can judge each one. If nothing is left to improve, say so.`);
+  // The Dutch Wikipedia writes months without a capital; people who write there often take over the English habit.
+  const MONTHS = asis('\n- Write the names of months in lower case, also in tables and dates: 24 februari 2014, not 24 Februari 2014. Only the first word of a sentence keeps its capital, and so do months in quotes, titles, names, templates and links. This is the one change to words that is allowed.');
+  /** Links and wiki markup, for the whole page or only for what is selected. */
+  async function wikify() {
+    const chosen = text.slice(field.selectionStart, field.selectionEnd).trim();
+    const rules = hostOf(wiki) === 'nl.wikipedia.org' ? WIKIFY + MONTHS : WIKIFY;
+    chat.open = true;
+    if (chosen) await ask('Wikify the selected text.', asis(`${rules}\n\nOnly change this part:\n"""\n${chosen}\n"""`));
+    else await ask('Wikify this page.', rules);
+  }
+  /** A point from the assessment: show the place, or open the tool that fits. With 'all', `x` is a list of points to propose edits for. */
   export async function point(x, what) {
     if (what === 'show') {
       const i = text.indexOf(x.quote);
       if (i < 0) say(GONE, true); else select(i, x.quote.length);
+    } else if (what === 'all') {
+      if (busy || chat.busy) return;
+      await ask('Propose improvements for the points you found.', asis(`Propose edits for the points below, that came up when this article was checked. Give at least one edit for each point that you can solve without new facts, and leave the rest of the text alone. If a point needs a source or a choice by the editor, give no edit for it and say so in comment.\n${x.map((p, i) => `${1 + (todo ?? []).findIndex((y) => pointKey(y) === pointKey(p)) || i + 1}. ${p.text} ${p.instruction}${p.quote ? ` It is about this part: "${p.quote}"` : ''}`).join('\n')}`), x);
     } else if (what === 'ai') {
       if (busy || chat.busy) return;
       if (x.quote && !text.includes(x.quote)) { say(GONE, true); return; }
-      await ask(x.quote ? asis(`${x.instruction} Only change this part: "${x.quote}"`) : x.instruction);
+      await ask(x.quote ? asis(`${x.instruction} Only change this part: "${x.quote}"`) : x.instruction, undefined, [x]);
     } else if (what === 'sources') {
       if (busy || chat.busy) return;
       if (shared.inst?.searches === 0) { say('The AI may not search the web. In Settings, set the number of searches higher than zero.', true); return; }
       if (x.quote && !text.includes(x.quote)) { say(GONE, true); return; }
-      await ask(x.quote ? asis(`Find reliable sources on the web for the paragraph that begins with "${x.quote}", and add them there as footnotes.`) : asis('Find reliable sources on the web for the most important claims without a footnote, for at most five sentences, and add them there as footnotes.'));
+      await ask(x.quote ? asis(`Find reliable sources on the web for the paragraph that begins with "${x.quote}", and add them there as footnotes.`) : asis('Find reliable sources on the web for the most important claims without a footnote, for at most five sentences, and add them there as footnotes.'), undefined, [x]);
     } else if (what === 'links') await question('links');
     else if (what === 'template') { if (panel !== 'template') await template(); }
     else if (what === 'incoming') await linksTo(wiki, title);
@@ -272,6 +367,7 @@
   {#if help}
     <button disabled={!!busy || chat.busy} onclick={() => question('cleanup')}>{busy === 'cleanup' ? 'Busy' : 'Clean up markup'}</button>
     <button disabled={!!busy || chat.busy} onclick={() => question('links')}>{busy === 'links' ? 'Checking links' : 'Repair dead links'}</button>
+    {#if ai && aiOn()}<button disabled={!!busy || chat.busy || !text.trim()} title="The AI proposes links to other pages, and wiki markup for plain text. Select a part to do only that." onclick={wikify}>Wikify</button>{/if}
     {#if ai && aiOn()}<button aria-expanded={chat.open} onclick={() => (chat.open = !chat.open)}>Ask AI</button>{/if}
   {/if}
 </div>
@@ -291,7 +387,7 @@
 {#if panel === 'template'}
   <TemplateHelp {spot} {title} {text} ready={(from, until, updated) => { addIn(updated, from, until); panel = ''; }} close={() => (panel = '')} />
 {:else if panel === 'footnote'}
-  <Footnote {field} {text} {write} close={() => (panel = '')} />
+  <Footnote {field} {text} {write} added={withList} close={() => (panel = '')} />
 {:else if panel === 'signs'}
   <Signs put={(t) => addIn(t)} around={mark} {lines} chosen={() => text.slice(field.selectionStart, field.selectionEnd)} close={() => (panel = '')} />
 {:else if panel === 'image'}
@@ -304,7 +400,7 @@
   <WikidataPanel {comparing} {title} {text} set={(from, until, updated) => addIn(updated, from, until)} choose={(w) => addIn(w)} close={() => (panel = '')} />
 {/if}
 {#if notes.length}<div class="block caution notes"><ul>{#each notes as n}<li><Note text={n} /></li>{/each}</ul><button onclick={() => (notes = [])}>Close</button></div>{/if}
-{#if help && ai && aiOn() && chat.open}<AiChat {chat} {wiki} disabled={!!busy || chat.busy} {ask} {decide} />{/if}
+{#if help && ai && aiOn() && chat.open}<AiChat {chat} {wiki} disabled={!!busy || chat.busy} {ask} {decide} {insert} {examples} {side} />{/if}
 
 <style>
   .help { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }

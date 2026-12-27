@@ -1,10 +1,13 @@
-//! Starts InternetArchiveBot in its own window. IABot only processes a single page through its website,
+//! Starts InternetArchiveBot in a tab. IABot only processes a single page through its website,
 //! with a Wikimedia login; so the app fills in the titles and the user clicks.
 use crate::{state::AppState, wiki::Wiki, Res};
 use serde::{Deserialize, Serialize};
 #[cfg(desktop)]
-use tauri::{webview::PageLoadEvent, WebviewUrl, WebviewWindowBuilder};
-use tauri::{AppHandle, Manager, State};
+use tauri::{
+    webview::{NewWindowResponse, PageLoadEvent, WebviewBuilder},
+    Emitter, Manager, Rect, WebviewUrl,
+};
+use tauri::{AppHandle, State};
 use url::Url;
 
 const KEY: &str = "iabot_base";
@@ -36,7 +39,7 @@ pub fn address(base: &str, wiki: &str, titles: &[String]) -> Res<Url> {
     Ok(u)
 }
 
-/// Only IABot and Wikimedia open in this window; everything else goes to the normal browser.
+/// Only IABot and Wikimedia open in the app; everything else goes to the normal browser.
 pub fn mag(u: &Url, base: &str) -> bool {
     let home = Url::parse(base).ok();
     if home.is_some_and(|t| t.origin() == u.origin()) || u.as_str() == "about:blank" {
@@ -75,11 +78,15 @@ pub struct Edited {
     summary: String,
 }
 
+const LABEL: &str = "iabot";
+
+/// Puts the website in the window of the app, over the room that its tab leaves free.
 #[cfg(desktop)]
-fn window(app: &AppHandle, u: Url, base: String) -> Res<()> {
-    let (app2, base2) = (app.clone(), base.clone());
-    // This window is not in capabilities, so the website cannot run commands of the app.
-    WebviewWindowBuilder::new(app, "iabot", WebviewUrl::External(u)).title("IABot").inner_size(1000.0, 760.0)
+fn put(app: &AppHandle, u: Url, base: String, bounds: Rect) -> Res<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let (app2, app3, base2) = (app.clone(), app.clone(), base.clone());
+    // This webview is not in capabilities, so the website cannot run commands of the app.
+    let site = WebviewBuilder::new(LABEL, WebviewUrl::External(u))
         .on_navigation(move |u| {
             // Do not fill in again after submitting, or you would submit the same list twice by accident.
             if asks(u, "action", "submitbotjob") {
@@ -89,14 +96,19 @@ fn window(app: &AppHandle, u: Url, base: String) -> Res<()> {
                 return true;
             }
             if matches!(u.scheme(), "http" | "https") {
-                use tauri_plugin_opener::OpenerExt;
                 let _ = app2.opener().open_url(u.as_str(), None::<&str>);
             }
             false
         })
+        .on_new_window(move |u, _| {
+            if matches!(u.scheme(), "http" | "https") {
+                let _ = app3.opener().open_url(u.as_str(), None::<&str>);
+            }
+            NewWindowResponse::Deny
+        })
         .on_page_load(move |v, p| {
-            // The address in the title bar shows where you log in.
-            let _ = v.set_title(&format!("IABot: {}", p.url().host_str().unwrap_or("")));
+            // The tab shows where you log in.
+            let _ = v.emit_to("main", "iabot-at", p.url().host_str().unwrap_or(""));
             let own = Url::parse(&base2).is_ok_and(|b| b.origin() == p.url().origin());
             if matches!(p.event(), PageLoadEvent::Finished) && own && asks(p.url(), "page", "runbotqueue") && !p.url().query_pairs().any(|(k, _)| k == "action") {
                 let t = v.state::<AppState>().iabot.lock().unwrap_or_else(|e| e.into_inner()).join("\n");
@@ -104,9 +116,87 @@ fn window(app: &AppHandle, u: Url, base: String) -> Res<()> {
                     let _ = v.eval(format!("(()=>{{const t=document.querySelector('textarea[name=pagelist]');if(t&&!t.value.trim())t.value={}}})()", serde_json::json!(t)));
                 }
             }
-        })
-        .build().map_err(|e| format!("IABot's window could not open: {e}"))?;
+        });
+    crate::main_window(app)
+        .ok_or("IABot could not open: no window")?
+        .add_child(site, bounds.position, bounds.size)
+        .map_err(|e| format!("IABot could not open: {e}"))?;
     Ok(())
+}
+
+/// Shows the website at this place in the window, in pixels of the screen, or hides it. Returns the site it is on.
+/// Without `iabot_open` first, such as after a restart, it begins on the home page of IABot.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn iabot_show(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    visible: bool,
+) -> Res<Option<String>> {
+    let bounds = Rect {
+        position: tauri::PhysicalPosition::new(x.round() as i32, y.round() as i32).into(),
+        size: tauri::PhysicalSize::new(
+            width.max(1.0).round() as u32,
+            height.max(1.0).round() as u32,
+        )
+        .into(),
+    };
+    let Some(v) = app.get_webview(LABEL) else {
+        if visible {
+            let base = home();
+            let asked = state
+                .iabot_to
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take();
+            let u = asked.map_or_else(|| Url::parse(&base).map_err(|e| e.to_string()), Ok)?;
+            put(&app, u, base, bounds)?;
+        }
+        return Ok(None);
+    };
+    if visible {
+        v.set_bounds(bounds).map_err(|e| e.to_string())?;
+        v.show().map_err(|e| e.to_string())?;
+    } else {
+        v.hide().map_err(|e| e.to_string())?;
+    }
+    Ok(v.url().ok().and_then(|u| u.host_str().map(String::from)))
+}
+
+/// The buttons above the website.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn iabot_do(app: AppHandle, what: String) -> Res<()> {
+    let Some(v) = app.get_webview(LABEL) else {
+        return Ok(());
+    };
+    match what.as_str() {
+        "back" => v.eval("history.back()"),
+        "reload" => v.reload(),
+        "hide" => v.hide(),
+        "browser" => {
+            use tauri_plugin_opener::OpenerExt;
+            let u = v.url().map_err(|e| e.to_string())?;
+            return app
+                .opener()
+                .open_url(u.as_str(), None::<&str>)
+                .map_err(|e| e.to_string());
+        }
+        _ => Ok(()),
+    }
+    .map_err(|e| e.to_string())
+}
+
+/// The tab was closed.
+#[cfg(desktop)]
+#[tauri::command]
+pub async fn iabot_close(app: AppHandle) -> Res<()> {
+    app.get_webview(LABEL)
+        .map_or(Ok(()), |v| v.close().map_err(|e| e.to_string()))
 }
 
 #[tauri::command]
@@ -162,7 +252,7 @@ pub async fn iabot_open(
         &key(&settings),
         &serde_json::to_string(&start).map_err(|e| e.to_string())?,
     )?;
-    // Android has one window.
+    // Android has one webview.
     if browser || cfg!(mobile) {
         use tauri_plugin_opener::OpenerExt;
         app.opener()
@@ -176,18 +266,13 @@ pub async fn iabot_open(
     }
     *state.iabot.lock().unwrap_or_else(|e| e.into_inner()) =
         if titles.len() > 1 { titles } else { vec![] };
-    if let Some(v) = app.get_webview_window("iabot") {
-        v.navigate(u).map_err(|e| e.to_string())?;
-        let _ = v.set_focus();
-        return Ok("IABot is open in a separate window.".into());
-    }
-    #[cfg(mobile)]
-    return Err("This does not work on this computer.".into());
+    // The screen opens the tab, and that shows it.
     #[cfg(desktop)]
-    {
-        window(&app, u, base)?;
-        Ok("IABot is open in a separate window.".into())
+    match app.get_webview(LABEL) {
+        Some(v) => v.navigate(u).map_err(|e| e.to_string())?,
+        None => *state.iabot_to.lock().unwrap_or_else(|e| e.into_inner()) = Some(u),
     }
+    Ok(String::new())
 }
 
 /// Which pages changed since IABot was started?

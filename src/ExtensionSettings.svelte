@@ -2,57 +2,77 @@
   import { invoke } from '@tauri-apps/api/core';
   import { asis, tm } from './i18n.js';
   import Confirm from './Confirm.svelte';
+  import ExtensionCatalog from './ExtensionCatalog.svelte';
   import { installed, refresh } from './extensions.svelte.js';
+  import { forget, showOptions } from './webext.svelte.js';
   // `call` runs something, and says what comes back or what went wrong.
-  let { call, busy } = $props();
-  /** The file you chose; nothing of it is installed yet. */
+  // Two pages of the settings: what is installed, and the catalog. `catalog` goes from the first to the second.
+  let { part = 'installed', call, busy, open = false, catalog } = $props();
+  const fromCatalog = $derived(part === 'catalog');
+  /** What you chose, from a file or from the catalog; nothing of it is installed yet. */
   let chosen = $state(null);
+  // The catalog asks Mozilla, so only when you come here.
+  let seen = $state(false);
+  $effect(() => { if (open) seen = true; });
   const before = $derived(installed.list.find((x) => x.id === chosen?.id));
+  /** The names of the websites that an extension may use, or nothing when that is every one. */
+  const sites = (x) => { const all = x.page.net.map((p) => (p === '<all_urls>' ? '*' : p.split('/')[2])); return all.includes('*') ? '' : asis([...new Set(all.map((h) => h.replace(/^\*\./, '')))].join(', ')); };
   const act = (f) => call(async () => { try { return await f(); } finally { await refresh(); } });
-  const choose = () => call(async () => { chosen = (await invoke('extension_choose')) ?? chosen; return ''; });
-  const install = () => act(async () => { const { id } = chosen; chosen = null; await invoke('extension_install', { id }); return 'The extension is installed.'; });
+  const choose = () => call(async () => { const x = await invoke('extension_choose'); if (x) chosen = x; return ''; });
+  const download = (id) => call(async () => { chosen = await invoke('extension_download', { id }); return ''; });
+  const install = () => act(async () => { const { id } = chosen; chosen = null; await invoke('extension_install', { id }); installed.round++; return 'The extension is installed.'; });
   const change = (x, on) => act(async () => { await invoke('extension_on', { id: x.id, on }); return ''; });
-  const remove = (x) => act(async () => { await invoke('extension_remove', { id: x.id }); return 'Deleted.'; });
+  const remove = (x) => act(async () => { await invoke('extension_remove', { id: x.id }); await refresh(); await forget(x); return 'Deleted.'; });
 </script>
 
 {#snippet about(x)}
   {#if x.description}<p dir="auto" translate="no">{x.description}</p>{/if}
   <ul>
-    {#if x.permissions.includes('page.read')}<li>Reads the page you use it on</li>{:else}<li>Reads only what you select</li>{/if}
+    {#if x.page}<li>Works in previews: it sees the page, and what you click and type there</li>{#if x.permissions.includes('tabs')}<li>Opens and closes tabs, and opens links in your browser</li>{/if}{#if x.page.sidebar}<li>Shows a panel beside the page</li>{/if}{#if x.permissions.includes('cookies')}<li>Lets you log in at a website, in a window of WikiManitas, and uses that login. It never gets your login at Wikipedia.</li>{/if}{#if x.page.net.length}{#if sites(x)}<li>Sends data to these websites and reads from them, possibly including the text of the page: {sites(x)}</li>{:else}<li>Sends data to every website and reads from it, possibly including the text of the page</li>{/if}{/if}{#if x.page.sources.length}<li>Contains files that were downloaded from: {asis(x.page.sources.join(', '))}</li>{/if}{#if x.permissions.includes('userScripts')}<li>Can run scripts on the page that are not in its package, such as user scripts that you add to it</li>{/if}{#if x.page.action || x.permissions.includes('contextMenus')}<li>Adds a button at the top, or items to the menu of a right-click</li>{/if}{#if x.page.userscript}<li>On your watchlist it can mark a change as patrolled or thank its author, when you press a key. Everybody can see that.</li>{/if}
+    {:else if x.permissions.includes('page.read')}<li>Reads the page you use it on</li>{:else}<li>Reads only what you select</li>{/if}
     {#if x.permissions.includes('page.propose')}<li>Proposes changes, which you see before you publish</li>{/if}
     {#if x.permissions.includes('storage')}<li>Remembers its own data on this computer</li>{/if}
   </ul>
 {/snippet}
 
-<p class="muted">An extension adds buttons and checks to the editor. It cannot publish, log in, reach the internet or open your files. Extensions for a browser do not work here.</p>
+{#snippet review()}
+    {@render about(chosen)}
+    {#if chosen.ignored.length}<p class="muted">WikiManitas does not use this part of it: <span translate="no">{chosen.ignored.join(', ')}</span></p>{/if}
+    {#if !fromCatalog}<p>WikiManitas does not check who made it. Only install an extension from somebody you trust.</p>{/if}
+    <p class="row"><button type="button" class="main" disabled={busy} onclick={install}>Install and allow</button> <button type="button" onclick={() => (chosen = null)}>Cancel</button></p>
+{/snippet}
+
+{#if fromCatalog}
+  {#if seen}<ExtensionCatalog choose={download} {chosen} {review} {busy} />{/if}
+{:else}
+<p class="muted">An extension adds buttons and checks to the editor, or works in previews. It cannot publish, log in or open your files. Some extensions for Firefox and some user scripts work too.</p>
 {#each installed.list as x (x.id)}
   <section aria-label={x.name ?? x.id}>
-    <p class="top"><strong translate="no">{x.name ?? x.id}</strong> <span class="muted" translate="no">{x.version ?? ''}</span><span class="space"></span>
+    <p class="top">{#if x.icon}<img src={x.icon} alt="" width="32" height="32" />{/if}<strong translate="no">{x.name ?? x.id}</strong> <span class="muted" translate="no">{x.version ?? ''}</span><span class="space"></span>
       <label class="checkrow"><input type="checkbox" checked={x.on} disabled={busy} onchange={(e) => change(x, e.currentTarget.checked)} aria-label="Use {x.name ?? x.id}" /> In use</label>
       <Confirm label="Remove" yes="Yes, remove it" note="What it remembered is deleted too." disabled={busy} action={() => remove(x)} /></p>
-    {#if x.problem}<p class="error">{tm(x.problem)}</p>{:else}{@render about(x)}{/if}
+    {#if x.problem}<p class="error">{tm(x.problem)}</p>{:else}{@render about(x)}{#if x.on && x.page?.options}<p><button type="button" onclick={() => showOptions(x)}>Settings</button></p>{/if}{/if}
     {#if x.log}<details><summary>What it wrote the last time</summary><pre translate="no" dir="ltr">{x.log}</pre></details>{/if}
   </section>
 {/each}
 {#if chosen}
   <section class="chosen" aria-label={chosen.name}>
-    <p class="top"><strong translate="no">{chosen.name}</strong> <span class="muted" translate="no">{asis([before && !before.problem ? `${before.version} → ${chosen.version}` : chosen.version, chosen.author].filter(Boolean).join(' · '))}</span></p>
-    {@render about(chosen)}
-    {#if chosen.ignored.length}<p class="muted">WikiManitas does not use this part of it: <span translate="no">{chosen.ignored.join(', ')}</span></p>{/if}
-    <p>WikiManitas does not check who made it. Only install an extension from somebody you trust.</p>
-    <p class="row"><button type="button" class="main" disabled={busy} onclick={install}>Install and allow</button> <button type="button" onclick={() => (chosen = null)}>Cancel</button></p>
+    <p class="top">{#if chosen.icon}<img src={chosen.icon} alt="" width="32" height="32" />{/if}<strong translate="no">{chosen.name}</strong> <span class="muted" translate="no">{asis([before && !before.problem ? `${before.version} → ${chosen.version}` : chosen.version, chosen.author].filter(Boolean).join(' · '))}</span></p>
+    {@render review()}
   </section>
-{:else}<button type="button" disabled={busy} onclick={choose}>Install from a file</button>{/if}
+{:else}<p class="file"><button type="button" class="main" onclick={catalog}>Catalog</button> <button type="button" disabled={busy} onclick={choose}>Install from a file</button></p>{/if}
+{/if}
 
 <style>
   section { margin-top: 12px; padding: 10px 13px 12px; border: 1px solid var(--edge); border-radius: 7px; }
   .chosen { background: var(--calm); }
   .top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0; }
+  img { object-fit: contain; }
   .space { flex: 1; }
   .checkrow { display: flex; gap: 7px; align-items: center; }
   p { margin: 6px 0 0; font-size: 14px; }
   ul { margin: 6px 0 0; padding-inline-start: 20px; font-size: 14px; }
   details { margin-top: 8px; font-size: 14px; }
   pre { max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; }
-  section + button { margin-top: 12px; }
+  .file { margin-top: 16px; }
 </style>

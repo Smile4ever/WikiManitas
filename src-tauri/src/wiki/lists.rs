@@ -12,6 +12,7 @@ const SOURCES: &[(&str, &str, &str)] = &[
     ("whatlinkshere", "backlinks", "list=backlinks&bltitle={item}&blnamespace={spaces}&bllimit=500"),
     ("template", "embeddedin", "list=embeddedin&eititle={template}&einamespace={spaces}&eilimit=500"),
     ("search", "search", "list=search&srsearch={item}&srnamespace={spaces}&srlimit=500&srprop=&srinfo="),
+    ("random_search", "search", "list=search&srsearch={item}&srnamespace={spaces}&srsort=random&srlimit=500&srprop=&srinfo="),
     ("contributions", "usercontribs", "list=usercontribs&ucuser={item}&ucnamespace={spaces}&uclimit=500&ucprop=title"),
     ("external_links", "exturlusage", "list=exturlusage&euquery={plain}&eunamespace={spaces}&eulimit=500&euprop=title"),
     ("prefix", "allpages", "list=allpages&apprefix={value}&aplimit=500&apnamespace={item}"),
@@ -235,6 +236,20 @@ impl Wiki {
             }
         }
         Ok(out)
+    }
+
+    /// How many pages stand in this category itself.
+    pub async fn category_size(&self, title: &str) -> Res<i64> {
+        let v = self
+            .read(&[
+                ("action", "query"),
+                ("prop", "categoryinfo"),
+                ("titles", title),
+            ])
+            .await?;
+        Ok(v["query"]["pages"][0]["categoryinfo"]["pages"]
+            .as_i64()
+            .unwrap_or(0))
     }
 
     /// One batch of articles from a category; `further` holds the continuation.

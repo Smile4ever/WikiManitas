@@ -159,11 +159,11 @@ Choose "Query on Wikidata" and write conditions, with `;` between them:
 
 | Condition | Meaning |
 |---|---|
-| `P27=Q31` | property P27 (country of citizenship) has the value Q31 (Belgium) |
+| `P27=Q145` | property P27 (country of citizenship) has the value Q145 (United Kingdom) |
 | `P31*=Q5` | the value, or a subclass of it |
 | `P18=` | property P18 (image) is missing |
 
-So `P31=Q5; P27=Q31; P18=` gives Belgians without an image. At least one condition needs a value. The query returns at most 50,000 pages. If you know SPARQL, you can write your own query instead.
+So `P31=Q5; P27=Q145; P18=` gives British people without an image. At least one condition needs a value. The query returns at most 50,000 pages. If you know SPARQL, you can write your own query instead.
 
 ## Quarry
 
@@ -185,6 +185,17 @@ You see the other columns when you review. You can also use them in your edits, 
 3. Click "Make query" and then "Run on Quarry". Quarry opens in a separate window, with everything filled in.
 4. Log in there with your Wikimedia account and click "Submit Query" yourself. The app never clicks for you and does not see your password.
 5. When the query has finished, the result is in the app.
+
+### Having the AI write a query
+
+If you use AI, you can describe in your own words what you are looking for:
+
+1. Open "Make a query for Quarry" and write it under "Describe what you are looking for", such as "articles about Belgian politicians without an image, longest first".
+2. Click "Have the AI write a query". The AI looks up the names of categories and templates on the wiki, and explains what the query finds. The app warns you about names that do not exist and about columns that are no longer in the database.
+3. Read the explanation and check the query. You can change it yourself, or change your description and click "Have the AI change this query".
+4. Click "Run on Quarry" and go on as above. If the query fails there, "Have the AI repair the query" passes the error on to the AI.
+
+The AI can make mistakes: look at the first few pages of the result before you use the list. The database has no text of pages and no statements of Wikidata, so the AI cannot search for those here.
 
 Good to know:
 

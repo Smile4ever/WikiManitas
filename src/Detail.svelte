@@ -4,11 +4,13 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, tick, untrack } from 'svelte';
   import { diff } from './diff.js';
+  import AiNote from './AiNote.svelte';
   import Confirm from './Confirm.svelte';
   import { isSaveKey } from './shared.svelte.js';
   let { item, language = 'nl', trial, ready, say, reload } = $props();
 
   const oldDraft = untrack(() => { try { return item.draft ? JSON.parse(item.draft) : null; } catch { return null; } });
+  let restored = $state(!!oldDraft);
   let text = $state(untrack(() => oldDraft?.text ?? item.updated));
   let summary = $state(untrack(() => oldDraft?.summary ?? item.summary));
   let reason = $state('');
@@ -88,7 +90,7 @@
       <button class="link" onclick={() => link('history')}>History</button>
       {#if item.revision}<button class="link" onclick={() => link('edit')}>View change</button>{/if}
     </p>
-    {#if oldDraft && open}<p class="block caution">Your earlier edits have been restored. <button class="link" onclick={() => { text = item.updated; summary = item.summary; }}>Discard</button></p>{/if}
+    {#if restored && open}<p class="block caution">Your earlier edits have been restored. <button class="link" onclick={() => { restored = false; text = item.updated; summary = item.summary; }}>Discard</button> <button class="link" onclick={() => (restored = false)}>Close</button></p>{/if}
     {#if item.reject_reason}<p class="block caution">Rejected: {item.reject_reason}</p>{/if}
     {#if item.note}<p class="block caution">{tm(item.note)}</p>{/if}
 
@@ -105,6 +107,7 @@
       {#if checks.length}<ul class="block caution">{#each checks as c}<li>{tm(c)}</li>{/each}</ul>{/if}
     {/if}
 
+    {#if open && item.origin && text}<AiNote />{/if}
     {#if item.reason}<h3>Explanation by the AI{item.origin ? ` (${item.origin})` : ''}</h3><p>{item.reason}</p>{/if}
 
     {#if item.source_url}

@@ -22,7 +22,7 @@ This chapter also covers backups.
 
 **Against the AI**
 
-- The AI cannot publish, read your files or start programs. In a conversation it can read public pages of Wikimedia wikis through the app, without your login. Otherwise Claude Code only gets web search and a tool of the app for archive links.
+- The AI cannot publish, read your files or start programs. In a conversation it can read public pages of Wikimedia wikis and web pages through the app, without your login and never in your local network. Otherwise Claude Code and Codex only get web search and a tool of the app for archive links.
 - What the AI proposes in a conversation, such as a message, only happens when you click. You see the full text first.
 - An edit by the AI only counts if the old text occurs exactly once.
 
@@ -30,7 +30,7 @@ This chapter also covers backups.
 
 - Passwords and keys are in the keychain of your system.
 - Programs and modules from somebody else's file are left out or turned off, until you turn them on yourself.
-- Previews of pages contain no scripts. Websites open in your browser, not in the app. The exceptions are Quarry and IABot, which have their own window.
+- Previews of pages contain no scripts. Websites open in your browser, not in the app. The exceptions are Quarry, which has its own window, and IABot, which has a tab. These websites cannot use anything of the app.
 - The app only fetches addresses from an article or from the AI if they are on the public internet, not in your own network.
 
 > A program or module that you turn on runs with your permissions. Only use something you trust.
@@ -47,10 +47,10 @@ The emergency stop does not apply to your edits by hand. You can turn it off und
 |---|---|
 | tasks, lists, drafts, log, settings, AI usage | the file `wikimanitas.db` in the app's folder |
 | backups | the folder `backups` next to it |
-| bot passwords, permission through the browser, API key, archive.org keys | the keychain: Windows Credential Manager, Keychain on macOS, or the secret service of your Linux system |
+| bot passwords, permission through the browser, API key, logins at a website that you gave through an extension | the keychain: Windows Credential Manager, Keychain on macOS, or the secret service of your Linux system |
 | your own pieces of text, recent reasons, sound, width of the column | the storage of the window. They are not in a backup |
 | what you export | your downloads folder |
-| the conversation with the AI in the editor and in AI chat | only in memory. Gone when you close the app |
+| the conversation with the AI in the editor and in AI chat | in the database, until you delete the conversation |
 | the conversation for a new article | in the database, until you delete the article |
 
 The app's folder is called `org.itsafeature.WikiManitas`:
@@ -71,9 +71,11 @@ The app has no server of its own and collects no statistics. It talks to these s
 | Wikidata, Wikimedia Commons, Citoid, Lift Wing | for Wikidata, images, footnotes, the risk score and the class of an article | your search, the address of the source, or the number of an edit |
 | Quarry, IABot | when you open them | what you do there yourself |
 | Check Wikipedia, a web page as a source for a list | when you choose that source | the address you request |
-| websites used as sources | for dead links, reading sources, checking quotations | the app visits the page, as a browser would |
-| Internet Archive | for dead links and archive links | the address of the source. Keys only when saving a new copy |
+| websites used as sources | for dead links, reading sources, checking quotations, and when the AI reads a web page in a conversation | the app visits the page, as a browser would |
+| Internet Archive | for dead links and archive links | the address of the source |
 | GitHub | once a day, if turned on | nothing about you. The app reads the number of the newest version, and downloads it if that is turned on |
+| addons.mozilla.org, greasyfork.org | when you open "Catalog" in the settings, and when you install one from there | nothing about you. The app asks for the extensions in its catalog, in your language |
+| websites of an extension | when you installed one that uses the internet | what the extension sends, possibly with the text of the page, and your login at that website if you logged in there through the extension. You see the websites before you install it |
 | Google, Bing or DuckDuckGo | when you make a list with it | what you search for. The search opens in a window of the app, with the terms of that search engine |
 | Anthropic or OpenAI, whichever you chose | only if you use AI | see below |
 
@@ -84,15 +86,17 @@ As with all internet traffic, every service sees your IP address.
 | Part | What is sent |
 |---|---|
 | AI instruction in a task | your instruction, the title and wikitext of the page, the problem from a problem list, and your latest rejections and changes with the reasons, if that is turned on |
-| AI chat | your question, the conversation so far, the name of your account, the wiki, and what the AI looks up there: pages, talk pages, usernames, contributions and logs. From Fighting vandalism also the page, the edit and the username |
-| Ask AI in the editor | your question, the text, the conversation so far, the latest edits to the page with the usernames, times, summaries and changed lines, and what the AI looks up on the wiki |
+| AI chat | your question, the conversation so far, the name of your account, the wiki, and what the AI looks up there: pages, talk pages, usernames, contributions, logs and web pages. From Fighting vandalism also the page, the edit and the username |
+| Ask AI in the editor | your question, the text, the conversation so far, the latest edits to the page with the usernames, times, summaries and changed lines, and what the AI looks up on the wiki and on web pages |
+| Query for Quarry | your description, the wiki, the query so far and the error from Quarry, and what the AI looks up on the wiki and on web pages |
 | Vandalism | title, summary and the changed lines. Not the username, unless it is in the summary or the text |
+| Watchlist | for sorting: the titles, usernames, summaries and changed lines. For choosing what can go: what you want to keep, and the titles you follow. Your watchlist is otherwise private |
 | New article | your text, the content of your sources and the conversation |
 | Translating | the section, without footnotes and templates |
 | Assessing articles | title and wikitext |
 | Outdated sentences | title, paragraph and sentence |
 
-With Claude Code this goes through the program on your computer, with the API directly. It ends up at Anthropic, or at OpenAI if you chose that, and their terms apply. The app asks OpenAI not to keep the conversation (`store: false`). Do not put private information in an instruction.
+With Claude Code or Codex this goes through the program on your computer, with the API directly. It ends up at Anthropic, at OpenAI if you chose Codex or its API, or at OpenRouter and the maker of the model if you chose that; with a model on your own computer (Ollama) it stays there, and their terms apply. The app asks OpenAI not to keep the conversation (`store: false`). Do not put private information in an instruction.
 
 If you chose "No AI", nothing is sent.
 

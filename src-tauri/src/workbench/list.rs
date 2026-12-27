@@ -66,13 +66,14 @@ pub(super) async fn list_wiki(
     }
 }
 
-/// Articles for someone who has no titles at hand: at most 500, of which the screen picks some.
+/// Articles for someone who has no titles at hand, of which the screen picks some. `about` limits marked ones to a subject.
 #[tauri::command]
 pub async fn list_suggest(
     state: State<'_, AppState>,
     wiki: String,
     kind: String,
     value: String,
+    about: Option<String>,
 ) -> Res<Vec<String>> {
     let _busy = state.start()?;
     let settings = state.db().settings()?.for_wiki(&wiki)?;
@@ -94,8 +95,18 @@ pub async fn list_suggest(
         on_wiki(&settings, &kind, value)
     };
     let w = list_wiki(&state, &settings, &kind).await?;
-    w.list(&kind, &value, "0", 500, 1, || state.stop.load(SeqCst))
-        .await
+    let stop = || state.stop.load(SeqCst);
+    let about = about.unwrap_or_default();
+    match kind.as_str() {
+        "marked_template" => crate::linkstart::marked(&w, false, &value, &about, stop).await,
+        "marked_category" => crate::linkstart::marked(&w, true, &value, &about, stop).await,
+        "external_links" if !value.trim().is_empty() => {
+            let site = crate::linkstart::search_address(&value);
+            // The wiki gives them in a fixed order; from more of them, the choice is better.
+            w.list(&kind, &site, "0", 2000, 0, stop).await
+        }
+        _ => w.list(&kind, &value, "0", 500, 1, stop).await,
+    }
 }
 
 #[tauri::command]
@@ -472,7 +483,7 @@ pub fn titles_from(text: &str) -> Vec<String> {
 }
 
 /// Refuses addresses of another wiki, because the same title is another page there.
-pub(super) fn equal_wiki(text: &str, settings: &crate::db::Settings) -> Res<()> {
+pub(crate) fn equal_wiki(text: &str, settings: &crate::db::Settings) -> Res<()> {
     let here = settings.host();
     if !here.ends_with(".org") {
         return Ok(());

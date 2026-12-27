@@ -11,16 +11,23 @@
 
 Paste titles, one per line. If you don't know which pages to take, pick a way under "How do you want to choose?":
 
-- "Already marked with a dead link" (on the fourteen Wikipedias whose templates the app knows)
+- "Marked with the template …": pages with the template that this wiki uses for dead links. With "Subject (optional)" you only get pages about that subject.
+- "In the category …": the same for the category of this wiki. The number of pages is behind it.
+- "Websites with many dead links, from the WikiProject": choose a website, with what the project says about it. Only on the Dutch Wikipedia, whose WikiProject Linkonderhoud keeps such a list.
+- "Articles with many links, from the WikiProject": also only on the Dutch Wikipedia
+- "With links to a website": enter an address, such as `www.example.org/news`. Without a path, you also get its subdomains. Useful when a website has moved or disappeared.
+- "Linked from a wiki page, such as a work list": all articles that this page links to
 - "Random articles"
 - "About a subject"
 - "From a category and its subcategories"
 - "Pages I edited recently"
 - "My watchlist"
 
-Set "How many pages?" (1 to 200, normally 10) and click "Suggest pages". The titles are added to the list. Remove the ones you don't want, or click again for more. You can also take over the waiting pages of a task.
+You only see the ways that this wiki has. The app looks up its template and category on Wikidata. Below the button are links to the help page, the category and the WikiProject.
 
-You find the same help in [Assessing articles](assessing-articles.md) and [Wikidata](wikidata.md).
+Set "How many pages?" (1 to 500, normally 10) and click "Suggest pages". The titles are added to the list. Remove the ones you don't want, or click again for more. You can also take over the waiting pages of a task.
+
+[Assessing articles](assessing-articles.md) and [Wikidata](wikidata.md) have the same help, without the ways for dead links.
 
 ## Checking links yourself
 
@@ -36,7 +43,7 @@ IABot is a bot run by the Internet Archive. It knows many sites and works on man
 
 > IABot saves its edits itself, without a proposal first. That is why you cannot use it in test mode. It changes a single page under your own name; more pages go to its queue.
 
-1. Choose pages and click "Open IABot". IABot opens in a separate window, with the titles filled in. If you would rather use your own browser, choose "Open in my browser". A window is needed because IABot only handles a single page through its own website.
+1. Choose pages and click "Open IABot". IABot opens in a tab, with the titles filled in. Above the page you see which site you are on. If you would rather use your own browser, choose "Open in my browser".
 2. Log in there with your Wikimedia account and start IABot yourself.
 3. With many pages, "Copy titles" can be handy if you want to paste them yourself.
 

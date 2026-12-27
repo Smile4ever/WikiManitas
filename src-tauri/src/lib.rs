@@ -27,6 +27,7 @@ pub mod history;
 pub mod iabot;
 pub mod images;
 pub mod links;
+pub mod linkstart;
 pub mod oauth;
 pub mod pageaction;
 pub mod quarry;
@@ -42,7 +43,13 @@ pub mod aitools;
 pub mod assistant;
 pub mod chat;
 pub mod claude_code;
-pub mod openai;
+pub mod codex;
+pub mod conversations;
+pub mod followai;
+pub mod ollama;
+mod openai;
+pub mod openrouter;
+pub mod quarryai;
 pub mod risk;
 
 // Bot edits: tasks, rules and lists
@@ -60,6 +67,7 @@ pub mod rules;
 pub mod sources;
 pub mod table;
 pub mod templatehelp;
+pub mod templatepage;
 pub mod templates;
 pub mod tidy;
 pub mod typoscan;
@@ -75,6 +83,7 @@ pub mod check;
 pub mod checklist;
 pub mod classes;
 pub mod disambig;
+pub mod follow;
 pub mod ideas;
 pub mod sentences;
 pub mod translate;
@@ -99,6 +108,16 @@ use tauri::Manager;
 /// What nearly every function returns: a value, or a message for the user in English. The interface translates it.
 type Res<T> = Result<T, String>;
 
+/// The window of the app. Not with `get_webview_window`: that finds nothing while a website is in a tab.
+#[cfg(desktop)]
+fn main_window(app: &tauri::AppHandle) -> Option<tauri::Window> {
+    app.get_window("main")
+}
+#[cfg(mobile)]
+fn main_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
+    app.get_webview_window("main")
+}
+
 /// Starts the app: opens the database, and says which functions the interface may call.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[allow(clippy::too_many_lines)] // mostly the list of commands
@@ -112,13 +131,28 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
-        .plugin(tauri_plugin_opener::init())
+        // Without its script for links: that also runs in the frames of extensions, where it takes a click and then fails.
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         // The main window only ever shows the app itself; a website opens in the browser. IABot and Quarry have a window of their own.
         .plugin(
             tauri::plugin::Builder::<_, ()>::new("stay")
                 .on_navigation(|w, u| w.label() != "main" || browser::stays(u))
                 .build(),
+        )
+        // The documents of extensions for pages. Not on the main thread: the database can be busy.
+        .register_asynchronous_uri_scheme_protocol(
+            extensions::web::SCHEME,
+            |context, request, answer| {
+                let app = context.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    answer.respond(extensions::web::serve(&app, &request));
+                });
+            },
         )
         .setup(|app| {
             let map = match std::env::var_os("WIKIMANITAS_DATA") {
@@ -150,10 +184,13 @@ pub fn run() {
                 last: Default::default(),
                 stopswitch: Default::default(),
                 iabot: Default::default(),
+                iabot_to: Default::default(),
                 quarry: Default::default(),
             });
             app.manage(update::Updates::default());
             update::started(app.handle());
+            // The keychain can be slow, so the window does not wait for it.
+            std::thread::spawn(preferences::forget_archive_keys);
             power::watch(app.handle().clone());
             backup::watch(app.handle().clone());
             #[cfg(desktop)]
@@ -177,6 +214,16 @@ pub fn run() {
             extensions::extension_on,
             extensions::extension_remove,
             extensions::extension_run,
+            extensions::capture::extension_capture,
+            extensions::catalog::extension_catalog,
+            extensions::catalog::extension_download,
+            extensions::sites::extension_cookie_set,
+            extensions::sites::extension_cookies,
+            extensions::sites::extension_site,
+            extensions::sites::extension_site_close,
+            extensions::web::extension_fetch,
+            extensions::web::extension_store,
+            extensions::web::extension_stored,
             extensions::extensions,
             messages::message,
             messages::message_read,
@@ -189,6 +236,8 @@ pub fn run() {
             preferences::settings,
             preferences::tabs,
             preferences::tabs_save,
+            preferences::favourites,
+            preferences::favourites_save,
             preferences::sentence_choice,
             preferences::sentence_choice_save,
             preferences::uilanguage,
@@ -210,10 +259,18 @@ pub fn run() {
             accounts::accounts,
             cite::cite,
             cite::cite_known,
+            cite::outside_links,
+            cite::outside_notes,
             history::page_history,
             history::revision_text,
             iabot::iabot_check,
+            #[cfg(desktop)]
+            iabot::iabot_close,
+            #[cfg(desktop)]
+            iabot::iabot_do,
             iabot::iabot_open,
+            #[cfg(desktop)]
+            iabot::iabot_show,
             images::images_find,
             pageaction::page_action,
             table::table_load,
@@ -221,6 +278,7 @@ pub fn run() {
             quarry::quarry_look,
             quarry::quarry_run,
             quarry::quarry_sql,
+            quarryai::quarry_write,
             wditem::wd_claim,
             wditem::wd_claim_remove,
             wditem::wd_link,
@@ -239,13 +297,22 @@ pub fn run() {
             wikidata::wd_item,
             // AI
             assistant::claude_status,
+            assistant::codex_status,
+            assistant::ollama_status,
+            openrouter::openrouter_check,
+            openrouter::openrouter_connect,
             chat::chat_ask,
             chat::chat_stop,
             chat::talk_post,
+            conversations::chat_delete,
+            conversations::chat_load,
+            conversations::chat_save,
+            conversations::chats,
             risk::rule_risk,
             // Bot edits: tasks, rules and lists
             dumpsearch::choose_dump,
             dumpsearch::dump_search,
+            linkstart::link_starts,
             listtools::list_choose,
             listtools::list_last,
             listtools::list_purge,
@@ -255,6 +322,11 @@ pub fn run() {
             templatehelp::template_info,
             templatehelp::template_spot,
             templatehelp::title_find,
+            templatepage::template_code,
+            templatepage::template_describe,
+            templatepage::template_example,
+            templatepage::template_fill,
+            templatepage::template_uses,
             websearch::websearch_open,
             websearch::websearch_take,
             workbench::approve::page_approve,
@@ -294,6 +366,7 @@ pub fn run() {
             workbench::revert::task_revert,
             workbench::single::single_help,
             workbench::single::single_open,
+            workbench::single::single_follow,
             workbench::storage::storage,
             workbench::storage::storage_cleanup,
             workbench::storage::summaries,
@@ -311,6 +384,7 @@ pub fn run() {
             article::article,
             article::article_chat,
             article::article_check,
+            article::article_category,
             article::article_delete,
             article::article_example,
             article::article_footnote,
@@ -327,6 +401,8 @@ pub fn run() {
             assessment::assess,
             assessment::assess_ai,
             assessment::assess_source,
+            assessment::points_solved,
+            tidy::reference_list_for,
             check::check_text,
             check::check_titles,
             ideas::idea_places,
@@ -356,6 +432,7 @@ pub fn run() {
             translate::translate_ai,
             translate::translate_check,
             translate::translate_delete,
+            translate::translate_categories,
             translate::translate_example,
             translate::translate_new,
             translate::translate_publish,
@@ -363,7 +440,20 @@ pub fn run() {
             translate::translate_title,
             translate::translation,
             translate::translations,
+            follow::follow_news,
+            follow::notices_list,
+            follow::notices_read,
+            follow::patrol,
+            follow::watch_changes,
+            follow::watch_diff,
+            follow::watch_remove,
+            follow::watch_seen,
+            follow::watch_state,
+            follow::watch_titles,
+            followai::watch_sort,
+            followai::watch_tick,
             vandal::page_preview,
+            vandal::thanked,
             vandal::vandal_ai,
             vandal::vandal_contributions,
             vandal::vandal_fetch,

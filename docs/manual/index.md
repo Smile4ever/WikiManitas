@@ -28,6 +28,7 @@ The numbers are those on the start screen.
 | 7 | [Wikidata](wikidata.md) | linking, labels, descriptions and statements |
 | 8 | [Outdated sentences](outdated-sentences.md) | updating sentences with words such as "currently" or "will in 2009" |
 | 9 | [Log](log.md) | viewing and reverting what you published |
+| | [Watchlist](watchlist.md) | changes on the pages you follow, and your notifications |
 
 ## Reference
 

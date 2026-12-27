@@ -144,7 +144,7 @@ mod desktop {
             list.truncate(MOST);
         }
         let _ = app.emit("asked", ());
-        if let Some(w) = app.get_webview_window("main") {
+        if let Some(w) = crate::main_window(app) {
             let _ = w.unminimize();
             let _ = w.set_focus();
         }

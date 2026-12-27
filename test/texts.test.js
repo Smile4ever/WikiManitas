@@ -4,7 +4,7 @@ import test from 'node:test';
 import { fileText } from '../src/filetext.js';
 import { linkAt } from '../src/linkat.js';
 import { placeNow } from '../src/place.js';
-import { noteAfterRevert } from '../src/summary.js';
+import { afterStep, atText, memoOf, noteAfterRevert, tagged, untagged } from '../src/summary.js';
 import { blockPage, imageLink, momentIn, phrase, standardPhrase, useWording } from '../src/phrases.js';
 import { singular, singularEnglish } from '../src/singular.js';
 
@@ -87,4 +87,33 @@ test('files in other character sets', async () => {
   assert.equal(await read(0xef, 0xbb, 0xbf, 0x43, 0xc3, 0xa9), 'Cé');
   assert.equal(await read(0xff, 0xfe, 0x43, 0, 0xe9, 0), 'Cé');
   assert.equal(await read(), '');
+});
+
+test('the hashtag for text of the AI', () => {
+  assert.equal(tagged('typo'), 'typo #AI');
+  assert.equal(tagged('typo #AI'), 'typo #AI');
+  assert.equal(tagged('x'.repeat(500)).length, 480);
+  assert.equal(untagged('typo #AI'), 'typo');
+  assert.equal(untagged('#AI'), '');
+  assert.equal(untagged('about #AIDS'), 'about #AIDS');
+  const step = (text, summary, substantive = true) => ({ text, summary, substantive });
+  // Your own tools give none; the AI does, once, and it stays when you use a tool after it.
+  let m = memoOf('ai-1', 'a');
+  let s = afterStep(m, '', 'a', 'links', step('b', 'links'));
+  assert.equal(s, 'links');
+  s = afterStep(m, s, 'b', 'edit', step('c', 'shorter'));
+  assert.equal(s, 'links; shorter #AI');
+  s = afterStep(m, s, 'c', 'links', step('d', 'typo'));
+  assert.equal(s, 'links; shorter; typo #AI');
+  assert.equal(atText(m, s, 'c'), 'links; shorter #AI');
+  assert.equal(atText(m, 'links; shorter #AI', 'b'), 'links');
+  // Also behind a summary of your own, and gone again with Ctrl+Z.
+  m = memoOf('ai-2', 'a');
+  s = afterStep(m, 'mine', 'a', 'edit', step('b', 'shorter'));
+  assert.equal(s, 'mine #AI');
+  assert.equal(atText(m, s, 'a'), 'mine');
+  // Text that you insert from an answer: the summary is still yours to write.
+  m = memoOf('ai-3', 'a');
+  assert.equal(untagged(afterStep(m, '', 'a', 'insert', step('b', ''))), '');
+  assert.equal(m.ai, true);
 });

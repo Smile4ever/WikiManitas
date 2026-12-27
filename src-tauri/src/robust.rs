@@ -5,7 +5,7 @@ use crate::{
 };
 use std::time::Instant;
 
-const FIXES: [&str; 32] = [
+const FIXES: [&str; 33] = [
     "syntax",
     "self_links",
     "bold_title",
@@ -27,6 +27,7 @@ const FIXES: [&str; 32] = [
     "link_code",
     "external_link",
     "ref_gap",
+    "mark_gap",
     "br",
     "links",
     "namespace",
@@ -149,8 +150,7 @@ fn everything(t: &str) {
     article::checks(t, "Gent");
     article::with_appendix(t, "{{Appendix}}");
     article::add_in(t, "Nieuw");
-    let (plain, pieces) = article::to_marker(t);
-    article::from_marker(&plain, &pieces, &[]);
+    article::footnotes(t, "", &[]);
     assessment::measure(
         "Gent",
         t,
@@ -162,6 +162,8 @@ fn everything(t: &str) {
     source::is_in_page(t, "Gent en meer");
     templates::file(t, "A.jpg", "B.jpg");
     templatehelp::from_code("A", t);
+    crate::templatepage::always_true(t);
+    crate::check::check_template(t);
     for i in (0..=t.encode_utf16().count()).step_by(7) {
         templatehelp::spot(t, i);
     }
@@ -287,7 +289,7 @@ fn everything_long(t: &str) {
         problemlist::read(t, "Kop"),
         article::checks(t, "Gent"),
         article::with_appendix(t, "x"),
-        article::to_marker(t),
+        article::footnotes(t, t, &[]),
         assessment::measure(
             "Gent",
             t,
@@ -462,10 +464,9 @@ fn corpus_holds() {
         if one != two {
             wrong("TWICE all", title, &one, &two);
         }
-        let (plain, pieces) = article::to_marker(t);
-        let (back, _) = article::from_marker(&plain, &pieces, &[]);
+        let (back, _) = article::footnotes(t, t, &[]);
         if back != *t {
-            wrong("MARKER", title, t, &back);
+            wrong("FOOTNOTES", title, t, &back);
         }
         one_field(t, title, &mut wrong);
         let (mine, theirs) = (format!("Boven.\n{t}"), format!("{t}\nOnder."));

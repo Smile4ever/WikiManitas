@@ -315,9 +315,12 @@ pub fn overview(state: State<AppState>, wiki: String) -> Res<Value> {
             .map_err(db_error)
     };
     let drafts = {
-        let mut q = db.0.prepare("SELECT title FROM page WHERE task_id=?1 AND status IN ('ready','trial') AND (draft<>'' OR updated<>old) ORDER BY changed DESC LIMIT 20").map_err(db_error)?;
+        let mut q = db.0.prepare("SELECT title,draft||char(10)||updated FROM page WHERE task_id=?1 AND status IN ('ready','trial') AND (draft<>'' OR updated<>old) ORDER BY changed DESC LIMIT 20").map_err(db_error)?;
         let r = q
-            .query_map([single], |r| r.get::<_, String>(0))
+            .query_map([single], |r| {
+                let mark = crate::db::mark(&r.get::<_, String>(1)?);
+                Ok((r.get::<_, String>(0)?, mark))
+            })
             .map_err(db_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(db_error)?;
@@ -326,7 +329,9 @@ pub fn overview(state: State<AppState>, wiki: String) -> Res<Value> {
     Ok(json!({
         "workbench": db.0.query_row("SELECT count(*) FROM page WHERE status='ready' AND task_id IN (SELECT id FROM task WHERE single=0 AND wiki=?1)", [&host], |r| r.get::<_, i64>(0)).map_err(db_error)?,
         "sentences": n("SELECT count(*) FROM item WHERE status IN ('proposal','doubt') AND wiki=?1")?,
-        "single": drafts,
+        "single": drafts.iter().map(|d| &d.0).collect::<Vec<_>>(),
+        // Changes with the text.
+        "marks": drafts.iter().map(|d| &d.1).collect::<Vec<_>>(),
         "translations": n("SELECT (SELECT count(*) FROM article WHERE placed='{}' AND wiki=?1)+(SELECT count(*) FROM translation WHERE placed='{}' AND article IS NULL AND wiki=?1)")?,
         "iabot": db.value("iabot_base")?.is_some(),
     }))

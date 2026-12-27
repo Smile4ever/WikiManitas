@@ -7,7 +7,7 @@
   const HELP = { links: 'Repair dead links', template: 'Template', wikidata: 'Wikidata', image: 'Image', incoming: 'Link from other articles' };
 </script>
 
-<ul class:narrow={run}>{#each points as p}
+{#if points?.length}<ul class:narrow={run}>{#each points as p}
   <li class:ready={p.ready}>
     <strong>{KIND[p.kind] ?? p.kind}</strong>{#if p.ai}<span class="ai">AI</span>{/if}
     <p>{#if p.ai}{p.text}{:else}<Note text={p.text} />{/if}</p>
@@ -20,7 +20,7 @@
       <label class="checkrow"><input type="checkbox" bind:checked={p.ready} /> Done</label>
     </div>{/if}
   </li>
-{/each}</ul>
+{/each}</ul>{/if}
 
 <style>
   ul { list-style: none; margin: 14px 0 0; padding: 0; max-width: 760px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }

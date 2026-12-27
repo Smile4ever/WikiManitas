@@ -5,7 +5,7 @@
   import { asis, tm } from './i18n.js';
   import { tabWiki } from './tabs.svelte.js';
   // Makes a footnote from an address or number, and completes footnotes that are only an address.
-  let { field, text, write, close } = $props();
+  let { field, text, write, added, close } = $props();
   const wiki = tabWiki();
   const NO_TITLE = 'The page could not be read. Enter the title yourself.';
   const selected = untrack(() => text.slice(field.selectionStart, field.selectionEnd).trim());
@@ -55,6 +55,7 @@
     }
     close();
     say(known ? 'This source was already in the text, so the footnote refers to it.' : 'Footnote added. Check the details. Ctrl+Z undoes it.');
+    added();
   }
   async function complete() {
     const all = bare, made = [];

@@ -78,7 +78,7 @@ For coordinates, dates before 1583, numbers with another unit and more qualifier
 You can see and change everything about an item: the names in every language, the statements with their qualifiers and sources, and the pages on wikis. There are several ways to open one:
 
 - fill in a name or number at "Open an item" on the Wikidata screen
-- type the number, such as `Q1296`, in the start screen or "Go to"
+- type the number, such as `Q84`, in the start screen or "Go to"
 - click the name of the item in the list or in the editor
 - [open it from your browser](start-screen-and-tabs.md#opening-a-page-from-your-browser)
 
@@ -107,7 +107,7 @@ Only on Wikidata itself: decades and centuries, dates before our era, lexemes, m
 
 **In many articles.** In a task, `%%wikidata:P569%%` as a template value fills in that piece of data. See [Choosing edits](choosing-edits.md).
 
-**Making a list.** With conditions such as `P27=Q31; P18=` you get articles from Wikidata. This example finds Belgians without an image. See [Making lists](making-lists.md).
+**Making a list.** With conditions such as `P27=Q145; P18=` you get articles from Wikidata. This example finds British people without an image. See [Making lists](making-lists.md).
 
 ## Conflicts and reverting
 

@@ -12,7 +12,7 @@
   import { tabWiki } from './tabs.svelte.js';
   let { task, tasks, reload, edits, next, view, stored, search = '' } = $props();
   const SOURCES = [
-    ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['wikidata', 'Query on Wikidata', ''], ['random', 'Random articles', ''], ['search', 'Search', 'For example insource:"momenteel"'],
+    ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['wikidata', 'Query on Wikidata', ''], ['random', 'Random articles', ''], ['search', 'Search', 'For example insource:"currently"'],
     ['template', 'Pages with a template', 'Name of the template'], ['whatlinkshere', 'Links to a page', 'Page title'],
     ['links', 'Links on a page', 'Page title'], ['redirects', 'Redirects to a page', 'Page title'], ['fileusage', 'Pages with a file', 'Name of the file'], ['external_links', 'External link', 'For example *.example.org'],
     ['contributions', 'Contributions of a user', 'Username'], ['prefix', 'Titles starting with', 'Start of the title'],
@@ -121,8 +121,8 @@
       </form>{:else}
     <form onsubmit={make}>
       {#if v.kind === 'special'}<label>List<select bind:value={special}>{#each SPECIAL as [k, n]}<option value={k}>{n}</option>{/each}</select></label>{/if}
-      {#if v.kind === 'wikidata'}<label>Conditions or SPARQL<textarea rows="3" class="mono" bind:value={v.value} placeholder="P31=Q5; P27=Q31; P18=" required></textarea></label>
-        <p class="muted">P27=Q31 finds that value, P31*=Q5 also subclasses, P18= finds articles without that property. This example gives Belgians without an image.</p>{/if}
+      {#if v.kind === 'wikidata'}<label>Conditions or SPARQL<textarea rows="3" class="mono" bind:value={v.value} placeholder="P31=Q5; P27=Q145; P18=" required></textarea></label>
+        <p class="muted">P27=Q145 finds that value, P31*=Q5 also subclasses, P18= finds articles without that property. This example gives British people without an image.</p>{/if}
       {#if source[2]}<label>{source[1]}{#if v.kind in TITLES}{#key v.kind}<TitleInput bind:value={v.value} {wiki} space={TITLES[v.kind]} several placeholder={source[2]} required />{/key}{:else}<input bind:value={v.value} placeholder={source[2]} required />{/if}</label>{/if}
       {#if FROM.includes(v.kind)}<label>Start at this title (optional)<input bind:value={v.value} /></label>{/if}
       {#if v.kind === 'users'}<label>Name starts with (optional)<input bind:value={v.value} /></label>{/if}

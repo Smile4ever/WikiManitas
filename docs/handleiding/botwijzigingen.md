@@ -30,7 +30,7 @@ Daarnaast is er **"Inzicht"**, dat toont wat goed werkte. Met Alt+1 tot Alt+4 sp
 
 Het onderdeel opent met "Taken": per taak de eerste pagina's, het aantal pagina's en hoeveel er te beoordelen zijn. Klik op een taak om ze te openen.
 
-- **Nieuw:** klik op "Nieuwe taak". Ze krijgt de naam van haar eerste bron, zoals "Categorie: Bruggen". Klik op de titel om ze te hernoemen. Een naam die je zelf typte, blijft staan.
+- **Nieuw:** klik op "Nieuwe taak". Ze krijgt de naam van haar eerste bron, zoals "Categorie: Bridges". Klik op de titel om ze te hernoemen. Een naam die je zelf typte, blijft staan.
 - **Importeren:** neemt een taak van iemand anders (`.json`), een instellingenbestand van AutoWikiBrowser (`.xml`) of een tekstbestand (`.txt`) over.
 - **Verwijderen:** wat je met de taak publiceerde, blijft in het logboek staan.
 - **Terug naar de lijst:** klik op "Alle taken".
@@ -53,7 +53,7 @@ Heb je het laatste voorstel behandeld, dan begint de volgende ronde vanzelf. Met
 
 ## Een voorstel beoordelen
 
-Links staan de pagina's, rechts het verschil. Boven het verschil zie je wat er gebeurde, bijvoorbeeld "definitif → definitief".
+Links staan de pagina's, rechts het verschil. Boven het verschil zie je wat er gebeurde, bijvoorbeeld "definately → definitely".
 
 | Wat wil je? | Doe dit |
 |---|---|
@@ -96,6 +96,7 @@ Bij "Tonen" kies je welke pagina's in de lijst staan. Alleen wat voorkomt, staat
 | "Fout" | er ging iets mis, met de melding |
 
 - Met meer dan acht pagina's verschijnt een zoekveld. Een lijst toont hoogstens 500 pagina's.
+- Is er geen voorstel om te beoordelen, zoals bij "Overgeslagen"? Met "Bewerken" open je de pagina in de editor, in een eigen tabblad, zodat je het zelf kunt oplossen. De pagina blijft in deze lijst staan.
 - "Alles opnieuw berekenen" zet alle pagina's van die lijst terug in de wachtrij. Handig als je je regels veranderde.
 - "Logboek exporteren" zet een tabel (`.csv`) met alle behandelde pagina's in je map met downloads.
 

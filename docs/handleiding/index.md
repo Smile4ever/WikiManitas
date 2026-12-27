@@ -28,6 +28,7 @@ De nummers zijn die van het startscherm.
 | 7 | [Wikidata](wikidata.md) | koppelen, labels, beschrijvingen en verklaringen |
 | 8 | [Verouderde zinnen](verouderde-zinnen.md) | zinnen met "momenteel" en "zal in 2009" bijwerken |
 | 9 | [Logboek](logboek.md) | bekijken en terugdraaien wat je publiceerde |
+| | [Volglijst](volglijst.md) | wijzigingen op pagina's die je volgt, en je meldingen |
 
 ## Naslag
 

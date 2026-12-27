@@ -607,6 +607,20 @@ impl Target {
     pub fn category(&self, name: &str) -> String {
         format!("{}:{name}", self.words.category)
     }
+    /// The name of a category without its namespace, from what somebody typed.
+    pub fn bare_category(&self, typed: &str) -> Res<String> {
+        let t = typed.trim().trim_matches(['[', ']', ':']).trim();
+        let link = format!("[[{t}");
+        let name = match self.category_link().find(&link) {
+            Some(m) => &link[m.end()..],
+            None => t,
+        };
+        let name = name.replace('_', " ").trim().to_string();
+        if name.is_empty() || name.contains(['|', '[', ']', '{', '}', '<', '>', '#', '\n']) {
+            return Err("Enter the name of one category.".into());
+        }
+        Ok(name)
+    }
     /// The start of a link that puts a page in a category; group 1 is the name with the colon.
     pub fn category_link(&self) -> Regex {
         let names: Vec<String> = crate::customs::CATEGORIES

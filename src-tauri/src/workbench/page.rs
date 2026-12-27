@@ -178,7 +178,7 @@ pub fn open_page(app: AppHandle, state: State<AppState>, id: i64, what: String) 
         .map_err(|_| "Invalid API address")?;
     match (what.as_str(), p.new_revision) {
         ("edit", Some(r)) => {
-            u.query_pairs_mut().append_pair("diff", &r.to_string());
+            u = crate::browser::diff_address(u.as_str(), &p.row.title, r, None)?;
         }
         // The logs of the wiki: moves, deletions and protections.
         ("logs", _) => {

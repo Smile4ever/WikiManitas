@@ -112,8 +112,13 @@ pub fn locate_plain(text: &str, host: &str) -> Vec<Sourcelink> {
     let all = templates::every(text);
     let dutch = customs::language(host) == "nl";
     let mut templates: Vec<Range<usize>> = vec![];
-    // Only the outermost ones, so that they can be searched by position.
+    // Only the outermost ones, so that they can be searched by position. {{Appendix}} and the like
+    // hold ordinary text with sources, so they do not count, but the templates in them do.
     for s in &all {
+        let name = s.name.replace('_', " ").to_lowercase();
+        if customs::FOOTNOTE_LIST.contains(&name.as_str()) {
+            continue;
+        }
         if templates.last().is_none_or(|o| s.begin >= o.end) {
             templates.push(s.begin..s.end)
         }
@@ -122,6 +127,32 @@ pub fn locate_plain(text: &str, host: &str) -> Vec<Sourcelink> {
         templates
             .get(templates.partition_point(|s| s.end <= at))
             .is_some_and(|s| s.contains(&at))
+    };
+    let citation = |s: &templates::Template| {
+        let name = s.name.replace('_', " ").to_lowercase();
+        let mut styles = sources::styles(host).iter();
+        styles.any(|x| x.templates.contains(&name.as_str()))
+    };
+    // Inside another template, such as an infobox, a link is ordinary text too if it is marked as dead,
+    // or if it stands in a footnote of its own. Not in a citation template: that is repaired as a whole.
+    let apart = |l: &Sourcelink| {
+        let Some(outer) = templates.get(templates.partition_point(|s| s.end <= l.begin)) else {
+            return true;
+        };
+        let around = all[all.partition_point(|s| s.begin < outer.start)
+            ..all.partition_point(|s| s.begin < l.whole.start)]
+            .iter()
+            .filter(|s| s.end >= l.whole.end);
+        let (mut inner, mut cited) = (outer.start, false);
+        for s in around {
+            inner = s.begin;
+            cited |= citation(s);
+        }
+        let before = &text[inner..l.begin];
+        let footnote = before
+            .rfind("<ref")
+            .is_some_and(|i| !before[i..].contains("</ref"));
+        !cited && (l.whole != (l.begin..l.end) || footnote)
     };
     let mut v: Vec<Sourcelink> = PLAIN
         .captures_iter(text)
@@ -151,12 +182,11 @@ pub fn locate_plain(text: &str, host: &str) -> Vec<Sourcelink> {
         }))
         .filter(|l| !m[l.begin] && !ARCHIVES.iter().any(|a| l.url.contains(a)))
         .filter_map(|mut l| {
-            // The Dutch Wikipedia puts the archive in place of the address, and keeps its marks.
-            if !dutch {
-                l.whole = with_marker(text, &all, l.begin..l.end, &l.url);
-            }
-            let free =
-                !within(l.begin) || (l.whole.start < l.begin && templates.contains(&l.whole));
+            l.whole = with_marker(text, &all, l.begin..l.end, &l.url);
+            let free = !within(l.begin)
+                || (l.whole.start < l.begin && templates.contains(&l.whole))
+                || apart(&l);
+            // The Dutch Wikipedia puts the archive in place of the address.
             (free && (dutch || !archived_already(&text[l.end..]))).then_some(l)
         })
         .collect();
@@ -201,6 +231,54 @@ pub(crate) fn silently_gone(from: &str, to: &str) -> bool {
         || b.path().to_lowercase().contains("not-found")
         || b.path().to_lowercase().contains("niet-gevonden");
     a != b && ((start && b.query().is_none() && was_deep) || (errorpage && a.path() != b.path()))
+}
+/// The words in a piece of an address: nokia-150 is "nokia" and "150".
+fn words(s: &str) -> std::collections::HashSet<String> {
+    s.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty() && !["html", "htm", "php", "asp", "aspx"].contains(w))
+        .map(String::from)
+        .collect()
+}
+/// Whether a redirect leads to a page about something else: most words from the end of the old address are not in the new one.
+/// A page that only moved usually keeps them.
+fn elsewhere(from: &str, to: &str) -> bool {
+    let (Ok(a), Ok(b)) = (Url::parse(from), Url::parse(to)) else {
+        return false;
+    };
+    let end = a.path().trim_end_matches('/').rsplit('/').next();
+    let old = words(end.unwrap_or(""));
+    let new = words(&format!("{} {}", b.path(), b.query().unwrap_or("")));
+    // A page to log in or to accept cookies says nothing about the page behind it.
+    let gate = [
+        "login", "signin", "sso", "auth", "consent", "cookie", "cookies", "captcha",
+    ];
+    a.path() != b.path()
+        && !old.is_empty()
+        && !gate.iter().any(|w| new.contains(*w))
+        && old.intersection(&new).count() * 2 <= old.len()
+}
+/// The same site, with or without a subdomain such as www. A service such as doi.org always leads to another one.
+fn same_site(from: &str, to: &str) -> bool {
+    let site = |u: &str| {
+        let u = Url::parse(u).ok()?;
+        let mut parts = u.host_str()?.rsplit('.');
+        Some((parts.next()?.to_string(), parts.next()?.to_string()))
+    };
+    site(from).is_some_and(|a| Some(a) == site(to))
+}
+/// Pages to which two or more different links on a wiki page redirect, while they are about something else: the site has
+/// taken away the pages themselves and sends everybody to a general page.
+fn general_pages(visits: &[(&str, &str)]) -> std::collections::HashSet<String> {
+    let mut from: HashMap<&str, std::collections::HashSet<String>> = HashMap::new();
+    for (url, to) in visits.iter().filter(|(url, to)| elsewhere(url, to)) {
+        let path = Url::parse(url).map_or(String::new(), |u| u.path().trim_matches('/').into());
+        from.entry(to).or_default().insert(path);
+    }
+    from.into_iter()
+        .filter(|(_, paths)| paths.len() > 1)
+        .map(|(to, _)| to.into())
+        .collect()
 }
 fn start_like(u: &Url) -> bool {
     ["nl", "en", "home", "index.html", "index.php"]
@@ -260,11 +338,7 @@ const PART: [&str; 7] = [
 pub fn locate(text: &str, host: &str) -> Vec<Sourcelink> {
     let m = scan::edit_mask(text, false);
     let dutch = customs::language(host) == "nl";
-    let all = if dutch {
-        vec![]
-    } else {
-        templates::every(text)
-    };
+    let all = templates::every(text);
     let known = |name: &str| {
         let name = name.replace('_', " ").to_lowercase();
         let mut styles = sources::styles(host).iter();
@@ -317,13 +391,10 @@ pub fn locate(text: &str, host: &str) -> Vec<Sourcelink> {
         if has_archive || fetch(style.archives).is_some() || is_archive(&url) {
             continue;
         }
-        let whole = if dutch {
-            g.start()..end
-        } else if fetch(&PART).is_some() || archived_already(&text[end..]) {
+        if !dutch && (fetch(&PART).is_some() || archived_already(&text[end..])) {
             continue;
-        } else {
-            with_marker(text, &all, g.start()..end, &url)
-        };
+        }
+        let whole = with_marker(text, &all, g.start()..end, &url);
         out.push(Sourcelink {
             begin: g.start(),
             end,
@@ -504,6 +575,8 @@ pub async fn missing(urls: Vec<String>, local: bool) -> Vec<String> {
 /// What came out of checking one link.
 enum Found {
     Good,
+    /// The page is there, so a mark for a dead link is out of date.
+    Works,
     /// Address and date of the archived version, and whether the link redirects silently.
     Repaired(String, NaiveDate, bool),
     NoneArchive,
@@ -511,14 +584,27 @@ enum Found {
     ForSale,
     Quiet,
 }
-async fn check(http: &reqwest::Client, l: &Sourcelink, local: bool) -> Found {
+/// Whether the page of this link is gone, while the site sends you to another page. `general` comes from `general_pages`.
+fn moved(l: &Sourcelink, to: &str, general: &std::collections::HashSet<String>) -> bool {
+    // Somebody already found that a marked link is dead, so one redirect to something else is enough.
+    let marked = l.whole != (l.begin..l.end);
+    silently_gone(&l.url, to)
+        || (elsewhere(&l.url, to) && (general.contains(to) || (marked && same_site(&l.url, to))))
+}
+async fn check(
+    http: &reqwest::Client,
+    l: &Sourcelink,
+    visit: Result<source::Condition, String>,
+    general: &std::collections::HashSet<String>,
+) -> Found {
     static YEAR: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d(?:\b|年)").unwrap());
     // Other errors can be temporary or block bots; we only report those.
-    let (quiet, for_sale) = match source::condition(&l.url, local).await {
+    let (quiet, for_sale) = match visit {
         Ok(c) if c.for_sale => (false, true),
         Ok(c) if matches!(c.status, 404 | 410) => (false, false),
-        Ok(c) if c.status == 200 && silently_gone(&l.url, &c.to) => (true, false),
+        Ok(c) if c.status == 200 && moved(l, &c.to, general) => (true, false),
+        Ok(c) if c.status == 200 => return Found::Works,
         Ok(_) => return Found::Good,
         Err(_) => return Found::Quiet,
     };
@@ -642,10 +728,30 @@ pub async fn repair(
     let mut tasks = tokio::task::JoinSet::new();
     let slot = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
     for l in every.into_iter().take(MAX) {
-        let (http, slot) = (http.clone(), slot.clone());
+        let slot = slot.clone();
         tasks.spawn(async move {
             let _p = slot.acquire_owned().await;
-            let found = check(&http, &l, local).await;
+            let visit = source::condition(&l.url, local).await;
+            (l, visit)
+        });
+    }
+    let mut visits = vec![];
+    while let Some(r) = tasks.join_next().await {
+        visits.extend(r.ok());
+    }
+    let ends: Vec<_> = visits
+        .iter()
+        .filter_map(|(l, v)| Some((l.url.as_str(), v.as_ref().ok()?)))
+        .filter(|(_, c)| c.status == 200)
+        .map(|(url, c)| (url, c.to.as_str()))
+        .collect();
+    let general = std::sync::Arc::new(general_pages(&ends));
+    let mut tasks = tokio::task::JoinSet::new();
+    for (l, visit) in visits {
+        let (http, slot, general) = (http.clone(), slot.clone(), general.clone());
+        tasks.spawn(async move {
+            let _p = slot.acquire_owned().await;
+            let found = check(&http, &l, visit, &general).await;
             (l, found)
         });
     }
@@ -661,14 +767,15 @@ pub async fn repair(
                 out.replace_range(l.whole.clone(), &archived(&l, text, host, &a, d));
                 n += 1;
                 if quiet {
-                    notes.push(format!("Redirects to a home or error page; check whether the source is really gone: {}", l.url));
+                    notes.push(format!("Redirects to a general or error page; check whether the source is really gone: {}", l.url));
                 }
             }
             Found::NoneArchive => notes.push(format!("Dead, without an archived version: {}", l.url)),
             Found::NoAnswer => notes.push(format!("The Internet Archive did not respond. Try this link again later: {}", l.url)),
             Found::ForSale => notes.push(format!("The domain is for sale. Look for an archived version from before that yourself: {}", l.url)),
             Found::Quiet => notes.push(format!("Not responding, not changed: {}", l.url)),
-            Found::Good => {}
+            Found::Works if l.whole != (l.begin..l.end) => notes.push(format!("Marked as dead, but it responds. Check it, and remove the mark if it works: {}", l.url)),
+            Found::Works | Found::Good => {}
         }
     }
     (out, n, notes)
@@ -807,7 +914,15 @@ mod tests {
     #[test]
     fn archive_templates_of_every_wiki() {
         for (w, t, new) in [
-            ("nl", "[http://a.be/x T] {{dode link}}", "[A T] {{dode link}}"),
+            ("nl", "[http://a.be/x T] {{dode link}}", "[A T]"),
+            ("nl", "<ref>[http://a.be/x T] {{Dode link|datum=mei 2016}}</ref> {{dode link}}", "<ref>[A T]</ref> {{dode link}}"),
+            ("nl", "<ref>{{Citeer web|url=http://a.be/x|titel=T}} {{Dode link}}</ref>", "<ref>{{Citeer web|url=http://a.be/x|titel=T |archiefurl=A |archiefdatum=2010-05-03 |dodeurl=ja}}</ref>"),
+            ("nl", "{{Appendix|1= Bron|2=\n*Zie [[B]]: [http://a.be/x T, p. 183.]{{dode link|datum=augustus 2017 |bot=InternetArchiveBot }}\n{{References}}\n}}", "{{Appendix|1= Bron|2=\n*Zie [[B]]: [A T, p. 183.]\n{{References}}\n}}"),
+            ("nl", "{{Appendix|2=* {{Citeer web|url=http://a.be/x|titel=T}}}}", "{{Appendix|2=* {{Citeer web|url=http://a.be/x|titel=T |archiefurl=A |archiefdatum=2010-05-03 |dodeurl=ja}}}}"),
+            ("nl", "{{Infobox X|a=1<ref>[http://a.be/x T]</ref>|b=2}}", "{{Infobox X|a=1<ref>[A T]</ref>|b=2}}"),
+            ("nl", "{{Infobox X|site=[http://a.be/x T] {{dode link}}}}", "{{Infobox X|site=[A T]}}"),
+            ("nl", "{{Infobox X|site=[http://a.be/x T]}}", "(nothing)"),
+            ("nl", "{{Citeer web|titel=[http://a.be/x T] {{dode link}}}}", "(nothing)"),
             ("en", "* [http://a.be/x T]{{dead link|date=May 2016}}", "* [http://a.be/x T] {{Webarchive|url=A |date=3 May 2010}}"),
             ("en", "{{Use mdy dates|date=May 2016}} [http://a.be/x T]", "{{Use mdy dates|date=May 2016}} [http://a.be/x T] {{Webarchive|url=A |date=May 3, 2010}}"),
             ("en", "[http://a.be/x T] {{Webarchive|url=https://web.archive.org/web/1/x |date=1 May 2010}}", "(nothing)"),
@@ -828,6 +943,14 @@ mod tests {
         ] {
             assert_eq!(first(&format!("{w}.wikipedia.org"), t), new, "{w}");
         }
+    }
+    /// Checks the links of a real article, given as a file: `ARTICLE`.
+    #[tokio::test]
+    #[ignore = "needs a file with an article, and the internet"]
+    async fn real_article() {
+        let t = std::fs::read_to_string(std::env::var("ARTICLE").expect("ARTICLE")).unwrap();
+        let (new, n, notes) = repair("nl.wikipedia.org", &t, true, true, false).await;
+        println!("{n} repaired, changed: {}, {notes:#?}", new != t);
     }
     #[test]
     fn plain_links() {
@@ -920,6 +1043,57 @@ mod tests {
         let (text, n, notes) = repair("", &t, true, true, true).await;
         assert_eq!((text, n), (t, 0));
         assert_eq!(notes, [format!("The domain is for sale. Look for an archived version from before that yourself: {url}")]);
+    }
+    /// Series 30+ on the Dutch Wikipedia: every phone led to the same page about licences.
+    #[test]
+    fn redirect_to_a_general_page() {
+        let to = "https://www.nokia.com/support/licensed-products/";
+        let phone = |n: &str| format!("https://www.nokia.com/phones/nl_nl/nokia-{n}");
+        let (a, b) = (phone("150"), phone("150-2016"));
+        assert!(elsewhere(&a, to) && same_site(&a, to));
+        assert!(general_pages(&[(&a, to), (&b, to)]).contains(to));
+        // One link, or the same one twice, proves nothing.
+        assert!(general_pages(&[(&a, to), (&a, to)]).is_empty());
+        for (a, b, v) in [
+            ("http://a.be/nieuws/1", "https://a.be/nieuws/1-titel", false),
+            (
+                "http://a.be/oud/nokia-150.html",
+                "https://a.be/phones/nokia-150",
+                false,
+            ),
+            (
+                "http://a.be/phones/nokia-150",
+                "https://a.be/phones/nokia",
+                true,
+            ),
+            ("http://a.be/phones/nokia-150", "https://a.be/phones", true),
+            (
+                "http://a.be/artikel/tram",
+                "https://a.be/login?next=x",
+                false,
+            ),
+            ("http://a.be/", "https://a.be/nl/welkom", false),
+        ] {
+            assert_eq!(elsewhere(a, b), v, "{a} {b}");
+        }
+        assert!(!same_site(
+            "https://doi.org/10.1/x",
+            "https://www.uitgever.nl/y"
+        ));
+    }
+    #[test]
+    fn a_mark_stays_when_the_link_leads_to_something_else() {
+        let on = |t: &str| locate_plain(t, "nl.wikipedia.org").remove(0);
+        let link = "* [https://www.nokia.com/phones/nl_nl/nokia-150 T]";
+        let marked = on(&format!("{link} {{{{dode link|datum=2020}}}}"));
+        let to = "https://www.nokia.com/support/licensed-products/";
+        let none = Default::default();
+        assert!(moved(&marked, to, &none));
+        assert!(!moved(
+            &marked,
+            "https://www.nokia.com/nl/nokia-150/",
+            &none
+        ));
     }
     #[test]
     fn quiet_redirect() {

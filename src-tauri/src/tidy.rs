@@ -400,12 +400,7 @@ fn footer(t: &str, cat: &Regex) -> usize {
         }
         if let Some(s) = template {
             end = t[..s.begin].trim_end().len();
-        } else if line > 0
-            && (INTERWIKI.is_match(one)
-                || cat
-                    .find(one)
-                    .is_some_and(|g| g.start() == 0 && g.end() == one.len()))
-        {
+        } else if line > 0 && (INTERWIKI.is_match(one) || only_categories(one, cat)) {
             end = t[..line].trim_end().len();
         } else {
             return end;
@@ -445,6 +440,110 @@ pub fn before_categories(t: &str, cat: &Regex) -> usize {
         end = t[..line].trim_end().len();
     }
 }
+/// A blank line above the sort key and the categories. Templates at the end stand right below each other.
+pub fn end_gap(t: &str, cat: &Regex) -> String {
+    let low = t.to_lowercase();
+    // There a line more can show up on every page that uses the template.
+    let shared = ["<noinclude", "<includeonly", "<onlyinclude"];
+    let at = before_categories(t, cat);
+    if at == 0
+        || at >= t[..personal_data(t)].trim_end().len()
+        || shared.iter().any(|x| low.contains(x))
+        || scan::is_redirect(t)
+        || t[at..].trim_start_matches([' ', '\r', '\n']).len() + 1 != t[at..].len()
+    {
+        return t.into();
+    }
+    format!("{}\n{}", &t[..at], &t[at..])
+}
+/// The introduction on a line of its own, when it stands right behind the closing braces of an infobox.
+pub fn intro_line(t: &str) -> String {
+    let low = t.to_lowercase();
+    // On a template page the line break would show up where the template is used.
+    let shared = ["<noinclude", "<includeonly", "<onlyinclude"];
+    if scan::is_redirect(t) || shared.iter().any(|x| low.contains(x)) {
+        return t.into();
+    }
+    let m = scan::edit_mask(t, false);
+    let mut pos = 0;
+    for s in templates::every(t) {
+        if s.begin < pos {
+            continue;
+        }
+        // Only templates above the introduction: further on, one can be a part of a sentence.
+        let above = t[pos..s.begin]
+            .char_indices()
+            .all(|(i, c)| c.is_whitespace() || m[pos + i]);
+        if !above {
+            break;
+        }
+        pos = s.end;
+        let own_lines = t[s.begin..s.end]
+            .rsplit_once('\n')
+            .is_some_and(|x| x.1.trim() == "}}");
+        let rest = t[s.end..].trim_start_matches([' ', '\t']);
+        if own_lines && (letter_at_start(rest) || rest.starts_with("''") || rest.starts_with("[["))
+        {
+            return format!("{}\n{rest}", &t[..s.end]);
+        }
+    }
+    t.into()
+}
+/// {{Appendix}} with a text of its own shows only that text. Without a list in it, the footnotes end up below the box.
+/// Puts the list first. A box called "Bron" then becomes one with "Referenties", and what was in it keeps its name.
+pub fn list_in_appendix(t: &str) -> Option<String> {
+    lazy!(NOTE, r"(?i)<ref(?:[\s>][^<>]*|)>");
+    let m = scan::edit_mask(t, false);
+    let plain = |g: &regex::Match| !m[g.start()] && !g.as_str().to_lowercase().contains("group");
+    if t.to_lowercase().contains("<references") || !NOTE.find_iter(t).any(|g| plain(&g)) {
+        return None;
+    }
+    let every = templates::every(t);
+    let is_appendix = |s: &templates::Template| s.name.eq_ignore_ascii_case("appendix");
+    if every.iter().any(|s| !is_appendix(s) && has_list(&s.name)) {
+        return None;
+    }
+    let mut boxes = every.iter().filter(|s| is_appendix(s));
+    let (Some(s), None) = (boxes.next(), boxes.next()) else {
+        return None;
+    };
+    let value = |name: &str| {
+        let p = s.params.iter().rfind(|p| p.name == name)?;
+        Some((p.after_is.unwrap_or(p.begin), p.end))
+    };
+    let (begin, end) = value("2")?;
+    let own = t[begin..end].trim();
+    let title = value("1").map(|(b, e)| (b, e, t[b..e].trim()));
+    // With an empty name the text has headings of its own, and it is not clear under which one the list belongs.
+    if !own.is_empty() && title.is_some_and(|x| x.2.is_empty()) {
+        return None;
+    }
+    let mut head = t[s.begin..begin].to_string();
+    let mut label = "";
+    if let Some((b, e, name)) = title {
+        let sources = ["bron", "bronnen"].contains(&name.to_lowercase().as_str());
+        if sources && e <= begin && !own.is_empty() && !own.contains("'''") && !own.contains("==") {
+            head = format!("{}{}", &t[s.begin..b], t[b..begin].replacen(name, "ref", 1));
+            let one = own.lines().filter(|l| !l.trim().is_empty()).count() == 1;
+            label = if one {
+                "'''Bron'''\n"
+            } else {
+                "'''Bronnen'''\n"
+            };
+        }
+    }
+    let gap = if own.is_empty() { "" } else { "\n\n" };
+    let gap = if label.is_empty() && !own.is_empty() {
+        "\n"
+    } else {
+        gap
+    };
+    Some(format!(
+        "{}{head}\n{{{{References}}}}{gap}{label}{own}\n{}",
+        &t[..s.begin],
+        &t[end..]
+    ))
+}
 /// The list of footnotes where the wiki has it, if the page has footnotes and no list.
 pub fn reference_list(t: &str, cat: &Regex, host: &str) -> String {
     lazy!(NOTE, r"(?i)<ref(?:[\s>][^<>]*|)>");
@@ -454,6 +553,11 @@ pub fn reference_list(t: &str, cat: &Regex, host: &str) -> String {
     let dutch = crate::customs::language(host) == "nl";
     let m = scan::edit_mask(t, false);
     let low = t.to_lowercase();
+    if dutch && !low.contains("<noinclude") && !low.contains("<includeonly") {
+        if let Some(u) = list_in_appendix(t) {
+            return u;
+        }
+    }
     // Footnotes in a group have a list of their own.
     let notes: Vec<usize> = NOTE
         .find_iter(t)
@@ -489,14 +593,46 @@ pub fn reference_list(t: &str, cat: &Regex, host: &str) -> String {
     if at == 0 || in_heading(&t[..at]) {
         return t.into();
     }
-    format!(
-        "{}\n\n{{{{Appendix}}}}\n\n{}",
-        &t[..at],
-        t[at..].trim_start()
-    )
-    .trim_end()
-    .to_string()
+    let below = t[at..].trim_start();
+    // Right above another template, but apart from the sort key and the categories.
+    let first = below.lines().next().unwrap_or("").trim();
+    let gap = if below.starts_with("{{") && !SORT.is_match(first) {
+        "\n"
+    } else {
+        "\n\n"
+    };
+    format!("{}\n\n{{{{Appendix}}}}{gap}{below}", &t[..at])
+        .trim_end()
+        .to_string()
         + if t.ends_with('\n') { "\n" } else { "" }
+}
+/// Adds the list of footnotes to the text in the editor, if it needs one. Not on a talk page.
+#[tauri::command]
+pub fn reference_list_for(
+    state: tauri::State<crate::state::AppState>,
+    wiki: String,
+    title: String,
+    text: String,
+) -> crate::Res<String> {
+    if crate::customs::is_talk(&title) {
+        return Ok(text);
+    }
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let spaces = settings
+        .other
+        .as_ref()
+        .map(|a| crate::rules::Spaces::new(&a.cat, &a.file));
+    Ok(list_on(
+        &text,
+        &title,
+        spaces.as_ref(),
+        &settings.real_host(),
+    ))
+}
+/// The same fix as in a task, with what categories are called on this wiki.
+fn list_on(text: &str, title: &str, spaces: Option<&crate::rules::Spaces>, host: &str) -> String {
+    let _names = crate::rules::Temporary::set(spaces, host);
+    crate::rules::fixes::apply_fix("ref_list", text, title)
 }
 /// Other templates that show footnotes. Rather one too many than a second list on the page.
 fn has_list(name: &str) -> bool {
@@ -720,6 +856,35 @@ pub fn human_key(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// What the editor does at the first footnote: the list never comes below the categories.
+    #[test]
+    fn a_list_from_the_editor_stays_above_the_categories() {
+        let nl = |t: &str| list_on(t, "Coffee", None, "nl.wikipedia.org");
+        for (old, new) in [
+            (
+                "A<ref>b</ref>\n\n[[Categorie:X]]\n[[Categorie:Y]]\n",
+                "A<ref>b</ref>\n\n{{Appendix}}\n\n[[Categorie:X]]\n[[Categorie:Y]]\n",
+            ),
+            (
+                "A<ref>b</ref>\n\n{{Navigatie X}}\n\n{{DEFAULTSORT:X}}\n[[Category:X|a]]\n",
+                "A<ref>b</ref>\n\n{{Appendix}}\n{{Navigatie X}}\n\n{{DEFAULTSORT:X}}\n[[Category:X|a]]\n",
+            ),
+            (
+                "A<ref>b</ref>\n\n[[Categorie:X]] [[Categorie:Y]]\n",
+                "A<ref>b</ref>\n\n{{Appendix}}\n\n[[Categorie:X]] [[Categorie:Y]]\n",
+            ),
+        ] {
+            assert_eq!(nl(old), new);
+        }
+        let names = crate::rules::Spaces::new(&["Kategorie".into()], &["Datei".into()]);
+        let de = list_on(
+            "A<ref>b</ref>.\n\n[[Kategorie:X]]\n",
+            "Coffee",
+            Some(&names),
+            "de.wikipedia.org",
+        );
+        assert!(de.contains("<references") && de.find("<references") < de.find("[[Kategorie"));
+    }
     #[test]
     fn kings_have_no_surname() {
         for (name, key) in [
@@ -856,9 +1021,45 @@ mod tests {
             ("[[:Categorie:A]]\n{{x|\n[[Categorie:A]]\n}}\nTekst", "[[:Categorie:A]]\n{{x|\n[[Categorie:A]]\n}}\nTekst"),
         ]);
         all(|t| reference_list(t, &cat(), ""), &[
-            ("Zin.<ref>a</ref>\n\n{{Navigatie\n|x}}\n{{DEFAULTSORT:X}}\n[[Categorie:A]]", "Zin.<ref>a</ref>\n\n{{Appendix}}\n\n{{Navigatie\n|x}}\n{{DEFAULTSORT:X}}\n[[Categorie:A]]"),
+            ("Zin.<ref>a</ref>\n\n{{Navigatie\n|x}}\n{{DEFAULTSORT:X}}\n[[Categorie:A]]", "Zin.<ref>a</ref>\n\n{{Appendix}}\n{{Navigatie\n|x}}\n{{DEFAULTSORT:X}}\n[[Categorie:A]]"),
             ("Zin.<ref>a</ref>", "Zin.<ref>a</ref>\n\n{{Appendix}}"), ("Zin.<ref>a</ref>\n<references />", "Zin.<ref>a</ref>\n<references />"), ("Zin.", "Zin."),
         ]);
+    }
+    /// Series 40 on the Dutch Wikipedia: the box had only the credit for the translation, and the new footnotes came below it.
+    #[test]
+    fn footnotes_go_into_an_appendix_with_its_own_text() {
+        let credit = "* {{Bronvermelding anderstalige Wikipedia|taal=en|titel=Series 40}}";
+        let on = |t: &str| reference_list(t, &cat(), "");
+        let page = |b: &str| format!("Zin.<ref>a</ref>\n\n{b}\n\n[[Categorie:A]]");
+        for (old, new) in [
+            (
+                format!("{{{{Appendix|1=bron|2=\n{credit}\n}}}}"),
+                format!("{{{{Appendix|1=ref|2=\n{{{{References}}}}\n\n'''Bron'''\n{credit}\n}}}}"),
+            ),
+            (
+                format!("{{{{Appendix|bronnen|\n{credit}\n* Boek\n}}}}"),
+                format!("{{{{Appendix|ref|\n{{{{References}}}}\n\n'''Bronnen'''\n{credit}\n* Boek\n}}}}"),
+            ),
+            (
+                format!("{{{{appendix|2={credit}}}}}"),
+                format!("{{{{appendix|2=\n{{{{References}}}}\n{credit}\n}}}}"),
+            ),
+            ("{{Appendix|2=}}".into(), "{{Appendix|2=\n{{References}}\n}}".into()),
+        ] {
+            assert_eq!(on(&page(&old)), page(&new));
+            assert_eq!(on(&page(&new)), page(&new));
+        }
+        for right in [
+            "{{Appendix}}",
+            "{{Appendix|1=ref}}",
+            "{{Appendix|2=\n{{References}}\n* x\n}}",
+            "{{Appendix|2=<references />}}",
+            "{{Appendix|1=|2=\n== Bronnen ==\n* x\n}}",
+        ] {
+            assert_eq!(on(&page(right)), page(right));
+        }
+        let without = "Zin.\n\n{{Appendix|1=bron|2=\n* x\n}}";
+        assert_eq!(on(without), without);
     }
     /// Found when the code was reviewed: here something went wrong.
     #[test]

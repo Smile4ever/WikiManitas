@@ -79,9 +79,14 @@ pub struct Settings {
     pub max_tokens: u64,
     pub max_cost: f64,
     pub ai_learn: bool,
-    /// "claude_code", "api" (of Anthropic), "openai", or "none": no AI at all
+    /// "claude_code", "codex", "api" (of Anthropic), "openai", "openrouter", "ollama", or "none": no AI at all
     pub ai_route: String,
     pub claude_path: String,
+    pub codex_path: String,
+    /// Where Ollama runs; empty is this computer.
+    pub ollama_url: String,
+    /// Search the web with a free model of OpenRouter too, which costs credit.
+    pub openrouter_search: bool,
     /// Continue with the paid API when a limit is reached.
     pub fallback_api: bool,
 }
@@ -141,6 +146,9 @@ impl Default for Settings {
             ai_learn: true,
             ai_route: "claude_code".into(),
             claude_path: String::new(),
+            codex_path: String::new(),
+            ollama_url: String::new(),
+            openrouter_search: false,
             fallback_api: false,
         }
     }
@@ -548,6 +556,13 @@ fn item(r: &Row) -> rusqlite::Result<Item> {
     })
 }
 
+/// Something short that is different when the text is different.
+pub fn mark(text: &str) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    text.hash(&mut h);
+    format!("{:x}", h.finish())
+}
 /// Version of the tables. Raise it when they change, and convert older databases in `open`.
 const SCHEMA: i64 = 3;
 
@@ -610,8 +625,10 @@ impl Db {
              CREATE TABLE IF NOT EXISTS publication(id INTEGER PRIMARY KEY, translation INTEGER NOT NULL, title TEXT NOT NULL, summary TEXT NOT NULL, rev INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                reverted INTEGER NOT NULL DEFAULT 0, wiki TEXT NOT NULL DEFAULT '');
              CREATE TABLE IF NOT EXISTS vandal(wiki TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL, title TEXT NOT NULL, user TEXT NOT NULL, decision TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', updated INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(wiki,rev));
+             CREATE TABLE IF NOT EXISTS thanked(account TEXT NOT NULL, wiki TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY(account, wiki, rev));
              UPDATE page SET status='ready' WHERE status='saving';
              CREATE TABLE IF NOT EXISTS extension(id TEXT PRIMARY KEY, package BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, failures INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL DEFAULT '{}', log TEXT NOT NULL DEFAULT '');
+             CREATE TABLE IF NOT EXISTS chat(key TEXT PRIMARY KEY, wiki TEXT NOT NULL, name TEXT NOT NULL, page INTEGER NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL DEFAULT '', turns TEXT NOT NULL, open INTEGER NOT NULL DEFAULT 0, changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
              CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
         ).map_err(db_error)?;
         // 2: the values of a Quarry result per page.

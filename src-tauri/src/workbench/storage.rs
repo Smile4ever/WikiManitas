@@ -66,7 +66,7 @@ pub fn summaries(state: State<AppState>, wiki: String) -> Res<Vec<String>> {
     };
     let single = single_id(&state, &host)?.unwrap_or(-1);
     let db = state.db();
-    let mut q = db.0.prepare("SELECT trim(replace(replace(summary,'(AI-voorstel, nagekeken door mens)',''),'(AI-assisted, reviewed by a human)','')) AS s FROM page WHERE task_id=?1 AND status IN ('published','trial') AND s<>'' GROUP BY s ORDER BY max(changed) DESC LIMIT 15").map_err(db_error)?;
+    let mut q = db.0.prepare("SELECT trim(replace(replace(replace(summary,'(AI-voorstel, nagekeken door mens)',''),'(AI-assisted, reviewed by a human)',''),' #AI','')) AS s FROM page WHERE task_id=?1 AND status IN ('published','trial') AND s<>'' GROUP BY s ORDER BY max(changed) DESC LIMIT 15").map_err(db_error)?;
     let r = q
         .query_map([single], |r| r.get(0))
         .map_err(db_error)?

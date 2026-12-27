@@ -4,7 +4,7 @@
   // One property with one value on Wikidata. `s.keep` is there as long as nobody touched it: then it goes back exactly as it was.
   let { s = $bindable(), label = '', remove } = $props();
   const touch = () => (s.keep = '');
-  const EXAMPLE = { time: '1950-05-03', quantity: '265086', url: 'https://', commonsMedia: 'Example.jpg', 'globe-coordinate': '51.0536, 3.7253' };
+  const EXAMPLE = { time: '1950-05-03', quantity: '265086', url: 'https://', commonsMedia: 'Example.jpg', 'globe-coordinate': '51.5055, -0.0754' };
   // Before 1583 it matters which calendar is meant.
   const early = $derived(s.datatype === 'time' && /^\d{4}/.test(s.input) && Number(s.input.slice(0, 4)) < 1583);
   const picked = (id, name) => (id ? { id, label: name || id, description: '' } : null);

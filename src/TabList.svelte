@@ -66,7 +66,7 @@
 <input type="search" autofocus aria-label="Go to a tab, a task, a setting or a page" placeholder="Go to a tab, a task, a setting or a page" bind:value={text} oninput={() => (at = 0)} onkeydown={key} />
 <ul bind:this={list}>
   {#each found as t, n (t.id)}
-    <li class:now={n === now}><button class="tabname" aria-current={t.id === tabs.active ? 'page' : undefined} onclick={() => pick(n)}><span dir="auto">{t.name}</span>{#if t.name !== NAMES[t.kind]}<span class="muted">{NAMES[t.kind]}</span>{/if}{#if t.wiki}<span class="muted">{short(t.wiki)}</span>{/if}</button><button class="close" aria-label="Close {t.name}" onclick={() => closetab(t.id)}>×</button></li>
+    <li class:now={n === now}><button class="tabname" aria-current={t.id === tabs.active ? 'page' : undefined} onclick={() => pick(n)}><span dir="auto">{t.name}</span>{#if t.name !== NAMES[t.kind]}<span class="muted">{NAMES[t.kind]}</span>{/if}{#if t.wiki}<span class="muted">{short(t.wiki)}</span>{/if}</button>{#if t.kind !== 'start'}<button class="close" aria-label="Close {t.name}" onclick={() => closetab(t.id)}>×</button>{/if}</li>
   {/each}
   {#each rest as x, n}
     <li class:now={n + found.length === now}><button class="tabname" onclick={() => pick(n + found.length)}><span dir="auto">{x.name}</span><span class="muted">{x.what}</span></button></li>

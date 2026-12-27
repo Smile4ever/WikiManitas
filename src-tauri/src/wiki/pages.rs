@@ -1,6 +1,7 @@
 //! Reading pages: wikitext, HTML and facts about them.
 use super::{
-    continuation, full_addresses, page, style_address, Facts, Marks, Page, Res, Sourcearticle, Wiki,
+    continuation, full_addresses, page, style_address, with_categories, Facts, Marks, Page, Res,
+    Sourcearticle, Wiki,
 };
 use crate::scan::normal;
 use serde_json::Value;
@@ -117,6 +118,7 @@ impl Wiki {
                     out.insert(
                         t.clone(),
                         Facts {
+                            title: p["title"].as_str().unwrap_or(t).into(),
                             space: p["ns"].as_i64().unwrap_or(0),
                             missing: p["missing"] == true && p["known"] != true,
                             redirect: p["redirect"] == true,
@@ -237,7 +239,7 @@ impl Wiki {
                     ("title", title),
                     ("text", text),
                     ("contentmodel", "wikitext"),
-                    ("prop", "text|modules"),
+                    ("prop", "text|modules|categorieshtml"),
                     ("pst", "1"),
                     ("disableeditsection", "1"),
                     ("disablelimitreport", "1"),
@@ -246,13 +248,54 @@ impl Wiki {
                 true,
             )
             .await?;
-        let html = v["parse"]["text"].as_str().ok_or_else(|| {
+        let html = with_categories(&v["parse"]).ok_or_else(|| {
             format!(
                 "No preview: {}",
                 v["error"]["info"].as_str().unwrap_or("unknown error")
             )
         })?;
-        Ok(self.styled(html, &v["parse"]["modulestyles"]).await)
+        Ok(self.styled(&html, &v["parse"]["modulestyles"]).await)
+    }
+
+    /// How a template looks. With `own`, the title and the code of a template, the wiki uses that code instead of what it has.
+    /// `call` is wikitext on the page `title`; without it you get that whole page.
+    pub async fn with_template(
+        &self,
+        title: &str,
+        call: Option<&str>,
+        own: Option<(&str, &str)>,
+    ) -> Res<String> {
+        let mut p = vec![
+            ("action", "parse"),
+            ("prop", "text|modules|categorieshtml"),
+            ("disableeditsection", "1"),
+            ("disablelimitreport", "1"),
+        ];
+        match call {
+            Some(text) => p.extend([
+                ("title", title),
+                ("text", text),
+                ("contentmodel", "wikitext"),
+                ("pst", "1"),
+                ("preview", "1"),
+            ]),
+            None => p.push(("page", title)),
+        }
+        if let Some((template, code)) = own {
+            p.extend([
+                ("templatesandboxtitle", template),
+                ("templatesandboxtext", code),
+                ("templatesandboxcontentmodel", "wikitext"),
+            ]);
+        }
+        let v = self.question(&p, true).await?;
+        let html = with_categories(&v["parse"]).ok_or_else(|| {
+            format!(
+                "No preview: {}",
+                v["error"]["info"].as_str().unwrap_or("unknown error")
+            )
+        })?;
+        Ok(self.styled(&html, &v["parse"]["modulestyles"]).await)
     }
 
     /// HTML of a revision that is on the wiki.
@@ -268,62 +311,74 @@ impl Wiki {
             .read(&[
                 ("action", "parse"),
                 (what, which),
-                ("prop", "text|modules"),
+                ("prop", "text|modules|categorieshtml"),
                 ("disableeditsection", "1"),
                 ("disablelimitreport", "1"),
             ])
             .await?;
-        let html = v["parse"]["text"]
-            .as_str()
+        let html = with_categories(&v["parse"])
             .ok_or("This revision can no longer be read on Wikipedia.")?;
-        Ok(self.styled(html, &v["parse"]["modulestyles"]).await)
+        Ok(self.styled(&html, &v["parse"]["modulestyles"]).await)
     }
 
     /// Puts the wiki's own layout in front of page HTML, so that a preview looks like the article. Without it the interface uses a simple layout.
+    /// The page with the layout of the wiki in front of it, or without it if that cannot be fetched.
     pub(super) async fn styled(&self, html: &str, modules: &Value) -> String {
-        static KNOWN: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
         let Some(address) = style_address(&self.api, html, modules) else {
             return html.into();
         };
-        let known = KNOWN.lock().ok().and_then(|k| {
+        match self.style(&address).await {
+            Some(css) => format!("<style data-wiki>{css}</style>{html}"),
+            None => html.into(),
+        }
+    }
+    /// The layout at this address. If that fails, an earlier one of the same wiki comes closest; otherwise it tries once more.
+    async fn style(&self, address: &str) -> Option<String> {
+        static KNOWN: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+        let known = |fits: &dyn Fn(&str) -> bool| {
+            let k = KNOWN.lock().ok()?;
             k.iter()
-                .find(|(a, _)| *a == address)
+                .rev()
+                .find(|(a, _)| fits(a))
                 .map(|(_, c)| c.clone())
-        });
-        let css = match known {
-            Some(c) => c,
-            None => {
-                let Ok(r) = self
-                    .http
-                    .get(&address)
-                    .timeout(Duration::from_secs(10))
-                    .send()
-                    .await
-                else {
-                    return html.into();
-                };
-                let is_css = r
-                    .headers()
-                    .get("content-type")
-                    .and_then(|h| h.to_str().ok())
-                    .is_some_and(|h| h.starts_with("text/css"));
-                if !r.status().is_success() || !is_css {
-                    return html.into();
-                }
-                let Ok(t) = r.text().await else {
-                    return html.into();
-                };
-                let c = full_addresses(&t, &address);
-                if let Ok(mut k) = KNOWN.lock() {
-                    if k.len() >= 20 {
-                        k.remove(0);
-                    }
-                    k.push((address, c.clone()));
-                }
-                c
-            }
         };
-        format!("<style data-wiki>{css}</style>{html}")
+        if let Some(c) = known(&|a| a == address) {
+            return Some(c);
+        }
+        let mut css = self.fetch_style(address).await;
+        if css.is_none() {
+            let wiki = address.split("&modules=").next().unwrap_or(address);
+            if let Some(c) = known(&|a| a.split("&modules=").next() == Some(wiki)) {
+                return Some(c);
+            }
+            css = self.fetch_style(address).await;
+        }
+        let css = css?;
+        if let Ok(mut k) = KNOWN.lock() {
+            if k.len() >= 20 {
+                k.remove(0);
+            }
+            k.push((address.into(), css.clone()));
+        }
+        Some(css)
+    }
+    async fn fetch_style(&self, address: &str) -> Option<String> {
+        let r = self
+            .http
+            .get(address)
+            .timeout(Duration::from_secs(10))
+            .send()
+            .await
+            .ok()?;
+        let is_css = r
+            .headers()
+            .get("content-type")
+            .and_then(|h| h.to_str().ok())
+            .is_some_and(|h| h.starts_with("text/css"));
+        if !r.status().is_success() || !is_css {
+            return None;
+        }
+        Some(full_addresses(&r.text().await.ok()?, address))
     }
 
     pub(super) async fn contains(&self, rev: i64, anchor: &str) -> Res<bool> {

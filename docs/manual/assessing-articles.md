@@ -1,16 +1,23 @@
 # Assessing articles
 
-**What is it for?** Finding out what could be better in a set of articles, and fixing it point by point. The app does not give a grade and does not check facts. This part works on every wiki: choose the wiki on the start screen.
+**What is it for?** Finding out what could be better in an article, or in a set of articles, and fixing it point by point. The app does not give a grade and does not check facts. This part works on every wiki: choose the wiki on the start screen.
 
-## Step by step
+## One article
 
-1. **Choose articles**, at most 200 at a time. Paste titles, have them suggested with "Suggest pages", or take them from a category, an address on Quarry or a task.
+Enter the title or paste the address, and press Enter. The article opens in the editor, with its points next to it.
+
+## Several articles
+
+1. Click **"Several articles"** and choose them, at most 200 at a time. Paste titles, have them suggested with "Suggest pages", or take them from a category, an address on Quarry or a task.
 2. Click **"Check"**. To look for dead links as well, tick "Also look for dead links (slower)".
-3. On the left, the articles that need the most work come first. Click one. You can read the article itself below its points.
-4. Click **"Improve"** (B). The editor opens with the points next to it.
-5. Fix the points and publish the page yourself.
+3. The article that needs the most work opens in the editor right away, with its points next to it.
+4. Click **"Have the AI check it too"** above the points if you want the AI to look as well.
+5. Need more room, for "Ask AI" for example? Click the heading "Points to improve" to fold the points away, and again to bring them back.
+6. Fix the points and publish the page yourself. Is there nothing to do? Click "All right", and the next article opens.
 
-The form folds away when there are results. "Choose articles" opens it again.
+The tab "Assess articles" keeps the list, with the articles that need the most work first. Click one to open it in the editor. With the arrow keys, or J and K, you only read its points and the article itself; "Improve" (B) then opens the editor.
+
+The form folds away when there are results. "Several articles" opens it again. If you paste several titles in the field for one article, it opens by itself.
 
 ## What does the app look for?
 
@@ -35,7 +42,9 @@ The app knows the maintenance templates and the headings of the end of an articl
 
 ### Adding the AI
 
-"Have the AI check it too" looks at neutrality, structure, readability, contradictions and missing parts. The app leaves out points with a quote that is not in the article. Points from the AI are marked "AI".
+"Have the AI check it too" is above the points in the editor, and in the list. In the editor the AI looks at the text as you have it at that moment. It looks at neutrality, structure, readability, contradictions and missing parts. The app leaves out points with a quote that is not in the article. Points from the AI are marked "AI".
+
+In the editor the AI then proposes edits right away, in "Ask AI", for the points it can solve without new facts. You decide on each edit. For a point that needs a source or a choice of yours, it says so. This is a second question to the AI, so it uses a little more of your allowance. In the list you only get the points; open the article to work on them.
 
 ## Working with the points
 
@@ -45,13 +54,13 @@ In the editor, each point has buttons:
 - **"AI suggestion"** asks for an edit. You decide on each edit yourself.
 - **"Find sources with AI"** appears with points about sources. The app does not offer to write text there: you have to read a source yourself.
 - **A button for the right tool**, such as "Image", "Template", "Wikidata", "Repair dead links" or "Link from other articles".
-- **"Done"** is a box you tick when you have dealt with the point.
+- **"Done"** is a box you tick when you have dealt with the point. The app ticks it itself when your text no longer has the problem, for example when an article without footnotes gets one. It also ticks a point when you apply the edit of the AI for it; if there are several edits for one point, once you have decided about all of them. Undoing the edit opens the point again. Dead links you always tick yourself.
 
-As long as the article is open in a tab, the list shows how many points are still open.
+As long as the article is open in a tab, the list shows how many points are still open. Points that are done disappear from the list; the article itself stays.
 
 ## Nothing to do?
 
-Click "All right" (O), in the list or next to the points in the editor. Nothing is published and the next article opens. The article stays in the list, dimmed; "Undo" brings it back.
+Click "All right" (O), in the list or next to the points in the editor. Nothing is published and the next article opens. The article moves to "All right" at the bottom of the list. Unfold that and click the article if you want to look at it again; "Undo" brings it back.
 
 "Check again" looks once more and keeps the points from the AI. If the app finds different points, an article that was all right is opened again by itself.
 

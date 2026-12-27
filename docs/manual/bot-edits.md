@@ -96,6 +96,7 @@ Under "Show" you choose which pages are in the list. Only the choices that occur
 | "Error" | something went wrong, with the message |
 
 - With more than eight pages you get a search field. A list shows at most 500 pages.
+- Is there no proposal to review, such as with "Skipped"? "Edit" opens the page in the editor in a tab of its own, so you can solve it yourself. The page stays in this list.
 - "Recalculate all" puts all pages in that list back in the queue. Useful after you change your rules.
 - "Export log" puts a table (`.csv`) with all the pages you handled in your downloads folder.
 

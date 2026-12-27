@@ -270,6 +270,12 @@ fn one_summary_for_the_whole_edit() {
     );
 }
 #[test]
+fn an_edit_summary_is_one_line_that_fits() {
+    assert_eq!(one_line(&json!(" Links\n fixed "), 480), "Links fixed");
+    assert_eq!(one_line(&json!("é".repeat(500)), 480).chars().count(), 480);
+    assert_eq!(one_line(&json!(null), 480), "");
+}
+#[test]
 fn a_long_conversation_keeps_its_newest_part() {
     let turn = |n: usize| json!({"editor": n, "you": "x".repeat(15_000)});
     assert_eq!(
@@ -330,6 +336,26 @@ async fn an_edit_with_an_invented_address_is_left_out() {
     assert_eq!(notes, ["The app found no page at this address, so the edit of the AI was not used: https://localhost/x"]);
 }
 #[test]
+fn the_ai_adds_no_superfluous_spaces() {
+    let mut u = rules::Outcome {
+        text: "Een zin. En nog  een. ".into(),
+        ..Default::default()
+    };
+    let v = json!({"edits": [{"old": "Een zin.", "updated": "Een  zin \nerbij.", "reason": "r"}, {"old": "nog  een. ", "updated": "nog  twee. ", "reason": "r"}]});
+    let edits = process_ai(&mut u, &v, &[]);
+    assert_eq!(edits.len(), 2);
+    assert_eq!(u.text, "Een zin\nerbij. En nog  twee. ");
+}
+#[tokio::test]
+async fn warns_about_an_address_without_a_page() {
+    let said = "See [a](https://localhost/a_(b)), **https://localhost/c**. Also https://localhost/given and https://web.archive.org/web/2020/http://x.org.";
+    let notes = missing_notes(said, "https://localhost/given", false).await;
+    let note = |u: &str| {
+        format!("The AI gives an address where the app found no page. Do not use it: https://localhost/{u}")
+    };
+    assert_eq!(notes, [note("a_(b)"), note("c")]);
+}
+#[test]
 fn names_the_urls_the_ai_added() {
     assert_eq!(
         new_urls(
@@ -346,6 +372,35 @@ fn names_the_urls_the_ai_added() {
         ["https://web.archive.org/web/1/http://a.be"]
     );
     assert!(new_urls("https://a.be", "zie https://a.be").is_empty());
+    // The address was in the archive link already.
+    let old = "<ref>https://web.archive.org/web/2010/http://a.be/x</ref>";
+    let new = "{{Citeer web |url=http://a.be/x |archiefurl=https://web.archive.org/web/2010/http://a.be/x}} http://a.be/y";
+    assert_eq!(new_urls(old, new), ["http://a.be/y"]);
+}
+#[test]
+fn a_copy_with_a_made_up_date_is_another_copy() {
+    let at = |d: &str, u: &str| format!("https://web.archive.org/web/{d}/{u}");
+    let asked = at("20140924173330", "http://www.vim.be/");
+    for (shown, expected) in [
+        (asked.clone(), true),
+        (at("20140924173330", "http://www.vim.be:80/"), true),
+        (at("20150101000000", "http://www.vim.be/"), false),
+        (at("20150101000000", "https://vim.be"), false),
+        // It was a redirect when it was saved.
+        (at("20140924173335", "http://www.vim.be/home"), true),
+        ("https://web.archive.org/".into(), false),
+    ] {
+        assert_eq!(same_copy(&asked, &shown), expected, "{shown}");
+    }
+    assert!(!same_copy("https://archive.ph/x", "https://archive.ph/x"));
+}
+#[tokio::test]
+#[ignore = "asks the real Internet Archive"]
+async fn live_archive_links() {
+    let real = "https://web.archive.org/web/20140924173330/http://www.vim.be/";
+    let made_up = "https://web.archive.org/web/20140101000000/http://www.vim.be/";
+    let text = format!("Zie [archief]({real}) en {made_up}.");
+    assert_eq!(existing_archives(&text, "", false).await, [real]);
 }
 #[test]
 fn archive_links_are_never_made_up() {
@@ -405,7 +460,9 @@ fn ai_changes_only_unambiguous() {
     // The editor decides per edit, so each one carries its own reason and warnings.
     assert_eq!(
         done,
-        [json!({"old": "b", "updated": "in 2020", "reason": "year", "notes": [u.notes[1]]})]
+        [
+            json!({"old": "b", "updated": "in 2020", "reason": "year", "notes": [u.notes[1]], "point": 0})
+        ]
     );
 }
 #[test]

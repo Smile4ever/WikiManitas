@@ -1,11 +1,17 @@
 //! Extensions: small programs of others that add commands and checks to the editor.
 //! They get the wikitext and give back a proposal or remarks. They cannot save, publish, log in or reach the internet.
-//! What they look like is in `docs/extensions-plan.md`.
+//! What they can use is in `docs/writing-extensions.md`, and why it works like this in `docs/extensions-plan.md`.
+pub mod capture;
+pub mod catalog;
 pub mod engine;
 pub mod host;
 pub mod manifest;
+mod names;
 pub mod package;
+pub mod sites;
 pub mod store;
+pub mod userscript;
+pub mod web;
 
 use crate::preferences::UILANGUAGE;
 use crate::state::AppState;
@@ -77,7 +83,10 @@ fn line(s: &str, most: usize) -> String {
 pub(crate) fn extensions(state: State<AppState>) -> Res<Vec<Shown>> {
     let l = language();
     let shown = store::all(&state.db())?.into_iter().map(|i| {
-        let about = package::read(&i.package).and_then(|files| manifest::read(&files, &l));
+        let mut about = package::read(&i.package).and_then(|files| manifest::read(&files, &l));
+        if let Ok(Some(p)) = about.as_mut().map(|m| m.page.as_mut()) {
+            p.slot = i.slot;
+        }
         Shown {
             problem: about.as_ref().err().cloned().unwrap_or_default(),
             id: i.id,
@@ -99,7 +108,7 @@ pub(crate) async fn extension_choose(app: AppHandle) -> Res<Option<Manifest>> {
             let (send, receive) = tokio::sync::oneshot::channel();
             let files = app.dialog().file();
             files
-                .add_filter("Extension", &["zip", "xpi"])
+                .add_filter("Extension", &["zip", "xpi", "js"])
                 .pick_file(move |p| {
                     let _ = send.send(p);
                 });
@@ -115,6 +124,7 @@ pub(crate) async fn extension_choose(app: AppHandle) -> Res<Option<Manifest>> {
     std::fs::File::open(path)
         .and_then(|f| f.take(package::MOST_ZIPPED + 1).read_to_end(&mut bytes))
         .map_err(|e| format!("Cannot read the file: {e}"))?;
+    let bytes = userscript::complete(bytes).await?;
     let m = manifest::read(&package::read(&bytes)?, &language())?;
     *CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes);
     Ok(Some(m))
@@ -128,7 +138,10 @@ pub(crate) async fn extension_install(state: State<'_, AppState>, id: String) ->
     if m.id != id {
         return Err("Choose the file again.".into());
     }
-    understood(&m.name, host::ask(&q).await?)?;
+    // An extension for pages needs a page: it cannot start in the engine.
+    if m.page.is_none() {
+        understood(&m.name, host::ask(&q).await?)?;
+    }
     let _one = RUNNING.lock().await;
     store::install(&state.db(), &id, &bytes)
 }
@@ -137,9 +150,15 @@ pub(crate) fn extension_on(state: State<AppState>, id: String, on: bool) -> Res<
     store::switch(&state.db(), &id, on)
 }
 #[tauri::command]
-pub(crate) async fn extension_remove(state: State<'_, AppState>, id: String) -> Res<()> {
+pub(crate) async fn extension_remove(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Res<()> {
     let _one = RUNNING.lock().await;
-    store::remove(&state.db(), &id)
+    store::remove(&state.db(), &id)?;
+    sites::forget(&app, &id).await;
+    Ok(())
 }
 
 fn question(

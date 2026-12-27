@@ -10,6 +10,7 @@
     ['wikidata', 'Wikidata', 'Link articles, add labels and descriptions'],
     ['sentences', 'Outdated sentences', 'Have sentences such as "currently" updated'],
     ['log', 'Log', 'View or revert what you published'],
+    ['watchlist', 'Watchlist', 'What changed on the pages you follow, and your notifications'],
     ['chat', 'AI chat', 'Ask about articles, talk pages and users, and get proposals'],
   ];
   /** Without AI, the parts that are about AI have no use. */
@@ -19,13 +20,16 @@
 
 <script>
     import { invoke } from '@tauri-apps/api/core';
+  import { untrack } from 'svelte';
   import logo from '../brand/logo.svg';
   import { LANGUAGES, language, chooseLanguage } from './i18n.js';
   import { call, digit, say, shared, loadInst } from './shared.svelte.js';
   import UpdateNotice from './UpdateNotice.svelte';
-  import { open } from './tabs.svelte.js';
+  import { active, open, openChat } from './tabs.svelte.js';
+  import { hostOf } from './wiki.js';
   import { view } from './Settings.svelte';
   import { itemIn } from './linkat.js';
+  import { isHandled, settle } from './handled.js';
   import TitleInput from './TitleInput.svelte';
   let { tab } = $props();
   let o = $state(null);
@@ -33,24 +37,60 @@
   let tasks = $state([]);
   let articles = $state([]);
   let translations = $state([]);
+  /** Conversations in which the AI proposed something that you did not decide about yet. */
+  let chats = $state([]);
+  /** What is new on your watchlist and in your notifications. */
+  let news = $state(null);
+  /** Which of these were fetched: the first letters of their keys, or the whole key. */
+  let fetched = $state([]);
+  const HANDLED = 'handled';
+  let handled = $state((() => { try { return JSON.parse(localStorage.getItem(HANDLED)) ?? {}; } catch { return {}; } })());
+  /** The one you just took away, so that you can put it back. */
+  let gone = $state(null);
   $effect(() => {
     const wiki = tab.wiki;
     // What waits on the previous wiki must not open on this one.
-    o = null; tasks = [];
-    call('overview', { wiki }).then((r) => { if (wiki === tab.wiki) o = r ?? null; });
-    call('tasks', { wiki }).then((r) => { if (wiki === tab.wiki) tasks = (r ?? []).filter((t) => t.counts.ready); });
-    articles = []; translations = [];
-    call('articles', { wiki }).then((r) => { if (wiki === tab.wiki) articles = (r ?? []).filter((x) => !x.placed); });
-    call('translations', { wiki }).then((r) => { if (wiki === tab.wiki) translations = (r ?? []).filter((x) => !x.placed); });
+    o = null; tasks = []; news = null; fetched = []; gone = null;
+    const got = (...keys) => fetched.push(...keys);
+    invoke('follow_news', { wiki }).then((r) => { if (wiki === tab.wiki) { news = r; got('notices', 'watchlist'); } }, () => {});
+    call('overview', { wiki }).then((r) => { if (wiki === tab.wiki && r) { o = r; got('p', 'sentences'); } });
+    call('tasks', { wiki }).then((r) => { if (wiki === tab.wiki && r) { tasks = r.filter((t) => t.counts.ready); got('t'); } });
+    articles = []; translations = []; chats = [];
+    if (aiOn()) call('chats', { wiki: hostOf(wiki) }).then((r) => { if (wiki === tab.wiki && r) { chats = r.filter((x) => x.open); got('c'); } });
+    call('articles', { wiki }).then((r) => { if (wiki === tab.wiki && r) { articles = r.filter((x) => !x.placed); got('a'); } });
+    call('translations', { wiki }).then((r) => { if (wiki === tab.wiki && r) { translations = r.filter((x) => !x.placed); got('v'); } });
   });
   const MOST = 5;
-  const work = $derived([
-    ...tasks.map((t) => ({ key: `t${t.id}`, name: t.name, what: 'To review' + `: ${t.counts.ready}`, go: () => open('workbench', { task: t.id, step: 'reviewing' }, t.name) })),
-    ...(o?.single ?? []).map((title) => ({ key: `p${title}`, name: title, what: 'Unfinished', go: () => open('page', { title }, title) })),
-    ...articles.map((x) => ({ key: `a${x.id}`, name: x.title, what: 'New article', go: () => open('article', { id: x.id }, x.title) })),
-    ...translations.map((x) => ({ key: `v${x.id}`, name: x.title || x.source, what: 'Translation' + `: ${x.ready}/${x.total}`, go: () => open('translation', { id: x.id }, x.title || x.source) })),
-    ...(o?.sentences ? [{ key: 'sentences', name: 'Outdated sentences', what: 'To review' + `: ${o.sentences}`, go: () => open('sentences', { filter: 'proposal' }) }] : []),
+  const follow = (part) => { open('watchlist'); active().s = { days: 7, which: 'all', unseen: true, bots: false, ...active().s, part }; };
+  // `n` is how much waits there, and `mark` changes when you work on it: see handled.js.
+  const everything = $derived([
+    ...(news?.notices ? [{ key: 'notices', n: news.notices, name: 'Notifications', what: `Unread: ${news.notices}`, go: () => follow('notices') }] : []),
+    ...(news?.changes ? [{ key: 'watchlist', n: news.changes, name: 'Watchlist', what: `Changed: ${news.changes > 99 ? '99+' : news.changes}`, go: () => follow('changes') }] : []),
+    ...tasks.map((t) => ({ key: `t${t.id}`, n: t.counts.ready, name: t.name, what: 'To review' + `: ${t.counts.ready}`, go: () => open('workbench', { task: t.id, step: 'reviewing' }, t.name) })),
+    ...(o?.single ?? []).map((title, n) => ({ key: `p${title}`, mark: o.marks[n], n: chats.find((x) => x.page && x.name === title)?.open ?? 0, name: title, what: 'Unfinished', go: () => open('page', { title }, title) })),
+    // A page with changes of your own is already in the list above.
+    ...chats.filter((x) => !x.page || !o?.single.includes(x.name)).map((x) => ({ key: `c${x.key}`, n: x.open, name: x.title, what: `AI proposals: ${x.open}`, go: () => openChat(x, tab.wiki) })),
+    ...articles.map((x) => ({ key: `a${x.id}`, mark: x.mark, name: x.title, what: 'New article', go: () => open('article', { id: x.id }, x.title) })),
+    ...translations.map((x) => ({ key: `v${x.id}`, mark: x.mark, name: x.title || x.source, what: 'Translation' + `: ${x.ready}/${x.total}`, go: () => open('translation', { id: x.id }, x.title || x.source) })),
+    ...(o?.sentences ? [{ key: 'sentences', n: o.sentences, name: 'Outdated sentences', what: 'To review' + `: ${o.sentences}`, go: () => open('sentences', { filter: 'proposal' }) }] : []),
   ]);
+  const host = $derived(hostOf(tab.wiki));
+  const work = $derived(everything.filter((w) => !isHandled(handled[host]?.[w.key], w)));
+  function keep(list) {
+    handled[host] = list;
+    localStorage.setItem(HANDLED, JSON.stringify(handled));
+  }
+  // Only when everything is there: a page waits for its conversation too.
+  $effect(() => {
+    if (!['notices', 'p', 't', 'a', 'v', ...(aiOn() ? ['c'] : [])].every((k) => fetched.includes(k))) return;
+    const list = everything, h = host;
+    untrack(() => {
+      const old = handled[h] ?? {}, next = settle($state.snapshot(old), list, (k) => k[0] !== 'c' || aiOn());
+      if (JSON.stringify(next) !== JSON.stringify(old)) keep(next);
+    });
+  });
+  function forget({ key, name, n = 0, mark = '' }) { keep({ ...handled[host], [key]: { n, mark } }); gone = { key, name }; }
+  function putBack() { const { [gone.key]: _, ...rest } = handled[host]; keep(rest); gone = null; }
   let all = $state(false);
   let page = $state('');
   const openPage = () => { const title = page.trim(), id = itemIn(title); if (id) open('item', { id }, id); else if (title) open('page', { title }); };
@@ -88,9 +128,10 @@
     <label>Open a page to edit it<TitleInput bind:value={page} wiki={tab.wiki} placeholder="Title or address" /></label><button disabled={!page.trim()}>Open</button>
   </form>
   </div>
-  {#if work.length}
+  {#if work.length || gone}
     <h3>Continue</h3>
-    <ul class="work">{#each all ? work : work.slice(0, MOST) as w (w.key)}<li><button onclick={w.go}><strong><bdi>{w.name}</bdi></strong><span class="muted">{w.what}</span></button></li>{/each}</ul>
+    {#if gone}<p class="gone"><span>{`${gone.name} is off this list until something changes.`}</span> <button class="link" onclick={putBack} {@attach (e) => e.focus()}>Undo</button></p>{/if}
+    {#if work.length}<ul class="work">{#each all ? work : work.slice(0, MOST) as w (w.key)}<li><button onclick={w.go}><strong><bdi>{w.name}</bdi></strong><span class="muted">{w.what}</span></button><button class="away" title="Done with this: take it off the list. Nothing is deleted." aria-label="Take {w.name} off the list" onclick={() => forget(w)}>×</button></li>{/each}</ul>{/if}
     {#if work.length > MOST && !all}<p><button class="link" onclick={() => (all = true)}>Show all ({work.length})</button></p>{/if}
     <h3>Start something new</h3>
   {/if}
@@ -125,7 +166,10 @@
   strong { display: block; }
   h3 { font-size: 16px; margin-top: 20px; }
   h3 + ul { margin-top: 6px; }
-  .work button { padding: 8px 16px; }
+  .work li { display: flex; }
+  .work button { padding: 8px 16px; min-width: 0; }
+  .work .away { flex: none; width: auto; padding: 8px 14px; color: var(--muted); font-size: 17px; line-height: 1; }
+  .gone { margin-top: 6px; font-size: 14px; }
   .work strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .work li button > span:nth-child(2) { flex: none; font-size: 14px; }
   /* Next to each other when there is room, so that everything fits in the window. */

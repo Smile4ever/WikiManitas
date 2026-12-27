@@ -39,13 +39,15 @@ You are not tied to your choice. Everything comes together in one text, and you 
 3. Check the title and the "Publisher".
 4. Put the cursor in your text and click "Refer to this". A footnote is added.
 
-You can still use a source that cannot be read, such as a PDF, for a footnote, but the AI does not see what is in it. An article can have at most forty sources. If a source is used as a footnote in the text, you can only remove it once that footnote is gone.
+You can still use a source that cannot be read, such as a PDF with only scanned pages, for a footnote, but the AI does not see what is in it. An article can have at most forty sources. If a source is used as a footnote in the text, you can only remove it once that footnote is gone.
 
 ## Writing
 
 - **"Insert outline"** sets up the usual parts of an article.
 - Above the text are the tools from [Editing a single page](editing-a-page.md), such as footnotes, templates, images and "Check text".
-- **"Preview"** shows the article, "Keep writing" takes you back.
+- **"Preview"** shows the article, "Keep writing" takes you back. The categories are below the text, as on Wikipedia.
+- **"Preview beside the text"** puts the article next to your text, if the window is wide enough. It updates when you stop typing for a moment. In a narrower window the tools on the right make room for it.
+- **"Tools"** hides the column with AI chat, sources and translation, or shows it again.
 - Below the text you see remarks, for example about paragraphs without a footnote or a missing category.
 - Ctrl+S saves. Your text is in the app, not on Wikipedia.
 
@@ -53,16 +55,25 @@ You can still use a source that cannot be read, such as a PDF, for a footnote, b
 
 Ask for sources, a first version or a change. There are a few questions to start with.
 
-- If the AI mentions a source, you add it with "Add as source". **The AI only uses sources that you added.**
-- If the AI writes text, click "View proposal". You see the difference and choose "Accept", "Do not accept" or "Decide later".
+- If the AI mentions a source, you add it with "Add as source".
+- **The AI can also add a source itself**, when it uses a page in the text that it found. The app reads that page first. If that fails, the AI may not cite it. The source is then in the list under "Sources", so check whether it is reliable. If you do not accept the text, the sources that came with it go too.
+- If the AI writes text, choose "Accept" or "Do not accept" right in the chat. "View proposal" shows the difference. There you can take out single changes, with ↶ or a click on the change, before you accept the rest.
+- The AI always gives the article a category that exists on the wiki.
 - The app warns you about numbers that are in none of the sources, and removes footnotes that the AI made up.
+- The AI gets the text of your sources. If they are very long together, it gets the beginning of the longest ones and reads the rest itself. It can also read other web pages and PDF files, unless "Searches per sentence" is 0 in Settings. It cannot read pages behind a login or scanned pages.
+- The AI sees the complete wikitext and can change all of it. You can ask it to give footnotes a better name, or to fill in the title and authors from the source.
+
+If the article has no category yet, a field for it appears below the text. Enter a name and click "Add". Publishing a new article without a category is possible, but the app asks you to confirm it.
 
 This is how to keep the article reliable: add good sources first, then ask for a first version, and compare every sentence with the source. Rewrite it in your own words.
 
 ## Publishing
 
-1. Under "Publish as", choose "Sandbox" or "Article". A sandbox is a page under your own user page, where you can keep working in peace.
-2. For an article, first tick "Whole text checked against the sources".
+1. Under "Publish as", choose where it goes:
+   - "Sandbox": a page under your own user page, where you can keep working in peace.
+   - "Article": the article itself, with the title at the top.
+   - "Other page": any page. Enter the full title under "Page title", with the namespace, such as `User:Example/Coffee` for a page under the user page of somebody else. You can also paste the address of the page.
+2. For an article, first tick "Whole text checked against the sources". Anywhere else you can publish without that, and the app turns the categories into ordinary links, because only articles belong in them.
 3. Check the summary and click "Publish". If parts of the article are translated, the summary names the source. Leave that in. If you publish again later, the button is called "Update".
 
 ## Afterwards
@@ -74,6 +85,7 @@ This is how to keep the article reliable: add good sources first, then ask for a
 
 ## What can go wrong?
 
+- **"This page already exists."** The app does not overwrite a page that you did not publish from this draft. Choose another title, or edit that page with [Edit a single page](editing-a-page.md).
 - **"An article with this title already exists."** Expand that article, or choose another title.
 - **"This text is too long for the AI."** Carry on without the AI, or ask for help with a shorter article.
 - **"A change did not match exactly and was left out".** The AI did not quote the old text word for word. Ask again.

@@ -20,7 +20,7 @@ Boven die lijst staan:
 
 - **"Wiki voor dit tabblad"**: op welke wiki dit tabblad werkt. Zie [Andere wiki's](#andere-wikis).
 - **"Een pagina openen om te bewerken"**: typ een titel of plak een adres, en klik op "Openen". De app stelt titels voor terwijl je typt. Dat doet ze ook op andere plaatsen waar je een titel invult.
-- **"Verdergaan"**: wat nog niet af is. Taken met voorstellen om te beoordelen, onafgewerkte pagina's, artikelen en vertalingen, en verouderde zinnen met een voorstel. Je ziet de eerste vijf; "Alles tonen" toont de rest. Is iets al open, dan ga je naar dat tabblad.
+- **"Verdergaan"**: wat nog niet af is. Taken met voorstellen om te beoordelen, onafgewerkte pagina's, artikelen en vertalingen, verouderde zinnen met een voorstel, en gesprekken waarin de AI iets voorstelde waarover je nog niet besliste. Je ziet de eerste vijf; "Alles tonen" toont de rest. Is iets al open, dan ga je naar dat tabblad. Heb je iets afgehandeld? Met × haal je het van de lijst. Er wordt niets verwijderd, en het komt terug als je er weer aan werkt of als er iets bij komt; "Ongedaan maken" zet het meteen terug.
 
 Heb je nog geen account, dan staat onderaan "Account instellen".
 
@@ -30,7 +30,7 @@ Heb je nog geen account, dan staat onderaan "Account instellen".
 |---|---|
 | "Ga naar" | springen naar een tabblad, taak, instelling of pagina |
 | envelop | er is een nieuw bericht op je eigen overlegpagina |
-| naam van je account | zien of je aangemeld bent, wisselen, afmelden |
+| naam van je account | je eigen pagina's en je [favoriete tabbladen](#favorieten); aanmelden, wisselen of afmelden |
 | "Sneltoetsen" | het overzicht van alle toetsen (F1) |
 | "Instellingen" | zie [Instellingen](instellingen.md) |
 | "Proefmodus" of "Publiceren staat aan" | wisselen tussen proberen en publiceren |
@@ -43,7 +43,7 @@ Er loopt altijd maar één lange klus tegelijk. Start je er een tweede, dan zegt
 
 ## Tabbladen
 
-Elk onderdeel opent in een tabblad. Met `+` of Ctrl+T open je een nieuw. Je tabbladen van de vorige keer staan er weer als je de app start.
+Elk onderdeel opent in een tabblad. Het startscherm is het tabblad "Home". Het staat altijd vooraan, blijft in beeld en kun je niet sluiten of verplaatsen. Klik erop, of gebruik `+` of Ctrl+T, om iets nieuws te openen. Als je de app start, staan je tabbladen van de vorige keer er weer en zit je in hetzelfde tabblad als toen.
 
 De titel van het venster toont de naam van het tabblad waarin je bezig bent, zoals "Coffee – WikiManitas". Die zie je ook in de taakbalk.
 
@@ -57,11 +57,18 @@ Klik met de rechtermuisknop op een tabblad voor het menu:
 
 - **"Verversen"** (F5 of Ctrl+R) laadt het scherm opnieuw. Bij Botwijzigingen berekent F5 voorstellen; gebruik daar Ctrl+R. Een losse pagina zonder onafgewerkte bewerking wordt opnieuw van de wiki gehaald. Bij vandalismebestrijding worden de wijzigingen opnieuw opgehaald. Onafgewerkte bewerkingen blijven staan.
 - **"Dupliceren"** opent een tweede tabblad op dezelfde plaats. Een pagina of artikel blijft één geheel: wat je in het ene tabblad wijzigt, zie je ook in het andere. Een taak heeft maar één tabblad; dupliceer je dat, dan opent de lijst met taken.
+- **"Aan favorieten toevoegen"** bewaart het tabblad in het menu onder je naam. Zie [Favorieten](#favorieten).
 - **"Sluiten"** en **"Andere tabbladen sluiten"**.
 - **"Gesloten tabblad terug"** (Ctrl+Shift+T) opent het laatst gesloten tabblad weer.
 - **"Tabbladen aan de zijkant"** zet ze onder elkaar in een kolom, met meer plaats voor lange namen. **"Tabbladen bovenaan"** zet ze terug. Dat kan ook bij "Instellingen", onder "Algemeen". Sleep de rand om de kolom breder of smaller te maken; dubbelklik op de rand voor de gewone breedte.
 
 Alleen het zichtbare tabblad is geladen. De andere onthouden enkel hun plaats; teksten en concepten staan in de database. Veel tabbladen kosten dus weinig geheugen: in een test met 25 grote pagina's kwam er per tabblad ongeveer 1,5 MB bij.
+
+### Favorieten
+
+Klik rechtsboven op je naam om je favoriete tabbladen te vinden. Een favoriet blijft daar staan als je het tabblad sluit: klik erop om het weer te openen, of om ernaartoe te gaan als het nog open is. Ook de wiki wordt onthouden.
+
+Voeg een tabblad toe door er met de rechtermuisknop op te klikken, of met "Dit tabblad aan favorieten toevoegen" in het menu zelf. Het kruisje haalt het uit de lijst; het tabblad blijft open.
 
 ## Ga naar
 
@@ -96,7 +103,7 @@ Klik op die bladwijzer terwijl je op een wikipagina staat. De eerste keer vraagt
 
 ## Andere wiki's
 
-Elk nieuw tabblad begint op je standaardwiki. Je kiest die bij "Instellingen", onder "Algemeen". In het begin is dat en.wikipedia.org, de Engelstalige Wikipedia. Gebruikte je de app al, dan houd je de wiki die je had. Kies je een andere, dan blijven de tabbladen die open staan op hun eigen wiki.
+Het startscherm begint op je standaardwiki, en keert daarnaar terug als je iets geopend hebt. Je kiest die bij "Instellingen", onder "Algemeen". In het begin is dat en.wikipedia.org, de Engelstalige Wikipedia. Gebruikte je de app al, dan houd je de wiki die je had. Kies je een andere, dan blijven de tabbladen die open staan op hun eigen wiki.
 
 1. Kies op het startscherm bij "Wiki voor dit tabblad" een andere wiki, of "Andere wiki toevoegen".
 2. Vul bij "Taalcode of adres" een code in zoals `fr`, of een adres zoals `commons.wikimedia.org`.
@@ -120,14 +127,14 @@ Artikeltekst, samenvattingen en berichten aan gebruikers zijn in de taal van de 
 
 ## Accounts
 
-Klik rechtsboven op je naam (of op "Aanmelden"). Dezelfde lijst staat bij "Instellingen", onder "Accounts". Hoe je je aanmeldt, lees je in [Aan de slag](aan-de-slag.md#aanmelden-met-een-botwachtwoord).
+Klik rechtsboven op je naam voor een menu met je gebruikerspagina, overlegpagina, bijdragen en volglijst, op de wiki van het tabblad waarin je bent. "Van account wisselen of afmelden" brengt je naar de lijst met accounts bij "Instellingen", onder "Accounts". Heb je geen account of mislukte het aanmelden, dan opent de knop rechtsboven die lijst meteen. Hoe je je aanmeldt, lees je in [Aan de slag](aan-de-slag.md#aanmelden-met-een-botwachtwoord).
 
 ### Meer dan één account
 
-Heb je ook een botaccount, voeg het dan toe met "Nog een account toevoegen". Daarna kies je per account waarvoor het dient:
+Heb je ook een botaccount, voeg het dan toe met "Nog een account toevoegen". Onder de accounts kies je dan welk account waarvoor dient:
 
-- **"Voor bewerkingen met de hand"**: losse pagina's, vandalismebestrijding en berichten. Altijd zonder botvlag.
-- **"Voor botbewerkingen"**: taken op veel pagina's en verouderde zinnen.
+- **"Account voor bewerkingen met de hand"**: losse pagina's, vandalismebestrijding en berichten. Altijd zonder botvlag.
+- **"Account voor botbewerkingen"**: taken op veel pagina's en verouderde zinnen.
 
 Een nieuw account waarvan de naam op "bot" eindigt, krijgt de botwijzigingen; een ander nieuw account de bewerkingen met de hand. De [noodrem](veiligheid-en-privacy.md#de-noodrem) kijkt alleen naar het account voor botwijzigingen.
 

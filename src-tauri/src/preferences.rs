@@ -27,13 +27,23 @@ pub(crate) fn tabs_save(state: State<AppState>, tabs: String) -> Res<()> {
     state.db().set_value("tabs", &tabs)
 }
 
+/// Tabs that you keep as favourites, as JSON from the window.
+#[tauri::command]
+pub(crate) fn favourites(state: State<AppState>) -> Res<Option<String>> {
+    state.db().value("favourites")
+}
+
+#[tauri::command]
+pub(crate) fn favourites_save(state: State<AppState>, favourites: String) -> Res<()> {
+    state.db().set_value("favourites", &favourites)
+}
+
 // Secrets are in the keychain of the operating system, never in the database.
 // Those of the Wikipedia accounts are in accounts.rs.
-pub(crate) const SECRETS: [(&str, &str); 4] = [
+pub(crate) const SECRETS: [(&str, &str); 3] = [
     ("anthropic", "WIKIMANITAS_API_KEY"),
     ("openai", "WIKIMANITAS_OPENAI_KEY"),
-    ("archive_access", "WIKIMANITAS_ARCHIVE_ACCESS"),
-    ("archive_secret", "WIKIMANITAS_ARCHIVE_SECRET"),
+    ("openrouter", "WIKIMANITAS_OPENROUTER_KEY"),
 ];
 
 pub(crate) fn secret(name: &str) -> String {
@@ -64,6 +74,13 @@ pub(crate) fn secret_set(name: String, value: String) -> Res<()> {
         return Err("Unknown secret".into());
     }
     keychain_set(&name, &value)
+}
+
+/// Up to 0.17 you could enter keys of archive.org. Nothing uses them any more, so they do not stay behind.
+pub(crate) fn forget_archive_keys() {
+    for name in ["archive_access", "archive_secret"] {
+        let _ = keychain_set(name, "");
+    }
 }
 
 /// Stores a value in the keychain; an empty value deletes it.
@@ -132,9 +149,10 @@ pub(crate) async fn save_settings(
     }
     updated.categories.retain(|c| !c.trim().is_empty());
     updated.words.retain(|c| !c.trim().is_empty());
-    // Claude Code does not exist for Android.
+    // Claude Code, Codex and Ollama do not exist for Android.
     let fallback_route = if cfg!(mobile) { "api" } else { "claude_code" };
-    if !["api", "openai", "none"].contains(&updated.ai_route.as_str()) {
+    let here = ["codex", "ollama"].contains(&updated.ai_route.as_str()) && !cfg!(mobile);
+    if !here && !["api", "openai", "openrouter", "none"].contains(&updated.ai_route.as_str()) {
         updated.ai_route = fallback_route.into();
     }
     updated

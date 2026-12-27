@@ -4,11 +4,12 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { shared, say, call, isSaveKey } from './shared.svelte.js';
   import { pagediff } from './pagediff.js';
-  import { sectionOf } from './summary.js';
+  import { sectionOf, untagged } from './summary.js';
   import { phrase } from './phrases.js';
-  import { languageOf } from './wiki.js';
+  import { hasCategory, languageOf } from './wiki.js';
   import { undoRow } from './diff.js';
-  import { followLinks, previewPage } from './preview.js';
+  import { previewPage } from './preview.js';
+  import Preview from './Preview.svelte';
   import { open as openTab } from './tabs.svelte.js';
   import { linksTo } from './newtask.js';
   import Dplinks from './Dplinks.svelte';
@@ -18,9 +19,11 @@
   import History from './History.svelte';
   import LivePreview from './LivePreview.svelte';
   import WikiText from './WikiText.svelte';
+  import AiNote from './AiNote.svelte';
+  import CategoryField from './CategoryField.svelte';
   import Confirm from './Confirm.svelte';
   import PageActions from './PageActions.svelte';
-  let { p, approve, modify, reverting, single = false, againOpen, differs } = $props();
+  let { p, approve, modify, reverting, single = false, againOpen, differs, typed, points = $bindable() } = $props();
   const oldDraft = untrack(() => { try { return p.drafttext ? JSON.parse(p.drafttext) : null; } catch { return null; } });
   let reason = $state('');
   let earlier = $state([]);
@@ -77,8 +80,20 @@
   let html = $state('');
   let field = $state();
   const open = $derived(p.status === 'ready' || p.status === 'trial');
+  // Without a proposal there is no text here to edit; then the page opens in the editor, as from the other screens.
+  const elsewhere = $derived(!single && !open && !['waiting', 'saving'].includes(p.status));
+  const toEditor = () => openTab('page', { title: p.title }, p.title, p.wiki);
   const trial = $derived(shared.inst?.testmode);
-  const can = $derived(open && text.trim() && text !== p.old && summary.trim() && !(trial && p.status === 'trial' && text === p.updated && summary === p.summary && minor === p.minor));
+  // The hashtag of the AI alone does not say what changed.
+  const described = $derived(!!untagged(summary));
+  const can = $derived(open && text.trim() && text !== p.old && described && !(trial && p.status === 'trial' && text === p.updated && summary === p.summary && minor === p.minor));
+  /** A new article without a category; a redirect needs none. */
+  const bare = $derived(single && open && !p.old && !p.title.includes(':') && !!text.trim() && !/^\s*#/.test(text) && !hasCategory(text, p.wiki));
+  async function categorise(name) {
+    const r = await call('article_category', { wiki: p.wiki, text, name });
+    if (r) text = r;
+    return !!r;
+  }
   const hasText = $derived(!!(p.old || p.updated || (single && text)));
 
   $effect(() => {
@@ -118,7 +133,30 @@
   // The preview next to the text, on a screen that is wide enough. The choice is remembered.
   let width = $state(0);
   let beside = $state(localStorage.getItem('beside') === '1');
-  const together = $derived(single && beside && view === 'editing' && width >= 900);
+  // The conversation with the AI stands to the right of everything else here, if the text keeps enough room.
+  let talking = $state(false);
+  // Your own width, once you dragged the edge; it holds for every page, also after a restart.
+  let ownWidth = $state(Number(localStorage.getItem('chatwidth')) || 0);
+  const NARROW = 280, TEXT = 380;
+  const fit = (w) => Math.round(Math.max(NARROW, Math.min(width - TEXT, w)));
+  const chatWidth = $derived(single && open && talking && view === 'editing' && width >= 700 ? fit(ownWidth || Math.min(440, Math.max(320, width * 0.34))) : 0);
+  let pulling = $state(false);
+  const keepWidth = () => (ownWidth ? localStorage.setItem('chatwidth', ownWidth) : localStorage.removeItem('chatwidth'));
+  /** Drag the edge of the conversation. The width counts from the side where the conversation stands. */
+  function pull(e) {
+    if (!pulling) return;
+    const box = e.currentTarget.parentElement.getBoundingClientRect(), rtl = getComputedStyle(e.currentTarget).direction === 'rtl';
+    ownWidth = fit(rtl ? e.clientX - box.left : box.right - e.clientX);
+  }
+  function pullKey(e) {
+    const step = { ArrowLeft: 24, ArrowRight: -24 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    ownWidth = fit(chatWidth + (getComputedStyle(e.currentTarget).direction === 'rtl' ? -step : step));
+    keepWidth();
+  }
+  const room = $derived(width - chatWidth);
+  const together = $derived(single && beside && view === 'editing' && room >= 900);
   let live = $state('');
   let previewed = null;
   $effect(() => {
@@ -173,6 +211,7 @@
   function begin() { restored = false; choice = [...beginChoice]; minor = p.minor; computed = alongChoices(beginChoice); text = computed; ownSummary = summaryAlong(beginChoice); summary = ownSummary; }
   // The tab shows that there is something you did not publish.
   $effect(() => { const x = !!(open && text !== p.old); untrack(() => differs?.(x)); });
+  $effect(() => { const t = text; untrack(() => typed?.(t)); });
   let start = $state(0);
   /** Opens the history at one edit and undoes it, if that is possible. */
   export function undoEdit(rev) { start = rev; view = 'history'; }
@@ -185,6 +224,7 @@
     view = 'diff';
   }
   let acting = $state(false), watched = $state(false);
+  $effect(() => { if (single && p.old) invoke('watch_state', { wiki: p.wiki, title: p.title }).then((r) => (watched = r), () => {}); });
   async function watch() { const r = await call('page_action', { wiki: p.wiki, title: p.title, action: { what: watched ? 'unwatch' : 'watch' } }); if (r) { watched = !watched; say(r); } }
   /** The rules once more, on what you made of the text. */
   async function rules() {
@@ -219,6 +259,7 @@
     if (k === 'g') ok();
     else if (k === 'a' && open && !single) reject();
     else if (k === 'b' && open) choose('editing');
+    else if (k === 'b' && elsewhere) toEditor();
     else if (k === 'd' && single && open && text !== p.old) view = 'diff';
     else if (k === 'v' && hasText) choose('example');
     else if (k === 'h' && p.old) choose('history');
@@ -234,7 +275,7 @@
   {#if earlier.length}<datalist id="earlier">{#each earlier as e}<option value={e}></option>{/each}</datalist>{/if}
 {/snippet}
 
-<section aria-label={p.title} bind:clientWidth={width}>
+<section aria-label={p.title} bind:clientWidth={width} style:--chat="{chatWidth}px">
   <div class="content" class:full={single && view !== 'diff'} inert={dropped}>
     <h2 dir="auto">{p.title}</h2>
     <p class="muted">
@@ -247,9 +288,10 @@
     </p>
     {#if acting}<PageActions title={p.title} wiki={p.wiki} close={() => (acting = false)} />{/if}
     {#if p.problem_note}<p class="block problem"><strong>Problem:</strong> {p.problem_note}</p>{/if}
-    {#if restored && open}<p class="block">Your earlier edits have been restored. <button class="link" onclick={begin}>Discard</button></p>{/if}
+    {#if restored && open}<p class="block">Your earlier edits have been restored. <button class="link" onclick={begin}>Discard</button> <button class="link" onclick={() => (restored = false)}>Close</button></p>{/if}
     {#if p.reject_reason}<p class="block">Rejected: {p.reject_reason}</p>{/if}
     {#if p.reason}<p class="block">{tm(p.reason)}</p>{/if}
+    {#if open && !single && p.causes?.includes(asis('AI instruction'))}<AiNote />{/if}
     {#if p.notes.length || extra.length}<ul class="block caution">{#each [...new Set([...p.notes, ...extra])] as m}<li><Note text={m} urls={m === OLD_NOTE ? addedUrls() : []} />{#if open && m.endsWith('no longer balanced.')}<button class="link" onclick={() => point({}, 'check')}>Check text</button>{/if}</li>{/each}</ul>{/if}
 
     {#if p.dp.length && open}
@@ -259,13 +301,13 @@
 
     {#if view === 'editing'}
       {#if !single && text !== p.old}<p><button onclick={rules}>Apply the rules again</button></p>{/if}
-      <Toolbar bind:this={bar} {field} bind:text bind:summary bind:marks title={p.title} original={single ? p.old : undefined} old={p.old} help={single} />
+      <Toolbar bind:this={bar} {field} bind:text bind:summary bind:marks title={p.title} original={single ? p.old : undefined} old={p.old} help={single} bind:todo={points} side={chatWidth > 0} bind:talking />
       <div class="pair" class:together>
       <WikiText rows={single ? 24 : 18} grow={single} {marks} bind:field bind:value={text} aria-label="New text of the page" lang={language} dir={language === 'nl' ? undefined : 'auto'} spellcheck="true" />
       {#if together}<LivePreview html={live} title={p.title} />{/if}
       </div>
     {:else if view === 'example'}
-      {#if html}<iframe title="Preview of {p.title}" sandbox="allow-same-origin" {@attach followLinks} srcdoc={html}></iframe>{:else}<p class="muted">Loading preview</p>{/if}
+      {#if html}<Preview {html} title={p.title} look="in-page" />{:else}<p class="muted">Loading preview</p>{/if}
     {/if}
     {#if view === 'history'}<History title={p.title} {text} {start} use={open ? fromHistory : null} mine={text !== p.old} />{/if}
     {#if !['example', 'history'].includes(view) && hasText && !(single && view === 'editing')}
@@ -277,7 +319,14 @@
       {#if !single}<label class="sam">Reason for rejecting (optional)<input bind:value={reason} maxlength="300" list="reasons" onkeydown={(e) => { if (e.key === 'Enter' && reason.trim()) reject(); }} /></label><datalist id="reasons">{#each reasons as r}<option value={r}></option>{/each}</datalist>{/if}
     {/if}
   </div>
+  {#if bare}<div class="single" inert={dropped}><CategoryField wiki={p.wiki} add={categorise} /></div>{/if}
   {#if single && open}<div class="single" inert={dropped}>{@render finish()}</div>{/if}
+  {#if chatWidth}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div class="edge" class:pulling role="separator" aria-orientation="vertical" aria-label="Width of the AI chat" title="Drag to change the width. Double-click for the normal width." tabindex="0" aria-valuenow={chatWidth} aria-valuemin={NARROW} aria-valuemax={width - TEXT}
+      onpointerdown={(e) => { if (e.button) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); pulling = true; }} onpointermove={pull} onlostpointercapture={() => { pulling = false; keepWidth(); }}
+      ondblclick={() => { ownWidth = 0; keepWidth(); }} onkeydown={pullKey}></div>
+  {/if}
   <footer inert={dropped}>
     {#if open}
       <button class="main" disabled={!can || dropped} onclick={ok}>{dropped && single ? 'Publishing' : single ? (trial ? 'Save (test)' : 'Publish') : trial ? 'Approve (test)' : 'Approve and publish'}</button>
@@ -285,25 +334,28 @@
       {#if single}<button aria-pressed={view === 'diff'} disabled={text === p.old} onclick={() => (view = 'diff')}>Difference</button>{/if}
       {#if !single}<button onclick={reject}>Reject</button>{:else if text !== p.old || p.updated !== p.old}<Confirm label="Start over" yes={'Yes, discard my changes'} action={async () => { dropped = true; if (!(await againOpen())) dropped = false; }} />{/if}
     {/if}
+    {#if elsewhere}<button onclick={toEditor}>Edit</button>{/if}
     {#if hasText}<button aria-pressed={view === 'example'} onclick={() => choose('example')}>Preview</button>{/if}
     {#if p.old}<button aria-pressed={view === 'history'} onclick={() => choose('history')}>History</button>{/if}
-    {#if single && open && view === 'editing' && width >= 900}<button aria-pressed={beside} onclick={() => { beside = !beside; localStorage.setItem('beside', beside ? '1' : ''); }}>Preview beside the text</button>{/if}
+    {#if single && open && view === 'editing' && room >= 900}<button aria-pressed={beside} onclick={() => { beside = !beside; localStorage.setItem('beside', beside ? '1' : ''); }}>Preview beside the text</button>{/if}
     {#if single && !open}<button onclick={againOpen}>Edit latest version</button>{/if}
     {#if !single && !['waiting', 'published', 'saving', 'reverted'].includes(p.status)}<button onclick={again}>{p.is_list ? 'Discard proposal' : 'Recalculate'}</button>{/if}
     {#if p.status === 'published' && p.new_revision}
       <Confirm label="Revert" yes={'Yes, revert on Wikipedia'} action={() => reverting(p)} />
     {/if}
-    {#if open}<span class="muted" class:keys={can && text !== p.old}>{text === p.old ? 'Nothing has changed yet.' : !summary.trim() ? 'Fill in an edit summary first.' : can || !text.trim() ? 'F1 shows shortcuts' : 'Already approved in test mode.'}</span>{/if}
+    {#if open}<span class="muted" class:keys={can && text !== p.old}>{text === p.old ? 'Nothing has changed yet.' : !described ? 'Fill in an edit summary first.' : can || !text.trim() ? 'F1 shows shortcuts' : 'Already approved in test mode.'}</span>{/if}
   </footer>
 </section>
 
 <style>
-  section { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  section { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-inline-end: var(--chat); }
+  .edge { position: absolute; inset-block: 0; inset-inline-end: calc(var(--chat) - 5px); width: 10px; z-index: 2; cursor: col-resize; touch-action: none; }
+  .edge:is(:hover, :focus-visible, .pulling) { outline: 0; background: linear-gradient(var(--accent), var(--accent)) center / 3px 100% no-repeat; }
   .content { flex: 1; overflow-y: auto; padding: 14px 20px 22px; }
   .full { display: flex; flex-direction: column; }
   .full .pair { flex: 1 1 0; min-height: 232px; display: flex; gap: 14px; }
   .together > :global(*) { flex: 1 1 0; min-width: 0; }
-  .full iframe { flex: 1; height: auto; min-height: 300px; }
+  .full :global(iframe.in-page) { flex: 1; height: auto; min-height: 300px; }
   .single { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: end; padding: 8px 20px 10px; border-top: 1px solid var(--edge); }
   .single .sam { flex: 1 1 340px; margin: 0; }
   .content .checkrow { margin-top: 16px; font-size: 14px; }
@@ -312,7 +364,7 @@
   .problem { background: var(--choose); }
   .block { margin: 10px 0 0; font-size: 14px; }
   ul.block { padding-inline-start: 30px; }
-  iframe { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 12px; }
+  :global(iframe.in-page) { width: 100%; height: 60vh; border: 1px solid var(--edge); border-radius: 7px; background: #fff; margin-top: 12px; }
   .sam { display: block; margin: 16px 0 8px; font-weight: 600; font-size: 14px; }
   .sam input { font-weight: 400; margin-top: 4px; }
   footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 20px; border-top: 1px solid var(--edge); background: var(--surface); }

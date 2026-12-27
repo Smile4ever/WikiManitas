@@ -5,7 +5,7 @@
   import ItemPicker from './ItemPicker.svelte';
   import SnakInput from './SnakInput.svelte';
   // One statement: `edit` is { claim, mark, main, rank, qualifiers, references }. It belongs to the tab, so it stays when you switch.
-  let { id, edit = $bindable(), saved, close } = $props();
+  let { id, edit = $bindable(), saved, close, ai = false } = $props();
   const wiki = tabWiki();
   let busy = $state(false);
   // What the search field for a property shows; it is empty again after a choice.
@@ -27,7 +27,7 @@
   async function detail(x) { const s = await empty(x.id), n = at; more = null; at = -1; if (s) edit.references[n].push(s); }
   async function save() {
     busy = true;
-    const m = await call('wd_claim', { wiki, id, change: edit });
+    const m = await call('wd_claim', { wiki, id, change: edit, ai });
     busy = false;
     if (!m) return;
     say(m);

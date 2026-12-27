@@ -74,7 +74,7 @@ Ze werken als je niet in een tekstveld staat. Uitzetten kan bij "Instellingen", 
 | H | geschiedenis | botwijzigingen, één pagina |
 | J, K | volgende, vorige | alle lijsten |
 | T | terugdraaien | vandalismebestrijding |
-| O | in orde | vandalismebestrijding, artikelen beoordelen |
+| O | in orde, of gezien | vandalismebestrijding, artikelen beoordelen, volglijst |
 
 ## Met de muis
 

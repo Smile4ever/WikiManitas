@@ -1,6 +1,8 @@
 //! Working out what a task changes on one page: rules, corrections, a program and the AI.
 use super::ai::{
-    ai_schema, ai_summary, check_quotes, given_archives, process_ai, without_missing, AI_SYSTEM,
+    ai_schema, ai_summary, check_links, check_quotes, existing_archives, given_archives,
+    missing_notes, one_line, points_schema, process_ai, proposed_text, without_missing, AI_SYSTEM,
+    NEW_SUMMARY, NEW_TEXT, POINTS,
 };
 use super::list::titles_from;
 use super::page::fetch;
@@ -132,6 +134,34 @@ struct ByAi {
     /// For the edit summary.
     words: Vec<String>,
 }
+/// The instructions and the form of the answer. In a conversation the AI can do more, and knows the points to improve.
+fn in_conversation(
+    chat: Option<&crate::chat::Asked>,
+    question: &mut serde_json::Value,
+) -> (String, serde_json::Value) {
+    let (mut system, mut schema) = (AI_SYSTEM.to_string(), ai_schema());
+    let Some(chat) = chat else {
+        return (system, schema);
+    };
+    system = format!(
+        "{system}\n\n{NEW_TEXT}\n\n{}\n\n{}",
+        chat.tools.rules(),
+        crate::chat::PROPOSALS
+    );
+    schema["properties"]["proposals"] = crate::chat::proposal_schema();
+    if let Some(summary) = &chat.summary {
+        question["edit_summary"] = json!(summary);
+        system = format!("{system}\n\n{NEW_SUMMARY}");
+        schema["properties"]["new_summary"] = json!({"type": "string"});
+    }
+    if let Some(points) = &chat.points {
+        question["points_to_improve"] = json!(points);
+        system = format!("{system}\n\n{POINTS}");
+        schema["properties"]["points"] = points_schema();
+        schema["properties"]["edits"]["items"]["properties"]["point"] = json!({"type": "integer"});
+    }
+    (system, schema)
+}
 /// Has the AI carry out the instruction of the task, and checks its answer before it changes the text in `u`.
 async fn ask_ai(
     ai: &Assistant,
@@ -154,15 +184,7 @@ async fn ask_ai(
     }
     let only = Toolbox::archives();
     let tools = r.chat.as_ref().map_or(&only, |c| &c.tools);
-    let (mut system, mut schema) = (AI_SYSTEM.to_string(), ai_schema());
-    if r.chat.is_some() {
-        system = format!(
-            "{system}\n\n{}\n\n{}",
-            crate::aitools::RULES,
-            crate::chat::PROPOSALS
-        );
-        schema["properties"]["proposals"] = crate::chat::proposal_schema();
-    }
+    let (system, schema) = in_conversation(r.chat.as_ref(), &mut question);
     let v = ai
         .question_with(
             &system,
@@ -198,12 +220,41 @@ async fn ask_ai(
         local,
     )
     .await;
+    if r.chat.is_some() {
+        // The answer can have a text with a source in it, and so can a message.
+        let said = format!(
+            "{}\n{}",
+            v["comment"].as_str().unwrap_or(""),
+            proposed_text(&v["proposals"])
+        );
+        let known = format!(
+            "{} {} {problem} {}",
+            u.text,
+            t.ai_instruction,
+            missing.join(" ")
+        );
+        u.notes.extend(missing_notes(&said, &known, local).await);
+    }
     u.notes.extend(missing);
+    let mut written = format!(
+        "{}\n{}",
+        v["comment"].as_str().unwrap_or(""),
+        proposed_text(&v["proposals"])
+    );
+    for e in kept["edits"].as_array().into_iter().flatten() {
+        written += "\n";
+        written += e["updated"].as_str().unwrap_or("");
+    }
+    let known = format!("{} {}", u.text, archives.join(" "));
+    archives.extend(existing_archives(&written, &known, local).await);
     let mut ai_edits = process_ai(u, &kept, &archives);
     check_quotes(u, &mut ai_edits, &kept, local).await;
+    check_links(u, &mut ai_edits, r.w).await;
     if let Some(c) = &r.chat {
         let given = format!("{} {}", t.ai_instruction, u.text);
         u.notes.extend(c.keep(&v["proposals"], &archives, &given));
+        c.keep_points(&v["points"], &p.text);
+        c.keep_summary(one_line(&v["new_summary"], 480));
     }
     let words = ai_summary(&v, ai_edits.len(), &u.actions[before_ai..]);
     Ok(ByAi {
@@ -337,6 +388,11 @@ pub(super) async fn compute(
         &[&u.actions[..before_ai], &by_ai.words].concat(),
         &r.language,
     );
+    let summary = if by_ai.edits.is_empty() {
+        summary
+    } else {
+        rules::summary::with_ai(&summary)
+    };
     Ok(Computed {
         status: "ready",
         reason: by_ai.comment,

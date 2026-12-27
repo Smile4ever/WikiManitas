@@ -78,7 +78,7 @@ Voor coördinaten, datums van voor 1583, getallen met een andere eenheid en meer
 Je ziet en wijzigt alles van een item: de namen in elke taal, de verklaringen met hun kwalificaties en bronnen, en de pagina's op wiki's. Zo open je er een:
 
 - vul een naam of nummer in bij "Een item openen" op het scherm Wikidata
-- typ het nummer, zoals `Q1296`, op het startscherm of bij "Ga naar"
+- typ het nummer, zoals `Q84`, op het startscherm of bij "Ga naar"
 - klik op de naam van het item in de lijst of in de editor
 - [open het vanuit je browser](startscherm-en-tabbladen.md#een-pagina-openen-vanuit-je-browser)
 
@@ -107,7 +107,7 @@ Dit kan alleen op Wikidata zelf: decennia en eeuwen, datums van voor onze jaarte
 
 **In veel artikelen.** In een taak vult `%%wikidata:P569%%` als sjabloonwaarde het gegeven in. Zie [Codewoorden](bewerkingen-kiezen.md#codewoorden).
 
-**Een lijst maken.** Met voorwaarden zoals `P27=Q31; P18=` haal je artikelen op. Zie [Wikidata als bron](lijsten-maken.md#wikidata-als-bron).
+**Een lijst maken.** Met voorwaarden zoals `P27=Q145; P18=` haal je artikelen op. Zie [Wikidata als bron](lijsten-maken.md#wikidata-als-bron).
 
 ## Botsingen en terugdraaien
 

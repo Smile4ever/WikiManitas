@@ -51,7 +51,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 - "Webadressen zoals http//a.org en http://http://a.org herstellen"
 - "Volledige Wikipedia-adressen in de tekst omzetten in gewone links" ¹
 - "Leesbare links: [[Mercury_(planet)]] wordt [[Mercury (planet)]]" (cosmetisch)
-- "Links vereenvoudigen: [[Mercury|Mercury]] wordt [[Mercury]]" (cosmetisch)
+- "Links vereenvoudigen: [[Mercury|Mercury]] wordt [[Mercury]]" (cosmetisch); haalt ook de spaties in [[Mercury | planeet]] weg
 - "Links van een pagina naar zichzelf verwijderen"
 - "Links en tags herstellen: [[Mercury||planet]], [[ Mercury ]], lege links en sjablonen, \<strike>"
 - "Externe links als lijst"
@@ -72,6 +72,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 - "Engelse datums: 3rd of March 2009 wordt 3 March 2009" ²
 - "Dubbele woorden zoals 'de de' weghalen" ³
 - "Titel vet in de eerste zin" ²
+- "Spatie voor een komma, punt of ander leesteken weghalen": niet voor ; : ? en ! in het Frans, waar die spatie hoort
 - "Gradentekens: 20 ºC wordt 20 °C"
 - "Perioden met een liggend streepje: 1990-1995 wordt 1990–1995" ² ³
 - "Geen regeleinde tussen getal en eenheid: 5&amp;nbsp;km" (cosmetisch) ²
@@ -91,7 +92,7 @@ Dit zijn kant-en-klare verbeteringen. "(cosmetisch)" betekent dat alleen de wiki
 - "Naamruimten in de taal van de wiki, in plaats van File, Image en Category" (cosmetisch)
 - "Spaties rond kopjes gelijkmaken" (cosmetisch)
 - "Spaties gelijktrekken in sjablonen met één parameter per regel" (cosmetisch)
-- "Overtollige witregels en spaties op regeleinden weghalen" (cosmetisch)
+- "Overtollige witregels, dubbele spaties en spaties op regeleinden weghalen" (cosmetisch); zet ook een ontbrekende witregel boven de categorieën
 
 ¹ Alleen op Wikipedia's.
 ² Zit niet in de knop "Opmaak opruimen" van [Eén pagina bewerken](een-pagina-bewerken.md), omdat niet elke wiki dit wil. Je kiest het per taak.
@@ -106,14 +107,14 @@ Onder "Vaste correcties" staan ook twee vinkjes voor dode links. Ze maken het be
 - **In bronsjablonen:** het sjabloon krijgt een archieflink, een archiefdatum en, als de wiki dat heeft, de vermelding dat het adres dood is. De namen zijn die van de wiki, en de spelling en de datumnotatie die van het artikel: `archiefurl`, `archiefdatum` en `dodeurl=ja` in `{{Citeer web}}` op de Nederlandstalige Wikipedia, `archive-url`, `archive-date` en `url-status=dead` in `{{Cite web}}` op de Engelstalige.
 - **Gewone externe links:** links tussen vierkante haken en voetnoten met alleen een adres. Die krijgen het archiefsjabloon van de wiki, zoals `{{Webarchive}}`, `{{Wayback}}` of `{{Webarchiv}}`. Op de Nederlandstalige, Franstalige en Poolse Wikipedia komt de archieflink in de plaats van het adres.
 
-Kent de app de sjablonen van een wiki niet, dan herstelt ze alleen sjablonen met een Engelse naam, zoals `{{Cite web}}`, en gewone links. Een sjabloon dat de link als dood markeert, zoals `{{Dead link}}`, verdwijnt als er een archiefversie is, behalve op de Nederlandstalige Wikipedia.
+Kent de app de sjablonen van een wiki niet, dan herstelt ze alleen sjablonen met een Engelse naam, zoals `{{Cite web}}`, en gewone links. Een sjabloon dat de link als dood markeert, zoals `{{Dead link}}`, verdwijnt als er een archiefversie is. Antwoordt een gemarkeerde link weer, dan zie je een opmerking, zodat je hem kunt nakijken en de markering kunt weghalen.
 
 Wat telt als dood?
 
 | Wat de app ziet | Wat ze doet |
 |---|---|
 | de site zegt dat de pagina niet bestaat (HTTP 404 of 410) | archieflink zoeken en invullen |
-| een diep adres stuurt door naar een start- of foutpagina | archieflink invullen, met een waarschuwing om het na te kijken |
+| een diep adres stuurt door naar een start- of foutpagina, meerdere links sturen door naar dezelfde algemene pagina, of een als dood gemarkeerde link stuurt door naar een pagina over iets anders | archieflink invullen, met een waarschuwing om het na te kijken |
 | het domein staat te koop | alleen een archiefversie van rond de bezochtdatum; anders een melding |
 | de site reageert niet | een melding, geen wijziging |
 | er is geen archiefversie | een melding, geen wijziging |
@@ -138,7 +139,7 @@ Klik op "Sjabloonactie toevoegen" en kies een actie:
 
 | Actie | Gevolg |
 |---|---|
-| "Sjabloon toevoegen als het ontbreekt" | zet het bovenaan. Schrijf de parameters als `klasse=beginnetje\|belang=laag`. Op een overlegpagina komt het onder de andere sjablonen, of in het verzamelsjabloon van WikiProjecten. Staat het sjabloon er al, dan worden alleen ontbrekende of lege parameters ingevuld |
+| "Sjabloon toevoegen als het ontbreekt" | zet het bovenaan. Schrijf de parameters als `class=stub\|importance=low`. Op een overlegpagina komt het onder de andere sjablonen, of in het verzamelsjabloon van WikiProjecten. Staat het sjabloon er al, dan worden alleen ontbrekende of lege parameters ingevuld |
 | "Parameter invullen als die leeg is" | bestaande waarden blijven staan |
 | "Parameter altijd instellen" | overschrijft wat er stond |
 | "Parameter hernoemen" | de waarde blijft. Bestaat de nieuwe naam al, dan gebeurt er niets |
@@ -147,9 +148,9 @@ Klik op "Sjabloonactie toevoegen" en kies een actie:
 | "Sjabloon verwijderen" | met alles erin |
 | "Sjabloon substitueren" | zet er `subst:` voor |
 
-**Andere namen:** heeft een sjabloon verschillende namen, schrijf ze dan met `|` ertussen: `Infobox stad|Infobox plaats`. De actie werkt dan op allemaal.
+**Andere namen:** heeft een sjabloon verschillende namen, schrijf ze dan met `|` ertussen: `WikiProject Food|WP Food`. De actie werkt dan op allemaal.
 
-**Een waarde uit hetzelfde sjabloon:** `%%param:jaar%%` geeft de waarde van de parameter `jaar`. Met een patroon erachter krijg je een deel: `%%param:datum:(\d{4})%%` haalt het jaar uit een datum. Valt er niets in te vullen, dan blijft dat sjabloon zoals het is.
+**Een waarde uit hetzelfde sjabloon:** `%%param:year%%` geeft de waarde van de parameter `year`. Met een patroon erachter krijg je een deel: `%%param:date:(\d{4})%%` haalt het jaar uit een datum. Valt er niets in te vullen, dan blijft dat sjabloon zoals het is.
 
 ### De klasse van een artikel
 
@@ -167,11 +168,11 @@ Anders is de klasse niet zeker, en zet "Sjabloon toevoegen als het ontbreekt" he
 
 De app leest sjablonen met hun haken. Ook geneste sjablonen gaan dus goed. Dat is veiliger dan een reguliere expressie.
 
-**Bestanden:** schrijf per regel `Oud.jpg > Nieuw.jpg`. Dat werkt in afbeeldingen, galerijen en sjabloonparameters. Laat het deel na `>` leeg om het bestand te verwijderen. Schrijf daar `<!--` om het in commentaar te zetten.
+**Bestanden:** schrijf per regel `Old.jpg > New.jpg`. Dat werkt in afbeeldingen, galerijen en sjabloonparameters. Laat het deel na `>` leeg om het bestand te verwijderen. Schrijf daar `<!--` om het in commentaar te zetten.
 
 ## Links naar een site
 
-Schrijf bij "Verwijder links naar deze sites" één site per regel, zoals `example.org`. Subdomeinen tellen mee. Met `example.org/winkel` telt alleen dat deel van de site.
+Schrijf bij "Verwijder links naar deze sites" één site per regel, zoals `example.org`. Subdomeinen tellen mee. Met `example.org/shop` telt alleen dat deel van de site.
 
 - Een voetnoot met alleen zo'n link verdwijnt, ook op de plaatsen waar ze opnieuw gebruikt wordt. Een voetnoot met nog een andere bron blijft, zonder de link.
 - Een lijstregel of bronsjabloon dat alleen over de link gaat, verdwijnt.
@@ -183,9 +184,9 @@ De pagina's vind je met de bron "Externe link" en `*.example.org`. Kijk goed bij
 
 ## Categorieën en vaste tekst
 
-- **"Toevoegen, één per regel"**: na `|` komt de sorteersleutel, zoals `Schrijvers|%%key%%`.
+- **"Toevoegen, één per regel"**: na `|` komt de sorteersleutel, zoals `Writers|%%key%%`.
 - **"Verwijderen, één per regel"**.
-- **Vervangen:** per regel `Oud > Nieuw`. Je kunt ook regels plakken van een pagina waar categorieën besproken worden: `* [[:Categorie:Oud]] naar [[:Categorie:Nieuw]]`. Staat er maar één categorie op de regel, dan wordt die verwijderd.
+- **Vervangen:** per regel `Old > New`. Je kunt ook regels plakken van een pagina waar categorieën besproken worden: `* [[:Category:Old]] to [[:Category:New]]`. Staat er maar één categorie op de regel, dan wordt die verwijderd.
 - **"Tekst vooraan"** en **"Tekst achteraan"**: komt op elke pagina. Met "De tekst achteraan voor de categorieën zetten" komt ze op de juiste plaats in een artikel.
 
 ## Codewoorden
@@ -226,15 +227,15 @@ import sys
 sys.stdin.reconfigure(encoding="utf-8")
 sys.stdout.reconfigure(encoding="utf-8")
 text = sys.stdin.read()
-new = text.replace("definitif", "definitief")
+new = text.replace("definately", "definitely")
 if new == text:
-    print("skip: niets te doen", file=sys.stderr)
+    print("skip: nothing to do", file=sys.stderr)
 else:
     print("summary: spelling", file=sys.stderr)
 sys.stdout.write(new)
 ```
 
-Programma: `python`. Argumenten: `"C:\scripts\bewerk.py" "%%title%%"`.
+Programma: `python`. Argumenten: `"C:\scripts\edit.py" "%%title%%"`.
 
 - Een regel `skip: reden` in de foutuitvoer slaat de pagina over. `summary: tekst` beschrijft de bewerking.
 - Staat `%%file%%` in de argumenten, dan zet de app de tekst in een bestand op die plaats en leest ze het daarna weer.
@@ -275,13 +276,13 @@ Onder "Pagina's overslaan" bepaal je welke pagina's niet aan de beurt komen.
 | "Overslaan als alleen hoofdletters veranderen" | |
 | "Pagina's overslaan waarin Tekst nakijken geen fouten vindt" | om alleen pagina's met opmaakfouten te zien |
 
-**Pagina's met `{{nobots}}`** slaat de app over. Zet dat alleen uit als je dat mag. Pagina's met `{{meebezig}}` slaat ze altijd over.
+**Pagina's met `{{nobots}}`** slaat de app over. Zet dat alleen uit als je dat mag. Pagina's met `{{in use}}` slaat ze altijd over.
 
 **Pagina's aanmaken:** kies bij "Pagina's die niet bestaan" "Ook aanmaken" of "Alleen pagina's aanmaken, bestaande overslaan". De tekst komt uit "Tekst vooraan" en "Tekst achteraan".
 
 ## Samenvatting
 
-Bij "Bewerkingssamenvatting" schrijf je wat er op Wikipedia bij de bewerking komt. `%%actions%%` wordt de lijst met uitgevoerde wijzigingen. Laat je het veld zo, dan staat er bijvoorbeeld "definitif → definitief". Je kunt combineren: `Spelling: %%actions%%`. Met "Als kleine bewerking markeren" is elke bewerking klein.
+Bij "Bewerkingssamenvatting" schrijf je wat er op Wikipedia bij de bewerking komt. `%%actions%%` wordt de lijst met uitgevoerde wijzigingen. Laat je het veld zo, dan staat er bijvoorbeeld "definately → definitely". Je kunt combineren: `Spelling: %%actions%%`. Met "Als kleine bewerking markeren" is elke bewerking klein.
 
 ## Regels uitproberen
 

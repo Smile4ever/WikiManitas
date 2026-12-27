@@ -8,6 +8,7 @@
 - [Find and replace](#find-and-replace)
 - [Checking the text](#checking-the-text)
 - [Cleaning up markup](#cleaning-up-markup)
+- [Wikify](#wikify)
 - [Repairing dead links](#repairing-dead-links)
 - [Footnotes](#footnotes)
 - [Template help](#template-help)
@@ -28,13 +29,15 @@
 
 If the page does not exist yet, choose "Create new page". For an article the button is "Start new article", which opens [New article](new-article.md). After publishing, "Edit latest version" lets you carry on right away.
 
+If the page is a redirect, the page it leads to opens, as on Wikipedia. "Redirected from" above the text says where you came from, and "Edit the redirect" opens the redirect itself. A redirect with unfinished changes of yours opens right away.
+
 ## Draft, difference and preview
 
 **Draft.** Your text is kept when you switch tabs or close the app. Ctrl+S saves it right away, without publishing. That also works for settings, tasks, sentences, articles and translations. "Start over" throws your changes away.
 
 **"Difference"** shows what you changed. Click a single change to undo only that one, or a line number to go to that line.
 
-**"Preview"** shows the page as it will look. On a wide screen, "Preview beside the text" puts the article next to your text. It updates by itself when you stop typing for a moment.
+**"Preview"** shows the page as it will look. On a wide screen, "Preview beside the text" puts the article next to your text. It updates by itself when you stop typing for a moment. Click a link there to open the page in a tab, or Ctrl+click to open it in your browser. Right-click a link for both choices and to copy it.
 
 **The summary** describes the end result, not every step along the way. If you type something yourself, it stays. Empty the field to get a new suggestion at your next step. If you change something in one section only, you can tick "Name the section". The summary then starts with the name of that section, as on Wikipedia itself.
 
@@ -76,6 +79,18 @@ At the top you also see the number of words, links, footnotes, images and catego
 ## Cleaning up markup
 
 "Clean up markup" applies most of the standard corrections in one go. A few are left out, because not every wiki wants them; [Choosing edits](choosing-edits.md) shows which ones. Check the difference afterwards.
+
+It also turns an external link in a sentence, such as `a [https://example.org conversation] with`, into a footnote with the title and other details of that page. Lists of links and chapters such as "External links" stay as they are.
+
+In an infobox or another template with one parameter per line, `=` signs that are lined up stay lined up. If the whole column stands too far to the right, it moves to just behind the longest name. The standard correction for bot edits leaves such a column where it is.
+
+An introduction that stands right behind the `}}` of an infobox gets a line of its own.
+
+## Wikify
+
+"Wikify" has the AI propose links to other pages, and turn plain text, HTML or Markdown into wiki markup. If you select a part of the text first, it only looks at that part. The words themselves stay the same. Only on the Dutch Wikipedia, months lose a capital that they should not have: "24 Februari 2014" becomes "24 februari 2014".
+
+The proposals appear in "Ask AI", one per sentence or heading; you choose which ones to apply. The app looks up every page that the AI links to. If a page does not exist or is a disambiguation page, you see a warning with that edit.
 
 ## Repairing dead links
 
@@ -119,7 +134,7 @@ The "Wikidata" button shows what is known about the subject, with date and sourc
 
 ## Asking the AI
 
-Click "Ask AI" and ask a question or give an instruction. Enter sends it, Shift+Enter starts a new line. You can refer to earlier questions, answers and edits.
+Click "Ask AI" and ask a question or give an instruction. The AI also knows the points to improve beside the text: ask what is left, or have it work on them. A point is ticked when you apply the edit for it, and if you ask, the AI ticks, opens or adds points itself. The conversation opens to the right of your text; in a narrow window it is above the text. Drag its edge to make it wider or narrower; the app remembers that. Double-click the edge for the normal width. Enter sends it, Shift+Enter starts a new line. You can refer to earlier questions, answers and edits. Above the field are some common questions, such as "What is missing from this article?"; one click asks them right away.
 
 The AI never changes your text by itself. You see each edit separately, with the reason:
 
@@ -127,15 +142,21 @@ The AI never changes your text by itself. You see each edit separately, with the
 - "Show" takes you to the place in the text
 - Ctrl+Z turns an applied edit back into a proposal
 
-The summary only mentions what you applied.
+Sometimes the AI writes new text in its answer, for example several versions to choose from. Then there is an "Apply" button below each text. First click in your text where it should go, or select what it should replace.
 
-**Archive links.** If you ask for an archive link, the AI looks for a copy in the Wayback Machine. If there is none, it can have the page saved there. That can take a few minutes, and you need keys from archive.org for it: see [Using AI](using-ai.md). A new copy like this is public, also in test mode.
+If your text gets its first footnote, the app also adds the list of footnotes, the way your wiki does it: `{{Appendix}}` on the Dutch Wikipedia, for example, and `{{Reflist}}` under "References" on the English one. If the page has an `{{Appendix}}` without a list in it, `{{References}}` is added there. It does not do that on talk pages, or on wikis whose customs it does not know.
+
+**Addresses.** The app looks up every new address that the AI gives. An edit with an address that has no page is not used, and you get a warning if there is such an address in an answer or a message. Still open a source yourself: the page can exist and say something else.
+
+The summary only mentions what you applied. You can also ask for another one, such as "Make the edit summary shorter". The AI puts it in the field right away, also when it has no edits for the text. If you changed the summary yourself in the meantime, yours stays.
+
+**Archive links.** If you ask for an archive link, the AI looks for a copy in the Wayback Machine. If there is none, it can have the page saved there. That can take a few minutes. You don't need an account for it: see [Using AI](using-ai.md#archive-links). A new copy like this is public, also in test mode.
 
 **Earlier edits.** You can also ask about what others changed, for example "Did the last user remove something we should have kept?". The AI gets the last 15 versions: who edited, when, and which lines went and came. With very large edits it does not see everything, and it then says so.
 
 **Other pages.** The AI can also read the talk page, other articles and guidelines, and propose a message or another page to edit. See [AI chat](using-ai.md#ai-chat).
 
-The conversation is kept when you switch tabs. It disappears when you close the app or click "New conversation".
+The conversation and its proposals are kept, also when you close the app, until you click "New conversation". See [Using AI](using-ai.md#ai-chat).
 
 ## History
 

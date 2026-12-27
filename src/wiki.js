@@ -9,3 +9,11 @@ export function languageOf(wiki) {
   const code = host.split('.')[0];
   return known || (/^(test2?|simple|commons|meta|species|incubator|outreach|foundation|wikimania|www)$/.test(code) ? 'en' : code);
 }
+/** Whether a page has a category, or gets one from a template, as far as the text shows. The core checks this in article.rs. */
+export function hasCategory(text, wiki) {
+  const host = hostOf(wiki);
+  // On the Italian Wikipedia templates such as {{Bio}} add most categories, elsewhere those of a disambiguation page do.
+  if (languageOf(wiki) === 'it' || /\{\{\s*(dp|disambig|hndis|begriffsklärung|homonymie|desambigua)/i.test(text)) return true;
+  const names = ['category', 'categorie', ...(shared.inst?.wikis?.find((w) => w.host === host)?.cat ?? []).map((c) => c.toLowerCase())];
+  return [...text.matchAll(/\[\[\s*([^[\]|:]+?)\s*:/g)].some((m) => names.includes(m[1].toLowerCase()));
+}

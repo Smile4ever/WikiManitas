@@ -141,9 +141,16 @@ fn parse(t: &str, m: &[bool], begin: usize, end: usize) -> Template {
     }
 }
 
-/// Writes `name = value` in templates with one parameter per line, and `name =` without a value.
+/// Writes `name = value` in templates with one parameter per line, and leaves the space in `name = ` without a value.
 /// Around named parameters, MediaWiki ignores spaces. = signs that are lined up with spaces stay lined up.
 pub fn even_spaces(t: &str) -> String {
+    spaces_in(t, false)
+}
+/// The same, but a column of = signs that stands too far to the right moves to just behind the longest name.
+pub fn tight_columns(t: &str) -> String {
+    spaces_in(t, true)
+}
+fn spaces_in(t: &str, tight: bool) -> String {
     let m = scan::edit_mask(t, false);
     let blank = |s: &str| s.len() - s.trim_start_matches([' ', '\t']).len();
     let mut edits: Vec<(usize, usize, String)> = vec![];
@@ -173,8 +180,6 @@ pub fn even_spaces(t: &str) -> String {
             let tail = raw.trim_end().len();
             if text && !m[p.end] && raw[tail..].contains('\n') {
                 edits.push((v + tail, v + tail + blank(&raw[tail..]), String::new()));
-            } else if !text && raw.contains('\n') {
-                edits.push((v, v + gap, String::new()));
             }
             // Not at the start of a line: only the = counts.
             let own = line > s.begin && front.ends_with('\n');
@@ -216,7 +221,14 @@ pub fn even_spaces(t: &str) -> String {
             let space = if lead { long(r.0, r.1) } else { 1 };
             r.5.saturating_sub(long(r.0, r.3)) + space
         };
-        let wide = inside.iter().map(|r| begins(r) + long(r.1, r.3 - 1));
+        let wide = inside.iter().map(|r| {
+            begins(r)
+                + if tight {
+                    long(r.1, r.2) + 1
+                } else {
+                    long(r.1, r.3 - 1)
+                }
+        });
         let wide = wide.max().unwrap_or(0);
         if rows.is_empty() {
             continue;
@@ -774,13 +786,33 @@ mod tests {
         assert_eq!(names, ["a", "c"]);
     }
     #[test]
+    fn a_column_moves_to_the_longest_name() {
+        let old = "{{Infobox bedrijf\n| bedrijfsnaam             = Instituut (VIM)\n| bedrijfslogo             = A b.jpg\n| locatie                  = [[Park]], [[Diepenbeek]]\n| leeg                     = \n}}";
+        let new = "{{Infobox bedrijf\n| bedrijfsnaam = Instituut (VIM)\n| bedrijfslogo = A b.jpg\n| locatie      = [[Park]], [[Diepenbeek]]\n| leeg         = \n}}";
+        assert_eq!(even_spaces(old), old);
+        assert_eq!(tight_columns(old), new);
+        assert_eq!(tight_columns(new), new);
+        // Without a column there is one space, and no column is made.
+        let plain = "{{A\n| a = 1\n| lang = 2\n| b = 3\n}}";
+        assert_eq!(tight_columns(plain), plain);
+        // All names equally long, and lines that are indented differently.
+        assert_eq!(
+            tight_columns("{{A\n| ab    = 1\n| cd    = 2\n}}"),
+            "{{A\n| ab = 1\n| cd = 2\n}}"
+        );
+        assert_eq!(
+            tight_columns("{{A\n |a      = 1\n  |lang  = 2\n |bc     = 3\n |d      = 4\n}}"),
+            "{{A\n |a     = 1\n  |lang = 2\n |bc    = 3\n |d     = 4\n}}"
+        );
+    }
+    #[test]
     fn spaces() {
         let e = |a: &str, b: &str| {
             assert_eq!(even_spaces(a), b);
             assert_eq!(even_spaces(b), b, "twice");
         };
         e("{{Infobox plaats in Nederland\n| locatie=\n| soort = Buurtschap\n| naam= Vriezelaar\n| provincie = {{NL-vlag|Gelderland}}\n| dichtheid= \n|web=x  \n}}",
-          "{{Infobox plaats in Nederland\n| locatie =\n| soort = Buurtschap\n| naam = Vriezelaar\n| provincie = {{NL-vlag|Gelderland}}\n| dichtheid =\n| web = x\n}}");
+          "{{Infobox plaats in Nederland\n| locatie =\n| soort = Buurtschap\n| naam = Vriezelaar\n| provincie = {{NL-vlag|Gelderland}}\n| dichtheid = \n| web = x\n}}");
         // Nested, a list as value, Windows line ends, and no space before the end.
         e(
             "{{A\n|a=1\n| b = {{B\n|c=2\n| d=é}}\n| lijst=\n* x\n* y\n}}",
@@ -791,7 +823,10 @@ mod tests {
             "{{A\r\n| a = 1\r\n| b = 2\r\n}}",
         );
         // The same everywhere, but without spaces around the =; also several on one line.
-        e("{{A\n|a=1\n|b= \n|c=3\n}}", "{{A\n|a = 1\n|b =\n|c = 3\n}}");
+        e(
+            "{{A\n|a=1\n|b= \n|c=3\n}}",
+            "{{A\n|a = 1\n|b = \n|c = 3\n}}",
+        );
         e(
             "{{A|x=1\n| a=1 |b= |c=3\n| d=\n}}",
             "{{A|x = 1\n| a = 1 |b = |c = 3\n| d =\n}}",
@@ -822,7 +857,7 @@ mod tests {
         // A name that is longer than the column does not undo the column.
         assert_eq!(
             even_spaces("{{A\n| a    = 1\n| lang = 2\n| b    = \n| zeer lang = 3\n| c   = 4\n| de   = 5\n| f    = 6\n| g    = 7\n}}"),
-            "{{A\n| a    = 1\n| lang = 2\n| b    =\n| zeer lang = 3\n| c    = 4\n| de   = 5\n| f    = 6\n| g    = 7\n}}"
+            "{{A\n| a    = 1\n| lang = 2\n| b    = \n| zeer lang = 3\n| c    = 4\n| de   = 5\n| f    = 6\n| g    = 7\n}}"
         );
     }
     #[test]

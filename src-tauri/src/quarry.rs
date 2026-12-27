@@ -269,7 +269,7 @@ pub async fn quarry_run(
                     },
                 );
                 if what == "complete" {
-                    if let Some(m) = v.app_handle().get_webview_window("main") {
+                    if let Some(m) = crate::main_window(v.app_handle()) {
                         let _ = m.set_focus();
                     }
                 }

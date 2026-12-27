@@ -44,7 +44,7 @@ Are you already in the editor, and did you find the mistake there? Click "On oth
 ## 3. Adding a category with a sort key
 
 1. Make the list, for example by pasting titles.
-2. In "Add, one per line", enter: `Belgian writer|%%key%%`.
+2. In "Add, one per line", enter: `British writer|%%key%%`.
 3. For "Albert Einstein", `%%key%%` becomes "Einstein, Albert". Check names with a particle, such as "van" or "de".
 
 ## 4. Renaming a parameter in a template

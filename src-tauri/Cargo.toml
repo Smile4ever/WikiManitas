@@ -40,18 +40,25 @@ chrono = { version = "0.4", features = ["serde"] }
 html-escape = "0.2"
 encoding_rs = "0.8"
 url = "2"
+percent-encoding = "2"
 sha2 = "0.10"
 base64 = "0.22"
 getrandom = "0.4"
+pdf-extract = "0.12"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+# "unstable" is for a website in a tab: a second webview in the window (iabot.rs).
+tauri = { version = "2", features = ["unstable"] }
 tauri-plugin-updater = "2"
 rquickjs = "0.15"
 dirs = "7"
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+# For a picture of a page (extensions/capture.rs). The versions of Tauri itself.
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -66,3 +73,10 @@ tokio = { version = "1", features = ["full"] }
 
 [profile.dev.package."*"]
 debug = false
+# Without this, a large PDF takes ten times as long.
+[profile.dev.package.pdf-extract]
+debug = false
+opt-level = 2
+[profile.dev.package.lopdf]
+debug = false
+opt-level = 2

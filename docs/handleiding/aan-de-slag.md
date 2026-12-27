@@ -47,7 +47,7 @@ Een botwachtwoord is een apart wachtwoord dat Wikipedia voor één programma maa
 
 1. Klik op "Botwachtwoord maken op Wikipedia". In je browser opent Speciaal:BotWachtwoorden.
 2. Meld je daar aan en geef het botwachtwoord een naam, bijvoorbeeld `wikimanitas`.
-3. Vink de rechten aan. Je hebt minstens het recht nodig om pagina's te bewerken en om pagina's aan te maken. Wil je je volglijst gebruiken, vink dan ook aan dat de app die mag bekijken.
+3. Vink de rechten aan. Je hebt minstens het recht nodig om pagina's te bewerken en om pagina's aan te maken. Wil je je volglijst en meldingen in de app gebruiken, laat haar dan ook je volglijst bekijken en bewerken, wijzigingen controleren en je meldingen bekijken.
 4. Wikipedia toont één keer een gebruikersnaam zoals `Naam@wikimanitas` en een lang wachtwoord. Neem ze over in "Gebruikersnaam" en "Wachtwoord voor de app (botwachtwoord)".
 5. Klik op "Aanmelden". Lukt het, dan staat er "Aangemeld" bij je account.
 
@@ -65,7 +65,7 @@ Zie je de knop "Aanmelden met de browser", dan heb je geen botwachtwoord nodig.
 
 De app ziet je wachtwoord nooit. Voor een ander account meld je je eerst in je browser met dat account aan. Kies "Botwachtwoord gebruiken" als je toch een botwachtwoord wilt.
 
-De knop verschijnt pas als WikiManitas bij Wikimedia geregistreerd is, of als je zelf een client-ID invult. Zie [Instellingen, Geavanceerd](instellingen.md#geavanceerd). Je toestemming intrekken kan op Wikipedia, bij Speciaal:OAuthManageMyGrants.
+De knop komt er voor Wikipedia en de zusterprojecten zodra Wikimedia WikiManitas heeft goedgekeurd. Gebruik tot dan een botwachtwoord. Voor een andere wiki heb je een client-ID van die wiki nodig. Zie [Instellingen, Geavanceerd](instellingen.md#geavanceerd). Je toestemming intrekken kan op Wikipedia, bij Speciaal:OAuthManageMyGrants.
 
 ## Proefmodus of publiceren
 
@@ -103,8 +103,8 @@ Toch een vergissing? Klik op "Terugdraaien" en dan op "Ja, terugdraaien op Wikip
 "Bot" klinkt groot, maar het is gewoon dezelfde bewerking op meerdere pagina's, die jij een voor een goedkeurt. Doe ook dit eerst in proefmodus.
 
 1. Kies op het startscherm "Botbewerkingen" en klik op "Nieuwe taak".
-2. Bij "1. Lijst": kies als "Bron" "Zoekopdracht" en typ een fout tussen aanhalingstekens, bijvoorbeeld `insource:"definitif"`. Zet "Hoogstens" op 10 en klik op "Ophalen".
-3. Klik op "Bewerkingen kiezen". Klik onder "Zoeken en vervangen" op "Regel toevoegen". Vul bij "Zoeken" `definitif` in en bij "Vervangen door" `definitief`. Klik op "Opslaan".
+2. Bij "1. Lijst": kies als "Bron" "Zoekopdracht" en typ een fout tussen aanhalingstekens, bijvoorbeeld `insource:"definately"`. Zet "Hoogstens" op 10 en klik op "Ophalen".
+3. Klik op "Bewerkingen kiezen". Klik onder "Zoeken en vervangen" op "Regel toevoegen". Vul bij "Zoeken" `definately` in en bij "Vervangen door" `definitely`. Klik op "Opslaan".
 4. Ga naar "3. Beoordelen" en klik op "Voorstellen berekenen".
 5. Bekijk elk verschil. Klik op "Goedkeuren (proef)" of op "Afkeuren".
 

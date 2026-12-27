@@ -725,7 +725,7 @@ pub async fn wd_ai(
     Ok(out)
 }
 
-/// Simple conditions become SPARQL: "P31=Q5; P27=Q31; P18=" finds Belgians without an image.
+/// Simple conditions become SPARQL: "P31=Q5; P27=Q145; P18=" finds British people without an image.
 pub fn question(text: &str, host: &str, max: usize) -> Res<String> {
     let t = text.trim();
     if t.to_lowercase().contains("select") {

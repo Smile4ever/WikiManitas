@@ -6,7 +6,7 @@ use crate::{
     rules::fixes::first_upper,
     scan,
     state::AppState,
-    templates,
+    templatepage, templates,
     wiki::Wiki,
     Res,
 };
@@ -41,6 +41,8 @@ pub struct Checked {
     /// Links to a page that was already linked.
     pub again: Vec<Remark>,
     pub references: Vec<Reference>,
+    /// Is this the page of a template?
+    pub template: bool,
 }
 #[derive(Serialize, Debug, Default)]
 pub struct Target {
@@ -408,6 +410,31 @@ fn check_on(t: &str, exact: bool) -> Checked {
         hints: places.remarks(hints(t, &code, &aside, &all)),
         again,
         references,
+        template: false,
+    }
+}
+/// The code of a template. Its pieces are put together on another page, so there only its brackets and tags have to be right.
+pub fn check_template(t: &str) -> Checked {
+    let code = scan::edit_mask(t, false);
+    let places = Places::new(t);
+    let (_, mut references) = links(t, &code, &scan::mask(t), &places, false);
+    let all = templates::every(t);
+    references.extend(all.iter().filter_map(|s| template_reference(s, &places)));
+    let mut errors = templatepage::lonely(t);
+    errors.extend(tags(t, &code));
+    errors.extend(templatepage::always_true(t).into_iter().map(|(at, long, good)| {
+        (
+            at,
+            long,
+            format!("This condition always holds, also when the parameter is missing. This does work: {good}"),
+        )
+    }));
+    errors.sort_by_key(|e| e.0);
+    Checked {
+        errors: places.remarks(errors),
+        references,
+        template: true,
+        ..Default::default()
     }
 }
 
@@ -717,7 +744,17 @@ fn late_footnote(t: &str, code: &[bool], all: &[templates::Template]) -> Option<
 
 /// `old` is the text as it is on the wiki. A template can contain a footnote with a name; then it was already missing there.
 #[tauri::command]
-pub fn check_text(state: State<AppState>, text: String, old: String, wiki: String) -> Checked {
+pub fn check_text(
+    state: State<AppState>,
+    title: String,
+    text: String,
+    old: String,
+    wiki: String,
+) -> Checked {
+    // A subpage of a template has its documentation, which is ordinary text.
+    if customs::is_template(&title) && !templatepage::is_doc(&title) {
+        return check_template(&text);
+    }
     let other = state.db().settings().and_then(|s| s.for_wiki(&wiki));
     let spaces = other
         .ok()

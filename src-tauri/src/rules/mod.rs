@@ -136,6 +136,9 @@ pub struct Task {
     pub module_on: bool,
     pub summary: String,
     pub minor_edit: bool,
+    /// Also move columns of = signs in templates that stand too far to the right. Only for one page at a time; not stored.
+    #[serde(skip)]
+    pub tight_columns: bool,
     /// Names of namespaces on another wiki; not stored.
     #[serde(skip)]
     pub spaces: Option<Spaces>,
@@ -290,6 +293,7 @@ pub const EVERYWHERE: &[&str] = &[
     "entities",
     "link_code",
     "ref_gap",
+    "mark_gap",
     "duplicate_cat",
     "duplicate_refs",
     "br",
@@ -345,6 +349,7 @@ impl Default for Task {
             only_minor_skip: true,
             summary: String::new(),
             minor_edit: false,
+            tight_columns: false,
             spaces: None,
             condition_case: false,
             condition_after: false,
@@ -519,7 +524,11 @@ fn spelling(typos: &[Rule], title: &Title, u: &mut Outcome) {
 /// The standard corrections of the task.
 fn corrections(t: &Task, title: &Title, u: &mut Outcome) {
     for f in FIXES.iter().filter(|f| t.fixes.iter().any(|x| x == f.id)) {
-        let updated = apply_fix(f.id, &u.text, title.0);
+        let updated = if t.tight_columns && f.id == "template_spaces" {
+            templates::tight_columns(&u.text)
+        } else {
+            apply_fix(f.id, &u.text, title.0)
+        };
         if updated != u.text {
             u.actions.push(f.short.into());
             u.causes.push(format!("Correction: {}", f.short));

@@ -75,6 +75,17 @@ pub fn notes(old: &str, updated: &str) -> Vec<String> {
     v
 }
 
+/// Ends the summary of an edit with text of the AI. The hashtag is the same on every wiki, so that such edits can be found.
+pub const AI_TAG: &str = "#AI";
+pub fn with_ai(s: &str) -> String {
+    let s = s.trim();
+    if s.split_whitespace().any(|w| w == AI_TAG) {
+        return s.into();
+    }
+    let s: String = s.chars().take(480 - AI_TAG.len() - 1).collect();
+    format!("{} {AI_TAG}", s.trim_end()).trim().into()
+}
+
 /// The summary of a task on a page. `language` is that of the wiki: the app's own descriptions follow it.
 pub fn summary(t: &Task, title: &str, actions: &[String], language: &str) -> String {
     at(&t.host);

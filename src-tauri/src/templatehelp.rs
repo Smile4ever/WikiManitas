@@ -1,12 +1,11 @@
 //! Help with filling in templates: parameters from the documentation (TemplateData) or from the template's code.
-use crate::{scan, state::AppState, templates, wiki::Wiki, Res};
-use regex::Regex;
-use serde::Serialize;
+use crate::{scan, state::AppState, templatepage, templates, wiki::Wiki, Res};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::LazyLock;
 use tauri::State;
 
-#[derive(Serialize, Debug, Clone, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(default)]
 pub struct Field {
     pub name: String,
     pub aliases: Vec<String>,
@@ -21,9 +20,11 @@ pub struct Field {
     pub fallback: String,
     pub options: Vec<String>,
     /// Properties on Wikidata that usually fit here.
+    #[serde(skip_deserializing)]
     pub wikidata: Vec<&'static str>,
 }
-#[derive(Serialize, Debug, Default)]
+#[derive(Serialize, Deserialize, Debug, Default)]
+#[serde(default)]
 pub struct Info {
     pub name: String,
     pub explanation: String,
@@ -169,22 +170,21 @@ pub fn from_templatedata(name: &str, v: &Value) -> Info {
 }
 /// Without documentation: every {{{name|...}}} in the code is a parameter.
 pub fn from_code(name: &str, code: &str) -> Info {
-    static P: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"\{\{\{\s*([^{}|<>\n]{1,60}?)\s*(?:\||\}\}\})").unwrap());
-    static N: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?is)<noinclude>.*?</noinclude>").unwrap());
-    let code = N.replace_all(code, "");
-    let mut fields: Vec<Field> = vec![];
-    for c in P.captures_iter(&code) {
-        if !fields.iter().any(|v| v.name == c[1]) {
-            fields.push(Field {
-                name: c[1].into(),
-                kind: "unknown".into(),
-                wikidata: property(&c[1]),
-                ..Default::default()
-            });
-        }
-    }
+    let fields: Vec<Field> = templatepage::used(code)
+        .into_iter()
+        .map(|u| Field {
+            kind: "unknown".into(),
+            wikidata: property(&u.name),
+            // Code would only confuse whoever fills it in.
+            fallback: if u.fallback.contains(['{', '<', '[', '\n']) {
+                String::new()
+            } else {
+                u.fallback
+            },
+            name: u.name,
+            ..Default::default()
+        })
+        .collect();
     Info {
         name: name.into(),
         block: fields.len() > 5,

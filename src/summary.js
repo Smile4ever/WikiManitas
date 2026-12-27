@@ -1,26 +1,40 @@
 // The edit summary the tools propose for a page. It tells what changed compared with the page on the wiki,
 // not every step on the way there. Summaries end up on Wikipedia, so nothing here is translated.
 
+/** Ends the summary of an edit with text of the AI; the same on every wiki. The core has it in rules/summary.rs. */
+const TAG = '#AI';
+export const untagged = (s) => s.replace(/(^|\s+)#AI(?=\s|$)/g, '').trim();
+export const tagged = (s) => (/(^|\s)#AI(?=\s|$)/.test(s) ? s : `${s.trim().slice(0, 480 - TAG.length - 1).trim()} ${TAG}`.trim());
+
 const pages = {};
 /** What is known per page: the last proposal, and the proposal that belongs to each earlier text. */
 export function memoOf(key, original) {
-  const m = (pages[key] ??= { auto: '', cosmetic: false, original: null, states: new Map() });
-  if (m.original !== original) { m.original = original; m.states = new Map([[original, { auto: '', cosmetic: false }]]); }
+  const m = (pages[key] ??= { auto: '', cosmetic: false, ai: false, original: null, states: new Map() });
+  if (m.original !== original) { m.original = original; m.states = new Map([[original, { auto: '', cosmetic: false, ai: false }]]); }
   return m;
 }
 /** A tool changed `before` into `r.text`. Returns the summary for the whole edit. */
 export function afterStep(m, shown, before, what, r) {
-  // What you typed yourself stays.
-  if (shown.trim() && shown !== m.auto) return shown;
-  const now = shown.trim() ? { auto: m.auto, cosmetic: m.cosmetic } : { auto: '', cosmetic: false };
+  const ai = r.text !== m.original && (m.ai || what === 'ai' || what === 'edit' || what === 'insert');
+  // What you typed yourself stays; only the hashtag comes or goes.
+  if (shown.trim() && shown !== m.auto) {
+    if (!m.states.has(before)) m.states.set(before, { auto: m.auto, cosmetic: m.cosmetic, ai: m.ai });
+    m.states.set(r.text, { auto: m.auto, cosmetic: m.cosmetic, ai });
+    const was = m.ai;
+    m.ai = ai;
+    return ai ? tagged(shown) : was ? untagged(shown) : shown;
+  }
+  const now = shown.trim() ? { auto: m.auto, cosmetic: m.cosmetic, ai: m.ai } : { auto: '', cosmetic: false, ai: m.ai };
   m.states.set(before, now);
+  const [had, summary] = [untagged(now.auto), untagged(r.summary)];
   let next;
   if (r.text === m.original) next = { auto: '', cosmetic: false };
   // The AI saw all changes so far and describes them together. This only holds if you took over all its edits.
-  else if (what === 'ai' || !now.auto) next = { auto: r.summary, cosmetic: what !== 'ai' && !r.substantive };
+  else if (what === 'ai' || !had) next = { auto: summary, cosmetic: what !== 'ai' && !r.substantive };
   // Spaces and the like are not worth mentioning next to a real change.
-  else if (!r.substantive) next = now;
-  else next = { auto: now.cosmetic ? r.summary : [...new Set([...now.auto.split('; '), r.summary])].filter(Boolean).join('; ').slice(0, 480), cosmetic: false };
+  else if (!r.substantive) next = { ...now, auto: had };
+  else next = { auto: now.cosmetic ? summary : [...new Set([...had.split('; '), summary])].filter(Boolean).join('; ').slice(0, 480), cosmetic: false };
+  next = { ...next, auto: ai ? tagged(next.auto) : next.auto, ai };
   m.states.set(r.text, next);
   Object.assign(m, next);
   return next.auto;
@@ -28,7 +42,12 @@ export function afterStep(m, shown, before, what, r) {
 /** Back at an earlier text, for example with Ctrl+Z: the summary goes back too. */
 export function atText(m, shown, text) {
   const s = m.states.get(text);
-  if (!s || shown !== m.auto) return shown;
+  if (!s) return shown;
+  if (shown !== m.auto) {
+    const was = m.ai;
+    m.ai = s.ai;
+    return was && !s.ai ? untagged(shown) : shown;
+  }
   Object.assign(m, s);
   return s.auto;
 }

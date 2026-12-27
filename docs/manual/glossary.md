@@ -12,7 +12,7 @@
 
 **Citoid.** The Wikimedia service that finds the details of a source from an address, DOI or ISBN.
 
-**Claude Code.** A program by Anthropic that the app can use to ask the AI something.
+**Claude Code.** A program by Anthropic that the app can use to ask the AI something. Codex is the one by OpenAI.
 
 **Code word.** Text such as `%%title%%`, which the app fills in for each page. See [Choosing edits](choosing-edits.md).
 

@@ -3,23 +3,27 @@
   import { untrack } from 'svelte';
   import { aiOn, call, say } from './shared.svelte.js';
   import { NAMES, open } from './tabs.svelte.js';
-  import { askIn, chatOf } from './chats.svelte.js';
+  import { askIn, chatOf, shortened } from './chats.svelte.js';
   import AiChat from './AiChat.svelte';
+  import ChatList from './ChatList.svelte';
   import { hostOf } from './wiki.js';
   let { tab: given } = $props();
   // After a switch the property is the visible tab; an answer that comes late belongs to this one.
   const tab = untrack(() => given);
   if (!tab.s.chat) tab.s = { ...tab.s, chat: crypto.randomUUID() };
-  const chat = chatOf(tab.wiki, tab.s.chat);
   const about = $derived(tab.s.about);
-  // The conversation ends when the app closes; then the tab has no subject anymore.
-  if (!chat.turns.length && !untrack(() => about)) tab.name = NAMES.chat;
+  const current = () => chatOf(tab.wiki, tab.s.chat, true, about ? $state.snapshot(about) : null);
+  let chat = $state.raw(untrack(current));
+  // The conversation can have been deleted; then the tab has no subject anymore.
+  $effect(() => { if (chat.loaded && !chat.turns.length && !about) untrack(() => (tab.name = NAMES.chat)); });
+  /** The old conversation stays in the list. */
+  function fresh() { tab.s = { ...tab.s, chat: crypto.randomUUID() }; chat = current(); }
   const examples = $derived(about
     ? [`What does ${about.user} usually edit, and what do others say on the talk page?`, `Is this change to "${about.page}" correct?`, `Write a friendly message to ${about.user} about this change.`]
     : ['Are there new questions on my talk page? Propose answers.', 'What was discussed on the talk page of this article:', 'Which articles link to this page, and do they need an update:', 'What does the guideline say about:']);
   function ask(question) {
     if (chat.busy) return;
-    if (!chat.turns.length && !about) tab.name = question.length > 40 ? `${question.slice(0, 40)}…` : question;
+    if (!chat.turns.length && !about) tab.name = shortened(question);
     say('');
     askIn(chat, question, (conversation) => call('chat_ask', { wiki: tab.wiki, chat: chat.key, question, about: about ? $state.snapshot(about) : null, conversation }), (turn, r) => (turn.notes = r.notes));
   }
@@ -27,7 +31,7 @@
 
 {#if aiOn()}
   {#if about}<p class="about">About: <button class="link" dir="auto" onclick={() => call('open_wiki', { wiki: tab.wiki, title: about.page, diff: about.revision })}>{about.page}</button>, <bdi>{about.user}</bdi></p>{/if}
-  <AiChat {chat} wiki={tab.wiki} full {examples} disabled={chat.busy} {ask} placeholder={`Ask something about ${hostOf(tab.wiki)}`} />
+  <AiChat {chat} wiki={tab.wiki} full {examples} disabled={chat.busy} {ask} {fresh} placeholder={`Ask something about ${hostOf(tab.wiki)}`}>{#key chat}<ChatList wiki={tab.wiki} />{/key}</AiChat>
 {:else}
   <p class="about">AI is turned off. You can turn it on in Settings. <button class="link" onclick={() => open('settings')}>Settings</button></p>
 {/if}

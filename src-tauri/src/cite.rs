@@ -433,9 +433,150 @@ pub fn cite_known(text: String, what: Vec<String>) -> Option<Known> {
     known(&text, &what)
 }
 
+/// An external link in the running text, such as "a [https://… conversation] with". That belongs in a footnote.
+struct Outside {
+    /// From the bracket up to and including the punctuation mark after it.
+    range: std::ops::Range<usize>,
+    url: String,
+    /// What stays in the text: the words of the link and the punctuation mark.
+    kept: String,
+}
+fn outside(t: &str) -> Vec<Outside> {
+    static LINK: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"\[(https?://[^\s\[\]<>{}|"]+)(?:[ \t]+([^\[\]\n]*))?\]([.,;:!?]?)"#).unwrap()
+    });
+    // Lists of links and sources have their own chapters.
+    const ASIDE: [&str; 22] = [
+        "extern",
+        "link",
+        "bron",
+        "source",
+        "referen",
+        "noten",
+        "notes",
+        "note",
+        "literat",
+        "weblink",
+        "einzelnachw",
+        "bibliogr",
+        "enlace",
+        "esterni",
+        "fuentes",
+        "fontes",
+        "przypis",
+        "ссылки",
+        "примечан",
+        "外部",
+        "脚注",
+        "مراجع",
+    ];
+    let (m, code) = (crate::scan::mask(t), crate::scan::edit_mask(t, false));
+    let (mut v, mut pos, mut aside) = (vec![], 0, false);
+    for line in t.split_inclusive('\n') {
+        let from = pos;
+        pos += line.len();
+        if line.starts_with("==") {
+            let low = line.to_lowercase();
+            aside = ASIDE.iter().any(|a| low.contains(a));
+        }
+        if aside || line.starts_with(['=', '*', '#', ':', ';', '|', '!', '{', ' ']) {
+            continue;
+        }
+        for c in LINK.captures_iter(line) {
+            let g = c.get(0).unwrap();
+            let at = from + g.start();
+            let own = Url::parse(&c[1]).ok().and_then(|u| {
+                let h = u.host_str()?.to_string();
+                Some(
+                    [
+                        "wikipedia.org",
+                        "wikimedia.org",
+                        "wikidata.org",
+                        "wiktionary.org",
+                    ]
+                    .iter()
+                    .any(|w| h.ends_with(w)),
+                )
+            });
+            // A line with nothing but the link is a list of links too.
+            if own != Some(false) || m[at] || code[at] || line.trim() == g.as_str() {
+                continue;
+            }
+            let label = c.get(2).map_or("", |l| l.as_str().trim());
+            let gap = if label.is_empty() {
+                let before = &line[..g.start()];
+                before.len() - before.trim_end().len()
+            } else {
+                0
+            };
+            v.push(Outside {
+                range: at - gap..from + g.end(),
+                url: c[1].into(),
+                kept: format!("{label}{}", &c[3]),
+            });
+        }
+    }
+    v
+}
+fn outside_to_notes(t: &str, notes: &std::collections::HashMap<String, String>) -> String {
+    let (mut out, mut pos) = (String::new(), 0);
+    for x in outside(t) {
+        let Some(note) = notes.get(&x.url) else {
+            continue;
+        };
+        out += &t[pos..x.range.start];
+        out += &format!("{}<ref>{note}</ref>", x.kept);
+        pos = x.range.end;
+    }
+    out + &t[pos..]
+}
+/// The addresses of the external links in the running text, each once.
+#[tauri::command]
+pub fn outside_links(text: String) -> Vec<String> {
+    let mut v: Vec<String> = vec![];
+    for x in outside(&text) {
+        if !v.contains(&x.url) {
+            v.push(x.url);
+        }
+    }
+    v
+}
+/// Turns those links into footnotes. `notes` has the citation for each address.
+#[tauri::command]
+pub fn outside_notes(
+    state: State<'_, AppState>,
+    wiki: String,
+    text: String,
+    notes: std::collections::HashMap<String, String>,
+) -> Res<Value> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let summary = crate::rules::phrases::translate("fixed external links", settings.wikilanguage());
+    let text = outside_to_notes(&text, &notes);
+    Ok(json!({"text": text, "summary": summary, "substantive": true}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_link_in_a_sentence_becomes_a_footnote() {
+        let t = "Hij had in 1994 een [https://a.be/x gesprek] met Han, zie [https://b.be/y].\n{{X|[https://c.be c]}}<ref>[https://d.be d]</ref>\n* [https://e.be e]\n[https://f.be f]\nZie [https://nl.wikipedia.org/wiki/A a].\n== Externe links ==\nDe [https://g.be site].";
+        assert_eq!(
+            outside_links(t.into()),
+            ["https://a.be/x", "https://b.be/y"]
+        );
+        let notes = [("https://a.be/x", "A"), ("https://b.be/y", "B")];
+        let notes = notes.map(|(a, b)| (a.to_string(), b.to_string())).into();
+        let new = outside_to_notes(t, &notes);
+        assert!(
+            new.starts_with(
+                "Hij had in 1994 een gesprek<ref>A</ref> met Han, zie.<ref>B</ref>\n{{X|"
+            ),
+            "{new}"
+        );
+        assert!(new.ends_with("De [https://g.be site]."));
+        assert_eq!(outside_to_notes(t, &Default::default()), t);
+    }
     #[test]
     fn a_footnote_in_a_group_is_not_used_again() {
         let what = ["https://a.be/x".to_string()];

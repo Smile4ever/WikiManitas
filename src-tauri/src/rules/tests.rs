@@ -273,6 +273,8 @@ fn german_and_french() {
         "{{CLEFDETRI:Hugo}}\n[[Catégorie:A]]\n[[Catégorie:B]]"
     );
     assert_eq!(de("links", "[[Fuß|Fußß]]"), "[[Fuß]]ß");
+    // A space before ; : ? and ! is right in French.
+    assert_eq!(fr("mark_gap", "Oui , non ? Si !"), "Oui, non ? Si !");
     assert_eq!(fr("links", "[[Fuß|Fußß]]"), "[[Fuß|Fußß]]");
     let new = Task {
         spaces: Some(Spaces::new(&["Kategorie".into()], &[])),
@@ -399,14 +401,32 @@ fn safe_corrections() {
             ("wiki_address", "[https://nl.wikipedia.org/wiki/Categorie:Gent cat] <ref>[https://nl.wikipedia.org/wiki/Gent Gent]</ref> [https://nl.wikipedia.org/wiki/Gent?x=1 y]", "[[:Categorie:Gent|cat]] <ref>[https://nl.wikipedia.org/wiki/Gent Gent]</ref> [https://nl.wikipedia.org/wiki/Gent?x=1 y]"),
             ("isbn", "ISBN: 90-284-2697-8, ISBN-13: 978 90 284 2697 8 en ISBN 9028426978 |isbn=90-284-2697-8 http://a.org/ISBN:9028426978", "ISBN 90-284-2697-8, ISBN 978 90 284 2697 8 en ISBN 9028426978 |isbn=90-284-2697-8 http://a.org/ISBN:9028426978"),
             ("html_marks", "<b>vet</b> en <I>schuin</I>, '<b>x</b>' <b>a</i> <nowiki><b>y</b></nowiki>", "'''vet''' en ''schuin'', '<b>x</b>' <b>a</i> <nowiki><b>y</b></nowiki>"),
+            ("template_spaces", "{{appendix}}\n{{ appendix |2=x}}\n{{appendixbox}} <nowiki>{{appendix}}</nowiki> [[appendix]]", "{{Appendix}}\n{{ Appendix |2=x}}\n{{appendixbox}} <nowiki>{{appendix}}</nowiki> [[appendix]]"),
             ("entities", "Caf&eacute; 1940&ndash;1945 &nbsp;&lt;b&gt; &amp; http://a.org/?a&copy;b &onzin;", "Café 1940–1945 &nbsp;&lt;b&gt; &amp; http://a.org/?a&copy;b &onzin;"),
             ("link_code", "[[Gent_(stad)]] [[Caf%C3%A9|x]] [[A_b#c_d]] [[Bestand:a_b.jpg]] [[100%]] [[a%5Bb]] [[mod_python]]", "[[Gent (stad)]] [[Café|x]] [[A b#c_d]] [[Bestand:a_b.jpg]] [[100%]] [[a%5Bb]] [[mod_python]]"),
             ("ref_gap", "Zin. <ref>a</ref> En <ref>b</ref>", "Zin.<ref>a</ref> En <ref>b</ref>"),
+            ("mark_gap", "Zin , met [[link]] . En nu ? Ja !\nEinde .<ref>a , b</ref>", "Zin, met [[link]]. En nu? Ja!\nEinde.<ref>a , b</ref>"),
+            ("mark_gap", "Schaal 1 : 100, .NET, wat ... en \"zo , zo\"\n; term : uitleg\n| a , b", "Schaal 1 : 100, .NET, wat ... en \"zo , zo\"\n; term : uitleg\n| a , b"),
+            ("links", "In [[Reiziger in muziek | Reiziger in Muziek]] en zie[[A| b]].", "In [[Reiziger in muziek|Reiziger in Muziek]] en zie[[A| b]]."),
             ("br", "a</br>b<br\\>c<br>d", "a<br />b<br />c<br>d"),
             ("links", "[[Gent|Gent]] [[Gent|gent]] [[Auto|auto's]] [[Boom|bomen]] [[Fiets|fietsen]] [[A|B]] <nowiki>[[A|A]]</nowiki>", "[[Gent]] [[gent]] [[Auto|auto's]] [[Boom|bomen]] [[fiets]]en [[A|B]] <nowiki>[[A|A]]</nowiki>"),
             ("namespace", "[[File:a.jpg]] [[category: B]] [[Image:c.png]]", "[[Bestand:a.jpg]] [[Categorie:B]] [[Bestand:c.png]]"),
             ("headings", "==Kop==\n===  Sub ===\n== a = b ==\n==x===", "== Kop ==\n=== Sub ===\n== a = b ==\n==x==="),
             ("blanklines", "a  \n\n\n\n\nb", "a\n\nb"),
+            ("blanklines", "{{Zijbalk}}\n{{Infobox X\n| naam = \n}}'''Brussel''' is een stad.", "{{Zijbalk}}\n{{Infobox X\n| naam = \n}}\n'''Brussel''' is een stad."),
+            ("blanklines", "{{Infobox X\n| a = {{Y\n| b = 1\n}} km\n}} De stad", "{{Infobox X\n| a = {{Y\n| b = 1\n}} km\n}}\nDe stad"),
+            // In a sentence, behind a template on one line, and on a template page it stays.
+            ("blanklines", "Het is {{X\n| a = 1\n}}km ver.", "Het is {{X\n| a = 1\n}}km ver."),
+            ("blanklines", "{{Taal|en}}tekst", "{{Taal|en}}tekst"),
+            ("blanklines", "{{X\n| a = 1\n}}tekst<noinclude>b</noinclude>", "{{X\n| a = 1\n}}tekst<noinclude>b</noinclude>"),
+            ("blanklines", "Zin.\n\n{{Appendix}}\n{{Navigatie A}}\n[[Categorie:A]]\n[[Categorie:B]]", "Zin.\n\n{{Appendix}}\n{{Navigatie A}}\n\n[[Categorie:A]]\n[[Categorie:B]]"),
+            ("blanklines", "{{Infobox X \n| naam = Jan\n| officiële uitslag = \n| land = \n}}\nZin. \nNog een.", "{{Infobox X\n| naam = Jan\n| officiële uitslag = \n| land = \n}}\nZin.\nNog een."),
+            ("template_spaces", "{{Infobox X\n| naam=Jan\n| officiële uitslag = \n| land = \n}}", "{{Infobox X\n| naam = Jan\n| officiële uitslag = \n| land = \n}}"),
+            ("blanklines", "Zin.\n{{Appendix|2=\nx\n}}\n{{DEFAULTSORT:X}}\n[[Categorie:A]]\n", "Zin.\n{{Appendix|2=\nx\n}}\n\n{{DEFAULTSORT:X}}\n[[Categorie:A]]\n"),
+            ("blanklines", "Zin.\n\n{{Appendix}}\n\n[[Categorie:A]]\n", "Zin.\n\n{{Appendix}}\n\n[[Categorie:A]]\n"),
+            ("blanklines", "{{Tabel}}<noinclude>\n[[Categorie:A]]</noinclude>", "{{Tabel}}<noinclude>\n[[Categorie:A]]</noinclude>"),
+            ("blanklines", "Een  zin met   gaten. \nEn \"een  citaat\".\n*  punt", "Een zin met gaten.\nEn \"een citaat\".\n* punt"),
+            ("blanklines", "{{X\n| a    = 1\n| bcd  = 2\n}}\n  zo  laten\n<pre>a  b</pre>", "{{X\n| a    = 1\n| bcd  = 2\n}}\n  zo  laten\n<pre>a  b</pre>"),
             ("duplicate_word", "in de de stad, de van der Berg, dat dat", "in de stad, de van der Berg, dat dat"),
             ("duplicate_word", "[[dorp]]en en [[boerderij]]en, ''dorp''en en, en en ook een een huis", "[[dorp]]en en [[boerderij]]en, ''dorp''en en, en ook een huis"),
             ("duplicate_word", "de de-escalatie, en en/of, omdat het het grootste is, komt voor voor 1900", "de de-escalatie, en en/of, omdat het het grootste is, komt voor voor 1900"),
@@ -599,6 +619,9 @@ fn new_corrections() {
             ("duplicate_refs", "a<ref name=\"Bron1\">iets anders dat lang is</ref><ref>Een lange bron, blz. 3</ref><ref>Een lange bron, blz. 3</ref>",
              "a<ref name=\"Bron1\">iets anders dat lang is</ref><ref name=\"Bron2\">Een lange bron, blz. 3</ref><ref name=\"Bron2\" />"),
             ("dates", "Op 03 Mei 2009 en 1 Mei, „3 Mei 2009”.", "Op 3 mei 2009 en 1 Mei, „3 Mei 2009”."),
+            ("dates", "{|\n| style=text-align:right| 24 Februari 2014<ref>[http://a.be 9 April 2014]</ref>\n|}", "{|\n| style=text-align:right| 24 februari 2014<ref>[http://a.be 9 April 2014]</ref>\n|}"),
+            ("dates", "{{X|datum=\n{|\n| 9 April 2014\n|}}}\n{{Y|z=9 April 2014\n|}}", "{{X|datum=\n{|\n| 9 April 2014\n|}}}\n{{Y|z=9 April 2014\n|}}"),
+            ("dates", "Dat was in Maart 2014. Mei 2015 was warm, zegt de Mars April 2016.", "Dat was in maart 2014. Mei 2015 was warm, zegt de Mars April 2016."),
             ("citationdates", "{{Citeer web|url=u|datum=2009-05-03|bezochtdatum = May 4, 2010 |archiefdatum=2009-13-01}} {{X|datum=2009-05-03}}", "{{Citeer web|url=u|datum=2009-05-03|bezochtdatum = 2010-05-04 |archiefdatum=2009-13-01}} {{X|datum=2009-05-03}}"),
             ("sorting", "x\n[[Categorie:A|Jansen, Jan]]\n[[Categorie:B|Jansen, Jan]]", "x\n{{DEFAULTSORT:Jansen, Jan}}\n[[Categorie:A]]\n[[Categorie:B]]"),
             ("sorting", "[[Categorie:A| Lijst]]\n[[Categorie:B| Lijst]]", "[[Categorie:A| Lijst]]\n[[Categorie:B| Lijst]]"),
@@ -838,6 +861,7 @@ fn corrections_in_the_language_of_the_wiki() {
     for (w, id, old, new) in [
         ("de", "dates", "Am 03. mai 2009.", "Am 3. Mai 2009."),
         ("en", "dates", "On 03 may 2009, in May.", "On 3 May 2009, in May."),
+        ("en", "dates", "It opened in April 2014.", "It opened in April 2014."),
         ("fr", "dates", "Le 05 Août 2009.", "Le 5 août 2009."),
         ("es", "dates", "El 03 de Mayo de 2009.", "El 3 de mayo de 2009."),
         ("it", "dates", "Il 3 Maggio 2009.", "Il 3 maggio 2009."),

@@ -1,87 +1,136 @@
 import { invoke } from '@tauri-apps/api/core';
 import { say } from './shared.svelte.js';
 import { t as _t } from './i18n.js';
+import { hostOf } from './wiki.js';
 // A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
 // the others take next to no memory. Texts and drafts are in the database.
-export const NAMES = { start: _t('New tab'), workbench: _t('Bot edits'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), log: _t('Log'), chat: _t('AI chat'), settings: _t('Settings') };
-const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'wikidata', 'assessment'];
+export const NAMES = { start: _t('Home'), workbench: _t('Bot edits'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), log: _t('Log'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
+const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'wikidata', 'assessment', 'watchlist', 'iabot'];
 const close = [];
 let counter = 1;
-export const tabs = $state({ list: [], active: 0, ready: false, round: 0 });
+export const tabs = $state({ list: [], favourites: [], active: 0, ready: false, round: 0 });
+/** The start screen is always the first tab. It cannot be closed or moved. */
+const home = () => tabs.list[0];
 export const active = () => tabs.list.find((t) => t.id === tabs.active);
 /** The wiki of the visible tab; empty is the home wiki. */
 export const tabWiki = () => active()?.wiki ?? '';
 /** "en" for en.wikipedia.org; other wikis in full. */
 export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
-const HOME_ONLY = ['settings', 'log'];
+const HOME_ONLY = ['settings', 'log', 'iabot', 'extension'];
 
 const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki });
 /** Another default wiki was chosen: every tab stays on the wiki it was on. */
 export function homeMoved(was, now) {
-  for (const t of tabs.list) if (!HOME_ONLY.includes(t.kind)) t.wiki = t.wiki === '' ? was : t.wiki === now ? '' : t.wiki;
+  for (const t of tabs.list) if (t.kind !== 'start' && !HOME_ONLY.includes(t.kind)) t.wiki = t.wiki === '' ? was : t.wiki === now ? '' : t.wiki;
 }
 export function choose(id) { if (id !== tabs.active) { tabs.active = id; say(''); } }
-/** Opens a screen on the wiki of this tab. A new tab always starts on the home wiki. */
-export function open(kind, s = {}, name = NAMES[kind], wiki = kind === 'start' ? '' : tabWiki()) {
+/** What you choose on the start screen opens on the wiki you chose there. After that it is on the home wiki again. */
+function leaveHome() { if (tabs.active === home().id) home().wiki = ''; }
+/** Opens a screen on the wiki of this tab. */
+export function open(kind, s = {}, name = NAMES[kind], wiki = tabWiki()) {
+  if (kind === 'start') { choose(home().id); return; }
   if (HOME_ONLY.includes(kind)) wiki = '';
-  let er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'start') || (kind === 'workbench' && s?.task && t.s.task === s.task) || (['page', 'translation', 'article', 'item'].includes(kind) && s?.id && t.s.id === s.id)));
+  let er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'workbench' && s?.task && t.s.task === s.task) || (kind === 'chat' && s?.chat && t.s.chat === s.chat) || (['page', 'translation', 'article', 'item'].includes(kind) && s?.id && t.s.id === s.id)));
   // A second empty tab of the same kind has no use.
   if (!er && !Object.keys(s).length) er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && !t.s.id && !t.s.task && !t.s.title);
   if (er) {
-    const now = active();
     // New points replace the old ones in a tab that was already open.
     if (s.points) er.s = { ...er.s, points: s.points };
     if (s.help) er.s.help = s.help;
     if (s.undo) er.s.undo = s.undo;
+    leaveHome();
+    if (er.id !== tabs.active) er.from = tabs.active;
     choose(er.id);
-    if (now?.kind === 'start' && now.id !== er.id) tabs.list = tabs.list.filter((t) => t.id !== now.id);
     return;
   }
   put(make(kind, s, name, wiki));
 }
-/** Next to the active tab, or instead of it when that is the start screen. */
+/** Opens a tab for an extension, perhaps behind the others and at a place in the row. */
+export function add(kind, s, name, wiki, { active = true, index } = {}) {
+  const t = make(kind, s, name, wiki), from = tabs.active;
+  put(t);
+  if (index > 0) move(t.id, Math.min(index, tabs.list.length - 1));
+  if (!active) tabs.active = from;
+  return tabs.list.find((x) => x.id === t.id);
+}
+/** Goes on with a conversation with the AI from the list: about a page in the editor, or in a tab of its own. */
+export function openChat(x, wiki) {
+  if (x.page) open('page', { title: x.name }, x.name, wiki);
+  else open('chat', { chat: x.name, ...(x.about && { about: JSON.parse(x.about) }) }, x.title, wiki);
+}
+/** Next to the active tab, or at the end when that is the start screen. */
 function put(t) {
   const n = tabs.list.findIndex((x) => x.id === tabs.active);
-  if (n >= 0 && tabs.list[n].kind === 'start') tabs.list[n] = t;
-  else tabs.list.splice(n + 1, 0, t);
+  tabs.list.splice(n > 0 ? n + 1 : tabs.list.length, 0, t);
+  leaveHome();
+  t.from = tabs.active;
   tabs.active = t.id; say('');
 }
 /** Is this page or translation already open in another tab? Then go there and close this one. */
 export function alreadyOpen(id, own) {
-  const kind = tabs.list.find((t) => t.id === own)?.kind;
+  const { kind, from } = tabs.list.find((t) => t.id === own) ?? {};
   const er = tabs.list.find((t) => t.kind === kind && t.s.id === id && t.id !== own);
-  if (er) { choose(er.id); closetab(own); }
+  if (er) { if (from !== er.id) er.from = from; choose(er.id); closetab(own); }
   return !!er;
 }
+/** Closes a tab. You go back to the tab it was opened from, or to the one on its left if that is gone. */
 export function closetab(id) {
   const n = tabs.list.findIndex((t) => t.id === id);
-  if (n < 0) return;
+  if (n < 1) return;
   const was = id === tabs.active;
   const [dropped] = tabs.list.splice(n, 1);
-  if (dropped.kind !== 'start') { close.push({ kind: dropped.kind, name: dropped.name, wiki: dropped.wiki, s: $state.snapshot(dropped.s) }); if (close.length > 10) close.shift(); }
-  if (!tabs.list.length) tabs.list.push(make('start'));
-  if (was) choose(tabs.list[Math.min(n, tabs.list.length - 1)].id);
+  close.push({ kind: dropped.kind, name: dropped.name, wiki: dropped.wiki, s: $state.snapshot(dropped.s), session: `${id}`, at: Date.now() }); if (close.length > 10) close.shift();
+  // What was opened from this tab goes back to where this tab came from.
+  for (const t of tabs.list) if (t.from === id) t.from = dropped.from === t.id ? undefined : dropped.from;
+  if (was) choose((tabs.list.find((t) => t.id === dropped.from) ?? tabs.list[n - 1]).id);
 }
 export function closeOthers(id) { choose(id); for (const t of tabs.list.filter((t) => t.id !== id)) closetab(t.id); }
 /** Puts a tab at another place in the row. */
 export function move(id, to) {
   const n = tabs.list.findIndex((t) => t.id === id);
-  if (n < 0 || to < 0 || to >= tabs.list.length || to === n) return;
+  if (n < 1 || to < 1 || to >= tabs.list.length || to === n) return;
   const [t] = tabs.list.splice(n, 1);
   tabs.list.splice(to, 0, t);
 }
 export const canReopen = () => close.length > 0;
 /** Always a tab of its own: a duplicate can hold another list than the tab that stayed open. */
-export function reopen() { const t = close.pop(); if (t) put(make(t.kind, t.s, t.name, t.wiki)); }
+export function reopen(session) {
+  const n = typeof session === 'string' ? close.findIndex((t) => t.session === session) : close.length - 1, t = n < 0 ? undefined : close.splice(n, 1)[0];
+  if (t) put(make(t.kind, t.s, t.name, t.wiki));
+  return !!t;
+}
+/** The closed tabs that can come back, the last one first. */
+export const closedTabs = () => [...close].reverse();
 /** A second tab on the same place. A page or article stays one and the same draft. A task has one tab, so a second one shows the list of tasks. */
 export function duplicate(id) {
   const n = tabs.list.findIndex((t) => t.id === id);
-  if (n < 0) return;
+  if (n < 1) return;
   const { kind, s, name, wiki } = tabs.list[n];
   const task = kind === 'workbench' && s.task;
   const t = make(kind, task ? {} : $state.snapshot(s), task ? NAMES[kind] : name, wiki);
+  t.from = id;
   tabs.list.splice(n + 1, 0, t);
   choose(t.id);
+}
+/** The place of a tab as a favourite. The wiki is written in full, so that it stays the same with another default wiki. */
+function favouriteOf({ kind, name, s = {}, wiki }) {
+  // A page goes by its title: the draft it has now is gone once it is published.
+  const own = kind === 'page' ? { title: s.id ? name : s.title } : kind === 'chat' ? (name === NAMES.chat ? {} : { chat: s.chat, about: s.about }) : { id: s.id, task: s.task, path: s.path };
+  const host = HOME_ONLY.includes(kind) ? '' : hostOf(wiki);
+  const f = JSON.parse(JSON.stringify({ kind, host, name: name === NAMES[kind] ? undefined : name, s: own }));
+  return { ...f, key: [kind, host, f.s.title ?? (f.s.path ? `${f.s.id} ${f.s.path}` : f.s.id) ?? f.s.task ?? f.s.chat ?? ''].join(' ') };
+}
+const keep = () => invoke('favourites_save', { favourites: JSON.stringify(tabs.favourites) }).catch((e) => say(e, true));
+/** The start screen is always in view, so it has no use as a favourite. */
+export const canFavour = (t) => !!t && t.kind !== 'start';
+export const isFavourite = (t) => { const { key } = favouriteOf(t); return tabs.favourites.some((f) => f.key === key); };
+export function favour(t) { if (canFavour(t) && !isFavourite(t)) { tabs.favourites.push(favouriteOf(t)); keep(); } }
+export function unfavour(key) { tabs.favourites = tabs.favourites.filter((f) => f.key !== key); keep(); }
+export function toggleFavourite(id) { const t = tabs.list.find((x) => x.id === id); if (isFavourite(t)) unfavour(favouriteOf(t).key); else favour(t); }
+/** Goes to the tab if it is open, and otherwise opens it. */
+export function openFavourite(f) {
+  const there = tabs.list.find((t) => canFavour(t) && favouriteOf(t).key === f.key);
+  if (there) choose(there.id); else open(f.kind, $state.snapshot(f.s), f.name ?? NAMES[f.kind], f.host === hostOf('') ? '' : f.host);
 }
 let refreshing = 0;
 /** Loads the screen of a tab again. Only the visible tab is loaded, so this goes to that tab. */
@@ -92,12 +141,15 @@ export function shift(d) {
   const n = tabs.list.findIndex((t) => t.id === tabs.active);
   choose(tabs.list[(n + d + tabs.list.length) % tabs.list.length].id);
 }
-/** At startup: the start screen first, with the tabs of last time behind it. */
+/** At startup: the start screen and the tabs of last time, on the one that was open. */
 export async function loadTabs() {
   let old = [];
   try { old = JSON.parse((await invoke('tabs')) ?? '[]'); } catch { /* unreadable: start empty */ }
-  tabs.list = [make('start'), ...old.filter((t) => NAMES[t.kind] && t.kind !== 'start').map((t) => make(t.kind, t.s ?? {}, t.name, t.wiki))];
-  tabs.active = tabs.list[0].id; tabs.ready = true;
+  try { tabs.favourites = JSON.parse((await invoke('favourites')) ?? '[]').filter((f) => NAMES[f.kind]); } catch { /* unreadable: start empty */ }
+  old = old.filter((t) => NAMES[t.kind] && t.kind !== 'start');
+  const list = [make('start'), ...old.map((t) => make(t.kind, t.s ?? {}, t.name, t.wiki))];
+  tabs.list = list;
+  tabs.active = list[old.findIndex((t) => t.active) + 1].id; tabs.ready = true;
 }
 /** The list of recent changes is outdated tomorrow and is not kept. */
-export const snapshot = () => JSON.stringify(tabs.list.filter((t) => t.kind !== 'start').map(({ kind, name, s, wiki }) => ({ kind, wiki: wiki || undefined, name: name === NAMES[kind] ? undefined : name, s: kind === 'vandalism' ? {} : { ...s, start: undefined, updated: undefined } })));
+export const snapshot = () => JSON.stringify(tabs.list.filter((t) => t.kind !== 'start').map(({ id, kind, name, s, wiki }) => ({ kind, active: id === tabs.active || undefined, wiki: wiki || undefined, name: name === NAMES[kind] ? undefined : name, s: kind === 'vandalism' ? {} : { ...s, start: undefined, updated: undefined } })));

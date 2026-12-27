@@ -50,9 +50,9 @@ Vindt de bron meer dan je maximum, dan klopt zo'n vergelijking niet. De app zegt
 | Bron | Wat je krijgt |
 |---|---|
 | "Categorie" | pagina's in een categorie, met ondercategorieën als je wilt |
-| "Zoekopdracht" | wat de zoekfunctie van de wiki vindt. Alles wat daar werkt, werkt hier, zoals `insource:"momenteel"` |
+| "Zoekopdracht" | wat de zoekfunctie van de wiki vindt. Alles wat daar werkt, werkt hier, zoals `insource:"currently"` |
 | "Titels met" | titels met een bepaald woord |
-| "Titels die beginnen met" | bijvoorbeeld `Lijst van` |
+| "Titels die beginnen met" | bijvoorbeeld `List of` |
 | "Willekeurige artikelen" | een greep |
 | "Alle pagina's" | in alfabetische volgorde, vanaf een titel die je kiest |
 | "Pagina's zonder links naar andere talen" | |
@@ -68,7 +68,7 @@ Vindt de bron meer dan je maximum, dan klopt zo'n vergelijking niet. De app zegt
 | "Links naar een pagina, ook via doorverwijzingen" | hetzelfde, met de omweg erbij |
 | "Doorverwijzingen naar een pagina" | |
 | "Pagina's met een bestand" | waar een afbeelding gebruikt wordt |
-| "Externe link" | pagina's met een webadres, bijvoorbeeld `*.voorbeeld.be` |
+| "Externe link" | pagina's met een webadres, bijvoorbeeld `*.example.org` |
 
 ### "Wat op een pagina staat"
 
@@ -159,11 +159,11 @@ Kies "Zoekvraag op Wikidata" en schrijf voorwaarden, met `;` ertussen:
 
 | Voorwaarde | Betekenis |
 |---|---|
-| `P27=Q31` | de eigenschap P27 (nationaliteit) heeft de waarde Q31 (België) |
+| `P27=Q145` | de eigenschap P27 (nationaliteit) heeft de waarde Q145 (Verenigd Koninkrijk) |
 | `P31*=Q5` | de waarde, of een onderklasse ervan |
 | `P18=` | de eigenschap P18 (afbeelding) ontbreekt |
 
-`P31=Q5; P27=Q31; P18=` geeft dus Belgen zonder afbeelding. Minstens één voorwaarde heeft een waarde nodig. De zoekvraag geeft hoogstens 50.000 pagina's. Ken je SPARQL, dan mag je ook een eigen query schrijven.
+`P31=Q5; P27=Q145; P18=` geeft dus Britten zonder afbeelding. Minstens één voorwaarde heeft een waarde nodig. De zoekvraag geeft hoogstens 50.000 pagina's. Ken je SPARQL, dan mag je ook een eigen query schrijven.
 
 ## Quarry
 
@@ -185,6 +185,17 @@ De andere kolommen zie je bij het beoordelen. Je kunt ze ook gebruiken in je wij
 3. Klik op "Zoekopdracht maken" en dan op "Uitvoeren op Quarry". Quarry opent in een apart venster, met alles ingevuld.
 4. Meld je daar aan met je Wikimedia-account en klik zelf op "Submit Query". De app klikt nooit in jouw plaats en ziet je wachtwoord niet.
 5. Is de zoekopdracht klaar, dan staat het resultaat in de app.
+
+### Een zoekopdracht laten schrijven door de AI
+
+Gebruik je AI, dan kun je in je eigen woorden beschrijven wat je zoekt:
+
+1. Open "Zoekopdracht maken voor Quarry" en schrijf het bij "Beschrijf wat je zoekt", zoals "artikelen over Belgische politici zonder afbeelding, langste eerst".
+2. Klik op "Zoekopdracht laten schrijven door de AI". De AI zoekt de namen van categorieën en sjablonen op de wiki op en legt uit wat de zoekopdracht vindt. De app waarschuwt voor namen die niet bestaan en voor kolommen die niet meer in de database staan.
+3. Lees de uitleg en kijk de zoekopdracht na. Je kunt ze zelf aanpassen, of je beschrijving wijzigen en op "Deze zoekopdracht laten aanpassen door de AI" klikken.
+4. Klik op "Uitvoeren op Quarry" en ga verder zoals hierboven. Mislukt de zoekopdracht daar, dan geeft "Zoekopdracht laten herstellen door de AI" de fout door aan de AI.
+
+De AI kan fouten maken: bekijk de eerste pagina's van het resultaat voor je de lijst gebruikt. In de database staan geen tekst van pagina's en geen verklaringen van Wikidata; daar kan de AI hier dus niet op zoeken.
 
 Goed om te weten:
 

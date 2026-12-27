@@ -3,6 +3,8 @@ use crate::db::db_error;
 use crate::{
     assistant::Assistant,
     db::Settings,
+    follow::logged_in,
+    preferences::account,
     progress::report,
     state::AppState,
     wiki::{self, Storage, Wiki},
@@ -27,7 +29,15 @@ pub struct Edit {
     pub diff: i64,
     /// Chance of a revert according to Wikimedia, from 0 to 1.
     pub risk: Option<f64>,
+    /// Nobody marked it as patrolled yet. Only known if you may do that yourself.
+    pub unpatrolled: bool,
 }
+
+/// If a login may not read the watchlist: one through the browser, or a bot password.
+pub const NO_WATCHLIST: [&str; 2] = [
+    "WikiManitas has no permission to read your watchlist.",
+    "Your bot password may not read your watchlist. Give it the right to view your watchlist on Special:BotPasswords.",
+];
 
 #[derive(Debug, Serialize)]
 pub struct Contribution {
@@ -137,13 +147,28 @@ pub fn core_of(old: &str, updated: &str, max: usize) -> (String, String) {
 
 /// Recent changes to the pages on the watchlist.
 async fn watched(state: &AppState, settings: &Settings) -> Res<Vec<Edit>> {
-    let h = settings.as_main_account();
-    let mut r = state.logged_in(&h).await?.recent_edits(500, true).await;
-    if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
-        state.session.lock().await.clear();
-        r = state.logged_in(&h).await?.recent_edits(500, true).await;
+    logged_in(state, &settings.as_main_account(), |w| async move {
+        let patrol = w.may("patrol").await?;
+        w.recent_edits(500, true, patrol).await
+    })
+    .await
+}
+/// Recent changes of all articles, with who waits for a patroller if your account is one.
+async fn recent(state: &AppState, settings: &Settings, w: &Wiki) -> Res<Vec<Edit>> {
+    let main = settings.as_main_account();
+    if !main.user.trim().is_empty() {
+        let r = logged_in(state, &main, |w| async move {
+            match w.may("patrol").await? {
+                true => w.recent_edits(500, false, true).await.map(Some),
+                false => Ok(None),
+            }
+        });
+        // Without a working login you can still look.
+        if let Ok(Some(r)) = r.await {
+            return Ok(r);
+        }
     }
-    r
+    w.recent_edits(500, false, false).await
 }
 /// The revisions that somebody already looked at.
 fn seen(state: &AppState, host: &str) -> Res<std::collections::HashSet<i64>> {
@@ -183,6 +208,7 @@ pub async fn vandal_fetch(
     known: Vec<i64>,
     quiet: bool,
     watchlist: bool,
+    waiting: Option<bool>,
 ) -> Res<Fetched> {
     // Following live runs in the background and does not hold up other tasks.
     let _busy = if quiet { None } else { Some(state.start()?) };
@@ -197,7 +223,7 @@ pub async fn vandal_fetch(
     let mut rows = if watchlist {
         watched(&state, &settings).await?
     } else {
-        w.recent_edits(500, false).await?
+        recent(&state, &settings, &w).await?
     };
     let seen = seen(&state, &settings.host())?;
     let own = [
@@ -209,6 +235,7 @@ pub async fn vandal_fetch(
             && !known.contains(&r.rev)
             && !own.contains(&r.user)
             && (!without_account || r.without_account)
+            && (waiting != Some(true) || r.unpatrolled)
     });
     rows.truncate(count.clamp(1, 500));
     let language = language(&settings);
@@ -684,7 +711,31 @@ pub async fn vandal_undo(state: State<'_, AppState>, wiki: String, rev: i64) -> 
     }
 }
 
-/// Thanks the user for an edit, after a click, and remembers it as viewed.
+/// The edits that this account thanked somebody for on a wiki. You can do that once for each edit, and the wiki does not tell which those were.
+fn thanks(c: &rusqlite::Connection, account: &str, wiki: &str) -> Res<Vec<i64>> {
+    let mut q = c
+        .prepare("SELECT rev FROM thanked WHERE account=?1 AND wiki=?2")
+        .map_err(db_error)?;
+    let r = q
+        .query_map([account, wiki], |r| r.get(0))
+        .map_err(db_error)?;
+    r.collect::<Result<_, _>>().map_err(db_error)
+}
+fn keep_thanks(c: &rusqlite::Connection, account: &str, wiki: &str, rev: i64) -> Res<()> {
+    c.execute(
+        "INSERT OR IGNORE INTO thanked(account,wiki,rev) VALUES(?1,?2,?3)",
+        params![account, wiki, rev],
+    )
+    .map(|_| ())
+    .map_err(db_error)
+}
+#[tauri::command]
+pub fn thanked(state: State<AppState>, wiki: String) -> Res<Vec<i64>> {
+    let db = state.db();
+    let settings = db.settings()?.for_wiki(&wiki)?.as_main_account();
+    thanks(&db.0, &account(&settings), &settings.host())
+}
+/// Thanks the user for an edit, after a click, and remembers it as viewed. Only once for each edit.
 #[tauri::command]
 pub async fn vandal_thank(
     state: State<'_, AppState>,
@@ -698,22 +749,19 @@ pub async fn vandal_thank(
         return Ok("Test mode: nobody was thanked.".into());
     }
     let _slot = state.saving.lock().await;
+    let (own, host) = (account(&settings), settings.host());
+    let before = thanks(&state.db().0, &own, &host)?;
+    if before.contains(&rev) {
+        return Ok(format!("You already thanked {user} for this edit."));
+    }
     let mut r = state.logged_in(&settings).await?.thank(rev).await;
     if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
         state.session.lock().await.clear();
         r = state.logged_in(&settings).await?.thank(rev).await;
     }
     r?;
-    record(
-        &state,
-        &settings.host(),
-        &title,
-        rev,
-        &user,
-        "fine",
-        "",
-        None,
-    )?;
+    keep_thanks(&state.db().0, &own, &host, rev)?;
+    record(&state, &host, &title, rev, &user, "fine", "", None)?;
     Ok(format!("{user} has been thanked."))
 }
 
@@ -759,6 +807,15 @@ pub async fn vandal_message(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_thanks_for_each_edit() {
+        let db = crate::db::Db::open(std::path::Path::new(":memory:")).unwrap();
+        keep_thanks(&db.0, "A", "nl", 5).unwrap();
+        keep_thanks(&db.0, "A", "nl", 5).unwrap();
+        assert_eq!(thanks(&db.0, "A", "nl").unwrap(), [5]);
+        assert!(thanks(&db.0, "B", "nl").unwrap().is_empty());
+        assert!(thanks(&db.0, "A", "en").unwrap().is_empty());
+    }
     #[test]
     fn the_newest_subjects_of_a_talk_page() {
         let t = "Welkom\n== Hallo ==\ntekst\n=== Detail ===\n==[[Gent]] en \'\'meer\'\'==\n{{x|a==b}}\n== ==\n== Vandalisme ==\n";

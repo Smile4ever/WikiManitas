@@ -23,8 +23,8 @@ Veelvoorkomende taken van begin tot einde. Werk de eerste keer in proefmodus.
 ## 1. Een spelfout op alle pagina's verbeteren
 
 1. Kies "Botbewerkingen" en "Nieuwe taak".
-2. Bron: "Zoekopdracht", met `insource:"definitif"`. Klik op "Ophalen".
-3. Klik op "Bewerkingen kiezen" en voeg een regel toe: zoek `\bdefinitif\b`, vervang door `definitief`, met "Regex" aan.
+2. Bron: "Zoekopdracht", met `insource:"definately"`. Klik op "Ophalen".
+3. Klik op "Bewerkingen kiezen" en voeg een regel toe: zoek `\bdefinately\b`, vervang door `definitely`, met "Regex" aan.
 4. Vink onder "Pagina's overslaan" "Overslaan als zoeken en vervangen niets wijzigde" aan. Klik op "Opslaan".
 5. Ga naar "3. Beoordelen", klik op "Voorstellen berekenen" en keur elk voorstel goed of af.
 
@@ -42,7 +42,7 @@ Zit je al in de editor en vond je daar de fout? Klik in de zoekbalk op "Ook op a
 ## 3. Een categorie toevoegen met een sorteersleutel
 
 1. Maak de lijst, bijvoorbeeld door titels te plakken.
-2. Vul bij "Toevoegen, één per regel" in: `Belgisch schrijver|%%key%%`.
+2. Vul bij "Toevoegen, één per regel" in: `British writer|%%key%%`.
 3. Bij "Albert Einstein" wordt `%%key%%` "Einstein, Albert". Controleer namen met een tussenvoegsel.
 
 ## 4. Een parameter in een sjabloon hernoemen
@@ -57,13 +57,13 @@ Bestaat de nieuwe naam al in het sjabloon, dan laat de app die pagina met rust, 
 ## 5. Een afbeelding overal vervangen
 
 1. Bron: "Pagina's met een bestand", met de naam van het oude bestand.
-2. Schrijf onder "Sjablonen en bestanden" bij de bestanden: `Oud.jpg > Nieuw.jpg`.
+2. Schrijf onder "Sjablonen en bestanden" bij de bestanden: `Old.jpg > New.jpg`.
 3. Bekijk bij het beoordelen ook het "Voorbeeld". Klopt het bijschrift nog?
 
 ## 6. Artikelen in een categorie vinden zonder een bepaald sjabloon
 
 1. Bron: "Categorie", bijvoorbeeld `Bridges in London`. Klik op "Ophalen".
-2. Kies daarna de bron "Pagina's met een sjabloon", met `Infobox brug`.
+2. Kies daarna de bron "Pagina's met een sjabloon", met `Infobox bridge`.
 3. Zet "Wat met de resultaten?" op "Van de lijst halen", en "Hoogstens" hoog genoeg voor alle pagina's met dat sjabloon.
 4. Klik op "Ophalen". Wat overblijft, heeft het sjabloon niet.
 
@@ -93,7 +93,7 @@ Met "Lijst exporteren" zet je het resultaat als wikilinks in een bestand.
 ## 10. Een infobox aanvullen vanuit Wikidata
 
 1. Maak een lijst van artikelen met de infobox.
-2. Voeg een sjabloonactie toe: "Parameter invullen als die leeg is". Sjabloon `Infobox persoon`, parameter `geboren`, waarde `%%wikidata:P569%%`.
+2. Voeg een sjabloonactie toe: "Parameter invullen als die leeg is". Sjabloon `Infobox person`, parameter `birth_date`, waarde `%%wikidata:P569%%`.
 3. Kijk de parameternaam na in de documentatie van het sjabloon.
 4. Controleer elk voorstel, en liefst ook de bron op Wikidata. Weet Wikidata niets, dan vervalt de actie voor die pagina.
 

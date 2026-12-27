@@ -30,6 +30,7 @@
 | "All articles" or "My watchlist" | ordinary articles only, without edits by bots |
 | "Number" | 1 to 500, normally 100 |
 | "Only without account" | only edits by people who were not logged in |
+| "Only what is not patrolled yet" | see [Patrolling](#patrolling); only shown if you may do that |
 | "Follow live" | adds new changes to the list every minute |
 | "Get changes" | fetches the latest changes |
 
@@ -52,17 +53,25 @@ Below the title you see who made the change, and what the app knows about that u
 
 **"Revert"** removes all consecutive changes by that user. If there is more than one, the app tells you how many. It only works if nothing has changed in the meantime. You can edit the "Summary when reverting". The app proposes the standard text of the wiki, in its language. In test mode the button is called "Revert (test)" and nothing happens on the wiki.
 
-**"All right"** takes the change off the list. Nothing changes on the wiki.
+**"All right"** takes the change off the list. Nothing changes on the wiki, unless the button says "All right, patrolled".
 
 **"Edit"** opens the page in its own tab, with the AI judgement next to it if there is one. This is useful for a change that should stay but could be better.
 
-**"Thank"** sends the author a thank-you. It is public and cannot be undone, so the app asks you to confirm: "Yes, thank publicly". The change then counts as all right. You cannot thank bots.
+**"All right & edit"** does both: it takes the change off the list and opens the page.
+
+**"Thank"** sends the author a thank-you. It is public and cannot be undone, so the first time the app asks you to confirm: "Yes, thank publicly". After that, one click is enough. The change then counts as all right. You cannot thank bots.
 
 ### When there is nothing to go back to
 
 If this user is the only one who has edited the page, for example a new article, you cannot revert. You see the latest change and can mark it as all right, edit it or thank the user. If the page does not belong on Wikipedia, request its deletion there.
 
 The app looks back fifty edits at most. If all of them are by the same user, revert on Wikipedia itself.
+
+## Patrolling
+
+On some wikis, such as the Dutch Wikipedia, editors mark changes as patrolled, so that others do not have to check them again. If your account may do that, the list shows "Not patrolled yet" and the button says "All right, patrolled". One click then also marks the change as patrolled, with the other changes in a row by the same user. "Revert" and "All right & edit" do so too.
+
+Everybody can see that in the log of the wiki, and it cannot be undone: "Put back" only puts the change back in your list. In test mode nothing is marked.
 
 ## Sending a message
 

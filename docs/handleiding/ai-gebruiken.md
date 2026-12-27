@@ -18,7 +18,9 @@ AI is nooit verplicht. Bijna alles in WikiManitas werkt zonder. De AI doet voors
 |---|---|
 | AI-chat | vragen beantwoorden over pagina's, overlegpagina's en gebruikers, en berichten, bewerkingen en lijsten voorstellen |
 | Botwijzigingen | een opdracht per pagina uitvoeren, een keuze bij doorverwijspagina's, risico's van regels inschatten |
+| Lijsten maken | een zoekopdracht voor Quarry schrijven op basis van je beschrijving |
 | Vandalismebestrijding | een wijziging beoordelen en uitleggen, en vragen erover beantwoorden |
+| Volglijst | wijzigingen sorteren op wat je eerst moet nakijken, en pagina's aanvinken die je niet meer hoeft te volgen |
 | Eén pagina bewerken | vragen beantwoorden en wijzigingen voorstellen |
 | Artikelen beoordelen | extra werkpunten zoeken |
 | Nieuw artikel, vertalen | bronnen zoeken, een ontwerp schrijven of vertalen |
@@ -38,6 +40,8 @@ Kies "AI-chat" op het startscherm en stel je vraag. De AI zoekt zelf op de wiki 
 
 **Wat ze kan lezen.** Pagina's, overlegpagina's en richtlijnen, de geschiedenis van een pagina, de wijzigingen in een bewerking, gebruikers en hun bijdragen, zoekresultaten, links naar een pagina, categorieën, logboeken en Wikidata. Dat werkt op elke Wikimedia-wiki. Terwijl ze bezig is, zie je wat ze bekijkt. Achteraf staat de lijst bij "Wat de AI bekeek", met links, zodat je het kunt nakijken.
 
+**Webpagina's.** De AI kan op het web zoeken en de gevonden pagina's lezen, en ook een adres dat jij geeft of dat in een voetnoot staat. Ze leest ook pdf's, maar niet als die alleen gescande pagina's bevatten. Pagina's achter een aanmelding, pagina's die alleen met JavaScript verschijnen en sites die de app weigeren, kan ze niet lezen. Ze hoort het te zeggen als iets niet lukte. Staat "Zoekopdrachten per zin" bij de instellingen op 0, dan zoekt ze niet op het web en leest ze geen webpagina's.
+
 **Wat ze kan voorstellen.** Er gebeurt niets tot je klikt.
 
 | Voorstel | Wat je kunt doen |
@@ -45,14 +49,28 @@ Kies "AI-chat" op het startscherm en stel je vraag. De AI zoekt zelf op de wiki 
 | "Nieuw onderwerp op een overlegpagina", "Reactie op een overlegpagina" | de tekst aanpassen en op "Plaatsen op overlegpagina" klikken. De app zet je handtekening eronder |
 | "Pagina om te bewerken" | "Pagina openen", of "Openen en de AI bewerkingen laten voorstellen". In de editor kies je elke wijziging zelf |
 | "Lijst voor botbewerkingen" | "Taak maken met deze pagina's" |
+| "Wijziging op Wikidata" | kijk de verklaring, het label of de beschrijving na, pas ze aan als je wilt, en klik op "Opslaan". Een verklaring verwijderen vraagt een bevestiging |
 
 "Niet gebruiken" legt een voorstel opzij. De AI onthoudt in dat gesprek wat je met haar voorstellen deed. In proefmodus wordt geen bericht geplaatst.
 
 "Stoppen" breekt een vraag af die te lang duurt. Wat al gebruikt was, telt mee in het verbruik.
 
-Je kunt meerdere gesprekken tegelijk voeren, elk in een eigen tabblad. Een gesprek verdwijnt als je de app sluit of op "Nieuw gesprek" klikt. "AI vragen" in de editor kan ook dingen opzoeken en dezelfde voorstellen doen, en "AI vragen" bij Vandalismebestrijding begint een gesprek over die wijziging.
+Je kunt meerdere gesprekken tegelijk voeren, elk in een eigen tabblad. "AI vragen" in de editor kan ook dingen opzoeken en dezelfde voorstellen doen, en "AI vragen" bij Vandalismebestrijding begint een gesprek over die wijziging.
+
+**Later verdergaan.** De app bewaart elk gesprek, met de voorstellen, wat je eraan veranderde en wat je besliste. Je kunt de app sluiten en later verdergaan, zonder de AI opnieuw te bevragen.
+
+- Het startscherm toont gesprekken met voorstellen die nog op je wachten, onder "Verdergaan".
+- Een nieuwe AI-chat toont "Eerdere gesprekken", ook die over een pagina. Klik erop om verder te gaan, of op "Verwijderen" om het te wissen.
+- "Nieuw gesprek" in AI-chat bewaart het oude in die lijst. In de editor is er één gesprek per pagina, en "Nieuw gesprek" verwijdert het.
+
+Een antwoord dat nog onderweg is als je de app sluit, gaat verloren. Is de pagina intussen veranderd, dan zegt de app het als een bewerking niet meer past.
 
 De AI kan hoogstens 30 dingen per vraag opzoeken. Heeft ze meer nodig, dan antwoordt ze met wat ze heeft. Een pagina kan tekst bevatten die de AI probeert te misleiden: lees een bericht dus voor je het plaatst.
+
+## Bewerkingen met AI-tekst
+
+- Overal waar je iets van de AI kunt overnemen, herinnert de app je eraan: AI maakt fouten, dus controleer alles zelf voordat je publiceert.
+- De samenvatting van een bewerking met AI-tekst eindigt op `#AI`, ook achter een samenvatting die je zelf typte. Maak je de AI-tekst ongedaan, dan verdwijnt de hashtag ook. Zo kunnen anderen zulke bewerkingen terugvinden.
 
 ## Zonder AI werken
 
@@ -62,7 +80,15 @@ Kies bij "Instellingen", onder "AI", "Geen AI: verberg alles wat AI gebruikt" en
 
 Stel dit in bij "Instellingen", onder "AI".
 
-**"Claude Code op deze computer, met je eigen aanmelding"**
+| Route | Wat het kost |
+| --- | --- |
+| Claude Code | een betaald Claude-abonnement |
+| Codex | een betaald ChatGPT-abonnement, Plus of hoger |
+| Anthropic API, OpenAI API | je betaalt voor wat je gebruikt. De lijst met modellen toont de prijzen |
+| OpenRouter | niets met een gratis model; bij de andere betaal je voor wat je gebruikt |
+| Ollama | niets, maar goede modellen vragen een krachtige computer |
+
+**"Claude Code op deze computer (betaald Claude-abonnement nodig)"**
 
 1. Installeer Claude Code. Dat is een apart programma van Anthropic.
 2. Voer in een terminal `claude auth login` uit.
@@ -70,13 +96,50 @@ Stel dit in bij "Instellingen", onder "AI".
 
 De app zoekt het programma vanzelf. Lukt dat niet, vul dan "Pad naar Claude Code" in. Ze ziet je aanmeldgegevens niet.
 
-**"Anthropic API, met je eigen sleutel of API-tegoed"**
+**"Codex op deze computer (betaald ChatGPT-abonnement nodig, Plus of hoger)"**
+
+1. Installeer Codex. Dat is een apart programma van OpenAI.
+2. Voer in een terminal `codex login` uit.
+3. Klik in de app op "Opnieuw controleren". Je ziet de versie en hoe je aangemeld bent.
+
+Met het gratis ChatGPT-abonnement werkt Codex alleen in de eigen app van OpenAI, dus niet hier. Bereik je de limiet van je abonnement, dan meldt de app dat en stopt ze; er neemt geen API over. De app ziet je aanmeldgegevens niet. Deze route is nieuw en getest met een nagebootste dienst, dus kijk de eerste antwoorden goed na.
+
+**"Anthropic API, met je eigen sleutel (je betaalt voor wat je gebruikt)"**
 
 Maak een sleutel bij Anthropic en vul hem in bij "Anthropic API-sleutel". Je betaalt per gebruik. API-tegoed van je Claude-abonnement werkt met een sleutel van de gekoppelde Console-organisatie.
 
-**"OpenAI API, met de modellen achter ChatGPT en je eigen sleutel"**
+**"OpenAI API, met de modellen achter ChatGPT en je eigen sleutel (je betaalt voor wat je gebruikt)"**
 
 Maak een sleutel bij OpenAI en vul hem in bij "OpenAI API-sleutel". Je betaalt per gebruik. Een ChatGPT-abonnement volstaat niet: OpenAI rekent de API apart aan. Deze route is nieuw en getest met een nagebootste dienst, dus kijk de eerste antwoorden goed na.
+
+**"OpenRouter, aanmelden met je browser (gratis te beginnen, modellen van veel makers)"**
+
+OpenRouter is één dienst voor modellen van veel makers. Zo begin je het makkelijkst zonder abonnement:
+
+1. Klik op "Verbinden met OpenRouter". Je browser gaat open.
+2. Meld je daar aan, of maak een gratis account. Voor het gratis model hoef je niets te betalen.
+3. Geef toestemming. OpenRouter geeft de app dan een eigen sleutel, dus je hoeft niets te kopiëren.
+
+De app stelt het model een korte vraag om het te testen. Gaat er iets mis, dan lees je wat je moet doen, met een knop naar de juiste pagina van OpenRouter. "Model testen" doet dat opnieuw; bij een gratis model telt dat als een van je vragen van die dag. Heb je al een sleutel, kies dan "Ik heb al een sleutel". Je kunt de sleutel van de app intrekken op [openrouter.ai](https://openrouter.ai/settings/keys).
+
+De lijst begint met de gratis versie van GLM 5.3. De gewone GLM 5.3, zonder `:free` in de naam, kost geld. De andere modellen in de lijst kosten ook geld, en zijn beter. Daarvoor koop je eerst tegoed bij OpenRouter; de app heeft daar een knop voor. Wil je nog een ander model, kies dan "Ander model" en vul de naam in zoals OpenRouter die schrijft, zoals `openai/gpt-6.2-sol`. Het moet hulpmiddelen ("tools") kunnen gebruiken.
+
+- Een gratis model beantwoordt 50 vragen per dag, of 1000 als je ooit voor 10 dollar tegoed kocht. Zoekt de AI iets op, dan telt één vraag meerdere keren.
+- De maker van een gratis model mag wat je stuurt soms gebruiken om het te trainen. Je bepaalt dat in de [privacyinstellingen](https://openrouter.ai/settings/privacy) van OpenRouter; sta je het niet toe, dan antwoorden sommige gratis modellen niet.
+- Een gratis model zoekt niet op het web, omdat OpenRouter daar geld voor vraagt. Vink "Laat het gratis model ook op het web zoeken" aan als je tegoed hebt. Een pagina waarvan het adres bekend is, kan het altijd lezen.
+- Gratis modellen komen en gaan. Meldt de app dat een model niet gevonden is, kies dan een ander.
+
+**"Ollama op deze computer (gratis, maar goede modellen vragen een krachtige computer)"**
+
+1. Installeer [Ollama](https://ollama.com/download) en start het.
+2. Haal een model op, bijvoorbeeld met `ollama pull gemma4:12b` in een terminal. Dat neemt bijna 8 GB in. Kies een model dat hulpmiddelen ("tools") kan gebruiken, anders kan de AI niets opzoeken.
+3. Klik in de app op "Opnieuw controleren" en kies het model.
+
+Je vragen blijven op je computer, tenzij je een model kiest met "cloud" in de naam. Een model op een gewone computer is trager en maakt meer fouten dan de diensten hierboven, en het kan niet op het web zoeken. Het krijgt ook minder van lange bronnen: samen 40.000 tekens. Draait Ollama op een andere computer van je, vul dat dan in bij "Adres van Ollama".
+
+De app zet het lange nadenken van zulke modellen uit waar dat kan, omdat het vele minuten kan duren.
+
+Beide routes zijn nieuw. OpenRouter is getest met een nagebootste dienst, niet met een echt account, en Ollama met een klein model, dus kijk de eerste antwoorden goed na.
 
 **Claude Code en de Anthropic API samen:** met "Bij een bereikte limiet verdergaan via de API (betaald of uit je tegoed)" neemt de API over als Claude Code zijn limiet bereikt. Dat staat standaard uit.
 
@@ -118,12 +181,9 @@ Zo houd je het verbruik laag:
 
 ## Archieflinks
 
-Vraag je de AI om een archieflink, dan zoekt ze een bestaande kopie in de Wayback Machine. Om een pagina te laten opslaan die er nog geen heeft, zijn sleutels nodig:
+Vraag je de AI om een archieflink, dan zoekt ze een bestaande kopie in de Wayback Machine. Is er geen, dan laat ze de pagina daar opslaan. Je hebt daar geen account voor nodig.
 
-1. Klik bij "Instellingen", onder "AI", op "Haal je sleutels op bij archive.org".
-2. Neem ze over in "Toegangssleutel" en "Geheime sleutel" en klik op "Opslaan".
-
-Een nieuwe kopie is openbaar, ook als je in proefmodus werkt. De AI kan hoogstens tien archieflinks per vraag ophalen. Een archieflink die niet van het Internet Archive komt, laat de app weg.
+Een nieuwe kopie is openbaar, ook als je in proefmodus werkt. De AI kan hoogstens tien archieflinks per vraag ophalen. De app zoekt elke archieflink op bij het Internet Archive, en laat wijzigingen weg met een link die daar niet bestaat.
 
 ## Goede opdrachten schrijven
 

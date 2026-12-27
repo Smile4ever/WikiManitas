@@ -162,6 +162,10 @@ pub(crate) async fn make_proposal(
     it.source_error = None;
     it.summary = signals::summary(language, o.kind == "date").into();
     let usable = !it.updated.is_empty() && it.updated != it.sentence;
+    // Without a new sentence of the AI, you write it yourself.
+    if usable {
+        it.summary = rules::summary::with_ai(&it.summary);
+    }
     it.status = match o.verdict.as_str() {
         "timeless" => "timeless",
         "outdated" if usable => "proposal",
@@ -171,9 +175,10 @@ pub(crate) async fn make_proposal(
     if it.status != "timeless" && usable && o.kind == "refresh" {
         let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
         match source::verify(&it.source_url, &it.source_quote, local).await {
-            Ok(()) => it
-                .updated
-                .push_str(&proposal::footnote(&o, today, &settings.host())),
+            Ok(language) => {
+                it.updated
+                    .push_str(&proposal::footnote(&o, today, &settings.host(), &language))
+            }
             Err(e) => {
                 it.source_error = Some(e);
                 it.status = "doubt".into();
@@ -514,7 +519,7 @@ pub(crate) fn open_link(app: AppHandle, state: State<AppState>, id: i64, what: S
     let base = i.api_url.replace("api.php", "index.php");
     let u = match (what.as_str(), it.revision) {
         ("source", _) => it.source_url,
-        ("edit", Some(r)) => format!("{base}?diff={r}"),
+        ("edit", Some(r)) => crate::browser::diff_address(&base, &it.title, r, None)?.into(),
         ("history", _) => format!("{base}?curid={}&action=history", it.page_id),
         _ => format!("{base}?curid={}", it.page_id),
     };

@@ -1,5 +1,6 @@
 //! The route through the API of OpenAI, with the models behind ChatGPT. Never publishes anything.
 //! It does the same as `ai.rs`, in the words of OpenAI: see "Responses" in their documentation.
+//! OpenRouter speaks the same language, for the models of many makers.
 use crate::{ai, aitools::Toolbox};
 use serde_json::{json, Value};
 
@@ -11,6 +12,18 @@ pub struct OpenAi {
     pub key: String,
     pub model: String,
     pub searches: u32,
+    pub service: Service,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Service {
+    OpenAi,
+    OpenRouter,
+}
+
+/// Whether a model of OpenRouter costs nothing. Searching the web does cost something, also with such a model.
+pub fn is_free(model: &str) -> bool {
+    model.ends_with(":free") || model == "openrouter/free"
 }
 
 fn usage(answer: &Value) -> ai::Usage {
@@ -21,6 +34,16 @@ fn usage(answer: &Value) -> ai::Usage {
         output: tokens("output_tokens"),
         find: searches.count() as u64,
         cost: 0.0,
+    }
+}
+/// OpenRouter counts the searches itself, and says what the answer cost.
+fn usage_of_router(answer: &Value) -> ai::Usage {
+    let u = &answer["usage"];
+    let searches = &u["server_tool_use_details"]["web_search_requests"];
+    ai::Usage {
+        find: searches.as_u64().unwrap_or(0),
+        cost: u["cost"].as_f64().unwrap_or(0.0),
+        ..usage(answer)
     }
 }
 fn items<'a>(answer: &'a Value, kind: &'a str) -> impl Iterator<Item = &'a Value> {
@@ -44,11 +67,23 @@ impl OpenAi {
             tools.push(function(name, description, schema));
         }
         // OpenAI does not keep the question. The reasoning then has to travel along, encrypted.
-        let mut body = json!({ "model": self.model, "instructions": format!("{system}\n\n{}", ai::SLOT), "input": input,
+        let alone = if self.searches == 0 {
+            ai::NO_SEARCH
+        } else {
+            ""
+        };
+        let mut body = json!({ "model": self.model, "instructions": format!("{system}\n\n{alone}\n\n{}", ai::SLOT), "input": input,
             "max_output_tokens": 30000, "store": false, "include": ["reasoning.encrypted_content"] });
         if self.searches > 0 {
-            tools.push(json!({ "type": "web_search" }));
+            tools.push(match self.service {
+                Service::OpenAi => json!({ "type": "web_search" }),
+                Service::OpenRouter => json!({ "type": "openrouter:web_search", "parameters": { "max_uses": self.searches } }),
+            });
             body["max_tool_calls"] = json!(self.searches);
+        }
+        if self.service == Service::OpenRouter {
+            // Many models there think as long as they can unless you say something else.
+            body["reasoning"] = json!({ "effort": "high" });
         }
         body["tools"] = json!(tools);
         body
@@ -64,20 +99,39 @@ impl OpenAi {
         own: Option<&Toolbox>,
     ) -> Result<Value, String> {
         if self.key.is_empty() {
-            return Err("First enter your OpenAI API key in Settings.".into());
+            return Err(match self.service {
+                Service::OpenAi => "First enter your OpenAI API key in Settings.",
+                Service::OpenRouter => "First connect to OpenRouter in Settings.",
+            }
+            .into());
         }
-        let http = ai::client()?;
+        // The free models can be slow.
+        let http = ai::client(match self.service {
+            Service::OpenAi => 240,
+            Service::OpenRouter => 600,
+        })?;
         let mut input = vec![json!({"role": "user", "content": text})];
         for _ in 0..ai::rounds(own) {
             let body = self.body(system, schema, &input, own);
-            let answer = ai::send(|| {
+            let request = || {
                 http.post(format!("{}/v1/responses", self.base.trim_end_matches('/')))
                     .bearer_auth(&self.key)
                     .json(&body)
-            })
-            .await?;
-            let mut used = usage(&answer);
-            used.price(self.price_in, self.price_out);
+            };
+            let answer = match self.service {
+                Service::OpenAi => ai::send(request).await?,
+                Service::OpenRouter => {
+                    ai::send_explained(request, crate::openrouter::explain).await?
+                }
+            };
+            let used = match self.service {
+                Service::OpenAi => {
+                    let mut used = usage(&answer);
+                    used.price(self.price_in, self.price_out);
+                    used
+                }
+                Service::OpenRouter => usage_of_router(&answer),
+            };
             tally.added(&used);
             match answer["status"].as_str() {
                 Some("incomplete") => {
@@ -175,6 +229,7 @@ mod tests {
             key: "k".into(),
             model: "m".into(),
             searches: 3,
+            service: Service::OpenAi,
         };
         let (found, mut tally) = (Toolbox::archives(), ai::Usage::default());
         let schema = json!({"type": "object"});
@@ -199,6 +254,33 @@ mod tests {
         assert!(found.given().is_empty());
     }
     #[tokio::test]
+    async fn openrouter_says_what_it_cost() {
+        let answer = json!({ "status": "completed", "output": [{ "type": "function_call", "call_id": "c", "name": "deliver_answer", "arguments": "{\"comment\":\"done\"}" }],
+            "usage": { "input_tokens": 1000, "output_tokens": 100, "cost": 0.5, "server_tool_use_details": { "web_search_requests": 2 } } });
+        for searches in [0, 3] {
+            let (base, server) = ai::fake_service(vec![answer.clone()]).await;
+            let ai = OpenAi {
+                price_in: 9.0,
+                price_out: 9.0,
+                base,
+                key: "k".into(),
+                model: "z-ai/glm-5.3:free".into(),
+                searches,
+                service: Service::OpenRouter,
+            };
+            let mut tally = ai::Usage::default();
+            let found = ai.question("s", "t", &json!({}), &mut tally, None).await;
+            assert_eq!(found.unwrap()["comment"], "done");
+            assert_eq!((tally.input, tally.find, tally.cost), (1000, 2, 0.5));
+            let body = &server.await.unwrap()[0];
+            let last = body["tools"].as_array().unwrap().last().unwrap();
+            assert_eq!(last["type"] == "openrouter:web_search", searches > 0);
+            let said = body["instructions"].as_str().unwrap();
+            assert_eq!(said.contains(ai::NO_SEARCH), searches == 0);
+        }
+        assert!(is_free("z-ai/glm-5.3:free") && !is_free("z-ai/glm-5.3"));
+    }
+    #[tokio::test]
     async fn says_why_there_is_no_answer() {
         for (answer, expected) in [
             (
@@ -218,6 +300,7 @@ mod tests {
                 key: "k".into(),
                 model: "m".into(),
                 searches: 0,
+                service: Service::OpenAi,
             };
             let answer = ai
                 .question("s", "t", &json!({}), &mut Default::default(), None)

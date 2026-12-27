@@ -1,6 +1,6 @@
 <script module>
   import { PHONE } from './phone.js';
-  export const SECTIONS = [['general', 'General'], ['accounts', 'Accounts'], ['publish', 'Publish'], ['sentences', 'Outdated sentences'], ['ai', 'AI'], ['storage', 'Storage'], ...(PHONE ? [] : [['extensions', 'Extensions']]), ['advanced', 'Advanced'], ['about', 'About WikiManitas']];
+  export const SECTIONS = [['general', 'General'], ['accounts', 'Accounts'], ['publish', 'Publish'], ['sentences', 'Outdated sentences'], ['ai', 'AI'], ['storage', 'Storage'], ...(PHONE ? [] : [['extensions', 'Extensions'], ['catalog', 'Catalog']]), ['advanced', 'Advanced'], ['about', 'About WikiManitas']];
   // The open section; also set by a link that opens Settings at the right place.
   export const view = $state({ section: 'general' });
   // Changes that were not saved yet when you left this screen. In memory only, because keys can be among them.
@@ -18,7 +18,7 @@
   import Report from './Report.svelte';
   import ExtensionSettings from './ExtensionSettings.svelte';
   import Fold from './Fold.svelte';
-  import { keyOf } from './models.js';
+  import { keyOf, priced } from './models.js';
   import UpdateNotice from './UpdateNotice.svelte';
   import AiChoice from './AiChoice.svelte';
   import { languageOf } from './wiki.js';
@@ -26,7 +26,7 @@
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
   const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs'];
-  const start = () => ({ i: $state.snapshot(inst), cats: inst.categories.join('\n'), words: inst.words.join('\n'), key: '', archive: { access: '', secret: '' } });
+  const start = () => ({ i: $state.snapshot(inst), cats: inst.categories.join('\n'), words: inst.words.join('\n'), key: '' });
   // Only what you changed yourself is put back: the rest may have been changed elsewhere.
   const begin = untrack(() => { const b = start(); return kept ? { ...b, ...kept, i: { ...b.i, ...kept.i } } : b; });
   let i = $state(begin.i);
@@ -34,7 +34,6 @@
   let cats = $state(begin.cats);
   let words = $state(begin.words);
   let key = $state(begin.key);
-  let archive = $state(begin.archive);
   const changed = $derived.by(() => {
     const b = start(), out = {};
     const own = Object.fromEntries(Object.entries($state.snapshot(i)).filter(([k, v]) => !AT_ONCE.includes(k) && JSON.stringify(v) !== JSON.stringify(b.i[k])));
@@ -42,11 +41,10 @@
     if (cats !== b.cats) out.cats = cats;
     if (words !== b.words) out.words = words;
     if (key) out.key = key;
-    if (archive.access || archive.secret) out.archive = $state.snapshot(archive);
     return Object.keys(out).length ? out : null;
   });
   let round = $state(0);
-  function reset() { ({ i, cats, words, key, archive } = start()); round++; }
+  function reset() { ({ i, cats, words, key } = start()); round++; }
   onDestroy(() => (kept = changed));
   let status = $state({});
   let busy = $state(false);
@@ -99,7 +97,6 @@
   }
   const change = (updated) => call(async () => { await invoke('save_settings', { updated }); await stored(); return 'Settings saved.'; });
   const wipe = () => call(async () => { await invoke('secret_set', { name: keyOf(i.ai_route), value: '' }); await refresh(); return 'Deleted.'; });
-  const wipeArchive = () => call(async () => { for (const name of ['archive_access', 'archive_secret']) await invoke('secret_set', { name, value: '' }); await refresh(); return 'Deleted.'; });
   let version = $state('');
   invoke('app_version').then((v) => (version = v));
 </script>
@@ -128,7 +125,6 @@
       <div data-section="accounts" hidden={view.section !== 'accounts'}>
         <fieldset>
           <legend>Accounts</legend>
-          <p class="muted">By hand: fighting vandalism, single pages and messages, always without the bot flag. Bot edits: tasks on many pages and outdated sentences.</p>
           <Accounts />
         </fieldset>
       </div>
@@ -169,7 +165,7 @@
       <div data-section="ai" hidden={view.section !== 'ai'}>
         <fieldset>
           <legend>AI</legend>
-          {#key round}<AiChoice bind:i bind:key {status} {wipe} />{/key}
+          {#key round}<AiChoice bind:i bind:key {status} {wipe} {refresh} />{/key}
           {#if i.ai_route !== 'none'}<div class="two">
             <label>Sentences per round<input type="number" min="1" max="100" bind:value={i.per_round} required /></label>
             <label>Searches per sentence<input type="number" min="0" max="10" bind:value={i.searches} required /></label>
@@ -177,13 +173,6 @@
           <label class="checkrow"><input type="checkbox" bind:checked={i.ai_learn} /> For outdated sentences, learn from what I rejected or edited</label>{/if}
         </fieldset>
         {#if i.ai_route !== 'none'}
-        <fieldset>
-          <legend>Internet Archive</legend>
-          <p class="muted">When you ask the AI for an archive link, it looks for an existing copy in the Wayback Machine. With your archive.org keys it can also save a page that has none. Such a new copy is public.</p>
-          <label>Access key<input type="password" autocomplete="off" bind:value={archive.access} placeholder={status.archive_access ? 'Saved; fill in to replace' : 'Not filled in yet'} /></label>
-          <label>Secret key<input type="password" autocomplete="off" bind:value={archive.secret} placeholder={status.archive_secret ? 'Saved; fill in to replace' : 'Not filled in yet'} /></label>
-          <p><button type="button" class="link" onclick={() => call(async () => { await invoke('open_web', { url: 'https://archive.org/account/s3.php' }); return ''; })}>Get your keys on archive.org</button>{#if status.archive_access || status.archive_secret} <button type="button" class="link" onclick={wipeArchive}>Delete saved keys</button>{/if}</p>
-        </fieldset>
         <fieldset>
           <legend>AI usage</legend>
           {#if usage.length}
@@ -195,11 +184,11 @@
             <label>At most dollars per round<input type="number" min="0" step="any" bind:value={i.max_cost} required /></label>
           </div>
           <p class="muted">Zero means no limit. The app checks after each page or sentence, so the last one may go slightly over.</p>
-          <div class="two">
+          {#if priced(i.ai_route)}<div class="two">
             <label>API price per million input tokens ($)<input type="number" min="0" step="any" bind:value={i.price_in} required /></label>
             <label>API price per million output tokens ($)<input type="number" min="0" step="any" bind:value={i.price_out} required /></label>
           </div>
-          <p class="muted">Copy the price of your model from the pricing page of Anthropic or OpenAI. Claude Code reports an amount itself; with a subscription that is a converted value, not an invoice.</p>
+          <p class="muted">Copy the price of your model from the pricing page of Anthropic or OpenAI. Claude Code reports an amount itself; with a subscription that is a converted value, not an invoice.</p>{/if}
         </fieldset>
         {/if}
       </div>
@@ -224,7 +213,13 @@
       {#if !PHONE}<div data-section="extensions" hidden={view.section !== 'extensions'}>
         <fieldset>
           <legend>Extensions</legend>
-          <ExtensionSettings {call} {busy} />
+          <ExtensionSettings {call} {busy} catalog={() => show('catalog')} />
+        </fieldset>
+      </div>{/if}
+      {#if !PHONE}<div data-section="catalog" hidden={view.section !== 'catalog'}>
+        <fieldset>
+          <legend>Catalog</legend>
+          <ExtensionSettings part="catalog" {call} {busy} open={view.section === 'catalog'} />
         </fieldset>
       </div>{/if}
       <div data-section="advanced" hidden={view.section !== 'advanced'}>
@@ -244,8 +239,10 @@
                   <li>Edit existing pages</li>
                   <li>Edit protected pages</li>
                   <li>Create, edit, and move pages</li>
+                  <li>Patrol changes to pages</li>
                   <li>Rollback changes to pages</li>
                   <li>View and edit your watchlist</li>
+                  <li>Read my notifications</li>
                 </ul>
               </li>
               <li>Send the form and copy the client application key to the field above. You do not need the secret.</li>
@@ -274,7 +271,8 @@
         </fieldset>
       </div>
     </div>
-    <footer><button class="main" disabled={busy || !changed}>Save</button>{#if changed}<span role="status">Not saved yet.</span><button type="button" class="link" disabled={busy} onclick={reset}>Discard</button>{/if}</footer>
+    <!-- Accounts change at once: there is nothing to save, unless you changed something in another section. -->
+    {#if changed || view.section !== 'accounts'}<footer><button class="main" disabled={busy || !changed}>Save</button>{#if changed}<span role="status">Not saved yet.</span><button type="button" class="link" disabled={busy} onclick={reset}>Discard</button>{/if}</footer>{/if}
   </form>
 </div>
 

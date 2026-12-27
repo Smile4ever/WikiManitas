@@ -20,6 +20,16 @@ fn a_password_does_not_follow_a_redirect() {
     );
 }
 #[test]
+fn categories_below_the_page() {
+    let page = json!({"text": "<div lang=\"nl\">t</div>", "categorieshtml": "<div id=\"catlinks\"></div>"});
+    assert_eq!(
+        with_categories(&page).unwrap(),
+        "<div lang=\"nl\">t</div><div id=\"catlinks\"></div>"
+    );
+    assert_eq!(with_categories(&json!({"text": "t"})).unwrap(), "t");
+    assert!(with_categories(&json!({"error": {}})).is_none());
+}
+#[test]
 fn layout_of_the_wiki() {
     let a = style_address(
         "https://ar.wikipedia.org/w/api.php",

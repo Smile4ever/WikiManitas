@@ -12,6 +12,19 @@ const OPENAI = [
   { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', price: [1, 5] },
   { id: 'gpt-6-luna', name: 'GPT-6 Luna', price: [0.1, 0.5] },
 ];
-export const modelsOf = (route) => (route === 'openai' ? OPENAI : ANTHROPIC);
-/** The name in the keychain of the key that a route needs. */
-export const keyOf = (route) => (route === 'openai' ? 'openai' : 'anthropic');
+// Of the many at OpenRouter: those that can use tools and did best in tests, first the one that costs nothing.
+// Without ":free" GLM 5.3 is a paid model.
+const OPENROUTER = [
+  { id: 'z-ai/glm-5.3:free', name: 'GLM 5.3', price: [0, 0] },
+  { id: 'moonshotai/kimi-k3.2-flash', name: 'Kimi K3.2 Flash', price: [0.3, 1.2] },
+  { id: 'deepseek/deepseek-v4.1-flash-1214', name: 'DeepSeek V4.1 Flash', price: [0.02, 0.1] },
+  { id: 'anthropic/claude-sonnet-5.6', name: 'Claude Sonnet 5.6', price: [2, 10] },
+  { id: 'anthropic/claude-opus-5.6', name: 'Claude Opus 5.6', price: [4, 20] },
+];
+/** Codex uses the same models as the API of OpenAI. Those of Ollama are the ones on that computer. */
+const LISTS = { openai: OPENAI, codex: OPENAI, openrouter: OPENROUTER, ollama: [] };
+export const modelsOf = (route) => LISTS[route] ?? ANTHROPIC;
+/** Whose models and key a route uses; also the name of that key in the keychain. Ollama has none. */
+export const keyOf = (route) => (route === 'codex' ? 'openai' : ['openai', 'openrouter', 'ollama'].includes(route) ? route : 'anthropic');
+/** Whether the user has to say what a model costs. OpenRouter tells it with each answer, and Ollama is free. */
+export const priced = (route) => !['openrouter', 'ollama', 'none'].includes(route);

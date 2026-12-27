@@ -11,16 +11,23 @@
 
 Plak titels, één per regel. Weet je niet welke, kies dan bij "Hoe wil je kiezen?" een manier:
 
-- "Al gemarkeerd met een dode link" (op de veertien Wikipedia's waarvan de app de sjablonen kent)
+- "Gemarkeerd met het sjabloon …": pagina's met het sjabloon dat deze wiki gebruikt voor dode links, zoals Dode link. Met "Onderwerp (optioneel)" krijg je alleen pagina's over dat onderwerp.
+- "In de categorie …": hetzelfde voor de categorie van deze wiki, zoals Wikipedia:Onbereikbare externe link. Het aantal pagina's staat erbij.
+- "Websites met veel dode links, uit het wikiproject": kies een website, met wat het project erover zegt. Alleen op de Nederlandstalige Wikipedia, waar het Wikiproject Linkonderhoud zo'n lijst bijhoudt.
+- "Artikelen met veel links, uit het wikiproject": ook alleen op de Nederlandstalige Wikipedia
+- "Met links naar een website": vul een adres in, zoals `www.example.org/news`. Zonder pad krijg je ook de subdomeinen. Handig als een website verhuisde of verdween.
+- "Gelinkt vanaf een wikipagina, zoals een werklijst": alle artikelen waar die pagina naar linkt
 - "Willekeurige artikelen"
 - "Over een onderwerp"
 - "Uit een categorie en haar ondercategorieën"
 - "Pagina's die ik onlangs bewerkte"
 - "Mijn volglijst"
 
-Kies "Hoeveel pagina's?" (1 tot 200, standaard 10) en klik op "Pagina's voorstellen". De titels komen in de lijst. Haal weg wat je niet wilt, of klik nog eens voor meer. Je kunt ook de wachtende pagina's van een taak overnemen.
+Je ziet alleen de manieren die deze wiki heeft. De app zoekt het sjabloon en de categorie op via Wikidata. Onder de knop staan links naar de hulppagina, de categorie en het wikiproject.
 
-Dezelfde hulp staat bij [Artikelen beoordelen](artikelen-beoordelen.md) en [Wikidata](wikidata.md).
+Kies "Hoeveel pagina's?" (1 tot 500, standaard 10) en klik op "Pagina's voorstellen". De titels komen in de lijst. Haal weg wat je niet wilt, of klik nog eens voor meer. Je kunt ook de wachtende pagina's van een taak overnemen.
+
+Bij [Artikelen beoordelen](artikelen-beoordelen.md) en [Wikidata](wikidata.md) staat dezelfde hulp, zonder de manieren voor dode links.
 
 ## Zelf nakijken
 
@@ -36,7 +43,7 @@ IABot is een bot van het Internet Archive. Hij kent veel sites en werkt op veel 
 
 > IABot slaat zelf op, zonder voorstel vooraf. Daarom kan dit niet in proefmodus. Eén pagina wijzigt hij onder je eigen naam; meer pagina's gaan naar zijn wachtrij.
 
-1. Kies pagina's en klik op "IABot openen". IABot opent in een apart venster, met de titels ingevuld. Wil je liever je eigen browser, kies dan "In mijn browser openen". Zo'n venster is nodig omdat IABot één pagina alleen via zijn eigen website verwerkt.
+1. Kies pagina's en klik op "IABot openen". IABot opent in een tab, met de titels ingevuld. Boven de pagina zie je op welke site je bent. Wil je liever je eigen browser, kies dan "In mijn browser openen".
 2. Meld je daar aan bij Wikimedia en start IABot zelf.
 3. Bij veel pagina's kan "Titels kopiëren" handig zijn, om ze zelf te plakken.
 

@@ -1,10 +1,10 @@
-//! The AI routes together: picks Claude Code, the API of Anthropic or that of OpenAI, and keeps count of the usage.
+//! The AI routes together: picks Claude Code, Codex, the API of Anthropic that of OpenAI, OpenRouter or Ollama, and keeps count of the usage.
 use crate::aitools::Toolbox;
 use crate::db::Settings;
 use crate::preferences::{secret, UILANGUAGE};
 use crate::state::AppState;
 use crate::Res;
-use crate::{ai, claude_code, db, openai};
+use crate::{ai, claude_code, codex, db, ollama, openai, openrouter};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Mutex;
 use tauri::State;
@@ -15,6 +15,19 @@ pub(crate) async fn claude_status(
     path: String,
 ) -> Res<claude_code::Status> {
     claude_code::status(&claude_code::locate(&path)?, &state.workdir).await
+}
+
+#[tauri::command]
+pub(crate) async fn codex_status(
+    state: State<'_, AppState>,
+    path: String,
+) -> Res<claude_code::Status> {
+    codex::status(&codex::locate(&path)?, &state.workdir).await
+}
+
+#[tauri::command]
+pub(crate) async fn ollama_status(path: String) -> Res<ollama::Status> {
+    ollama::status(&path).await
 }
 
 /// English name of a content language, for a question to the AI.
@@ -76,8 +89,11 @@ pub(crate) fn langrule(language: &str, other: Option<&db::WikiChoice>) -> String
 /// The chosen AI route, optionally with the API as a follow-up when Claude Code reaches its limit.
 pub struct Assistant {
     pub(crate) claude: Option<claude_code::ClaudeCode>,
+    pub(crate) codex: Option<codex::Codex>,
     pub(crate) api: Option<ai::Ai>,
+    /// OpenAI, or OpenRouter.
     pub(crate) openai: Option<openai::OpenAi>,
+    pub(crate) ollama: Option<ollama::Ollama>,
     pub(crate) quota: AtomicBool,
     pub(crate) model: String,
     pub(crate) max_tokens: u64,
@@ -135,8 +151,15 @@ impl Assistant {
         }
         let via_openai = i.ai_route == "openai";
         let via_claude = i.ai_route == "claude_code" && !cfg!(mobile);
-        let via_api = !via_openai && (!via_claude || i.fallback_api);
-        if i.max_cost > 0.0 && (via_api || via_openai) && (i.price_in <= 0.0 || i.price_out <= 0.0)
+        let via_codex = i.ai_route == "codex" && !cfg!(mobile);
+        let via_router = i.ai_route == "openrouter";
+        let via_ollama = i.ai_route == "ollama" && !cfg!(mobile);
+        let elsewhere = via_openai || via_codex || via_router || via_ollama;
+        let via_api = !elsewhere && (!via_claude || i.fallback_api);
+        // OpenRouter says itself what an answer cost, and Ollama costs nothing.
+        if i.max_cost > 0.0
+            && (via_api || via_openai || via_codex)
+            && (i.price_in <= 0.0 || i.price_out <= 0.0)
         {
             return Err("Enter the price per million tokens in Settings; without a price the cost limit cannot work.".into());
         }
@@ -149,6 +172,17 @@ impl Assistant {
                 model: i.model.clone(),
                 searches: i.searches,
             });
+        let codex = via_codex
+            .then(|| codex::locate(&i.codex_path))
+            .transpose()?
+            .map(|path| codex::Codex {
+                path,
+                workdir: workdir.into(),
+                model: i.model.clone(),
+                searches: i.searches,
+                price_in: i.price_in,
+                price_out: i.price_out,
+            });
         let api = via_api.then(|| ai::Ai {
             base: std::env::var("ANTHROPIC_BASE_URL")
                 .unwrap_or_else(|_| "https://api.anthropic.com".into()),
@@ -158,6 +192,27 @@ impl Assistant {
             price_in: i.price_in,
             price_out: i.price_out,
         });
+        let router = via_router.then(|| openai::OpenAi {
+            base: openrouter::base(),
+            key: secret("openrouter"),
+            model: i.model.clone(),
+            // A free model stays free, unless the user wants to pay for the searches.
+            searches: if openai::is_free(&i.model) && !i.openrouter_search {
+                0
+            } else {
+                i.searches
+            },
+            price_in: 0.0,
+            price_out: 0.0,
+            service: openai::Service::OpenRouter,
+        });
+        let ollama = via_ollama
+            .then(|| ollama::address(&i.ollama_url))
+            .transpose()?
+            .map(|base| ollama::Ollama {
+                base,
+                model: i.model.clone(),
+            });
         let openai = via_openai.then(|| openai::OpenAi {
             // The screen tests have a service of their own.
             base: std::env::var("WIKIMANITAS_OPENAI")
@@ -169,11 +224,14 @@ impl Assistant {
             searches: i.searches,
             price_in: i.price_in,
             price_out: i.price_out,
+            service: openai::Service::OpenAi,
         });
         Ok(Self {
-            openai,
+            openai: openai.or(router),
+            ollama,
             other: i.other.clone(),
             claude,
+            codex,
             api,
             quota: false.into(),
             model: i.model.clone(),
@@ -182,6 +240,14 @@ impl Assistant {
             round: Default::default(),
             open: Default::default(),
         })
+    }
+    /// How many characters of long texts, such as sources, may go along: a model on your own computer cannot take much.
+    pub(crate) fn takes(&self) -> usize {
+        if self.ollama.is_some() {
+            40_000
+        } else {
+            240_000
+        }
     }
     pub(crate) async fn question(
         &self,
@@ -225,17 +291,31 @@ impl Assistant {
                 Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => return Err(m),
             }
         }
+        if let Some(c) = &self.codex {
+            return match c.question(system, text, schema, own).await {
+                Ok((o, t)) => {
+                    self.tally(codex::NAME, t);
+                    Ok((o, codex::NAME))
+                }
+                Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => Err(m),
+            };
+        }
         // Also counted when the user stops halfway.
-        let route = if self.openai.is_some() {
-            "OpenAI API"
-        } else {
-            "Anthropic API"
+        let route = match &self.openai {
+            _ if self.ollama.is_some() => ollama::NAME,
+            Some(s) if s.service == openai::Service::OpenRouter => "OpenRouter",
+            Some(_) => "OpenAI API",
+            None => "Anthropic API",
         };
         let mut t = Counting {
             assistant: self,
             route,
             used: ai::Usage::default(),
         };
+        if let Some(model) = &self.ollama {
+            let answer = model.question(system, text, schema, &mut t.used, own);
+            return Ok((answer.await?, route));
+        }
         if let Some(service) = &self.openai {
             let answer = service.question(system, text, schema, &mut t.used, own);
             return Ok((answer.await?, route));

@@ -1,16 +1,23 @@
 # Artikelen beoordelen en verbeteren
 
-**Waarvoor?** Uitzoeken wat er aan een reeks artikelen beter kan, en dat punt per punt oplossen. De app geeft geen cijfer en controleert geen feiten. Dit onderdeel werkt op elke wiki: kies de wiki op het startscherm.
+**Waarvoor?** Uitzoeken wat er aan een artikel of een reeks artikelen beter kan, en dat punt per punt oplossen. De app geeft geen cijfer en controleert geen feiten. Dit onderdeel werkt op elke wiki: kies de wiki op het startscherm.
 
-## Stap voor stap
+## Eén artikel
 
-1. **Kies artikelen**, hoogstens 200 per keer. Plak titels, laat ze voorstellen met "Pagina's voorstellen", of haal ze uit een categorie, een adres op Quarry of een taak.
+Typ de titel of plak het adres, en druk op Enter. Het artikel opent in de editor, met de werkpunten ernaast.
+
+## Meerdere artikelen
+
+1. Klik op **"Meerdere artikelen"** en kies ze, hoogstens 200 per keer. Plak titels, laat ze voorstellen met "Pagina's voorstellen", of haal ze uit een categorie, een adres op Quarry of een taak.
 2. Klik op **"Nakijken"**. Wil je ook dode links laten zoeken, vink dan "Ook dode links zoeken (trager)" aan.
-3. Links staan de artikelen met de meeste werkpunten eerst. Klik er een aan. Onder de werkpunten kun je het artikel zelf lezen.
-4. Klik op **"Verbeteren"** (B). De editor opent met de werkpunten ernaast.
-5. Los de punten op en publiceer zelf.
+3. Het artikel met het meeste werk opent meteen in de editor, met de werkpunten ernaast.
+4. Klik boven de werkpunten op **"Ook door de AI laten nakijken"** als de AI ook moet kijken.
+5. Meer plaats nodig, bijvoorbeeld voor "AI vragen"? Klik op de kop "Werkpunten" om ze in te klappen, en nog eens om ze terug te halen.
+6. Los de punten op en publiceer zelf. Niets te doen? Klik op "In orde", en het volgende artikel gaat open.
 
-Het formulier klapt dicht als er resultaten zijn. "Artikelen kiezen" opent het weer.
+Het tabblad "Artikelen beoordelen" bewaart de lijst, met de artikelen met de meeste werkpunten eerst. Klik er een aan om het in de editor te openen. Met de pijltjestoetsen, of J en K, lees je alleen de werkpunten en het artikel zelf; "Verbeteren" (B) opent dan de editor.
+
+Het formulier klapt dicht als er resultaten zijn. "Meerdere artikelen" opent het weer. Plak je meerdere titels in het veld voor één artikel, dan opent het vanzelf.
 
 ## Wat zoekt de app?
 
@@ -37,6 +44,8 @@ De app kent de onderhoudssjablonen en de kopjes aan het einde van een artikel op
 
 "Ook door de AI laten nakijken" kijkt naar neutraliteit, structuur, leesbaarheid, tegenspraak en ontbrekende onderdelen. Punten met een citaat dat niet in het artikel staat, laat de app weg. Bij zo'n punt staat "AI".
 
+In de editor stelt de AI daarna meteen bewerkingen voor, bij "AI vragen", voor de punten die ze zonder nieuwe feiten kan oplossen. Jij beslist per bewerking. Vraagt een punt een bron of een keuze van jou, dan zegt ze dat. Dit is een tweede vraag aan de AI en gebruikt dus iets meer van je tegoed. In de lijst krijg je alleen de punten; open het artikel om ermee aan de slag te gaan.
+
 ## Werken met de punten
 
 In de editor heeft elk punt knoppen:
@@ -45,13 +54,13 @@ In de editor heeft elk punt knoppen:
 - **"AI-voorstel"** vraagt een wijziging. Je kiest zelf per wijziging.
 - **"Bronnen zoeken met AI"** staat bij punten over bronnen. Een tekstvoorstel biedt de app daar niet aan: een bron moet jij lezen.
 - **Een knop voor het juiste hulpmiddel**, zoals "Afbeelding", "Sjabloon", "Wikidata", "Dode links herstellen" of "Linken vanuit andere artikelen".
-- **"Afgehandeld"** vink je aan als het punt klaar is.
+- **"Afgehandeld"** vink je aan als het punt klaar is. De app doet dat zelf als het probleem niet meer in je tekst zit, bijvoorbeeld als een artikel zonder voetnoten er een krijgt. Ze vinkt een punt ook aan als je de bewerking van de AI ervoor toepast; zijn er meerdere bewerkingen voor één punt, dan zodra je over allemaal beslist hebt. Maak je de bewerking ongedaan, dan staat het punt weer open. Dode links vink je altijd zelf aan. Wat afgehandeld is, verdwijnt als werkpunt uit de lijst; het artikel zelf blijft staan.
 
 Zolang het artikel in een tabblad open is, zie je in de lijst hoeveel punten nog open staan.
 
 ## Niets te doen?
 
-Klik op "In orde" (O), in de lijst of in de editor naast de werkpunten. Er wordt niets gepubliceerd en het volgende artikel gaat open. Het artikel blijft gedimd staan; "Ongedaan maken" zet het terug.
+Klik op "In orde" (O), in de lijst of in de editor naast de werkpunten. Er wordt niets gepubliceerd en het volgende artikel gaat open. Het artikel verhuist naar "In orde" onderaan de lijst. Klap dat open en klik op het artikel als je het nog eens wilt bekijken; "Ongedaan maken" zet het terug.
 
 "Opnieuw controleren" zoekt nog eens en behoudt de punten van de AI. Vindt de app andere punten, dan staat een artikel dat in orde was vanzelf weer open.
 

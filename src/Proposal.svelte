@@ -3,9 +3,10 @@
   import { call, say, shared } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
   import Note from './Note.svelte';
+  import WikidataChange from './WikidataChange.svelte';
   let { p = $bindable(), wiki } = $props();
   let busy = $state(false);
-  const KIND = { message: 'New subject on a talk page', reply: 'Reply on a talk page', open_page: 'Page to edit', list: 'List for bot edits' };
+  const KIND = { message: 'New subject on a talk page', reply: 'Reply on a talk page', open_page: 'Page to edit', list: 'List for bot edits', wikidata: 'Change on Wikidata' };
   const DONE = { posted: 'Posted', opened: 'Opened', refused: 'Not used' };
   const talk = $derived(p.kind === 'message' || p.kind === 'reply');
   async function post() {
@@ -48,17 +49,18 @@
     <label>Message<textarea dir="auto" rows={Math.min(9, 2 + Math.ceil(p.text.length / 90))} bind:value={p.text} disabled={p.state !== 'open'}></textarea></label>
   {:else if p.kind === 'open_page'}
     {#if p.instruction}<label>What should change<textarea dir="auto" rows="2" bind:value={p.instruction} disabled={p.state !== 'open'}></textarea></label>{/if}
+  {:else if p.kind === 'wikidata'}<WikidataChange bind:p {wiki} />
   {:else}
     <details><summary>{p.titles.length} pages</summary><p dir="auto">{p.titles.join(' · ')}</p></details>
   {/if}
   {#if p.notes.length}<ul class="block caution">{#each p.notes as n}<li><Note text={n} /></li>{/each}</ul>{/if}
   <p class="row">
-    {#if p.state !== 'open'}<span class="muted">{DONE[p.state]}</span>{/if}
+    {#if p.state !== 'open'}<span class="muted">{p.kind === 'wikidata' && p.state === 'posted' ? 'Saved on Wikidata' : DONE[p.state]}</span>{/if}
     {#if talk}{#if p.state !== 'posted'}<button type="button" class:main={p.state === 'open'} disabled={busy || !p.heading.trim() || !p.text.trim()} onclick={post}>{shared.inst?.testmode ? 'Post on talk page (test)' : 'Post on talk page'}</button>{/if}
     {:else if p.kind === 'open_page'}
       <button type="button" disabled={busy} onclick={() => openPage(false)}>Open page</button>
       {#if p.instruction.trim()}<button type="button" disabled={busy} onclick={() => openPage(true)}>Open and let the AI propose edits</button>{/if}
-    {:else}<button type="button" disabled={busy} onclick={makeTask}>Make a task with these pages</button>{/if}
+    {:else if p.kind === 'list'}<button type="button" disabled={busy} onclick={makeTask}>Make a task with these pages</button>{/if}
     {#if p.state === 'open'}<button type="button" disabled={busy} onclick={() => (p.state = 'refused')}>Do not use</button>{/if}
   </p>
 </li>

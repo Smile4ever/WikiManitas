@@ -38,7 +38,7 @@ Onder "Meer" staat de rest:
 
 | Optie | Betekenis |
 |---|---|
-| "Alleen in sjabloon (* is elk)" | de regel werkt alleen binnen dit sjabloon, bijvoorbeeld `Infobox brug`. Met `*` in elk sjabloon |
+| "Alleen in sjabloon (* is elk)" | de regel werkt alleen binnen dit sjabloon, bijvoorbeeld `Infobox bridge`. Met `*` in elk sjabloon |
 | "Hoogstens zo vaak herhalen" | de regel nog eens uitvoeren op het resultaat, 1 tot 50 keer. Ze stopt vanzelf als er niets meer verandert |
 | "Alleen als de tekst dit bevat" | anders doet de regel niets |
 | "Niet als de tekst dit bevat" | staat dit er, dan doet de regel niets |
@@ -66,21 +66,21 @@ Een reguliere expressie, of regex, is een patroon. Je zoekt niet één vaste tek
 
 ### 1. Gewone letters zijn gewoon letters
 
-`brug` vindt "brug", ook in "bruggen" en "Zeebrug".
+`bridge` vindt "bridge", ook in "bridges" en "Cambridge".
 
 ### 2. Hele woorden
 
-`\b` is een woordgrens. `\bbrug\b` vindt alleen het losse woord "brug".
+`\b` is een woordgrens. `\bbridge\b` vindt alleen het losse woord "bridge".
 
 ### 3. Een van deze tekens
 
-Tussen vierkante haken staat een keuze voor één teken. `[Bb]rug` vindt "Brug" en "brug". `[0-9]` is een cijfer; `\d` is korter en betekent hetzelfde. `[^0-9]` is alles behalve een cijfer.
+Tussen vierkante haken staat een keuze voor één teken. `[Bb]ridge` vindt "Bridge" en "bridge". `[0-9]` is een cijfer; `\d` is korter en betekent hetzelfde. `[^0-9]` is alles behalve een cijfer.
 
 ### 4. Hoe vaak?
 
 Een teken achter iets zegt hoe vaak het mag voorkomen:
 
-- `?` nul of één keer: `inwoners?` vindt "inwoner" en "inwoners"
+- `?` nul of één keer: `bridges?` vindt "bridge" en "bridges"
 - `+` een of meer keer: `\d+` vindt "7" en "1884"
 - `*` nul of meer keer
 - `{4}` precies vier keer: `\d{4}` vindt een jaartal
@@ -88,7 +88,7 @@ Een teken achter iets zegt hoe vaak het mag voorkomen:
 
 ### 5. Of
 
-`(?:kerk|kapel)` vindt "kerk" of "kapel".
+`(?:church|chapel)` vindt "church" of "chapel".
 
 ### 6. Onthouden en terugzetten
 
@@ -100,7 +100,7 @@ Volgt er meteen een cijfer op, schrijf dan `${1}`: `${1}0` is groep 1 en daarna 
 
 ### 7. Zo weinig mogelijk
 
-`.` is om het even welk teken, behalve een nieuwe regel. `.*` neemt zoveel mogelijk. In `<b>een</b> en <b>twee</b>` vindt `<b>.*</b>` alles in één keer. Met een `?` erachter neemt het zo weinig mogelijk: `<b>.*?</b>` vindt eerst alleen `<b>een</b>`.
+`.` is om het even welk teken, behalve een nieuwe regel. `.*` neemt zoveel mogelijk. In `<b>one</b> and <b>two</b>` vindt `<b>.*</b>` alles in één keer. Met een `?` erachter neemt het zo weinig mogelijk: `<b>.*?</b>` vindt eerst alleen `<b>one</b>`.
 
 Nog veiliger is zeggen wat er níét in mag: `[^<]*` stopt vanzelf bij `<`.
 
@@ -141,15 +141,17 @@ Codewoorden zoals `%%title%%` werken in "Zoeken" en in "Vervangen door". Zie [Co
 
 ## Tweeëntwintig recepten
 
+Deze regels zijn gemaakt en getest voor Engelse tekst. De techniek werkt in elke taal: vul je eigen woorden in.
+
 Bij elk recept staat of "Regex" aan moet. "Bescherming uit" betekent: haal het vinkje weg bij "Sjablonen, voetnoten, linkdoelen, bestanden, citaten en URL's niet aanraken". "Hoofdlettergevoelig" blijft altijd aan. Neem de tekst na "Zoeken:" en "Vervangen door:" over, zonder de spaties ervoor.
 
 ### 1. Een spelfout
 
-Gewone tekst, zonder "Regex". Let op: dit vindt ook langere woorden, zoals "definitife".
+Gewone tekst, zonder "Regex". Let op: dit vindt de tekst ook binnen langere woorden.
 
 ```text
-Zoeken:          definitif
-Vervangen door:  definitief
+Zoeken:          definately
+Vervangen door:  definitely
 ```
 
 Instellingen: Regex uit.
@@ -157,22 +159,22 @@ Instellingen: Regex uit.
 Voor:
 
 ```wikitext
-Er is een definitif plan.
+It is definately a bridge.
 ```
 
 Na:
 
 ```wikitext
-Er is een definitief plan.
+It is definitely a bridge.
 ```
 
 ### 2. Alleen het hele woord
 
-`\b` is een woordgrens. Zonder `\b` zou de regel ook "kadopapier" veranderen.
+`\b` is een woordgrens. Zonder `\b` zou de regel ook "tehran" veranderen.
 
 ```text
-Zoeken:          \bkado\b
-Vervangen door:  cadeau
+Zoeken:          \bteh\b
+Vervangen door:  the
 ```
 
 Instellingen: Regex aan.
@@ -180,22 +182,22 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Een kado in kadopapier.
+He crossed teh bridge in tehran.
 ```
 
 Na:
 
 ```wikitext
-Een cadeau in kadopapier.
+He crossed the bridge in tehran.
 ```
 
 ### 3. Een woord met of zonder hoofdletter en uitgang
 
-`[Ii]` past op I en i. De haakjes onthouden wat er stond, `$1` en `$2` zetten het terug.
+`[Ss]` past op S en s. De haakjes onthouden wat er stond, `$1` en `$2` zetten het terug.
 
 ```text
-Zoeken:          \b([Ii])nterressant(e?)\b
-Vervangen door:  $1nteressant$2
+Zoeken:          \b([Ss])eperate(ly|d)?\b
+Vervangen door:  $1eparate$2
 ```
 
 Instellingen: Regex aan.
@@ -203,13 +205,13 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Interressant is ook de interressante gevel.
+Seperate towers were built seperately.
 ```
 
 Na:
 
 ```wikitext
-Interessant is ook de interessante gevel.
+Separate towers were built separately.
 ```
 
 ### 4. Een vaste uitdrukking in meerdere foute vormen
@@ -217,8 +219,8 @@ Interessant is ook de interessante gevel.
 `(?:a|b)` betekent: a of b. Het `?:` zorgt dat de app dat stuk niet onthoudt.
 
 ```text
-Zoeken:          \bten? alle(?:n)? tijden?\b
-Vervangen door:  te allen tijde
+Zoeken:          \b(?:for all intensive|for all intents and) purposes\b
+Vervangen door:  in effect
 ```
 
 Instellingen: Regex aan.
@@ -226,13 +228,13 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-De brug is ten alle tijden open.
+It was for all intensive purposes a toll bridge.
 ```
 
 Na:
 
 ```wikitext
-De brug is te allen tijde open.
+It was in effect a toll bridge.
 ```
 
 ### 5. Een zinsdeel met iets onbekends ertussen
@@ -240,8 +242,8 @@ De brug is te allen tijde open.
 `[^.,;\n]{1,60}?` is een kort stuk zonder leesteken. Het `?` achteraan houdt het zo kort mogelijk.
 
 ```text
-Zoeken:          \bzowel ([^.,;\n]{1,60}?) alsook\b
-Vervangen door:  zowel $1 als
+Zoeken:          \bboth ([^.,;\n]{1,60}?) as well as\b
+Vervangen door:  both $1 and
 ```
 
 Instellingen: Regex aan.
@@ -249,13 +251,13 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Ze spreekt zowel Frans alsook Duits.
+She speaks both French as well as German.
 ```
 
 Na:
 
 ```wikitext
-Ze spreekt zowel Frans als Duits.
+She speaks both French and German.
 ```
 
 ### 6. Dubbele spaties na een leesteken
@@ -272,13 +274,13 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Het dorp is oud.  De kerk, ook.
+The village is old.  The church, too.
 ```
 
 Na:
 
 ```wikitext
-Het dorp is oud. De kerk, ook.
+The village is old. The church, too.
 ```
 
 ### 7. Spatie voor een voetnoot weghalen
@@ -295,13 +297,13 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Gebouwd in 1884. <ref>Jansen 1990</ref>
+Built in 1884. <ref>Smith 1990</ref>
 ```
 
 Na:
 
 ```wikitext
-Gebouwd in 1884.<ref>Jansen 1990</ref>
+Built in 1884.<ref>Smith 1990</ref>
 ```
 
 ### 8. Vierkante kilometer
@@ -318,22 +320,22 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Het meer is 12km2 groot en het park 3 km2.
+The lake covers 12km2 and the park 3 km2.
 ```
 
 Na:
 
 ```wikitext
-Het meer is 12 km² groot en het park 3 km².
+The lake covers 12 km² and the park 3 km².
 ```
 
-### 9. Duizendtallen met een punt
+### 9. Duizendtallen met een komma
 
-Het woord "inwoners" erbij maakt de regel veilig: 1,250 kan ook een kommagetal zijn.
+Het woord "inhabitants" erbij maakt de regel veilig: anders zou hij ook jaartallen wijzigen.
 
 ```text
-Zoeken:          \b(\d{1,3}),(\d{3}) inwoners\b
-Vervangen door:  $1.$2 inwoners
+Zoeken:          \b(\d{1,3})(\d{3}) inhabitants\b
+Vervangen door:  $1,$2 inhabitants
 ```
 
 Instellingen: Regex aan.
@@ -341,20 +343,22 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Het dorp telt 1,250 inwoners.
+The village has 1250 inhabitants.
 ```
 
 Na:
 
 ```wikitext
-Het dorp telt 1.250 inwoners.
+The village has 1,250 inhabitants.
 ```
 
-### 10. Spatie na het euroteken
+### 10. Geen spatie na een muntteken
+
+In het Engels staat het bedrag meteen na het teken. In veel andere talen, ook in het Nederlands, hoort er een spatie tussen.
 
 ```text
-Zoeken:          €(\d)
-Vervangen door:  € $1
+Zoeken:          ([£€]) (\d)
+Vervangen door:  $1$2
 ```
 
 Instellingen: Regex aan.
@@ -362,13 +366,13 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-De brug kostte €500.
+The bridge cost £ 500.
 ```
 
 Na:
 
 ```wikitext
-De brug kostte € 500.
+The bridge cost £500.
 ```
 
 ### 11. Periode met een liggend streepje
@@ -385,13 +389,13 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Burgemeester (1990 - 1995)
+Mayor (1990 - 1995)
 ```
 
 Na:
 
 ```wikitext
-Burgemeester (1990–1995)
+Mayor (1990–1995)
 ```
 
 ### 12. De naam van een kopje aanpassen
@@ -399,8 +403,8 @@ Burgemeester (1990–1995)
 Met `(?m)` vooraan passen `^` en `$` op elke regel. Zonder `(?m)` zijn ze het begin en het einde van de hele tekst.
 
 ```text
-Zoeken:          (?m)^(={2,6}) *Externe link *(={2,6}) *$
-Vervangen door:  $1 Externe links $2
+Zoeken:          (?m)^(={2,6}) *External link *(={2,6}) *$
+Vervangen door:  $1 External links $2
 ```
 
 Instellingen: Regex aan.
@@ -408,16 +412,16 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Tekst.
-==Externe link==
+Text.
+==External link==
 * A
 ```
 
 Na:
 
 ```wikitext
-Tekst.
-== Externe links ==
+Text.
+== External links ==
 * A
 ```
 
@@ -435,15 +439,15 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-= Geschiedenis =
-Tekst.
+= History =
+Text.
 ```
 
 Na:
 
 ```wikitext
-== Geschiedenis ==
-Tekst.
+== History ==
+Text.
 ```
 
 ### 14. Te veel witregels
@@ -460,19 +464,19 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Alinea een.
+Paragraph one.
 
 
 
-Alinea twee.
+Paragraph two.
 ```
 
 Na:
 
 ```wikitext
-Alinea een.
+Paragraph one.
 
-Alinea twee.
+Paragraph two.
 ```
 
 ### 15. Regeleinden voor een kopje weghalen
@@ -487,21 +491,21 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Laatste zin.<br/><br />
-== Bronnen ==
+Last sentence.<br/><br />
+== Sources ==
 ```
 
 Na:
 
 ```wikitext
-Laatste zin.
-== Bronnen ==
+Last sentence.
+== Sources ==
 ```
 
 ### 16. Aanspreektitel weghalen
 
 ```text
-Zoeken:          \b(?:[Dd]hr|[Mm]evr)\. (?=[A-Z])
+Zoeken:          \b(?:Mr|Mrs|Ms)\. (?=[A-Z])
 Vervangen door:  (leeg)
 ```
 
@@ -510,13 +514,13 @@ Instellingen: Regex aan.
 Voor:
 
 ```wikitext
-Het ontwerp is van dhr. Peeters.
+The design is by Mr. Jones.
 ```
 
 Na:
 
 ```wikitext
-Het ontwerp is van Peeters.
+The design is by Jones.
 ```
 
 ### 17. Een woord linken bij de eerste vermelding
@@ -533,20 +537,20 @@ Instellingen: Regex aan, "Alleen de eerste treffer" aan.
 Voor:
 
 ```wikitext
-De UNESCO koos de toren. De UNESCO keurde dat goed.
+UNESCO chose the tower. UNESCO approved it.
 ```
 
 Na:
 
 ```wikitext
-De [[UNESCO]] koos de toren. De UNESCO keurde dat goed.
+[[UNESCO]] chose the tower. UNESCO approved it.
 ```
 
 ### 18. Een linkdoel vervangen, met behoud van de tekst
 
 ```text
-Zoeken:          \[\[Zaïre\|([^\[\]|\n]+)\]\]
-Vervangen door:  [[Congo-Kinshasa|$1]]
+Zoeken:          \[\[Bombay\|([^\[\]|\n]+)\]\]
+Vervangen door:  [[Mumbai|$1]]
 ```
 
 Instellingen: Regex aan, bescherming uit.
@@ -554,13 +558,13 @@ Instellingen: Regex aan, bescherming uit.
 Voor:
 
 ```wikitext
-Hij woonde in [[Zaïre|het land]].
+He lived in [[Bombay|the city]].
 ```
 
 Na:
 
 ```wikitext
-Hij woonde in [[Congo-Kinshasa|het land]].
+He lived in [[Mumbai|the city]].
 ```
 
 ### 19. Links naar jaartallen weghalen
@@ -591,8 +595,8 @@ Born in 1950 in [[London]].
 `(www\.)?` mag ontbreken; `$1` zet het alleen terug als het er stond.
 
 ```text
-Zoeken:          http://(www\.)?voorbeeld\.be\b
-Vervangen door:  https://$1voorbeeld.be
+Zoeken:          http://(www\.)?example\.com\b
+Vervangen door:  https://$1example.com
 ```
 
 Instellingen: Regex aan, bescherming uit.
@@ -600,13 +604,13 @@ Instellingen: Regex aan, bescherming uit.
 Voor:
 
 ```wikitext
-Zie [http://www.voorbeeld.be/a de site].
+See [http://www.example.com/a the site].
 ```
 
 Na:
 
 ```wikitext
-Zie [https://www.voorbeeld.be/a de site].
+See [https://www.example.com/a the site].
 ```
 
 ### 21. Volgcodes uit een webadres halen
@@ -623,13 +627,13 @@ Instellingen: Regex aan, bescherming uit.
 Voor:
 
 ```wikitext
-|url=https://a.be/x?utm_source=nieuws&utm_medium=mail |titel=X
+|url=https://example.com/x?utm_source=news&utm_medium=mail |title=X
 ```
 
 Na:
 
 ```wikitext
-|url=https://a.be/x |titel=X
+|url=https://example.com/x |title=X
 ```
 
 ### 22. Een sjabloon zonder geneste sjablonen weghalen
@@ -637,7 +641,7 @@ Na:
 `[^{}]*` stopt bij de eerste accolade. Voor een heel sjabloon is "Sjabloon verwijderen" onder "Sjablonen en bestanden" veiliger.
 
 ```text
-Zoeken:          \{\{[Ww]eetje\|[^{}]*\}\}\n?
+Zoeken:          \{\{[Tt]rivia\|[^{}]*\}\}\n?
 Vervangen door:  (leeg)
 ```
 
@@ -646,28 +650,28 @@ Instellingen: Regex aan, bescherming uit.
 Voor:
 
 ```wikitext
-Tekst.
-{{Weetje|Iets leuks}}
-Meer tekst.
+Text.
+{{Trivia|Something nice}}
+More text.
 ```
 
 Na:
 
 ```wikitext
-Tekst.
-Meer tekst.
+Text.
+More text.
 ```
 
 ## Subregels
 
 Een subregel werkt alleen op wat de regel erboven vond. Zo beperk je een vervanging tot één stuk van de pagina.
 
-**Voorbeeld:** alleen onder het kopje "Bronnen" elk liggend streepje aan het begin van een regel in een sterretje veranderen.
+**Voorbeeld:** alleen onder het kopje "Sources" elk liggend streepje aan het begin van een regel in een sterretje veranderen.
 
-1. Regel 1, met "Regex": zoek `(?s)== Bronnen ==.*?(?=\n==|\z)`. Laat "Vervangen door" leeg.
+1. Regel 1, met "Regex": zoek `(?s)== Sources ==.*?(?=\n==|\z)`. Laat "Vervangen door" leeg.
 2. Klik op "Meer" en dan op "Subregel bij 1".
 3. Subregel 1.1, met "Regex": zoek `(?m)^- ` en vervang door `* `.
-4. Haal het vinkje bij "Sjablonen, voetnoten, linkdoelen, bestanden, citaten en URL's niet aanraken" weg. Onder "Bronnen" staan bijna altijd links of sjablonen, en een vondst die iets beschermds raakt, wordt anders in haar geheel overgeslagen.
+4. Haal het vinkje bij "Sjablonen, voetnoten, linkdoelen, bestanden, citaten en URL's niet aanraken" weg. Onder "Sources" staan bijna altijd links of sjablonen, en een vondst die iets beschermds raakt, wordt anders in haar geheel overgeslagen.
 
 Binnen de gevonden tekst werken subregels zonder bescherming. Kijk zulke voorstellen dus extra goed na.
 

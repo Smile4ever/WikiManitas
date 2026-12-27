@@ -3,14 +3,23 @@ use crate::db::{db_error as f, Db};
 use crate::Res;
 use rusqlite::OptionalExtension;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 /// In a row; then the extension is switched off.
 pub const MOST_FAILURES: i64 = 3;
 /// Bytes of JSON.
 pub const MOST_STORED: usize = 1 << 20;
 
+/// The number of an extension, which is in its address: from its id, so that what a page of it keeps in the webview stays
+/// with it and never goes to another one. JavaScript can count this far.
+pub fn slot(id: &str) -> i64 {
+    let hash = Sha256::digest(id);
+    hash[..6].iter().fold(0, |n, b| (n << 8) | i64::from(*b))
+}
+
 pub struct Installed {
     pub id: String,
+    pub slot: i64,
     pub package: Vec<u8>,
     pub on: bool,
     pub log: String,
@@ -21,8 +30,10 @@ pub fn all(db: &Db) -> Res<Vec<Installed>> {
             .map_err(f)?;
     let r = q
         .query_map([], |r| {
+            let id: String = r.get(0)?;
             Ok(Installed {
-                id: r.get(0)?,
+                slot: slot(&id),
+                id,
                 package: r.get(1)?,
                 on: r.get(2)?,
                 log: r.get(3)?,
@@ -46,6 +57,37 @@ pub fn fetch(db: &Db, id: &str) -> Res<(Vec<u8>, Value)> {
         package,
         serde_json::from_str(&data).unwrap_or_else(|_| serde_json::json!({})),
     ))
+}
+/// The numbers of the extensions that are switched on.
+pub fn slots(db: &Db) -> Res<Vec<i64>> {
+    Ok(ids(db)?.iter().map(|id| slot(id)).collect())
+}
+fn ids(db: &Db) -> Res<Vec<String>> {
+    let mut q =
+        db.0.prepare("SELECT id FROM extension WHERE enabled=1")
+            .map_err(f)?;
+    let r = q.query_map([], |r| r.get(0)).map_err(f)?;
+    r.collect::<Result<_, _>>().map_err(f)
+}
+/// The package of the extension with this number and what it stored, if it is switched on.
+pub fn by_slot(db: &Db, number: i64) -> Res<Option<(Vec<u8>, String)>> {
+    let id = ids(db)?.into_iter().find(|id| slot(id) == number);
+    db.0.query_row(
+        "SELECT package,data FROM extension WHERE id=?1 AND enabled=1",
+        [id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()
+    .map_err(f)
+}
+/// Keeps what an extension for pages stores.
+pub fn keep(db: &Db, id: &str, data: &Value) -> Res<()> {
+    db.0.execute(
+        "UPDATE extension SET data=?2 WHERE id=?1 AND enabled=1",
+        (id, data.to_string()),
+    )
+    .map_err(f)?;
+    Ok(())
 }
 /// A newer version keeps what the old one stored.
 pub fn install(db: &Db, id: &str, package: &[u8]) -> Res<()> {
@@ -94,12 +136,18 @@ mod tests {
         ran(&db, "a@b", true, "", None).unwrap();
         assert!(!bad() && !bad() && bad());
         assert!(fetch(&db, "a@b").is_err() && !all(&db).unwrap()[0].on);
+        let slot = all(&db).unwrap()[0].slot;
+        assert_eq!(by_slot(&db, slot).unwrap(), None);
+        assert!(slots(&db).unwrap().is_empty());
+        keep(&db, "a@b", &json!({"n": 2})).unwrap();
         // The new version starts again, and still has what was stored.
         install(&db, "a@b", b"new").unwrap();
         assert_eq!(
             fetch(&db, "a@b").unwrap(),
             (b"new".to_vec(), json!({"n": 1}))
         );
+        assert_eq!(by_slot(&db, slot).unwrap().unwrap().0, b"new".to_vec());
+        assert_eq!(slots(&db).unwrap(), [slot]);
         remove(&db, "a@b").unwrap();
         assert!(all(&db).unwrap().is_empty());
     }

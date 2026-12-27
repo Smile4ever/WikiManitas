@@ -22,7 +22,7 @@ The start screen also has:
 
 - **"Wiki for this tab"**: the wiki this tab works on. See [Other wikis](#other-wikis).
 - **"Open a page to edit it"**: type a title or paste an address, and click "Open". The app suggests titles while you type, here and in other places where you fill in a title.
-- **"Continue"**: what is not finished yet. Tasks with proposals to review, unfinished pages, articles and translations, and outdated sentences with a proposal. You see the first five; "Show all" shows the rest. If something is already open, you go to that tab.
+- **"Continue"**: what is not finished yet. Tasks with proposals to review, unfinished pages, articles and translations, outdated sentences with a proposal, and conversations in which the AI proposed something you did not decide about yet. You see the first five; "Show all" shows the rest. If something is already open, you go to that tab. Done with something? × takes it off the list. Nothing is deleted, and it comes back when you work on it again or when something is added; "Undo" puts it back right away.
 
 If you have no account yet, you also see "Set up account".
 
@@ -32,7 +32,7 @@ If you have no account yet, you also see "Set up account".
 |---|---|
 | "Go to" | jump to a tab, task, setting or page |
 | envelope | there is a new message on your own talk page |
-| name of your account | see whether you are logged in, switch, log out |
+| name of your account | your own pages and your [favourite tabs](#favourites); log in, switch or log out |
 | "Shortcuts" | the overview of all keys (F1) |
 | "Settings" | see [Settings](settings.md) |
 | "Test mode" or "Publishing on" | switch between trying and publishing |
@@ -45,7 +45,7 @@ Only one long job can run at a time. If you start a second one, the app says "A 
 
 ## Tabs
 
-Every part opens in a tab. Open a new one with `+` or Ctrl+T. Your tabs from last time are back when you start the app.
+Every part opens in a tab. The start screen is the tab "Home". It always comes first, stays in view and cannot be closed or moved. Click it, or use `+` or Ctrl+T, to open something new. When you start the app, your tabs from last time are back and you are in the same tab as before.
 
 The title of the window shows the name of the tab you are in, such as "Coffee – WikiManitas". You also see it in the taskbar.
 
@@ -59,11 +59,18 @@ Right-click a tab for the menu:
 
 - **"Refresh"** (F5 or Ctrl+R) loads the screen again. In Bot edits, F5 calculates proposals, so use Ctrl+R there. A single page without unfinished edits is fetched from the wiki again. In Fighting vandalism, the changes are fetched again. Unfinished edits stay.
 - **"Duplicate"** opens a second tab in the same place. A page or article remains one whole: what you change in one tab also shows in the other. A task has only one tab; if you duplicate it, the list of tasks opens.
+- **"Add to favourites"** keeps the tab in the menu under your name. See [Favourites](#favourites).
 - **"Close"** and **"Close other tabs"**.
 - **"Reopen closed tab"** (Ctrl+Shift+T) opens the tab you closed last.
 - **"Tabs at the side"** puts them below each other in a column, with more room for long names. **"Tabs at the top"** puts them back. You can also do this in "Settings", under "General". Drag the edge to make the column wider or narrower; double-click the edge for the normal width.
 
 Only the visible tab is loaded. The others just remember their place; texts and drafts are in the database. Many tabs therefore take little memory: in a test with 25 large pages, each tab added about 1.5 MB.
+
+### Favourites
+
+Click your name at the top right to find your favourite tabs. A favourite stays there when you close the tab: click it to open the tab again, or to go to it if it is still open. It also remembers the wiki.
+
+Add a tab by right-clicking it, or with "Add this tab to favourites" in the menu itself. The cross removes it from the list; the tab stays open.
 
 ## Go to
 
@@ -98,7 +105,7 @@ Click that bookmark on a wiki page. The first time, your browser asks whether it
 
 ## Other wikis
 
-Every new tab starts on your default wiki. You choose it in "Settings", under "General". At first it is en.wikipedia.org, the English Wikipedia. Whoever already used the app keeps the wiki they had. When you choose another one, the tabs that are open stay on their own wiki.
+The start screen begins on your default wiki, and goes back to it after you open something. You choose it in "Settings", under "General". At first it is en.wikipedia.org, the English Wikipedia. Whoever already used the app keeps the wiki they had. When you choose another one, the tabs that are open stay on their own wiki.
 
 1. On the start screen, at "Wiki for this tab", choose another wiki or "Add another wiki".
 2. At "Language code or address", enter a code such as `fr`, or an address such as `commons.wikimedia.org`.
@@ -122,14 +129,14 @@ Article text, summaries and messages to users are in the language of the wiki, w
 
 ## Accounts
 
-Click your name (or "Log in") at the top right. The same list is in "Settings", under "Accounts". How to log in is explained in [Getting started](getting-started.md#logging-in-with-a-bot-password).
+Click your name at the top right for a menu with your user page, talk page, contributions and watchlist, on the wiki of the tab you are in. "Switch accounts or log out" takes you to the list of accounts in "Settings", under "Accounts". Without an account, or when logging in failed, the button at the top right opens that list right away. How to log in is explained in [Getting started](getting-started.md#logging-in-with-a-bot-password).
 
 ### More than one account
 
-If you also have a bot account, add it with "Add another account". Then choose what each account is for:
+If you also have a bot account, add it with "Add another account". Below the accounts you then choose which one to use for what:
 
-- **"For edits by hand"**: single pages, fighting vandalism and messages. Always without a bot flag.
-- **"For bot edits"**: tasks on many pages, and outdated sentences.
+- **"Account for edits by hand"**: single pages, fighting vandalism and messages. Always without a bot flag.
+- **"Account for bot edits"**: tasks on many pages, and outdated sentences.
 
 A new account with a name ending in "bot" gets the bot edits; any other new account gets the edits by hand. The [emergency stop](safety-and-privacy.md#the-emergency-stop) only watches the account for bot edits.
 

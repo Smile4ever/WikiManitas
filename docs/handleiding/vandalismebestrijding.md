@@ -30,6 +30,7 @@
 | "Alle artikelen" of "Mijn volglijst" | alleen gewone artikelen, zonder bewerkingen van bots |
 | "Aantal" | 1 tot 500, standaard 100 |
 | "Alleen zonder account" | alleen bewerkingen van mensen die niet aangemeld waren |
+| "Alleen wat nog niet gecontroleerd is" | zie [Controleren](#controleren); alleen als jij dat mag |
 | "Live volgen" | vult de lijst elke minuut aan |
 | "Wijzigingen ophalen" | haalt de nieuwste op |
 
@@ -52,17 +53,25 @@ Met "Andere wijzigingen van" en de naam zie je ook wat die gebruiker elders deed
 
 **"Terugdraaien"** haalt alle opeenvolgende wijzigingen van die gebruiker weg. Zijn het er meer dan één, dan zegt de app hoeveel. Het lukt alleen als er intussen niets veranderde. Je kunt de "Samenvatting bij terugdraaien" aanpassen. De app stelt de standaardtekst van de wiki voor, in de taal van die wiki. In proefmodus heet de knop "Terugdraaien (proef)" en gebeurt er niets op de wiki.
 
-**"In orde"** haalt de wijziging uit de lijst. Er verandert niets op de wiki.
+**"In orde"** haalt de wijziging uit de lijst. Er verandert niets op de wiki, behalve als er "In orde, gecontroleerd" op de knop staat.
 
 **"Bewerken"** opent de pagina in een eigen tabblad, met het AI-oordeel ernaast als dat er is. Handig voor een wijziging die niet weg moet maar wel beter kan.
 
-**"Bedanken"** stuurt de maker een bedankje. Dat is openbaar en kun je niet ongedaan maken, dus de app vraagt een bevestiging: "Ja, openbaar bedanken". Daarna geldt de wijziging als in orde. Bots kun je niet bedanken.
+**"In orde & bewerken"** doet beide: de wijziging gaat uit de lijst en de pagina gaat open.
+
+**"Bedanken"** stuurt de maker een bedankje. Dat is openbaar en kun je niet ongedaan maken, dus de eerste keer vraagt de app een bevestiging: "Ja, openbaar bedanken". Daarna volstaat één klik. Daarna geldt de wijziging als in orde. Bots kun je niet bedanken.
 
 ### Als er niets is om naar terug te gaan
 
 Heeft alleen deze gebruiker de pagina bewerkt, bijvoorbeeld bij een nieuw artikel, dan is terugdraaien onmogelijk. Je ziet de laatste wijziging en kunt ze goedkeuren, bewerken of bedanken. Hoort de pagina niet op Wikipedia, vraag daar dan verwijdering aan.
 
 De app kijkt hoogstens vijftig bewerkingen terug. Zijn die allemaal van dezelfde gebruiker, draai dan terug op Wikipedia zelf.
+
+## Controleren
+
+Op sommige wiki's, zoals de Nederlandstalige Wikipedia, markeren bewerkers wijzigingen als gecontroleerd. Anderen hoeven ze dan niet nog eens na te kijken. Mag jouw account dat, dan toont de lijst "Nog niet gecontroleerd" en heet de knop "In orde, gecontroleerd". Eén klik markeert de wijziging dan ook als gecontroleerd, samen met de andere opeenvolgende wijzigingen van die gebruiker. "Terugdraaien" en "In orde & bewerken" doen dat ook.
+
+Iedereen kan dat in het logboek van de wiki zien, en het is niet ongedaan te maken: "Terugzetten" zet de wijziging alleen terug in jouw lijst. In proefmodus wordt er niets gemarkeerd.
 
 ## Een bericht sturen
 

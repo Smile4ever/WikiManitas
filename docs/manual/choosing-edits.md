@@ -51,7 +51,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 - "Repair web addresses such as http//a.org and http://http://a.org"
 - "Turn full Wikipedia addresses in the text into ordinary links" ¹
 - "Readable links: [[Mercury_(planet)]] becomes [[Mercury (planet)]]" (cosmetic)
-- "Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]" (cosmetic)
+- "Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]" (cosmetic); it also removes the spaces in [[Mercury | planet]]
 - "Remove links of a page to itself"
 - "Repair links and tags: [[Mercury||planet]], [[ Mercury ]], empty links and templates, \<strike>"
 - "External links as a list"
@@ -72,6 +72,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 - "English dates: 3rd of March 2009 becomes 3 March 2009" ²
 - "Remove double words such as 'the the'" ³
 - "Title in bold in the first sentence" ²
+- "Remove a space before a comma, full stop or other punctuation mark": not before ; : ? and ! in French, where that space belongs there
 - "Degree signs: 20 ºC becomes 20 °C"
 - "Periods with a dash: 1990-1995 becomes 1990–1995" ² ³
 - "No line break between a number and its unit: 5&amp;nbsp;km" (cosmetic) ²
@@ -91,7 +92,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 - "Names of namespaces in the language of the wiki, instead of File, Image and Category" (cosmetic)
 - "Even out spaces around headings" (cosmetic)
 - "Even out spaces in templates with one parameter per line" (cosmetic)
-- "Remove superfluous blank lines and trailing spaces" (cosmetic)
+- "Remove superfluous blank lines, double spaces and spaces at the end of a line" (cosmetic); it also puts a missing blank line above the categories
 
 ¹ Only on Wikipedias.
 ² Not included in the "Clean up markup" button of [Editing a single page](editing-a-page.md), because not every wiki wants this. You choose it for each task.
@@ -106,14 +107,14 @@ The corrections follow the wiki: 03 mei 2009 becomes 3 mei 2009 in Dutch and 3 M
 - **In citation templates:** the template gets an archive link, an archive date and, where the wiki has one, a mark that the address is dead. The names are those of the wiki, and the spelling and the notation of the date are those of the article: `archiefurl`, `archiefdatum` and `dodeurl=ja` in `{{Citeer web}}` on the Dutch Wikipedia, `archive-url`, `archive-date` and `url-status=dead` in `{{Cite web}}` on the English one.
 - **Plain external links:** links in square brackets and footnotes with only an address. These get the archive template of the wiki, such as `{{Webarchive}}`, `{{Wayback}}` or `{{Webarchiv}}`. On the Dutch, French and Polish Wikipedia, the archive link takes the place of the address.
 
-On a wiki whose templates the app does not know, it only repairs templates with an English name, such as `{{Cite web}}`, and plain links. A template that marks the link as dead, such as `{{Dead link}}`, disappears when there is an archived version, except on the Dutch Wikipedia.
+On a wiki whose templates the app does not know, it only repairs templates with an English name, such as `{{Cite web}}`, and plain links. A template that marks the link as dead, such as `{{Dead link}}`, disappears when there is an archived version. If a marked link responds again, you see a note, so that you can check it and remove the mark.
 
 What counts as dead?
 
 | What the app sees | What it does |
 |---|---|
 | the site says that the page does not exist (HTTP 404 or 410) | looks for an archive link and fills it in |
-| a deep address redirects to a home page or error page | fills in an archive link, with a warning to check it |
+| a deep address redirects to a home page or error page, several links redirect to the same general page, or a link that is marked as dead redirects to a page about something else | fills in an archive link, with a warning to check it |
 | the domain is for sale | only uses an archived version from around the access date; otherwise a message |
 | the site does not answer | a message, no change |
 | there is no archived version | a message, no change |

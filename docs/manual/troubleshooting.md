@@ -95,7 +95,7 @@ A page with a warning is never saved automatically.
 | Message | What does it mean, and what can you do? |
 |---|---|
 | "Dead, without an archived version: ..." | look for another source yourself |
-| "Redirects to a home or error page; check whether the source is really gone: ..." | open the link and the archived version |
+| "Redirects to a general or error page; check whether the source is really gone: ..." | open the link and the archived version |
 | "The domain is for sale. Look for an archived version from before that yourself: ..." | take a version from around the access date |
 | "Not responding, not changed: ..." | this may be temporary |
 | "The Internet Archive did not respond. Try this link again later: ..." | this is temporary |
@@ -105,10 +105,11 @@ A page with a warning is never saved automatically.
 
 | Message | What do you do? |
 |---|---|
-| "Claude Code was not found. Install it, or enter the path in Settings." | see [Using AI](using-ai.md#choosing-a-route) |
-| "Claude Code is not logged in. Run 'claude auth login' in a terminal." | do that, and click "Check again" |
+| "Claude Code was not found..." or "Codex was not found. Install it, or enter the path in Settings." | see [Using AI](using-ai.md#choosing-a-route) |
+| "Claude Code is not logged in. Run 'claude auth login' in a terminal.", or the same for Codex with 'codex login' | do that, and click "Check again" |
 | "ANTHROPIC_API_KEY is set in your environment. Claude Code then uses that key instead of your subscription." | remove that environment variable if you don't want this |
 | "The Claude Code limit has been reached. ..." | wait, or let the API take over |
+| "The Codex limit has been reached. ..." | wait, or choose another route |
 | "First enter your Anthropic API key in Settings.", or the same for OpenAI | enter it, or choose the other route |
 | "Enter the price per million tokens in Settings; without a price the cost limit cannot work." | enter both prices, or set the limit to 0 |
 | "Your limit per round has been reached (...)." | start a new round, or raise the limit |

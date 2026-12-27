@@ -299,6 +299,8 @@ pub struct Overview {
     ready: i64,
     total: i64,
     placed: bool,
+    /// Changes with the text.
+    mark: String,
 }
 #[derive(Serialize)]
 pub struct Part {
@@ -327,6 +329,8 @@ pub struct Translation {
     /// Template for the talk page, if that wiki asks for one.
     talk: String,
     losses: Losses,
+    /// Without the name of the namespace.
+    categories: Vec<String>,
     /// The import of the history, where the wiki wants that.
     history: Option<importing::Import>,
     /// Page title to [page number, revision].
@@ -495,7 +499,7 @@ pub async fn translate_new(
 pub fn translations(state: State<AppState>, wiki: String) -> Res<Vec<Overview>> {
     let db = state.db();
     let host = db.settings()?.for_wiki(&wiki)?.host();
-    let mut q = db.0.prepare("SELECT v.id,language,v.source,title,sum(checked),count(*),v.placed<>'{}' FROM translation v JOIN section d ON d.translation=v.id WHERE article IS NULL AND v.wiki=?1 GROUP BY v.id ORDER BY v.id DESC").map_err(db_error)?;
+    let mut q = db.0.prepare("SELECT v.id,language,v.source,title,sum(checked),count(*),v.placed<>'{}',group_concat(checked||d.text,char(10)) FROM translation v JOIN section d ON d.translation=v.id WHERE article IS NULL AND v.wiki=?1 GROUP BY v.id ORDER BY v.id DESC").map_err(db_error)?;
     let r = q
         .query_map([host], |r| {
             Ok(Overview {
@@ -506,6 +510,7 @@ pub fn translations(state: State<AppState>, wiki: String) -> Res<Vec<Overview>> 
                 ready: r.get(4)?,
                 total: r.get(5)?,
                 placed: r.get(6)?,
+                mark: crate::db::mark(&r.get::<_, String>(7)?),
             })
         })
         .map_err(db_error)?
@@ -520,8 +525,9 @@ pub fn translation(state: State<AppState>, id: i64) -> Res<Translation> {
     let db = state.db();
     let to = Target::of(&db, &settings)?;
     let j = |t: String| serde_json::from_str(&t).unwrap_or_default();
-    let mut v = db.0.query_row("SELECT language,source,rev,title,existing,wikidata,losses,placed,article FROM translation WHERE id=?1", [id], |r| Ok(Translation {
+    let mut v = db.0.query_row("SELECT language,source,rev,title,existing,wikidata,losses,placed,article,categories FROM translation WHERE id=?1", [id], |r| Ok(Translation {
         id, language: r.get(0)?, source: r.get(1)?, rev: r.get(2)?, title: r.get(3)?, existing: r.get(4)?, wikidata: r.get(5)?, space: to.words.user, credit: String::new(), talk: String::new(), losses: j(r.get(6)?), history: None,
+        categories: serde_json::from_str(&r.get::<_, String>(9)?).unwrap_or_default(),
         placed: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(), account: crate::preferences::account(&settings.as_main_account()), article: r.get(8)?, parts: vec![],
     })).optional().map_err(db_error)?.ok_or("This translation no longer exists.")?;
     v.credit = to.whole(&v.language, &v.source, v.rev);
@@ -562,6 +568,31 @@ pub fn translate_title(state: State<AppState>, id: i64, title: String) -> Res<()
         )
         .map(|_| ())
         .map_err(db_error)
+}
+/// The categories that the translation gets, with or without the name of the namespace.
+#[tauri::command]
+pub fn translate_categories(
+    state: State<AppState>,
+    id: i64,
+    categories: Vec<String>,
+) -> Res<Vec<String>> {
+    let to = Target::of(&state.db(), &settings_of(&state, "translation", id)?)?;
+    let mut all: Vec<String> = vec![];
+    for c in categories {
+        let c = to.bare_category(&c)?;
+        if !all.contains(&c) {
+            all.push(c);
+        }
+    }
+    state
+        .db()
+        .0
+        .execute(
+            "UPDATE translation SET categories=?2 WHERE id=?1",
+            params![id, json!(all).to_string()],
+        )
+        .map_err(db_error)?;
+    Ok(all)
 }
 #[tauri::command]
 pub fn translate_delete(state: State<AppState>, id: i64) -> Res<()> {
@@ -872,7 +903,8 @@ async fn free(settings: &Settings, title: &str) -> Res<()> {
         _ => Err("Give the article a valid title.".into()),
     }
 }
-async fn write(
+/// Creates or updates the page `target`, with its full title. Returns the same as `place`.
+pub async fn write(
     state: &AppState,
     settings: &Settings,
     target: &str,

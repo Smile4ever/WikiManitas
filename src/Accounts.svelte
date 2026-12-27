@@ -16,13 +16,14 @@
   // Shown in the browser once Wikipedia sends you back.
   const READY = 'You are logged in. You can close this tab and go back to WikiManitas.';
   const FAILED = 'Logging in did not work. Go back to WikiManitas to see what went wrong.';
+  const REFUSED = 'You did not give permission, so WikiManitas is not logged in. Was it the wrong account? Then log in to Wikipedia with the right one first, go back to WikiManitas and try again.';
   $effect(() => { shared.inst?.oauth_client; invoke('account_browser').then((r) => (browser = r), () => {}); });
   onDestroy(() => { if (waiting) stop(); });
   const stop = () => invoke('account_oauth_stop').catch(() => {});
   async function throughBrowser() {
     waiting = true; missed = '';
     try {
-      say(await invoke('account_oauth', { ready: READY, failed: FAILED }));
+      say(await invoke('account_oauth', { ready: READY, failed: FAILED, refused: REFUSED }));
       adding = false;
       await loadAccounts();
     } catch (e) { if (String(e) !== 'Logging in was stopped.') missed = String(e); }
@@ -40,7 +41,9 @@
     busy = false;
   }
   const onkey = (e) => { if (e.key === 'Enter') { e.preventDefault(); enter(); } };
-  async function use(a, bot) { await call('account_use', { login: a.login, bot }); await loadAccounts(); }
+  // With one account that does everything there is nothing to choose.
+  const choice = $derived(shared.accounts.length > 1 || shared.accounts.some((a) => !a.hand || !a.bot));
+  async function use(login, bot) { await call('account_use', { login, bot }); await loadAccounts(); }
   async function out(a) {
     await call('account_remove', { login: a.login }); await loadAccounts();
   }
@@ -49,23 +52,35 @@
 </script>
 
 {#if shared.accounts.length}
-  <ul>{#each shared.accounts as a (a.login)}{@const l = shared.logins[a.login]}
+  <ul>{#each shared.accounts as a (a.login)}{@const l = shared.logins[a.login]}{@const wrong = l && l !== 'ok' && l !== 'busy'}
     <li>
-      <span class="who"><strong dir="auto">{a.name}</strong> <span class="muted">{a.browser ? 'Through the browser' : a.login}</span></span>
-      <span class="state" role="status">{#if l === 'ok'}Logged in{:else if l === 'busy'}<span class="muted">Logging in</span>{:else if l}<span class="error">{tm(l)}</span>{:else}<span class="muted">Not in use</span>{/if}</span>
-      {#if shared.accounts.length > 1 || !a.hand || !a.bot}
-        <label class="checkrow"><input type="radio" name="hand" checked={a.hand} onchange={() => use(a, false)} /> For edits by hand</label>
-        <label class="checkrow"><input type="radio" name="bot" checked={a.bot} onchange={() => use(a, true)} /> For bot edits</label>
-      {/if}
+      <span class="initial" aria-hidden="true">{[...a.name][0]?.toUpperCase()}</span>
+      <span class="who"><strong><bdi>{a.name}</bdi></strong>
+        <span class="muted">{#if a.browser}<span>Through the browser</span>{:else}<span>Bot password</span> · <span dir="ltr">{a.login}</span>{/if}</span></span>
+      <span class="state" class:ok={l === 'ok'} class:wrong role="status">{#if l === 'ok'}Logged in{:else if l === 'busy'}Logging in{:else if l}{tm(l)}{:else}Not in use{/if}</span>
       <span class="do">
-        {#if l && l !== 'ok' && l !== 'busy'}<button type="button" class="link" onclick={() => checkAccount(a.login)}>Check again</button><button type="button" class="link" disabled={waiting} onclick={() => again(a)}>{a.browser ? 'Log in again' : 'New password'}</button>{/if}
+        {#if wrong}<button type="button" onclick={() => checkAccount(a.login)}>Check again</button><button type="button" disabled={waiting} onclick={() => again(a)}>{a.browser ? 'Log in again' : 'New password'}</button>{/if}
         <Confirm label="Log out" yes={a.browser ? 'Yes, log out' : 'Yes, log out and forget the password'} action={() => out(a)} />
       </span>
     </li>
   {/each}</ul>
+  {#if choice}
+    <div class="roles">
+      {@render role('Account for edits by hand', 'Fighting vandalism, single pages and messages. Always without the bot flag.', false)}
+      {@render role('Account for bot edits', 'Tasks on many pages, and outdated sentences.', true)}
+    </div>
+  {/if}
 {/if}
+{#snippet role(name, what, bot)}
+  {@const now = shared.accounts.find((a) => (bot ? a.bot : a.hand))?.login ?? ''}
+  <label><span><strong>{name}</strong><span class="muted">{what}</span></span>
+    <select value={now} onchange={(e) => use(e.currentTarget.value, bot)}>
+      {#if !now}<option value="" disabled>Choose an account</option>{/if}
+      {#each shared.accounts as a (a.login)}<option value={a.login}>{shared.accounts.some((b) => b !== a && b.name === a.name) ? a.login : a.name}</option>{/each}
+    </select></label>
+{/snippet}
 {#if form}
-  <div class="login" role="group" aria-label="Log in to Wikipedia">
+  <div class="login" class:more={shared.accounts.length} role="group" aria-label="Log in to Wikipedia">
     {#if browser}
       {#if waiting}
         <p role="status"><strong>Continue in your browser.</strong> Log in to Wikipedia there and give permission. Then come back here.</p>
@@ -87,14 +102,32 @@
       {#if shared.accounts.length}<button type="button" onclick={() => { adding = false; missed = ''; }}>Cancel</button>{/if}</p>
     {/if}
   </div>
-{:else}<p><button type="button" onclick={() => { login = ''; password = ''; own = false; missed = ''; adding = true; }}>Add another account</button></p>{/if}
+{:else}<p class="add"><button type="button" onclick={() => { login = ''; password = ''; own = false; missed = ''; adding = true; }}>Add another account</button>{#if !choice}<span class="muted">Do you also have a bot account? Add it, and choose what each account does.</span>{/if}</p>{/if}
 
 <style>
-  ul { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--edge); border-radius: 7px; font-size: 14px; }
-  li { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 9px 13px; }
-  li + li { border-top: 1px solid var(--edge); }
-  .who { flex: 1 1 65%; overflow-wrap: anywhere; }
-  .do { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  ul { list-style: none; margin: 0; padding: 10px 0 0; display: grid; gap: 8px; font-size: 14px; }
+  li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+  .initial { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--choose); color: var(--accent); font-size: 16px; font-weight: 650; }
+  .who { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+  .who strong { display: block; font-size: 15px; }
+  .who > .muted { font-size: 13px; }
+  .state { display: flex; gap: 7px; align-items: baseline; color: var(--muted); }
+  .state::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .state.ok { color: var(--text); }
+  .state.ok::before { background: light-dark(#2c8049, #7fcf98); }
+  /* What went wrong can be a long sentence: a line of its own. */
+  .state.wrong { flex-basis: 100%; order: 1; color: var(--error); overflow-wrap: anywhere; }
+  .state.wrong + .do { order: 2; }
+  .do { margin-inline-start: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; }
+  .roles { margin-top: 20px; font-size: 14px; }
+  .roles label { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; margin: 0; padding: 12px 0; border-top: 1px solid var(--edge); }
+  .roles label > span { flex: 1 1 240px; }
+  .roles label > span > * { display: block; }
+  .roles select { flex: 0 1 220px; width: auto; min-width: 0; }
   .login label { display: block; margin-top: 12px; }
+  .login.more { margin-top: 12px; padding: 4px 14px 14px; border: 1px solid var(--edge); border-radius: 8px; }
   p { margin-top: 10px; font-size: 14px; }
+  .add { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 14px; }
+  .add button { flex: none; }
+  .add span { flex: 1 1 240px; font-size: 13px; }
 </style>

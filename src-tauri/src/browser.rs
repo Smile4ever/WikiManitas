@@ -63,6 +63,22 @@ pub(crate) fn open_address(
         .map_err(|e| e.to_string())
 }
 
+/// The address of an edit. The wiki only needs the number, but with the title you can see which page it is about.
+pub(crate) fn diff_address(base: &str, title: &str, diff: i64, old: Option<i64>) -> Res<url::Url> {
+    let mut u = url::Url::parse(base).map_err(|_| "Invalid API address")?;
+    {
+        let mut q = u.query_pairs_mut();
+        if !title.is_empty() {
+            q.append_pair("title", &title.replace(' ', "_"));
+        }
+        q.append_pair("diff", &diff.to_string());
+        if let Some(o) = old {
+            q.append_pair("oldid", &o.to_string());
+        }
+    }
+    Ok(u)
+}
+
 /// Opens a page (view), history or diff of Wikipedia in the browser.
 #[tauri::command]
 pub(crate) fn open_wiki(
@@ -75,34 +91,22 @@ pub(crate) fn open_wiki(
     view: Option<bool>,
 ) -> Res<()> {
     use tauri_plugin_opener::OpenerExt;
-    let mut u = url::Url::parse(
-        &state
-            .db()
-            .settings()?
-            .for_wiki(wiki.as_deref().unwrap_or(""))?
-            .api_url
-            .replace("api.php", "index.php"),
-    )
-    .map_err(|_| "Invalid API address")?;
-    {
-        let mut q = u.query_pairs_mut();
-        match (diff, old) {
-            (Some(d), Some(o)) => {
-                q.append_pair("diff", &d.to_string())
-                    .append_pair("oldid", &o.to_string());
-            }
-            (Some(d), None) => {
-                q.append_pair("diff", &d.to_string());
-            }
-            _ if view == Some(true) => {
-                q.append_pair("title", &title);
-            }
-            _ => {
-                q.append_pair("title", &title)
-                    .append_pair("action", "history");
-            }
+    let base = state
+        .db()
+        .settings()?
+        .for_wiki(wiki.as_deref().unwrap_or(""))?
+        .api_url
+        .replace("api.php", "index.php");
+    let u = if let Some(d) = diff {
+        diff_address(&base, &title, d, old)?
+    } else {
+        let mut u = url::Url::parse(&base).map_err(|_| "Invalid API address")?;
+        u.query_pairs_mut().append_pair("title", &title);
+        if view != Some(true) {
+            u.query_pairs_mut().append_pair("action", "history");
         }
-    }
+        u
+    };
     app.opener()
         .open_url(u.as_str(), None::<&str>)
         .map_err(|e| e.to_string())
@@ -195,6 +199,8 @@ pub(crate) fn report_problem(app: AppHandle, text: String, wiki: String) -> Res<
 pub(crate) fn stays(u: &url::Url) -> bool {
     match (u.scheme(), u.host_str()) {
         ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost")) => true,
+        // The frames of extensions, that have a sandbox. On Windows this only sees the window itself.
+        ("wmext", _) => !cfg!(windows),
         // The previews, that have no scripts.
         ("about", _) => matches!(u.path(), "blank" | "srcdoc"),
         ("http", Some("localhost")) => cfg!(debug_assertions),
@@ -204,6 +210,20 @@ pub(crate) fn stays(u: &url::Url) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_address_of_an_edit_has_the_title() {
+        let base = "https://nl.wikipedia.org/w/index.php";
+        let u = |t: &str, old| super::diff_address(base, t, 12, old).unwrap().to_string();
+        assert_eq!(
+            u("Brussel & omgeving", None),
+            format!("{base}?title=Brussel_%26_omgeving&diff=12")
+        );
+        assert_eq!(
+            u("Gent", Some(9)),
+            format!("{base}?title=Gent&diff=12&oldid=9")
+        );
+        assert_eq!(u("", None), format!("{base}?diff=12"));
+    }
     #[test]
     fn a_report_has_the_message_and_no_path_of_the_user() {
         let u = super::report(

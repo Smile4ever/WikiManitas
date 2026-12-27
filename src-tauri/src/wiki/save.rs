@@ -401,7 +401,9 @@ impl Wiki {
             .await
     }
     /// New heading at the end of a page.
+    /// The AI drafted the text: see `talk_post`.
     pub async fn new_section(&self, title: &str, heading: &str, text: &str) -> Res<()> {
+        let summary = format!("/* {heading} */ {}", crate::rules::summary::AI_TAG);
         let token = self.token("csrf").await?;
         let v = self
             .question(
@@ -410,6 +412,7 @@ impl Wiki {
                     ("title", title),
                     ("section", "new"),
                     ("sectiontitle", heading),
+                    ("summary", &summary),
                     ("text", text),
                     ("assert", "user"),
                     ("token", &token),

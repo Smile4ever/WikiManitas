@@ -1,9 +1,10 @@
 //! The tool `archive_url` for the AI: finds an archived copy of a source, or has the Wayback Machine make one.
 //! An archive address only ever comes from an answer of the Internet Archive.
 use crate::{links, source};
-use reqwest::header::HeaderValue;
+use regex::Regex;
 use serde_json::{json, Value};
-use std::time::{Duration, Instant};
+use std::sync::LazyLock;
+use std::time::Duration;
 use url::{Host, Url};
 
 pub const TOOL: &str = "archive_url";
@@ -14,8 +15,9 @@ pub const TOO_MANY: &str = "The limit of 10 archive links per question has been 
 pub const PATIENCE: Duration = Duration::from_secs(180);
 /// First argument with which the app starts as a tool for Claude Code, without a window.
 pub const ARGUMENT: &str = "--archive-tool";
+const TOO_BUSY: &str =
+    "The Internet Archive gets too many requests from you right now. Try again later.";
 const NOT_REACHED: &str = "The Internet Archive did not respond. Try again later.";
-const NO_KEYS: &str = "There is no archived version yet. To save the page, first enter your archive.org keys in Settings, under AI.";
 
 #[derive(Debug, PartialEq)]
 pub struct Archived {
@@ -108,115 +110,84 @@ pub async fn find_or_save(url: &str) -> Result<Archived, String> {
         // Not knowing is different from there being none.
         Err(()) => return Err(NOT_REACHED.into()),
     }
-    let (access, secret) = (
-        crate::preferences::secret("archive_access"),
-        crate::preferences::secret("archive_secret"),
-    );
-    if access.is_empty() || secret.is_empty() {
-        return Err(NO_KEYS.into());
-    }
-    save(
-        &http,
-        &base("WIKIMANITAS_SAVE", "https://web.archive.org/save"),
-        &format!("LOW {access}:{secret}"),
-        &url,
-        PATIENCE,
-        Duration::from_secs(5),
-    )
-    .await
+    let service = base("WIKIMANITAS_SAVE", "https://web.archive.org/save");
+    save(&no_redirects()?, &service, &url, PATIENCE).await
 }
 
-/// What Save Page Now says itself about a failure.
-fn failure(v: &Value) -> String {
-    let m = v["message"]
-        .as_str()
-        .or(v["status_ext"].as_str())
-        .unwrap_or("no reason given");
-    format!(
-        "The Internet Archive could not save this page: {}",
-        m.chars().take(300).collect::<String>()
-    )
+/// The answer of a capture is the redirect itself, so it must not be followed.
+fn no_redirects() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent("WikiManitas archive links")
+        .build()
+        .map_err(|e| e.to_string())
 }
 
+/// The day, time and original address in the address of a capture.
+static CAPTURE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"/web/(\d{14})(?:[a-z]{2}_)?/(.+)$").unwrap());
+/// The page with which Save Page Now explains why it did not save anything.
+static SORRY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<h2>\s*Sorry\s*</h2>\s*<p>(.*?)</p>").unwrap());
+
+/// Saves a page the way a browser does. The answer only comes when the capture is finished:
+/// a redirect to it, or a page with the reason why there is none.
 async fn save(
     http: &reqwest::Client,
     base: &str,
-    login: &str,
     url: &str,
     patience: Duration,
-    pause: Duration,
 ) -> Result<Archived, String> {
-    let mut login = HeaderValue::from_str(login).map_err(|_| "Your archive.org keys contain an invalid character. Enter them again in Settings, under AI.")?;
-    login.set_sensitive(true);
+    let lost = |e: reqwest::Error| {
+        if e.is_timeout() {
+            format!(
+                "The Internet Archive is still busy with this page after {} minutes. Try again later.",
+                patience.as_secs() / 60
+            )
+        } else {
+            NOT_REACHED.into()
+        }
+    };
     let r = http
-        .post(base)
-        .header("accept", "application/json")
-        .header("authorization", login.clone())
-        .form(&[("url", url), ("skip_first_archive", "1")])
+        .get(format!("{base}/{url}"))
+        .timeout(patience)
         .send()
         .await
-        .map_err(|_| NOT_REACHED)?;
-    match r.status().as_u16() {
-        401 | 403 => {
-            return Err(
-                "archive.org did not accept your keys. Check them in Settings, under AI.".into(),
-            )
-        }
-        429 => {
-            return Err(
-                "The Internet Archive gets too many requests from you right now. Try again later."
-                    .into(),
-            )
-        }
-        _ => {}
+        .map_err(lost)?;
+    let status = r.status();
+    if status.is_redirection() {
+        let to = r
+            .headers()
+            .get("location")
+            .map(|l| String::from_utf8_lossy(l.as_bytes()).into_owned())
+            .unwrap_or_default();
+        return captured(&to, url);
     }
-    let v: Value = r.json().await.map_err(|_| NOT_REACHED)?;
-    // The number ends up in an address.
-    let Some(job) = v["job_id"].as_str().filter(|j| {
-        !j.is_empty()
-            && j.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    }) else {
-        return Err(failure(&v));
-    };
-    let start = Instant::now();
-    while start.elapsed() < patience {
-        tokio::time::sleep(pause).await;
-        // One failed question says nothing about the capture itself.
-        let Ok(r) = http
-            .get(format!("{base}/status/{job}"))
-            .header("accept", "application/json")
-            .header("authorization", login.clone())
-            .send()
-            .await
-        else {
-            continue;
-        };
-        let Ok(v) = r.json::<Value>().await else {
-            continue;
-        };
-        match v["status"].as_str() {
-            Some("success") => return captured(&v, url),
-            Some("error") => return Err(failure(&v)),
-            _ => {}
-        }
+    let page = r.text().await.map_err(lost)?;
+    // The daily limit for one address is also a 429, so the reason goes first.
+    if let Some(c) = SORRY.captures(&page) {
+        return Err(format!(
+            "The Internet Archive could not save this page: {}",
+            c[1].trim().chars().take(300).collect::<String>()
+        ));
     }
-    Err(format!(
-        "The Internet Archive is still busy with this page after {} minutes. Try again later.",
-        patience.as_secs() / 60
-    ))
+    Err(if status.as_u16() == 429 {
+        TOO_BUSY
+    } else {
+        NOT_REACHED
+    }
+    .into())
 }
 
-/// The address of a finished capture, put together as the documentation of Save Page Now prescribes.
-fn captured(v: &Value, asked: &str) -> Result<Archived, String> {
-    let ts = v["timestamp"]
-        .as_str()
-        .filter(|t| t.len() == 14 && t.bytes().all(|b| b.is_ascii_digit()));
-    let date = ts.and_then(|t| chrono::NaiveDate::parse_from_str(&t[..8], "%Y%m%d").ok());
-    let original = v["original_url"]
-        .as_str()
-        .filter(|u| Url::parse(u).is_ok_and(|u| matches!(u.scheme(), "http" | "https")));
-    let (Some(ts), Some(date), Some(original)) = (ts, date, original) else {
+/// The capture to which Save Page Now redirects.
+fn captured(to: &str, asked: &str) -> Result<Archived, String> {
+    let found = CAPTURE.captures(to).and_then(|c| {
+        let (_, [ts, original]) = c.extract();
+        let date = chrono::NaiveDate::parse_from_str(&ts[..8], "%Y%m%d").ok()?;
+        let u = Url::parse(original).ok()?;
+        matches!(u.scheme(), "http" | "https").then_some((ts, date, original))
+    });
+    let Some((ts, date, original)) = found else {
         return Err("The Internet Archive did not give a usable address for the capture.".into());
     };
     // This is the address after redirects.
@@ -233,142 +204,88 @@ fn captured(v: &Value, asked: &str) -> Result<Archived, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::{Arc, Mutex};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    /// A server that gives these answers in turn, and remembers the requests.
-    async fn server(answers: Vec<(u16, Value)>) -> (String, Arc<Mutex<Vec<String>>>) {
+    /// One answer to a capture: status, extra headers and page.
+    async fn run(answer: &'static str) -> (Result<Archived, String>, String) {
         let s = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let (url, seen) = (
-            format!("http://{}/save", s.local_addr().unwrap()),
-            Arc::new(Mutex::new(vec![])),
-        );
-        let log = seen.clone();
-        tokio::spawn(async move {
-            for (status, body) in answers {
-                let (mut c, _) = s.accept().await.unwrap();
-                let (mut all, mut b) = (String::new(), [0; 4096]);
-                loop {
-                    let n = c.read(&mut b).await.unwrap();
-                    all += &String::from_utf8_lossy(&b[..n]);
-                    let size = all
-                        .lines()
-                        .find_map(|l| {
-                            l.to_lowercase()
-                                .strip_prefix("content-length: ")
-                                .and_then(|x| x.parse::<usize>().ok())
-                        })
-                        .unwrap_or(0);
-                    if n == 0
-                        || all
-                            .split_once("\r\n\r\n")
-                            .is_some_and(|x| x.1.len() >= size)
-                    {
-                        break;
-                    }
-                }
-                log.lock().unwrap().push(all);
-                let t = body.to_string();
-                c.write_all(format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{t}", t.len()).as_bytes()).await.unwrap();
+        let base = format!("http://{}/save", s.local_addr().unwrap());
+        let seen = tokio::spawn(async move {
+            let (mut c, _) = s.accept().await.unwrap();
+            let mut b = [0; 4096];
+            let n = c.read(&mut b).await.unwrap();
+            c.write_all(answer.as_bytes()).await.unwrap();
+            // Without an answer, keep the connection open.
+            if answer.is_empty() {
+                tokio::time::sleep(Duration::from_secs(5)).await;
             }
+            String::from_utf8_lossy(&b[..n]).into_owned()
         });
-        (url, seen)
-    }
-    async fn run(answers: Vec<(u16, Value)>) -> (Result<Archived, String>, Vec<String>) {
-        let (base, seen) = server(answers).await;
-        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let http = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
         let r = save(
             &http,
             &base,
-            "LOW a:b",
             "https://a.be/x?y=1&z=2",
-            Duration::from_millis(400),
-            Duration::from_millis(20),
+            Duration::from_millis(500),
         )
         .await;
-        let seen = seen.lock().unwrap().clone();
+        let seen = if answer.is_empty() {
+            String::new()
+        } else {
+            seen.await.unwrap()
+        };
         (r, seen)
     }
-
     #[tokio::test]
-    async fn saves_and_waits() {
-        let job = json!({"url": "https://a.be/x", "job_id": "spn2-1"});
-        let (r, seen) = run(vec![(200, job), (200, json!({"status": "pending"})), (200, json!({"status": "success", "timestamp": "20261223235959", "original_url": "https://a.be/x?y=[1|2]"}))]).await;
+    async fn saves_a_page() {
+        let (r, seen) = run("HTTP/1.1 302 FOUND\r\nlocation: https://web.archive.org/web/20261227105116/https://a.be/x?y=[1]&z=2\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await;
         assert_eq!(
             r,
             Ok(Archived {
-                url: "https://web.archive.org/web/20261223235959/https://a.be/x?y=%5B1%7C2%5D"
+                url: "https://web.archive.org/web/20261227105116/https://a.be/x?y=%5B1%5D&z=2"
                     .into(),
-                date: "2026-12-23".into(),
+                date: "2026-12-27".into(),
                 existing: false
             })
         );
         assert!(
-            seen[0].starts_with("POST /save ")
-                && seen[0].contains("authorization: LOW a:b")
-                && seen[0].contains("url=https%3A%2F%2Fa.be%2Fx%3Fy%3D1%26z%3D2"),
-            "{}",
-            seen[0]
+            seen.starts_with("GET /save/https://a.be/x?y=1&z=2 ")
+                && !seen.to_lowercase().contains("authorization"),
+            "{seen}"
         );
-        assert!(seen.len() == 3 && seen[2].starts_with("GET /save/status/spn2-1 "));
     }
     #[tokio::test]
     async fn failures_give_no_address() {
-        let job = || (200, json!({"job_id": "spn2-1"}));
-        for (answers, expected) in [
-            (
-                vec![(401, json!({"message": "You need to be logged in"}))],
-                "did not accept your keys",
-            ),
-            (vec![(429, json!({}))], "too many requests"),
-            (
-                vec![(
-                    200,
-                    json!({"status": "error", "message": "You have already reached the limit"}),
-                )],
-                "already reached the limit",
-            ),
-            (vec![(200, json!({"job_id": "../user"}))], "could not save"),
-            (
-                vec![
-                    job(),
-                    (
-                        200,
-                        json!({"status": "error", "status_ext": "error:not-found", "message": "Page not found"}),
-                    ),
-                ],
-                "Page not found",
-            ),
-            (
-                vec![
-                    job(),
-                    (
-                        200,
-                        json!({"status": "success", "original_url": "https://a.be/x"}),
-                    ),
-                ],
-                "usable address",
-            ),
-            (
-                vec![
-                    job(),
-                    (
-                        200,
-                        json!({"status": "success", "timestamp": "20261223235959", "original_url": "https://a.be/"}),
-                    ),
-                ],
-                "home or error page",
-            ),
-            (
-                std::iter::once(job())
-                    .chain((0..50).map(|_| (200, json!({"status": "pending"}))))
-                    .collect(),
-                "still busy",
-            ),
+        for (answer, expected) in [
+            ("HTTP/1.1 523 X\r\nconnection: close\r\n\r\n<h2>Sorry</h2>\n <p>The target server cannot find it. (HTTP status=404)</p>", "could not save this page: The target server cannot find it. (HTTP status=404)"),
+            ("HTTP/1.1 429 X\r\nconnection: close\r\n\r\n<h2>Sorry</h2><p>This URL has been already captured 5 times today</p>", "5 times today"),
+            ("HTTP/1.1 429 X\r\nconnection: close\r\n\r\n", "too many requests"),
+            ("HTTP/1.1 503 X\r\nconnection: close\r\n\r\n", "did not respond"),
+            ("HTTP/1.1 302 X\r\nlocation: https://archive.org/account/login\r\ncontent-length: 0\r\n\r\n", "usable address"),
+            ("HTTP/1.1 302 X\r\nlocation: /web/20261227105116/https://a.be/\r\ncontent-length: 0\r\n\r\n", "home or error page"),
+            ("", "still busy"),
         ] {
-            let e = run(answers).await.0.unwrap_err();
+            let e = run(answer).await.0.unwrap_err();
             assert!(e.contains(expected), "{e} / {expected}");
         }
+    }
+    /// Really saves a page: `cargo test --lib really_saves -- --ignored`.
+    #[tokio::test]
+    #[ignore = "uses the real Internet Archive"]
+    async fn really_saves() {
+        let r = save(
+            &no_redirects().unwrap(),
+            "https://web.archive.org/save",
+            "https://www.python.org/about/",
+            PATIENCE,
+        )
+        .await;
+        println!("{r:?}");
+        assert!(r.unwrap().url.ends_with("/https://www.python.org/about/"));
     }
     #[test]
     fn only_public_addresses() {

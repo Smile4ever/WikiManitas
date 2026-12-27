@@ -17,11 +17,18 @@ export function inline(s) {
   if (from < s.length) out.push({ kind: 'text', text: s.slice(from) });
   return out;
 }
-/** Blocks: { kind: 'heading' | 'text', parts } or { kind: 'list', ordered, start, items: [{ depth, parts }] }. */
+/** Blocks: { kind: 'heading' | 'text', parts }, { kind: 'block', text } for text between lines with ``` or { kind: 'list', ordered, start, items: [{ depth, parts }] }. */
 export function blocks(s) {
   const out = [];
   let open = null; // the block that a next line may continue
+  let fence = ''; // the backticks that the current block of text began with
   for (const line of s.split(/\r?\n/)) {
+    const marks = /^\s*(`{3,})([^`]*)$/.exec(line);
+    if (fence) {
+      if (marks && marks[1].length >= fence.length && !marks[2].trim()) { fence = ''; open = null; } else open.lines.push(line);
+      continue;
+    }
+    if (marks) { fence = marks[1]; out.push((open = { kind: 'block', lines: [] })); continue; }
     const heading = /^\s*#{1,6}\s+(.+?)\s*#*$/.exec(line), item = /^(\s*)(?:[-*•]|(\d+)[.)])\s+(.+)$/.exec(line);
     if (!line.trim()) { if (open?.kind !== 'list') open = null; else open.gap = true; }
     else if (heading) { out.push({ kind: 'heading', raw: heading[1] }); open = null; }
@@ -33,5 +40,5 @@ export function blocks(s) {
     else if (open?.kind === 'text') open.raw += `\n${line.trim()}`;
     else out.push((open = { kind: 'text', raw: line.trim() }));
   }
-  return out.map((b) => b.kind === 'list' ? { kind: b.kind, ordered: b.ordered, start: b.start, items: b.items.map((i) => ({ depth: i.depth, parts: inline(i.raw) })) } : { kind: b.kind, parts: inline(b.raw) });
+  return out.filter((b) => b.kind !== 'block' || b.lines.some((l) => l.trim())).map((b) => b.kind === 'block' ? { kind: b.kind, text: b.lines.join('\n').replace(/^\n+|\s+$/g, '') } : b.kind === 'list' ? { kind: b.kind, ordered: b.ordered, start: b.start, items: b.items.map((i) => ({ depth: i.depth, parts: inline(i.raw) })) } : { kind: b.kind, parts: inline(b.raw) });
 }
