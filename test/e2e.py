@@ -696,7 +696,7 @@ def comfort():
     a.tab("New article"); a.fill("Page with wanted articles", "Wikipedia:Wensen"); a.click("Show subjects"); a.text("2 articles that do not exist yet"); a.text("Zweefbrug van X"); a.text("Translate from English")
     a.click("Most linked"); a.click("Show subjects"); a.text("Weesje"); a.text("42 links")
     # who made the change
-    a.newtab("Fighting vandalism"); a.wait("document.querySelectorAll('nav .row').length>1", "changes"); a.js("[...document.querySelectorAll('nav .row')].find(x=>x.innerText.includes('Nieuweling')).click()"); a.text("Account since 20 Dec 2026"); a.text("Reverted: 2 of the last 4 edits"); a.text("Ask for a block"); a.text("Fiets · Welkom")
+    a.newtab("Fighting vandalism"); a.wait("document.querySelectorAll('nav .row').length>1", "changes"); a.text("No talk page yet"); assert "Account since" not in a.js("return document.body.innerText"), "a temporary account is no account"; a.js("[...document.querySelectorAll('nav .row')].find(x=>x.innerText.includes('Nieuweling')).click()"); a.text("Account since 20 Dec 2026"); a.text("Reverted: 2 of the last 4 edits"); a.text("Ask for a block"); a.text("Fiets · Welkom")
     # to a section
     a.newtab("Edit a single page"); a.fill("Title or address", "Gent"); a.click("Open page"); a.fill("New text of the page", "Intro\n\n== Een ==\na\n=== Twee ===\nb\n== Drie ==\nc"); a.wait("!!document.querySelector('.jump')", "sections")
     assert a.js("const s=document.querySelector('.jump');s.value='1';s.dispatchEvent(new Event('change',{bubbles:true}));const f=document.querySelector('textarea');return f.value.slice(f.selectionStart,f.selectionEnd)") == "=== Twee ==="
@@ -1137,7 +1137,7 @@ def pages_extension():
     a.tab("Settings"); a.click("Extensions"); a.js("document.querySelector('[data-section=extensions] section[aria-label=Closer] p + p button, [data-section=extensions] section[aria-label=Closer] ul + p button').click()"); a.wait("!!document.querySelector('dialog iframe')", "its settings"); a.text("Options: Brugge!"); a.shot("z6-pages")
     a.close(); del env["WIKIMANITAS_EXTENSION"]; os.remove(package)
 
-TESTS = [automatic, parity, comfort, editor, chatting, keeping, updates, extensions, pages_extension, catalog, userscript, handled, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, docshots, parity, comfort, editor, chatting, keeping, updates, extensions, pages_extension, catalog, userscript, handled, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 

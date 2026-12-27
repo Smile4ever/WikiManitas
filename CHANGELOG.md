@@ -113,6 +113,8 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - An edit of the AI that starts in the middle of a link no longer gives the warning "A link is not closed properly."
 - An address that was already in an archive link on the page no longer counts as added by the AI, and a footnote with only an address that gets more details no longer counts as changed.
 - The message "Your earlier edits have been restored." can be closed without discarding your edits.
+- Fighting vandalism: a temporary account, such as ~2026-77, no longer shows "Account since" next to "without account".
+- Comparing an infobox with Wikidata: the fields "built", "year_built", "opened" and "opening_date" count again on wikis other than the Dutch Wikipedia.
 
 ## 0.17.0 (2026-12-25)
 
