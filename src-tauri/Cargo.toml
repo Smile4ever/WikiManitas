@@ -1,6 +1,6 @@
 [package]
 name = "wikimanitas"
-version = "0.18.0"
+version = "0.19.0"
 description = "Edit many Wikipedia pages in a row and approve every change yourself"
 authors = ["Geoffrey De Belie"]
 license = "GPL-3.0-or-later"
@@ -54,11 +54,14 @@ tauri-plugin-updater = "2"
 rquickjs = "0.15"
 dirs = "7"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-# For a picture of a page (extensions/capture.rs). The versions of Tauri itself.
+# For a picture of a page (extensions/capture.rs), and to end programs (family.rs). The versions of Tauri itself.
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Com", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_Shell"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(target_os = "linux")'.dependencies]

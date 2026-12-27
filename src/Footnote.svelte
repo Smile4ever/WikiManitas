@@ -5,11 +5,11 @@
   import { asis, tm } from './i18n.js';
   import { tabWiki } from './tabs.svelte.js';
   // Makes a footnote from an address or number, and completes footnotes that are only an address.
-  let { field, text, write, added, close } = $props();
+  let { field, text, write, added, close, given = '' } = $props();
   const wiki = tabWiki();
   const NO_TITLE = 'The page could not be read. Enter the title yourself.';
   const selected = untrack(() => text.slice(field.selectionStart, field.selectionEnd).trim());
-  let what = $state(/^(https?:\/\/|www\.)\S+$/.test(selected) ? selected : '');
+  let what = $state(untrack(() => given) || (/^(https?:\/\/|www\.)\S+$/.test(selected) ? selected : ''));
   let title = $state('');
   let untitled = $state(false);
   let busy = $state('');

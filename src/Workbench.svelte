@@ -5,6 +5,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
+  import ClaudeLimit from './ClaudeLimit.svelte';
   import { shared, say, saving, settled, runCommand, call, inField, digit, letter, isApproveKey } from './shared.svelte.js';
   import { tabs, NAMES, choose as chooseTab, closetab, open } from './tabs.svelte.js';
   import List from './List.svelte';
@@ -379,6 +380,7 @@
       <button class:main={edits} disabled={shared.busy || !tally.waiting} onclick={() => preparing()}>Calculate proposals</button>
       <label class="target">{ai ? 'Pages per round' : 'Until this many are ready'}<input type="number" min="1" max="1000" bind:value={target} /></label>
       <span class="muted">Waiting: {tally.waiting ?? 0}</span>
+      {#if ai}<ClaudeLimit />{/if}
       {#if edits && !ai && !config.dp}{#key taskId}<Confirm label="Save automatically" yes={shared.inst?.testmode ? `Yes: approve up to ${target} pages in test mode` : `Yes: save up to ${target} pages without review`}
         note={autoNote}
         disabled={shared.busy || !(tally.waiting || tally.ready)} action={autosave} />{/key}{/if}

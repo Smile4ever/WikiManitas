@@ -144,12 +144,22 @@ Every function gives a promise, or takes a callback as in Chrome.
 - **The background** is a page with `scripts`, also as modules, or a `page` of its own. A `service_worker` works when it does not use `importScripts` or `self.clients`.
 - **Manifest V2:** `tabs.executeScript` runs a `file` or `code`, but gives no result back.
 - **A list of tabs:** when an extension has a panel and one of its scripts has `tabs.onMoved`, the app hides its own tabs while `default_panel` is open.
-- **The page** is the preview of an article. `location`, `document.location` and `document.URL` are its address on the wiki. `document_start` and `all_frames` make no difference.
+- **The page** is the preview of an article. See [below](#outside-previews) for other screens. `location`, `document.location` and `document.URL` are its address on the wiki. `document_start` and `all_frames` make no difference.
 - **Internet:** `fetch` and `XMLHttpRequest` (only asynchronous) work for the addresses in `host_permissions`, which the user sees before installing; an address in `content_scripts` is not enough. The path in such an address does not count, as in browsers. Websites of Wikimedia do not have to be in the manifest: see [below](#extensions-for-wikipedia). Never with a login of the browser, and not in the local network. With the permission `cookies` and `credentials: "include"`, the cookies of the extension itself go along. An answer is at most 20 MB. On a wiki, only `GET` and `HEAD`: publishing goes through the app. Pictures and scripts from elsewhere do not load by themselves. The background always stays loaded.
 - **Layout:** `browser_style` in `sidebar_action` and `options_ui` gives a page the margins and sizes of Firefox. In Manifest V2 it is on by default. In SVG files, `context-fill` and `context-stroke` become a grey that suits light and dark.
 - **Closed off:** all scripts run in frames with a sandbox. The pages of an extension have an origin of their own, so `localStorage` and `indexedDB` work there; they go when the extension is removed, and are not in a backup. Previews have another origin, the same for all of them. The app itself is out of reach. Extensions on the same page share its document, and can get in each other's way.
 - **`window.top`** in a script file of a page of an extension is that page itself, as in a browser, although it is in a frame of the app. It has to be written like that: `top` alone, or a script in the HTML, still gives the app.
 - **A frame in the page:** a content script can add a frame with a page of its own extension, when that is in `web_accessible_resources`.
+
+### Outside previews
+
+The user chooses in the settings where an extension works. At first that is only in previews, and for a user script on the changes of the watchlist.
+
+- **On other screens of the app**, the content scripts run in a frame that is not in view, with an empty page. Its address is `https://<wiki>/wiki/Special:BlankPage/WikiManitas`, so `matches` has to fit that. Each tab has a frame of its own, and `tabs.query` and `window.close` work as in a preview.
+- **What arrives there:** `mousedown`, `mouseup`, `click`, `auxclick`, `dblclick`, `keydown` and `keyup`. The target is `body`, or an `a` or `img` with the address of the link or picture that was under the mouse. `isTrusted` is false. Clicks on buttons and in fields do not arrive, nor do keys in a field and keys that the app uses itself.
+- **What works there:** `window.scrollBy` and `window.scrollTo` scroll what the user sees. `scrollHeight` and `scrollWidth` of `document.documentElement` are those of what scrolls. `preventDefault` does nothing, and nothing that a script adds to the page is in view. `scripting.executeScript`, `insertCSS` and `captureVisibleTab` need a preview.
+- **Messages:** when a tab has a preview too, `tabs.sendMessage` gives the answer of the preview.
+- **The menu:** items of `contextMenus` appear on other screens for `page`, `link`, `image` and `selection`, and in fields for `editable`, `selection` and `link`. `onClicked` gets `selectionText` there; `onShown` does not.
 
 ### Extensions for Wikipedia
 

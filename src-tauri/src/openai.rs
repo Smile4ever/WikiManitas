@@ -147,9 +147,7 @@ impl OpenAi {
                 Some("failed") => {
                     return Err(format!(
                         "AI service: {}",
-                        answer["error"]["message"]
-                            .as_str()
-                            .unwrap_or("unknown error")
+                        ai::said(&answer).unwrap_or_else(|| "unknown error".into())
                     ))
                 }
                 _ => {}

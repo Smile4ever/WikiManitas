@@ -10,6 +10,7 @@
   import SentenceChoice from './SentenceChoice.svelte';
   import { open } from './tabs.svelte.js';
   import { languageOf } from './wiki.js';
+  import ClaudeLimit from './ClaudeLimit.svelte';
   import { shared, say, runCommand, loadInst, inField, letter, isApproveKey } from './shared.svelte.js';
 
   let { tab: given } = $props();
@@ -89,6 +90,7 @@
   <button disabled={busy || !tally.candidate} onclick={() => task('make_proposals', 'proposal')}>
     Make proposals{tally.candidate ? ` (${Math.min(tally.candidate, inst?.per_round ?? 10)})` : ''}
   </button>
+  <ClaudeLimit />
   {#if !PHONE}<button aria-expanded={dump} onclick={() => (dump = !dump)}>Database dump</button>{/if}
   <button aria-expanded={!!insight} onclick={showInsight}>Insight</button>
   {#if choice?.categories.length}<span class="muted">Searches {choice.categories.join(', ')} for sentences that seem outdated.</span>{/if} <button class="link" aria-expanded={tab.wiki ? choosing : undefined} onclick={() => { if (tab.wiki) choosing = !choosing; else { view.section = 'sentences'; open('settings'); } }}>Change</button>

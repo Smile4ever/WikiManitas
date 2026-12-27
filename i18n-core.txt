@@ -683,4 +683,21 @@ You have no credit left at OpenRouter. Buy credit, or choose a free model in Set
 You have used all free questions of today at OpenRouter. Continue tomorrow, or buy credit.
 Your privacy settings at OpenRouter do not allow this model. Allow free models there, or choose another model.
 OpenRouter does not have this model any more. Choose another one in Settings.
+The company that runs this model for OpenRouter is busy or has a problem.
+Try again later, or choose another model in Settings.
 WikiManitas cannot download a file that this user script needs: {0}
+The AI cannot judge sources in this version yet.
+This source has no web address, so the app cannot read it.
+The page has hardly any text without a browser.
+The passage that the AI gave is not literally in the source.
+These numbers are not in the passage that the AI gave.
+The source is too long to read completely, and it was not in the parts that were read.
+The AI is reading the source
+Checking sources
+There is no sentence with a source that the app can read.
+The source "{0}" says only a part of this. Missing: {1}
+The source "{0}" says only a part of this. {1}
+Not found in the source "{0}". {1}
+{0} of {1} sentences with a source checked. Supported: {2}. To look at: {3}. Could not be checked: {4}.
+Comparing with {0}
+Looking for small things

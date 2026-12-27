@@ -54,7 +54,7 @@ fn wanted(what: &str) -> Option<(String, bool)> {
 }
 
 /// The same address may be written with or without https, www and a final slash.
-fn same(url: &str) -> String {
+pub(crate) fn same(url: &str) -> String {
     let u = url.trim().split('#').next().unwrap_or("");
     let u = u.split_once("://").map_or(u, |x| x.1);
     let u = u.strip_prefix("www.").unwrap_or(u).trim_end_matches('/');

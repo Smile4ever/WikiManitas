@@ -11,6 +11,8 @@
 - [Wikify](#wikify)
 - [Repairing dead links](#repairing-dead-links)
 - [Footnotes](#footnotes)
+- [Does the source say this?](#does-the-source-say-this)
+- [What other languages have](#what-other-languages-have)
 - [Template help](#template-help)
 - [Images](#images)
 - [Wikidata in the editor](#wikidata-in-the-editor)
@@ -110,6 +112,31 @@ The app looks up the title, author and date and fills in the template your wiki 
 - If the text has footnotes that are only an address, you see how many. "Complete these" completes them all in one go. What cannot be read stays as it is.
 
 The details come from Citoid, the Wikimedia service that the visual editor uses too.
+
+## Does the source say this?
+
+Put the cursor in a sentence with a footnote and click "Check source". You see the sentence, with the text of its source below it, at the place that looks most like the sentence. The words they share are marked. If you move the cursor to another sentence, the panel follows.
+
+- **"Numbers that are not in the source"** is a good place to start: a year or an amount may have been changed later.
+- More than one footnote behind the sentence? Click the one you want to read.
+- If the page is gone, you see the archived copy from the footnote or the Wayback Machine, and the app says so.
+- A book, a page behind a login or a scan cannot be read. The app then says why.
+- If the source is in another language, few or no words match. Look for names and numbers yourself.
+
+The app changes nothing in your text, and does not say whether a sentence is *true*: only what its source says.
+
+> The app can also have the AI judge whether the source says it, for one sentence or for the whole article. That part is still being tested, so released versions do not have it yet.
+
+## What other languages have
+
+Click "Other languages" to see in which languages the article exists, with its length and the number of sentences with a source. Tick at most four languages and click "Compare". This works without AI and without translating anything.
+
+- **"Subjects your article does not mention"**: pages on your own wiki that the other articles link to in a sentence, and yours does not. What several languages mention comes first. Click a title to open that page.
+- **"Sources your article does not have"**: click "Make a footnote" to put one at the cursor in your text. Read the source first.
+
+With each line you see the sentence in the other language. Not everything on the list belongs in your article: you decide.
+
+**Write it in your own words**, with the source. If you do translate a sentence, the licence of Wikipedia asks you to name the article it comes from in the edit summary. [Translating](translating.md) does that for you.
 
 ## Template help
 

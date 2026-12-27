@@ -12,11 +12,11 @@ This chapter also covers other wikis, languages and accounts.
 - [Languages](#languages)
 - [Accounts](#accounts)
 
-![The start screen, with nine numbered parts to choose from](../screenshots/start.png)
+![The start screen, with the parts of the app to choose from](../screenshots/start.png)
 
 ## The start screen
 
-When it starts, the app asks "What do you want to do?" You see nine parts, each with a number. Click one, or press its number.
+When it starts, the app asks "What do you want to do?" You see the parts of the app. Click one, or press its number. "Watchlist", "AI chat" and "[Five small things](five-small-things.md)" have no number.
 
 The start screen also has:
 
@@ -35,13 +35,29 @@ If you have no account yet, you also see "Set up account".
 | name of your account | your own pages and your [favourite tabs](#favourites); log in, switch or log out |
 | "Shortcuts" | the overview of all keys (F1) |
 | "Settings" | see [Settings](settings.md) |
-| "Test mode" or "Publishing on" | switch between trying and publishing |
+| "Test mode", on or off | switch between trying and publishing |
 
 The app checks for messages after you log in, and every ten minutes after that. Click the envelope to see who wrote, and choose "Open talk page" or "Mark as read".
 
 Messages, errors and progress appear at the bottom of the window. During a long job you also find "Stop" there. If a job finishes while you are working in another program, the button on the taskbar asks for your attention. The app can also play a sound: see [Settings](settings.md#general).
 
 Only one long job can run at a time. If you start a second one, the app says "A task is already running."
+
+### Customize the bar
+
+Right-click the bar and choose "Customize toolbar". You also find it in "Settings", under "General". Then:
+
+- Drag a button to another place in the bar.
+- Drag a button out of the bar to remove it. It goes to the buttons below, where you can always get it back.
+- Click a button below, or drag it into the bar, to add it. There is one for every part of the app, and there are "Refresh" and "Reopen closed tab".
+- "Flexible space" pushes buttons apart. You can add several.
+- "Restore defaults" puts everything back as it was.
+
+With the keyboard, the arrow keys move a button in the bar and Delete removes it. Everything is kept right away; "Close" or Esc goes back to work.
+
+To remove one button, right-click it and choose "Remove from toolbar". The tabs always stay. Without their buttons, you still find test mode and your accounts in "Settings", and "Settings" with Ctrl+P. Test mode works the same with or without its button, but without it you no longer see at the top whether your edits are published.
+
+With more buttons than fit, the bar scrolls sideways. In a narrow window, "Shortcuts" and "Go to" are hidden.
 
 ## Tabs
 

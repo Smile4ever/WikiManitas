@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { tm } from './i18n.js';
 // Shared state of the window: one running task, one status line.
-export const shared = $state({ busy: false, stopped: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {} });
+export const shared = $state({ busy: false, stopped: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {}, customizing: false });
 export function say(text, error = false) { shared.text = tm(String(text)); shared.error = error; }
 /** False when you chose to work without AI: then nothing that uses it is on the screen. The core refuses it too. */
 export const aiOn = () => shared.inst?.ai_route !== 'none';

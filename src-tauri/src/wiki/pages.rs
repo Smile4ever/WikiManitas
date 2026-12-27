@@ -130,6 +130,26 @@ impl Wiki {
         Ok(out)
     }
 
+    /// Which of these pages not everybody may edit, by the title as the wiki writes it. For at most 50 titles.
+    pub async fn locked(&self, titles: &[String]) -> Res<std::collections::HashSet<String>> {
+        let v = self
+            .query(&[
+                ("action", "query"),
+                ("prop", "info"),
+                ("inprop", "protection"),
+                ("titles", &titles.join("|")),
+            ])
+            .await?;
+        let pages = v["query"]["pages"].as_array().into_iter().flatten();
+        let locked = pages.filter(|p| {
+            let mut all = p["protection"].as_array().into_iter().flatten();
+            all.any(|x| x["type"] == "edit")
+        });
+        Ok(locked
+            .filter_map(|p| p["title"].as_str().map(String::from))
+            .collect())
+    }
+
     /// Per title, as the wiki writes it: is it a disambiguation page, and does it have an image and a visible category,
     /// also when a template adds them? For at most 50 titles.
     pub async fn page_marks(

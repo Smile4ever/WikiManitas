@@ -133,10 +133,19 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - *Ask AI* is a conversation per page: refer to earlier questions, answers and edits, also after you close the app
 - If someone edits the page in between, in another place, both edits are put together for you to check. In the same place, your text stays and is compared with the newest version
 - Undo one change or one line in the difference, and click a line number to go to that line
+- *Check source*: puts a sentence next to the text of its source, at the place that looks most like it, and names the numbers that are not in the source. A page that is gone is read from the archive
+- *Other languages*: subjects and sources that articles in up to four other languages have and yours does not, without AI. One click makes a footnote of a source
 - *Link from other articles*: finds articles that mention the title without a link, and makes a task that links the first mention in each
 - If you wish, the summary starts with the section you changed
 - Titles are suggested while you type
 - Create a page that doesn't exist yet
+
+## Five small things
+
+- For a first edit: five small improvements about a subject you choose, one at a time, with an explanation and the difference. No AI
+- Five kinds: a short description on Wikidata, a link to a disambiguation page, an article that nothing links to, a dead link with a saved copy, and a mistake in the markup
+- Can be tried without an account, in test mode
+- Later: how many of your improvements are still there, and who undid one and why
 
 ## Articles
 
@@ -191,6 +200,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - *Go to* (Ctrl+P): a few letters take you to a tab, a part of the app, a task, unfinished work, a setting or a page of the wiki
 - With many tabs, a list of all of them that you can search
 - Right-click a tab to refresh, duplicate or close it, to close the others, or to move all tabs to the side or back to the top
+- Customize the bar at the top: move, remove and add buttons
 - Keep tabs as favourites, in the menu under your name
 - The menu under your name also has your user page, talk page, contributions and watchlist
 - Drag tabs into the order you want, or use Ctrl+Shift+Page Up and Page Down
@@ -209,7 +219,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 
 - Small programs by others that add buttons and checks to the editor, installed from a file under *Settings*, *Extensions*. They propose; you see the difference and publish. They cannot publish, log in or open files
 - Each runs in a separate process with limits on time and memory, and is switched off after three failures in a row
-- Some extensions for Firefox work in previews, such as *Middle Click On Page Closes Tab*, *Double Click On Page Closes Tab*, *Delete Tab*, *Multi Links Plus*, *ScrollKey*, *Translate Now*, *Swift Bookmarks for Diigo*, *Tab Center Reborn*, *Who Wrote That?*, *Wikipedia Peek*, *Entity Explosion*, *Wikimedia Commons Search*, *Resurrect Pages* and *Reverse Image Search*. Extensions made for Wikipedia find the title, the tools and the scripts of MediaWiki that they expect. Extensions can have a button with a popup at the top of the app, a panel beside the page, pages in tabs and shortcuts. They can add items to the menu of a right-click in a preview, and use the websites that you allow when you install them, also with a login that you give in a separate window. A catalog with pictures installs and updates them from addons.mozilla.org
+- Some extensions for Firefox work in previews, such as *Middle Click On Page Closes Tab*, *Double Click On Page Closes Tab*, *Delete Tab*, *Multi Links Plus*, *ScrollKey*, *Translate Now*, *Swift Bookmarks for Diigo*, *Tab Center Reborn*, *Who Wrote That?*, *Wikipedia Peek*, *Entity Explosion*, *Wikimedia Commons Search*, *Resurrect Pages* and *Reverse Image Search*. Extensions made for Wikipedia find the title, the tools and the scripts of MediaWiki that they expect. Extensions can have a button with a popup at the top of the app, a panel beside the page, pages in tabs and shortcuts. They can add items to the menu of a right-click in a preview, and use the websites that you allow when you install them, also with a login that you give in a separate window. For each one you choose where it works: in previews, on the other screens of the app, and in the menu of text fields such as the editor. A catalog with pictures installs and updates them from addons.mozilla.org
 - Simple user scripts (`.user.js`) work in previews and on the watchlist, such as *Firepatrol*, which patrols and thanks with one key
 - [How to write one](writing-extensions.md), with an [example](../examples/units)
 

@@ -71,6 +71,10 @@ pub struct Settings {
     pub colours: bool,
     /// Show the tabs in a column at the side instead of in a row at the top.
     pub vertical_tabs: bool,
+    /// What is in the bar at the top, in order; empty is how the app comes. The names are in src/bar.js.
+    pub toolbar: Vec<String>,
+    /// What the user took out of that bar. Anything else that is missing there is new, and gets its usual place.
+    pub toolbar_off: Vec<String>,
     pub dump_path: String,
     /// Dollars per million tokens for the API route; zero is not filled in.
     pub price_in: f64,
@@ -87,6 +91,8 @@ pub struct Settings {
     pub ollama_url: String,
     /// Search the web with a free model of OpenRouter too, which costs credit.
     pub openrouter_search: bool,
+    /// What the AI must keep to on a wiki, by the name of its server.
+    pub agreements: BTreeMap<String, String>,
     /// Continue with the paid API when a limit is reached.
     pub fallback_api: bool,
 }
@@ -111,6 +117,7 @@ impl Default for Settings {
             max_articles: 1000,
             words: starters(false).1,
             sentences: BTreeMap::new(),
+            agreements: BTreeMap::new(),
             per_round: 10,
             model: "claude-sonnet-5-6".into(),
             searches: 3,
@@ -138,6 +145,8 @@ impl Default for Settings {
             letters: true,
             colours: true,
             vertical_tabs: false,
+            toolbar: vec![],
+            toolbar_off: vec![],
             dump_path: String::new(),
             price_in: 0.0,
             price_out: 0.0,
@@ -376,6 +385,10 @@ impl Settings {
             .extend(values);
         serde_json::from_value(all).map_err(|e| format!("Invalid settings: {e}"))
     }
+    /// What the AI must keep to on the wiki these settings apply to.
+    pub fn agreement(&self) -> &str {
+        self.agreements.get(&self.host()).map_or("", |a| a.trim())
+    }
     /// Name of the wiki these settings apply to.
     pub fn host(&self) -> String {
         self.other.as_ref().map_or_else(
@@ -566,6 +579,21 @@ pub fn mark(text: &str) -> String {
 /// Version of the tables. Raise it when they change, and convert older databases in `open`.
 const SCHEMA: i64 = 3;
 
+/// Where an extension works. Without a new number for the tables, because older versions can go on with this one.
+fn extension_places(c: &Connection) -> Res<()> {
+    let there: bool = c
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('extension') WHERE name='places')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(db_error)?;
+    if there {
+        return Ok(());
+    }
+    c.execute_batch("ALTER TABLE extension ADD COLUMN places TEXT")
+        .map_err(db_error)
+}
 impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
         let c = Connection::open(path).map_err(db_error)?;
@@ -627,10 +655,12 @@ impl Db {
              CREATE TABLE IF NOT EXISTS vandal(wiki TEXT NOT NULL DEFAULT '', rev INTEGER NOT NULL, title TEXT NOT NULL, user TEXT NOT NULL, decision TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', updated INTEGER, time TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(wiki,rev));
              CREATE TABLE IF NOT EXISTS thanked(account TEXT NOT NULL, wiki TEXT NOT NULL, rev INTEGER NOT NULL, PRIMARY KEY(account, wiki, rev));
              UPDATE page SET status='ready' WHERE status='saving';
-             CREATE TABLE IF NOT EXISTS extension(id TEXT PRIMARY KEY, package BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, failures INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL DEFAULT '{}', log TEXT NOT NULL DEFAULT '');
+             CREATE TABLE IF NOT EXISTS extension(id TEXT PRIMARY KEY, package BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, failures INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL DEFAULT '{}', log TEXT NOT NULL DEFAULT '', places TEXT);
              CREATE TABLE IF NOT EXISTS chat(key TEXT PRIMARY KEY, wiki TEXT NOT NULL, name TEXT NOT NULL, page INTEGER NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL DEFAULT '', turns TEXT NOT NULL, open INTEGER NOT NULL DEFAULT 0, changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+             CREATE TABLE IF NOT EXISTS claim(key TEXT PRIMARY KEY, verdict TEXT NOT NULL, made TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+             CREATE TABLE IF NOT EXISTS small(id INTEGER PRIMARY KEY, wiki TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, rev INTEGER, made TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
              CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
-        ).map_err(db_error)?;
+        ).map_err(db_error).and_then(|()| extension_places(&c))?;
         // 2: the values of a Quarry result per page.
         if v == 1 {
             c.execute_batch("ALTER TABLE page ADD COLUMN source_row TEXT NOT NULL DEFAULT ''")
@@ -1017,7 +1047,7 @@ mod wikitests {
                 .unwrap();
         assert!(same);
         // A database of version 1 gets the new column and keeps its pages.
-        d.0.execute_batch("DELETE FROM setting WHERE key='all'; ALTER TABLE page DROP COLUMN source_row; ALTER TABLE item DROP COLUMN wiki; ALTER TABLE translation DROP COLUMN wiki; ALTER TABLE article DROP COLUMN wiki; ALTER TABLE publication DROP COLUMN wiki; INSERT INTO article(title) VALUES('Tram'); INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
+        d.0.execute_batch("DELETE FROM setting WHERE key='all'; ALTER TABLE page DROP COLUMN source_row; ALTER TABLE item DROP COLUMN wiki; ALTER TABLE translation DROP COLUMN wiki; ALTER TABLE article DROP COLUMN wiki; ALTER TABLE publication DROP COLUMN wiki; ALTER TABLE extension DROP COLUMN places; INSERT INTO article(title) VALUES('Tram'); INSERT INTO page(task_id,title,status,summary) VALUES(1,'Gent','ready','x (AI-voorstel, nagekeken door mens)'); PRAGMA user_version=1").unwrap();
         drop(d);
         let d = Db::open(&path).unwrap();
         assert_eq!(

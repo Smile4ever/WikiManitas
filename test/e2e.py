@@ -1,5 +1,5 @@
 """Operates the real app through tauri-driver (on Windows: driver-windows.mjs) against test/mock_server.py. See docs/development.md."""
-import tempfile, traceback, atexit, json, os, shutil, socket, sqlite3, subprocess, sys, time, urllib.request, base64
+import tempfile, traceback, atexit, json, os, re, shutil, socket, sqlite3, subprocess, sys, time, urllib.request, base64
 from concurrent.futures import ThreadPoolExecutor, as_completed
 HERE = os.path.dirname(os.path.abspath(__file__)); APP = os.environ.get("APP_BIN") or os.path.join(HERE, "../src-tauri/target/debug/wikimanitas")
 WINDOWS = sys.platform == "win32"; SHOTS = os.environ.get("SHOTS")
@@ -354,7 +354,7 @@ def plugins():
 
 def classes():
     """The class of an article for the templates on its talk page: from the page itself, from other templates, or an estimate that you have to check."""
-    a = App(begin=None, testmode=False); a.text("What do you want to do?"); a.fill("Wiki for this tab", "+"); a.fill("Language code or address", "en"); a.click("Add"); a.text("Publishing on: en.wikipedia.org")
+    a = App(begin=None, testmode=False); a.text("What do you want to do?"); a.fill("Wiki for this tab", "+"); a.fill("Language code or address", "en"); a.click("Add"); a.wait("document.querySelector('header .mode').title.includes('en.wikipedia.org')", "wiki of the tab")
     a.pick("Bot edits"); a.click("New task"); a.unfold(); a.fill("One per line, also as [[link]] or URL", "Talk:Small\nTalk:Grown\nTalk:Shelled\nTalk:Rated"); a.click("Add"); a.text("4 pages in this task")
     a.click("2. Edits"); a.unfold(); a.click("Add template action"); a.fill("Template action 1", "add"); a.fill("Template 1", "WikiProject Food"); a.fill("Value 1", "class=%%class:estimate%%|importance=low"); a.shot("kl1-edits")
     a.click("Save"); a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.text("4 pages processed, 4 with"); a.shot("kl2-review")
@@ -436,6 +436,19 @@ def editor():
     c = sqlite3.connect(DATA + "/wikimanitas.db"); c.execute("UPDATE page SET changed=datetime('now','-40 days')"); c.commit(); c.close()
     a.click("Settings"); a.click("Storage"); a.click("Delete old texts"); a.text("Texts of 1 page cleared."); assert a.db("select old,updated,title from page") == [("", "", "Gent")]
     a.close()
+
+def toolbar():
+    """The bar at the top: take out, add and move buttons, also after a restart, and back to how it was."""
+    a = App(begin=None); a.text("What do you want to do?"); items = lambda: a.js("return [...document.querySelectorAll('header > button[data-item]')].map(e=>e.dataset.item)")
+    menu = lambda item, what: (a.js("document.querySelector(`header [data-item=\"${arguments[0]}\"]`).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:300,clientY:20}))", item), a.wait("!!document.querySelector('.menu')", "menu of the bar"), a.js("[...document.querySelectorAll('.menu button')].find(b=>b.innerText===arguments[0]).click()", what), time.sleep(.4))
+    spare = lambda name: (a.js("[...document.querySelectorAll('.spare button')].find(b=>b.innerText.trim()===arguments[0]).click()", name), time.sleep(.3))
+    was = items(); assert was[0] == "goto" and was[-1] == "mode", was
+    menu("shortcuts", "Remove from toolbar"); assert "shortcuts" not in items(), items()
+    menu("settings", "Customize toolbar"); a.text("Drag a button to the place you want."); spare("Log"); a.shot("t1-customize"); assert items()[-1] == "part:log", items()
+    a.js("const b=document.querySelector('header [data-item=\"part:log\"]');b.focus();b.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}))"); time.sleep(.4); assert items()[-2:] == ["part:log", "mode"], items()
+    a.click("Close"); a.wait("!document.querySelector('.spare')", "customizing is done"); now = items(); http("DELETE", a.u); time.sleep(1); a.start(); a.text("What do you want to do?"); assert items() == now, (items(), now)
+    a.js("document.querySelector('header [data-item=\"part:log\"]').click()"); a.wait("document.querySelector('.tab[data-active=true]').innerText.startsWith('Log')", "the button opens its part")
+    menu("settings", "Customize toolbar"); a.click("Restore defaults"); a.click("Close"); a.wait("!document.querySelector('.spare')", "customizing is done"); assert items() == was, items(); a.close()
 
 def chatting():
     """AI chat about the wiki: it reads, it proposes, and only a click posts. And without AI there is nothing left of it."""
@@ -650,7 +663,10 @@ def docshots():
     a.js("document.querySelector('button[aria-label^=\"Edit population\"]').click()"); t("Add qualifier"); a.js("document.querySelector('dd form').scrollIntoView({ block: 'center' })"); time.sleep(.3); a.shot("item-statement")
     a.newtab("Bot edits"); k("New task"); v("One per line, also as [[link]] or URL", "Paris\nLondon"); k("Add"); time.sleep(.5); a.click("2. Edits"); k("Add rule")
     a.fill("Find, rule 1", "definately"); a.fill("Replace with, rule 1", "definitely"); a.shot("rules")
-    a.click("3. Review"); k("Calculate proposals"); a.wait("document.body.innerText.includes('definitely')", "proposal"); a.shot("review"); a.close()
+    a.click("3. Review"); k("Calculate proposals"); a.wait("document.body.innerText.includes('definitely')", "proposal"); a.shot("review")
+    a.js("document.querySelectorAll('.tab .close').forEach(b=>b.click())"); time.sleep(.5)
+    a.newtab("Watchlist"); a.text("HAHA cheese"); time.sleep(1); a.shot("watchlist")
+    a.newtab("Assess and improve articles"); v("Title or address", "London"); k("Check"); a.text("Points to improve"); a.wait("!!document.querySelector('textarea.mono')", "field"); time.sleep(1); a.shot("points"); a.close()
 
 def languages():
     """Another language starts, changes its writing direction, and leaves no Dutch text on the English screens."""
@@ -787,7 +803,7 @@ def other_wikis():
     assert e["wiki"] == "en.wikipedia.org" and "is the city. [[File:teh.jpg|thumb|x]]" in e["text"] and e["text"].rstrip().endswith("[[Category:Old]]\n[[Category:New]]") and e["summary"] == "teh → the; category New added", e
     # dezelfde titel los bewerkt op twee wiki's
     T = "document.querySelector('textarea.mono')?.value"
-    a.newtab("Edit a single page"); a.fill("Title or address", "Gent"); assert "en.wikipedia.org" not in a.js("return document.querySelector('header .mode').innerText")
+    a.newtab("Edit a single page"); a.fill("Title or address", "Gent"); assert "en.wikipedia.org" not in a.js("return document.querySelector('header .mode').title")
     a.click("Open page"); a.wait(T + "?.includes('is een stad')", "nl-tekst"); a.fill("New text of the page", "NL-tekst"); a.fill("Edit summary", "x"); a.click("Publish"); status("published")
     assert "wiki" not in ed() and ed()["text"] == "NL-tekst", ed()
     empty(); assert a.js("return document.querySelector('.wiki select').value") == "", "een nieuw tabblad begint op de standaardwiki"
@@ -907,7 +923,7 @@ def welcome():
     assert (i["language"], i["model"], i["price_in"], i["testmode"], i["user"], i["mainuser"]) == ("en", "claude-opus-5-6", 4, True, "Jan@app", "Jan@app")
     a.click("Jan"); a.text("Talk page"); a.click("Switch accounts or log out"); a.click("Add another account"); a.fill("Username", "JanBot@app"); a.fill("App password", "secret"); a.click("Log in"); a.text("JanBot@app"); a.shot("w5-accounts")
     i = s(); assert (i["user"], i["mainuser"]) == ("JanBot@app", "Jan@app")
-    a.click("Test mode"); a.click("Start publishing"); a.text("Publishing on"); assert s()["testmode"] is False
+    a.click("Test mode"); a.click("Start publishing"); a.wait("document.querySelector('header .mode').ariaChecked === 'false'", "publishing"); assert s()["testmode"] is False
     a.newtab("Bot edits"); a.wait("document.querySelector('.account').innerText==='JanBot'", "bot account in the header")
     # a favourite tab stays in the menu after closing it, and opens again from there
     a.newtab("Link maintenance"); a.click("Jan"); a.click("Add this tab to favourites"); a.js("document.querySelector('.tab[data-active=true] .close').click()"); time.sleep(.3); assert "Link maintenance" not in a.tabs()
@@ -1139,9 +1155,14 @@ def pages_extension():
         assert a.js("return document.querySelector('.tab[data-active=true]').innerText").strip().startswith("Brugge")
         a.mouse(x + 400, y + 30, 1); a.wait("![...document.querySelectorAll('.tab .name')].some(b=>b.innerText.trim()==='Brugge')", "tab closed"); assert "Gent" in a.tabs()
     a.tab("Settings"); a.click("Extensions"); a.js("document.querySelector('[data-section=extensions] section[aria-label=Closer] p + p button, [data-section=extensions] section[aria-label=Closer] ul + p button').click()"); a.wait("!!document.querySelector('dialog iframe')", "its settings"); a.text("Options: Brugge!"); a.shot("z6-pages")
+    # Outside previews only after you allow it.
+    a.js("document.querySelector('dialog button').click()"); places = lambda: a.db("select places from extension")[0][0]; assert places() is None and a.js("return document.querySelectorAll('iframe[title=WikiManitas]').length") == 0
+    a.js("[...document.querySelectorAll('[data-section=extensions] section[aria-label=Closer] fieldset label')].find(l=>l.innerText.includes('Other screens')).querySelector('input').click()"); a.wait("!!document.querySelector('iframe[title=WikiManitas]')", "a frame for the screen"); assert json.loads(places()) == ["previews", "changes", "screens"]
+    if WINDOWS:
+        x, y = a.js("const r=document.querySelector('.screen').getBoundingClientRect();return [Math.round(r.right-40),Math.round(r.bottom-80)]"); time.sleep(1); a.mouse(x, y, 1); a.wait("![...document.querySelectorAll('.tab .name')].some(b=>b.innerText.trim()==='Settings')", "Settings closed")
     a.close(); del env["WIKIMANITAS_EXTENSION"]; os.remove(package)
 
-TESTS = [automatic, docshots, parity, comfort, editor, chatting, keeping, updates, extensions, pages_extension, catalog, userscript, handled, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, docshots, parity, comfort, editor, toolbar, chatting, keeping, updates, extensions, pages_extension, catalog, userscript, handled, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 
@@ -1160,10 +1181,24 @@ def apart(name):
     r = subprocess.run([sys.executable, os.path.abspath(__file__), name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"})
     return name, r.returncode == 0, r.stdout
 
+def remove_leftovers(folder=tempfile.gettempdir() if WINDOWS else "/tmp"):
+    """Removes the data folders of earlier runs, which Windows often still holds when a test ends. Another run can be busy, so what was used in the last hour stays."""
+    def used(path):
+        try: return os.path.getmtime(path)
+        except OSError: return 0
+    def old(name):
+        data = os.path.join(folder, name.removesuffix("-webview"))
+        return time.time() - max(map(used, [data, data + "/wikimanitas.db", data + "/wikimanitas.db-wal", data + "-webview"])) > 3600
+    names = [e.name for e in os.scandir(folder) if re.fullmatch(r"wikimanitas-e2e-\d+(-\d+)?(-webview)?", e.name) and e.is_dir(follow_symlinks=False)]
+    names = [n for n in names if old(n)]
+    with ThreadPoolExecutor(8) as pool: list(pool.map(lambda n: shutil.rmtree(os.path.join(folder, n), ignore_errors=True), names))
+    if names: print(f"Removed the data of earlier runs: {len(names)} folders", flush=True)
+
 if __name__ == "__main__":
     names = sys.argv[1:] or [t.__name__ for t in TESTS]; start = time.time()
     unknown = [n for n in names if not callable(globals().get(n))]
     if unknown: sys.exit("Unknown: " + ", ".join(unknown))
+    remove_leftovers()
     if len(names) == 1: sys.exit(0 if one(names[0]) else 1)
     # All tests run, also after a failure, so that one run shows everything that is wrong.
     failed = []

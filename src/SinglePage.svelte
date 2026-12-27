@@ -66,7 +66,7 @@
     const { title } = p, row = assessed?.s.rows.find((r) => r.title === title);
     const r = await runLong('assess_ai', { wiki: tab.wiki, title, text: current || null });
     if (!r) return;
-    const mine = (x) => x.ai && !['judgement', 'chat'].includes(x.kind);
+    const mine = (x) => x.ai && !['judgement', 'chat', 'proof'].includes(x.kind);
     const old = $state.snapshot(tab.s.points ?? []);
     tab.s.points = [...ticked(r.points, old), ...old.filter((x) => !mine(x))];
     if (row) row.points = [...r.points, ...row.points.filter((x) => !x.ai)];
@@ -76,6 +76,23 @@
     await run($state.snapshot(found), 'all');
     // What was left out is still good to know, unless something else happened since.
     if (!shared.text) say(r.note);
+  }
+  /** How many sentences have a source that the app can read, once you may ask about them. */
+  let sourced = $state(0);
+  $effect(() => {
+    const text = current;
+    if (!text || !open_ || !beside || !aiOn()) { sourced = 0; return; }
+    let late = false;
+    const h = setTimeout(async () => { const n = (await invoke('claims_judged').catch(() => false)) ? await invoke('claim_count', { wiki: tab.wiki, text }).catch(() => 0) : 0; if (!late) sourced = n; }, 600);
+    return () => { late = true; clearTimeout(h); };
+  });
+  /** The AI reads the sources behind the sentences. What they do not say becomes a point. */
+  async function checkSources() {
+    const r = await runLong('claim_all', { wiki: tab.wiki, title: p.title, text: current });
+    if (!r) return;
+    const old = $state.snapshot(tab.s.points ?? []);
+    tab.s.points = [...ticked(r.points, old), ...old.filter((x) => x.kind !== 'proof')];
+    say(r.note);
   }
   // Another screen can ask to open a tool right away.
   $effect(() => { if (detail && open_ && tab.s.help) { const h = tab.s.help; delete tab.s.help; if (h === 'ai') run(tab.s.points[0], h); else detail.point({}, h); } });
@@ -149,7 +166,7 @@
 {#if p}
   <div class="room" class:followed={tab.s.from}>{#if tab.s.from}<p class="from"><span>Redirected from {tab.s.from}</span> <button class="link" disabled={loading} onclick={() => begin(tab.s.from, false, false, false)}>Edit the redirect</button></p>{/if}<main class:along={beside} class:folded={beside && tab.s.folded}>{#key p}<PageDetail bind:this={detail} {p} single bind:points={tab.s.points} differs={(x) => { if (!!tab.s.changed !== x) tab.s.changed = x; }} typed={(t) => (current = t)} {approve} {reverting} againOpen={() => begin(p.title, true, !p.old)} />{/key}
     {#if beside}<aside aria-label="Points to improve"><h2><button class="fold" aria-expanded={!tab.s.folded} onclick={() => (tab.s.folded = !tab.s.folded)}>Points to improve{#if tab.s.folded} <span class="muted">({todo})</span>{/if}</button></h2>{#if !tab.s.folded}<p class="muted">Still open: {todo}</p>
-      {#if open_ && (assessed || tab.s.points.some((x) => !x.ai))}<p class="steps">{#if aiOn()}<button class="main" disabled={helpBusy || shared.busy} onclick={checkByAi}>Have the AI check it too</button>{/if}{#if assessed}<button disabled={helpBusy || loading} onclick={fine}>All right</button>{/if}</p>{/if}
+      {#if open_ && (assessed || tab.s.points.some((x) => !x.ai))}<p class="steps">{#if aiOn()}<button class="main" disabled={helpBusy || shared.busy} onclick={checkByAi}>Have the AI check it too</button>{/if}{#if sourced}<button disabled={helpBusy || shared.busy} title="The AI reads the sources and says which sentences they do not support. This takes a while." onclick={checkSources}>Check the sources ({sourced})</button>{/if}{#if assessed}<button disabled={helpBusy || loading} onclick={fine}>All right</button>{/if}</p>{/if}
       {#if !tab.s.points.length}<p class="block">No measurable points found. That does not mean the article is fine: the app does not check facts.</p>{/if}
       <Points language={languageOf(tab.wiki)} bind:points={tab.s.points} busy={helpBusy} run={open_ ? run : undefined} />{/if}</aside>{/if}</main></div>
 {:else if !tab.s.id}

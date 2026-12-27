@@ -10,6 +10,8 @@
   let owner;
   /** Where the extensions have something for the menu, such as 'page' and 'link'. */
   let menus = [];
+  /** This frame stands for a screen of the app, which is not in view here. It hears what you click and press there, and the app does the scrolling. */
+  let screen = false, room = [0, 0];
   /** The global object for one extension: its own `browser` and variables, the address of the page on the wiki, and the rest of the window. */
   function world(api) {
     const own = Object.create(null), bound = new Map();
@@ -38,6 +40,10 @@
       removeEventListener(kind, f, how) { removeEventListener(kind, kind === 'message' ? heard.get(f) ?? f : f, how); },
       wrappedJSObject: window, cloneInto: (v) => v, exportFunction: (f, to, how) => { if (how?.defineAs) to[how.defineAs] = f; return f; },
     });
+    if (screen) {
+      const scroll = (by) => (a, b) => post({ scroll: { by, ...(a && typeof a === 'object' ? { left: a.left, top: a.top, smooth: a.behavior === 'smooth' } : { left: a, top: b }) } });
+      Object.assign(own, { scrollBy: scroll(true), scrollTo: scroll(false), scroll: scroll(false) });
+    }
     Object.assign(own, api.globals ?? { browser: api, chrome: api }, { location: place, window: global, self: global, globalThis: global, top: global, parent: global, frames: global });
     return global;
   }
@@ -177,8 +183,14 @@
   }
   /** Until `follow` is there, a script that clicks a link must not send this frame elsewhere. */
   const early = (e) => { if (e.target.closest?.('a[href], area[href]')) e.preventDefault(); };
-  async function begin({ url, scripts, styles, mw }) {
+  async function begin({ url, scripts, styles, mw, screen: of }) {
     started = true;
+    screen = !!of;
+    if (screen) {
+      // The keyboard is in the app. The size is that of what scrolls there.
+      document.hasFocus = () => true;
+      for (const [n, k] of ['scrollWidth', 'scrollHeight'].entries()) Object.defineProperty(document.documentElement, k, { get: () => room[n], configurable: true });
+    }
     addEventListener('click', early);
     address = new URL(url);
     // What the page says about itself is the address on the wiki, not the one of this frame.
@@ -196,6 +208,22 @@
       return follow();
     };
   }
+  /** Something you clicked or pressed on a screen of the app, for the scripts here. Of what was under the mouse they only see a link or a picture. */
+  function echo({ type, link, image, room: now, keyCode, ...how }) {
+    if (now) room = now;
+    const key = type.startsWith('key');
+    let at = document.body;
+    if (!key && (link || image)) {
+      const a = link && Object.assign(document.createElement('a'), { href: link }), i = image && Object.assign(document.createElement('img'), { src: image });
+      if (a && i) a.append(i);
+      at.replaceChildren(a || i);
+      at = i || a;
+    }
+    const e = new (key ? KeyboardEvent : MouseEvent)(type, { ...how, view: window, bubbles: true, cancelable: true, composed: true });
+    // Not every webview takes these two when it makes the event.
+    if (key) for (const k of ['keyCode', 'which']) Object.defineProperty(e, k, { value: keyCode });
+    at.dispatchEvent(e);
+  }
   /** Links go to the app. After the scripts of the extensions, so that they can keep a click for themselves. */
   async function follow() {
     const link = (e) => (e.defaultPrevented ? null : e.target.closest?.('a[href], area[href]'));
@@ -212,7 +240,13 @@
       try { id = decodeURIComponent(id); } catch { /* not encoded */ }
       document.getElementById(id)?.scrollIntoView();
     };
+    const loaded = async () => {
+      if (document.readyState !== 'complete') await new Promise((done) => addEventListener('load', done, { once: true }));
+      post({ ready: true });
+    };
     removeEventListener('click', early);
+    // The app itself does what a click on its screen has to do.
+    if (screen) { for (const kind of ['click', 'auxclick']) addEventListener(kind, early); await loaded(); return; }
     addEventListener('click', click);
     addEventListener('auxclick', click);
     addEventListener('contextmenu', (e) => {
@@ -237,8 +271,7 @@
       if (!e.repeat) post({ keys: { code: e.code, key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey } });
     });
     document.documentElement.setAttribute('data-links', '');
-    if (document.readyState !== 'complete') await new Promise((done) => addEventListener('load', done, { once: true }));
-    post({ ready: true });
+    await loaded();
   }
   addEventListener('message', async (e) => {
     const m = e.data;
@@ -246,6 +279,7 @@
     e.stopImmediatePropagation();
     // A key that was pressed in the app, for a page that is not in view.
     if (m.key) { for (const kind of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(kind, { ...m.key, bubbles: true, cancelable: true })); return; }
+    if (m.echo) { echo(m.echo); return; }
     if (m.menus) { menus = m.menus; return; }
     if (m.run) { inject(m.run); return; }
     if (m.dress) { dress(m.dress); return; }

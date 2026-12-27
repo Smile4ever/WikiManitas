@@ -71,7 +71,7 @@ The button comes for Wikipedia and its sister projects as soon as Wikimedia has 
 
 In **test mode** everything works, but nothing is published. Buttons then have a different name, such as "Approve (test)" or "Save (test)". This way you can safely learn what the app does.
 
-The top right corner always shows where you are: "Test mode" or "Publishing on". Click that button to switch, and confirm with "Start publishing" or "Switch to test mode".
+The switch "Test mode" in the top right corner always shows where you are. When it is off, it has a yellow background, and what you approve is published. Switching it off asks you to confirm with "Start publishing"; switching it on works right away.
 
 Good to know:
 

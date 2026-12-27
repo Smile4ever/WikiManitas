@@ -252,8 +252,9 @@ def q(p):
     if g("meta") == "notifications": return {"query": {"notifications": {"rawcount": 0, "list": []}}}
     if g("list") == "watchlist" and g("wlshow") == "unread": return {"query": {"watchlist": []}}
     if g("list") == "watchlist":
-        assert g("assert") == "user"; v = VAND["Fiets"]
+        assert g("assert") == "user"
         if PATROL: return {"query": {"watchlist": [{"title": n, "ns": 0, "type": "edit", "revid": r, "user": VAND[n][1][0][1], "timestamp": f"2026-12-23T08:0{m}:00Z", "notificationtimestamp": "2026-12-23T08:00:00Z", "unpatrolled": r in PATROL, "comment": "", "newlen": 30, "oldlen": 20} for m, n, r in ((9, "Tram 1", 3103), (8, "Fiets", 3202), (7, "Bus", 3302))]}}
+        if os.environ.get("ENGLISH"): return {"query": {"watchlist": [{"title": n, "ns": 0, "type": "edit", "revid": VAND[n][1][0][0], "user": VAND[n][1][0][1], "timestamp": f"2026-12-23T08:0{9 - m}:00Z", "notificationtimestamp": "2026-12-23T08:00:00Z", "comment": "", "newlen": 30, "oldlen": 20} for m, n in enumerate(VAND)]}}
         return {"query": {"watchlist": [{"title": "Fiets", "revid": 3202, "user": "Nieuweling", "timestamp": "2026-12-23T08:00:00Z", "comment": "", "newlen": 30, "oldlen": 20}]}}
     if g("list") == "recentchanges" and g("rctoponly"):
         assert g("rcshow") == "!bot"
@@ -272,7 +273,7 @@ def q(p):
     if g("titles") in VAND and "content" in g("rvprop") and not g("rvlimit"):
         v = VAND[g("titles")]; return {"query": {"pages": [{"pageid": v[0], "ns": 0, "title": g("titles"), "revisions": [{"revid": v[1][0][0], "user": v[1][0][1], "timestamp": "2026-12-23T08:09:00Z", "slots": {"main": {"content": v[2][v[1][0][0]]}}}]}]}}
     if g("titles") in VAND and g("rvlimit") in ("1", "50"):
-        v = VAND[g("titles")]; return {"query": {"pages": [{"pageid": v[0], "revisions": [{"revid": a, "user": b, "temp": b.startswith("~"), "timestamp": "2026-12-23T08:09:00Z", "comment": "", "size": len(v[2].get(a, ""))} for a, b in v[1]]}]}}
+        v = VAND[g("titles")]; return {"query": {"pages": [{"pageid": v[0], "revisions": [{"revid": a, "user": b, "temp": b.startswith("~"), "timestamp": "2026-12-22T17:30:00Z" if os.environ.get("ENGLISH") and a == v[1][-1][0] else "2026-12-23T08:09:00Z", "comment": "", "size": len(v[2].get(a, ""))} for a, b in v[1]]}]}}
     if g("rvprop") == "ids|user|comment" and not g("rvlimit"):
         name = {PAG[i][0]: i for i in PAG}
         return {"query": {"pages": [{"title": t, "revisions": [{"revid": REV[name[t]] + IABREV.get(t, 0), "user": "InternetArchiveBot" if IABREV.get(t) else "A", "comment": "1 bron gered" if IABREV.get(t) else ""}]} if t in name else {"title": t, "missing": True} for t in g("titles").split("|")]}}

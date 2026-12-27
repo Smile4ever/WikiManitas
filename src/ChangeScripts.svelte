@@ -6,7 +6,7 @@
   // `can` says which of those there are now; `act` does what one stands for.
   let { wiki, title, rev, base, can, act, busy } = $props();
   const url = $derived(diffUrl(title, rev, base, wiki));
-  const scripts = $derived(scriptsFor(url).filter((s) => s.x.page.userscript));
+  const scripts = $derived(scriptsFor(url, 'changes').filter((s) => s.x.page.userscript));
   const key = $derived(frameKey(scripts, url));
   let frame = $state();
   // Patrolling and thanking are public. So it only counts shortly after you pressed a key, and once for each key. A busy computer can need a few seconds.

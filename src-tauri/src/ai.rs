@@ -257,6 +257,57 @@ pub(crate) fn rounds(own: Option<&Toolbox>) -> usize {
 /// What the AI hears when it gives its answer together with a call to another tool.
 pub(crate) const WAIT: &str =
     "Wait for the results of the other tools, then deliver your answer again.";
+/// Whether the same question can work in a moment.
+pub(crate) fn passes(status: u16) -> bool {
+    matches!(status, 429 | 500 | 502 | 503 | 504 | 529)
+}
+/// The status of an answer. What goes wrong while a model is answering comes with status 200, and says so in the text.
+pub(crate) fn status_of(status: u16, v: &Value) -> u16 {
+    let code = &v["error"]["code"];
+    if status != 200 || v["error"].is_null() {
+        return status;
+    }
+    match code.as_str() {
+        Some("server_error") => 500,
+        Some("rate_limit_exceeded") => 429,
+        Some(c) => c.parse().unwrap_or(status),
+        None => code
+            .as_u64()
+            .and_then(|c| u16::try_from(c).ok())
+            .unwrap_or(status),
+    }
+}
+/// What the service says about an error. OpenRouter passes on the words of the company that runs the model apart from its
+/// own message, which is then only "Provider returned error".
+pub(crate) fn said(v: &Value) -> Option<String> {
+    let own = v["error"]["message"].as_str()?;
+    let about = &v["error"]["metadata"];
+    let raw = match &about["raw"] {
+        Value::String(s) => serde_json::from_str(s).unwrap_or_else(|_| json!(s)),
+        other => other.clone(),
+    };
+    let theirs = [
+        &raw,
+        &raw["error"]["message"],
+        &raw["error"],
+        &raw["message"],
+        &raw["detail"],
+    ]
+    .into_iter()
+    .find_map(Value::as_str)
+    .map(str::trim)
+    .filter(|t| !t.is_empty() && *t != own);
+    let who = about["provider_name"].as_str();
+    let more = match (who, theirs) {
+        (Some(w), Some(t)) => format!("{w}: {t}"),
+        (Some(x), None) | (None, Some(x)) => x.into(),
+        (None, None) => return Some(own.into()),
+    };
+    Some(format!(
+        "{own} ({})",
+        more.chars().take(400).collect::<String>()
+    ))
+}
 /// Sends a question to an AI service, and again when the service is busy.
 pub(crate) async fn send(request: impl Fn() -> reqwest::RequestBuilder) -> Result<Value, String> {
     send_explained(request, |_, _| None).await
@@ -279,8 +330,9 @@ pub(crate) async fn send_explained(
             .unwrap_or(3 << attempt)
             .min(90);
         // OpenAI also says 429 when your credit is used up; waiting does not help then.
-        let busy = matches!(s, 429 | 500 | 502 | 503 | 529) && attempt < 3;
         let v = r.json::<Value>().await;
+        let s = v.as_ref().map_or(s, |v| status_of(s, v));
+        let busy = passes(s) && attempt < 3;
         let credit = v.as_ref().is_ok_and(|v| {
             // OpenRouter does so for the free models of the day.
             let said = v["error"]["message"].as_str().unwrap_or("");
@@ -294,8 +346,8 @@ pub(crate) async fn send_explained(
         if s == 200 {
             return Ok(v);
         }
-        let said = v["error"]["message"].as_str().unwrap_or("unknown error");
-        return Err(explain(s, said).unwrap_or_else(|| format!("AI service: {said}")));
+        let said = said(&v).unwrap_or_else(|| "unknown error".into());
+        return Err(explain(s, &said).unwrap_or_else(|| format!("AI service: {said}")));
     }
     Err("The AI service is overloaded; try again later".into())
 }
@@ -341,6 +393,35 @@ pub(crate) async fn fake_service(
 mod tests {
     use super::*;
     use crate::archive;
+    #[test]
+    fn says_what_the_company_behind_the_model_said() {
+        let error = |code: Value, metadata: Value| json!({ "error": { "code": code, "message": "Provider returned error", "metadata": metadata } });
+        for (metadata, expected) in [
+            (
+                json!({ "provider_name": "Decart", "raw": "{\"error\":{\"message\":\"Too long\"}}" }),
+                "Provider returned error (Decart: Too long)",
+            ),
+            (
+                json!({ "provider_name": "Decart", "raw": "Slow down" }),
+                "Provider returned error (Decart: Slow down)",
+            ),
+            (
+                json!({ "provider_name": "Decart", "raw": "" }),
+                "Provider returned error (Decart)",
+            ),
+            (Value::Null, "Provider returned error"),
+        ] {
+            assert_eq!(said(&error(json!(502), metadata)).unwrap(), expected);
+        }
+        assert_eq!(said(&json!({ "error": null })), None);
+        let status = |s, code| status_of(s, &error(code, Value::Null));
+        assert_eq!(status(200, json!(502)), 502);
+        assert_eq!(status(200, json!("429")), 429);
+        assert_eq!(status(200, json!("server_error")), 500);
+        assert_eq!(status(200, json!("invalid_prompt")), 200);
+        assert_eq!(status(400, json!(502)), 400);
+        assert_eq!(status_of(200, &json!({ "error": null })), 200);
+    }
     #[test]
     fn instruction_for_another_wiki() {
         let mut i = crate::db::Settings::default();

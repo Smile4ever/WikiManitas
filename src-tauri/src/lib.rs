@@ -9,8 +9,10 @@
 mod macros;
 pub mod backup;
 pub mod browser;
+pub mod crash;
 pub mod db;
 pub mod extensions;
+mod family;
 pub mod messages;
 pub mod opening;
 pub mod power;
@@ -43,6 +45,7 @@ pub mod aitools;
 pub mod assistant;
 pub mod chat;
 pub mod claude_code;
+pub mod claude_limit;
 pub mod codex;
 pub mod conversations;
 pub mod followai;
@@ -77,12 +80,16 @@ pub mod wording;
 pub mod workbench;
 
 // The other screens
+pub mod abroad;
 pub mod article;
 pub mod assessment;
 pub mod check;
 pub mod checklist;
+pub mod claimcheck;
+pub mod claims;
 pub mod classes;
 pub mod disambig;
+pub mod five;
 pub mod follow;
 pub mod ideas;
 pub mod sentences;
@@ -127,6 +134,11 @@ pub fn run() {
     if opening::handed_over(&context.config().identifier) {
         return;
     }
+    #[cfg(desktop)]
+    if let Some(folder) = opening::data_folder(&context.config().identifier) {
+        crash::folder(&folder);
+    }
+    crash::watch();
     let builder = tauri::Builder::default().manage(opening::Asked::default());
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -160,6 +172,7 @@ pub fn run() {
                 None => app.path().app_data_dir()?,
             };
             std::fs::create_dir_all(&map)?;
+            crash::folder(&map);
             // Drafts and settings are for this user only.
             #[cfg(unix)]
             let _ =
@@ -208,10 +221,13 @@ pub fn run() {
             browser::open_source,
             browser::open_web,
             browser::open_wiki,
+            crash::crash_forget,
+            crash::crash_last,
             extensions::extension_check,
             extensions::extension_choose,
             extensions::extension_install,
             extensions::extension_on,
+            extensions::extension_places,
             extensions::extension_remove,
             extensions::extension_run,
             extensions::capture::extension_capture,
@@ -297,6 +313,7 @@ pub fn run() {
             wikidata::wd_item,
             // AI
             assistant::claude_status,
+            claude_limit::claude_limits,
             assistant::codex_status,
             assistant::ollama_status,
             openrouter::openrouter_check,
@@ -381,6 +398,12 @@ pub fn run() {
             workbench::typos::typo_info,
             workbench::typos::typo_load,
             // The other screens
+            five::five_done,
+            five::five_fate,
+            five::five_find,
+            abroad::abroad_compare,
+            abroad::abroad_facts,
+            abroad::abroad_languages,
             article::article,
             article::article_chat,
             article::article_check,
@@ -403,6 +426,12 @@ pub fn run() {
             assessment::assess_source,
             assessment::points_solved,
             tidy::reference_list_for,
+            claimcheck::claim_all,
+            claimcheck::claim_at,
+            claimcheck::claim_check,
+            claimcheck::claim_count,
+            claimcheck::claim_source,
+            claimcheck::claims_judged,
             check::check_text,
             check::check_titles,
             ideas::idea_places,

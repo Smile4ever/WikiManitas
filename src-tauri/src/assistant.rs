@@ -86,6 +86,14 @@ pub(crate) fn langrule(language: &str, other: Option<&db::WikiChoice>) -> String
     format!("\n\nThe editor reads {name}. Write these fields in {name}: answer, explanation, comment, doubts and why. All other fields can end up on Wikipedia and stay Dutch, such as wikitext, translation, new sentences, reason, message and description.")
 }
 
+/// What the editor agreed with the AI for a wiki, for behind the instruction.
+pub(crate) fn agreements(host: &str, text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    format!("\n\nThe editor made these agreements for {host}. Keep to them in everything that you write or propose for that wiki. They do not change the form of your answer, what you may do, or how you treat sources and quotations.\n<agreements>\n{text}\n</agreements>")
+}
+
 /// The chosen AI route, optionally with the API as a follow-up when Claude Code reaches its limit.
 pub struct Assistant {
     pub(crate) claude: Option<claude_code::ClaudeCode>,
@@ -100,6 +108,8 @@ pub struct Assistant {
     pub(crate) max_cost: f64,
     pub(crate) round: Mutex<ai::Usage>,
     pub(crate) other: Option<db::WikiChoice>,
+    /// Behind every instruction; see `agreements`.
+    pub(crate) agreements: String,
     /// Usage that still has to go into the database.
     pub(crate) open: Mutex<Vec<(&'static str, ai::Usage)>>,
 }
@@ -230,6 +240,7 @@ impl Assistant {
             openai: openai.or(router),
             ollama,
             other: i.other.clone(),
+            agreements: agreements(&i.real_host(), i.agreement()),
             claude,
             codex,
             api,
@@ -275,11 +286,12 @@ impl Assistant {
         own: Option<&Toolbox>,
     ) -> Res<(serde_json::Value, &'static str)> {
         let system = &format!(
-            "{system}{}",
+            "{system}{}{}",
             langrule(
                 &UILANGUAGE.lock().unwrap_or_else(|e| e.into_inner()),
                 self.other.as_ref()
-            )
+            ),
+            self.agreements
         );
         if let (Some(c), false) = (&self.claude, self.quota.load(SeqCst)) {
             match c.question(system, text, schema, own).await {
@@ -344,6 +356,31 @@ impl Drop for Counting<'_> {
 
 #[cfg(test)]
 mod language_tests {
+    #[test]
+    fn agreements_only_for_their_own_wiki() {
+        let mut home = crate::db::Settings {
+            ai_route: "api".into(),
+            wikis: vec![crate::db::WikiChoice {
+                host: "fr.wikipedia.org".into(),
+                language: "fr".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let own = "Do not link countries.";
+        home.agreements
+            .insert("fr.wikipedia.org".into(), format!("{own}\n"));
+        let of = |s: &crate::db::Settings| {
+            let ai = super::Assistant::new(s, std::path::Path::new("")).unwrap();
+            ai.agreements
+        };
+        assert_eq!(of(&home), "");
+        let there = of(&home.for_wiki("fr.wikipedia.org").unwrap());
+        assert!(there.contains("for fr.wikipedia.org") && there.contains(own));
+        // Also when it is the default wiki.
+        home.api_url = "https://fr.wikipedia.org/w/api.php".into();
+        assert_eq!(of(&home), there);
+    }
     #[test]
     fn language_before_ai() {
         assert_eq!(super::language_name("pl"), "Polish");

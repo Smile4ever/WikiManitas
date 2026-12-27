@@ -10,6 +10,7 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 - [Usage and costs](#usage-and-costs)
 - [Archive links](#archive-links)
 - [Writing good instructions](#writing-good-instructions)
+- [Agreements for each wiki](#agreements-for-each-wiki)
 - [The rules of your wiki](#the-rules-of-your-wiki)
 
 ## Where can you use it?
@@ -173,6 +174,8 @@ Zero means no limit. The app checks after each page or sentence, so the last one
 
 If you choose a model from the list, the app fills in the price per million tokens. For another model you do that yourself; without a price, the limit in dollars cannot work. Prices can change, so compare them now and then with the price page of Anthropic or OpenAI. Claude Code reports an amount itself. With a subscription, that is a converted value, not a bill.
 
+**Your Claude limit.** With Claude Code you see how much of the limit of your subscription is used, for the 5 hours and for the week, and when it starts again. It is above the pages in "Review" when the AI is part of the task, in "Outdated sentences", and in "Settings" under "AI usage". From 80% on, it is also at the bottom of the window. Looking it up uses nothing of your limit. What you use elsewhere, such as in the Claude app, counts too, but the app may only see that after a few minutes. With an API key there is no such limit, and you see nothing.
+
 To keep usage low:
 
 - Let ordinary rules do the work, and only use the AI for what is left.
@@ -193,6 +196,18 @@ A new copy is public, even when you work in test mode. The AI can get at most te
 - Ask for one thing at a time.
 
 The AI can sound convincing and still be wrong. Check every fact, number and quotation in the source.
+
+## Agreements for each wiki
+
+What you would otherwise repeat in every question, you write once in "Settings", under "AI", at "Agreements with the AI". Choose the wiki and put each agreement on a line of its own, for example:
+
+- Do not link the names of countries.
+- Write "percent" in full.
+- Never change the text of a quotation.
+
+They go along with every question about that wiki, in every part of the app, and also with an AI instruction in Bot edits. A ✓ shows which wikis have them. Keep them short: they count as usage each time, and the AI follows a few clear agreements better than a long list. It can still make mistakes, so keep checking.
+
+An agreement cannot give the AI more rights. It still only makes proposals, and the app still checks quotations and links.
 
 ## The rules of your wiki
 

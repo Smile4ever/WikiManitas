@@ -116,7 +116,7 @@ pub async fn pages_asked(state: State<'_, AppState>, asked: State<'_, Asked>) ->
 }
 
 #[cfg(desktop)]
-pub use desktop::{ask, handed_over, started};
+pub use desktop::{ask, data_folder, handed_over, started};
 #[cfg(desktop)]
 mod desktop {
     use super::*;
@@ -166,14 +166,17 @@ mod desktop {
         Ok(f.try_lock().is_ok().then_some(f))
     }
 
+    /// The folder of the database, before Tauri can say it.
+    pub fn data_folder(identifier: &str) -> Option<PathBuf> {
+        match std::env::var_os("WIKIMANITAS_DATA") {
+            Some(p) => Some(PathBuf::from(p)),
+            None => dirs::data_dir().map(|d| d.join(identifier)),
+        }
+    }
     /// Gives the addresses this copy was started with to the app that is open. False if there is none.
     pub fn handed_over(identifier: &str) -> bool {
         let links = links();
-        let data = match std::env::var_os("WIKIMANITAS_DATA") {
-            Some(p) => Some(PathBuf::from(p)),
-            None => dirs::data_dir().map(|d| d.join(identifier)),
-        };
-        let Some(data) = data.filter(|_| !links.is_empty()) else {
+        let Some(data) = data_folder(identifier).filter(|_| !links.is_empty()) else {
             return false;
         };
         if !matches!(lock(&data), Ok(None)) {

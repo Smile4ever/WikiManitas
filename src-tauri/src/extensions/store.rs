@@ -17,26 +17,35 @@ pub fn slot(id: &str) -> i64 {
     hash[..6].iter().fold(0, |n, b| (n << 8) | i64::from(*b))
 }
 
+/// Where an extension for pages can work: previews, a change on the watchlist, the other screens of the app, and fields with text.
+const PLACES: [&str; 4] = ["previews", "changes", "screens", "fields"];
+/// Until you choose: only where it sees a page of the wiki, which is what you read before you installed it.
+const USUAL: &str = r#"["previews","changes"]"#;
+
 pub struct Installed {
     pub id: String,
     pub slot: i64,
     pub package: Vec<u8>,
     pub on: bool,
     pub log: String,
+    pub places: Vec<String>,
 }
 pub fn all(db: &Db) -> Res<Vec<Installed>> {
     let mut q =
-        db.0.prepare("SELECT id,package,enabled,log FROM extension ORDER BY id")
+        db.0.prepare("SELECT id,package,enabled,log,places FROM extension ORDER BY id")
             .map_err(f)?;
     let r = q
         .query_map([], |r| {
             let id: String = r.get(0)?;
+            let places: Option<String> = r.get(4)?;
             Ok(Installed {
                 slot: slot(&id),
                 id,
                 package: r.get(1)?,
                 on: r.get(2)?,
                 log: r.get(3)?,
+                places: serde_json::from_str(places.as_deref().unwrap_or(USUAL))
+                    .unwrap_or_default(),
             })
         })
         .map_err(f)?;
@@ -103,6 +112,19 @@ pub fn switch(db: &Db, id: &str, on: bool) -> Res<()> {
     .map_err(f)?;
     Ok(())
 }
+/// Keeps where you let an extension work.
+pub fn place(db: &Db, id: &str, places: &[String]) -> Res<()> {
+    let known: Vec<&str> = PLACES
+        .into_iter()
+        .filter(|p| places.iter().any(|x| x == p))
+        .collect();
+    db.0.execute(
+        "UPDATE extension SET places=?2 WHERE id=?1",
+        (id, serde_json::json!(known).to_string()),
+    )
+    .map_err(f)?;
+    Ok(())
+}
 pub fn remove(db: &Db, id: &str) -> Res<()> {
     db.0.execute("DELETE FROM extension WHERE id=?1", [id])
         .map_err(f)?;
@@ -150,5 +172,26 @@ mod tests {
         assert_eq!(slots(&db).unwrap(), [slot]);
         remove(&db, "a@b").unwrap();
         assert!(all(&db).unwrap().is_empty());
+    }
+    #[test]
+    fn it_works_where_you_chose() {
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        install(&db, "a@b", b"zip").unwrap();
+        let places = || all(&db).unwrap().remove(0).places;
+        assert_eq!(places(), ["previews", "changes"]);
+        let choose = |p: &[&str]| {
+            let p: Vec<String> = p.iter().map(|p| p.to_string()).collect();
+            place(&db, "a@b", &p).unwrap();
+        };
+        choose(&["fields", "elsewhere", "previews"]);
+        // A newer version stays where the old one was.
+        install(&db, "a@b", b"new").unwrap();
+        assert_eq!(places(), ["previews", "fields"]);
+        choose(&[]);
+        assert!(places().is_empty());
+        // After removing it, the choice is gone too.
+        remove(&db, "a@b").unwrap();
+        install(&db, "a@b", b"zip").unwrap();
+        assert_eq!(places(), ["previews", "changes"]);
     }
 }

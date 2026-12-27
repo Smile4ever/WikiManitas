@@ -1,4 +1,5 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// Without an empty console window, also in the quick build. Only `tauri dev` (cfg `dev`) keeps one.
+#![cfg_attr(not(dev), windows_subsystem = "windows")]
 fn main() {
     let mut args = std::env::args_os().skip(1);
     let first = args.next().unwrap_or_default();

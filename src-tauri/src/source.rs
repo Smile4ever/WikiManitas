@@ -307,7 +307,7 @@ fn pdf_html(b: &[u8]) -> Result<String, String> {
     static HYPHEN: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(\p{Ll})[-\u{ad}][ \t]*\r?\n\s*(\p{Ll}+)").unwrap());
     // The library stops with a panic at some damaged files.
-    let pages = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem_by_pages(b))
+    let pages = crate::crash::expected(|| pdf_extract::extract_text_from_mem_by_pages(b))
         .ok()
         .and_then(Result::ok)
         .ok_or("The PDF cannot be read")?;

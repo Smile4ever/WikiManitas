@@ -689,6 +689,67 @@ fn archived(l: &Sourcelink, page: &str, host: &str, a: &str, d: NaiveDate) -> St
     }
 }
 
+/// A dead link that has an archived version.
+pub(crate) struct Deadlink {
+    /// The page with only this link repaired.
+    pub text: String,
+    /// Where the link was.
+    pub at: usize,
+    pub url: String,
+    pub archive: String,
+}
+/// The first link that is certainly gone and has an archived version. `left` is how many links may still be visited.
+pub(crate) async fn first_dead(
+    host: &str,
+    text: &str,
+    local: bool,
+    left: &mut usize,
+) -> Option<Deadlink> {
+    const PER_PAGE: usize = 12;
+    let mut every = locate(text, host);
+    every.extend(locate_plain(text, host));
+    every.sort_by_key(|l| l.begin);
+    every.truncate(PER_PAGE.min(*left));
+    *left -= every.len();
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(25))
+        .user_agent("WikiManitas link maintenance")
+        .build()
+        .ok()?;
+    let mut tasks = tokio::task::JoinSet::new();
+    for l in every {
+        tasks.spawn(async move {
+            let visit = source::condition(&l.url, local).await;
+            // Whoever has no experience needs a clear case: a page that says itself that it is gone.
+            let gone = visit.is_ok_and(|c| !c.for_sale && matches!(c.status, 404 | 410));
+            gone.then_some(l)
+        });
+    }
+    let mut dead = vec![];
+    while let Some(r) = tasks.join_next().await {
+        dead.extend(r.ok().flatten());
+    }
+    dead.sort_by_key(|l| l.begin);
+    for l in dead {
+        let gone = source::Condition {
+            status: 404,
+            to: l.url.clone(),
+            for_sale: false,
+        };
+        if let Found::Repaired(a, d, _) = check(&http, &l, Ok(gone), &Default::default()).await {
+            let mut out = text.to_string();
+            out.replace_range(l.whole.clone(), &archived(&l, text, host, &a, d));
+            return Some(Deadlink {
+                text: out,
+                at: l.begin,
+                url: l.url,
+                archive: a,
+            });
+        }
+    }
+    None
+}
+
 /// Returns the new text, the number of repaired links and notes. `host` is the wiki; empty is the Dutch Wikipedia.
 pub async fn repair(
     host: &str,

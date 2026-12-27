@@ -1,7 +1,7 @@
 {
   "name": "wikimanitas",
   "private": true,
-  "version": "0.18.0",
+  "version": "0.19.0",
   "description": "Edit many Wikipedia pages in a row and approve every change yourself",
   "license": "GPL-3.0-or-later",
   "type": "module",
@@ -12,7 +12,9 @@
     "start": "tauri dev",
     "i18n": "node i18n-keys.mjs",
     "quick": "tauri build --debug --no-bundle",
-    "release": "tauri build"
+    "postquick": "node old-builds.mjs",
+    "release": "tauri build",
+    "postrelease": "node old-builds.mjs"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

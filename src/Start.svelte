@@ -12,6 +12,7 @@
     ['log', 'Log', 'View or revert what you published'],
     ['watchlist', 'Watchlist', 'What changed on the pages you follow, and your notifications'],
     ['chat', 'AI chat', 'Ask about articles, talk pages and users, and get proposals'],
+    ['five', 'Five small things', 'Small improvements with an explanation, also if you never edited before'],
   ];
   /** Without AI, the parts that are about AI have no use. */
   export const choices = () => (aiOn() ? CHOICES : CHOICES.filter(([k]) => !['chat', 'sentences'].includes(k))

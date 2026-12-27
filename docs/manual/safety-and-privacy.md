@@ -50,6 +50,7 @@ The emergency stop does not apply to your edits by hand. You can turn it off und
 | bot passwords, permission through the browser, API key, logins at a website that you gave through an extension | the keychain: Windows Credential Manager, Keychain on macOS, or the secret service of your Linux system |
 | your own pieces of text, recent reasons, sound, width of the column | the storage of the window. They are not in a backup |
 | what you export | your downloads folder |
+| internal errors of the app, which can have a piece of a page in them | `crash.log` in the app's folder, until you delete them in "Settings" |
 | the conversation with the AI in the editor and in AI chat | in the database, until you delete the conversation |
 | the conversation for a new article | in the database, until you delete the article |
 
@@ -71,7 +72,7 @@ The app has no server of its own and collects no statistics. It talks to these s
 | Wikidata, Wikimedia Commons, Citoid, Lift Wing | for Wikidata, images, footnotes, the risk score and the class of an article | your search, the address of the source, or the number of an edit |
 | Quarry, IABot | when you open them | what you do there yourself |
 | Check Wikipedia, a web page as a source for a list | when you choose that source | the address you request |
-| websites used as sources | for dead links, reading sources, checking quotations, and when the AI reads a web page in a conversation | the app visits the page, as a browser would |
+| websites used as sources | for dead links (also in Five small things), reading sources, "Check source", checking quotations, and when the AI reads a web page in a conversation | the app visits the page, as a browser would |
 | Internet Archive | for dead links and archive links | the address of the source |
 | GitHub | once a day, if turned on | nothing about you. The app reads the number of the newest version, and downloads it if that is turned on |
 | addons.mozilla.org, greasyfork.org | when you open "Catalog" in the settings, and when you install one from there | nothing about you. The app asks for the extensions in its catalog, in your language |
@@ -85,6 +86,7 @@ As with all internet traffic, every service sees your IP address.
 
 | Part | What is sent |
 |---|---|
+| every question about a wiki | your agreements with the AI for that wiki |
 | AI instruction in a task | your instruction, the title and wikitext of the page, the problem from a problem list, and your latest rejections and changes with the reasons, if that is turned on |
 | AI chat | your question, the conversation so far, the name of your account, the wiki, and what the AI looks up there: pages, talk pages, usernames, contributions, logs and web pages. From Fighting vandalism also the page, the edit and the username |
 | Ask AI in the editor | your question, the text, the conversation so far, the latest edits to the page with the usernames, times, summaries and changed lines, and what the AI looks up on the wiki and on web pages |
@@ -138,6 +140,6 @@ The app then puts back the last good copy itself when it starts. The damaged fil
 ## Removing everything
 
 1. Log out of every account in the app. This removes the passwords from the keychain.
-2. In "Settings", under "AI", delete your keys with "Delete saved value" and "Delete saved keys".
+2. In "Settings", under "AI", delete your key with "Delete saved value". Do that for each route you used.
 3. Close the app, uninstall it, and delete the folder `org.itsafeature.WikiManitas`.
 4. On Wikipedia, withdraw your bot password at Special:BotPasswords, or your permission at Special:OAuthManageMyGrants.

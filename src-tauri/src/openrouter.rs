@@ -31,8 +31,13 @@ fn problem(status: u16, said: &str) -> Option<(&'static str, &'static str)> {
         _ => return None,
     })
 }
+/// Every model runs at one or more companies, and a free one often at only one. If that one fails, so does the model.
+const BUSY: &str = "The company that runs this model for OpenRouter is busy or has a problem. Try again later, or choose another model in Settings.";
 pub fn explain(status: u16, said: &str) -> Option<String> {
-    problem(status, said).map(|p| p.0.into())
+    if let Some((error, _)) = problem(status, said) {
+        return Some(error.into());
+    }
+    crate::ai::passes(status).then(|| format!("{BUSY} AI service: {said}"))
 }
 
 /// The page in the browser where you log in, or create an account, and give permission.
@@ -66,8 +71,7 @@ async fn ask(request: reqwest::RequestBuilder) -> Res<(u16, Value)> {
     Ok((r.status().as_u16(), r.json().await.unwrap_or_default()))
 }
 fn message(status: u16, v: &Value) -> String {
-    let said = v["error"]["message"].as_str();
-    said.map_or_else(|| format!("HTTP {status}"), String::from)
+    crate::ai::said(v).unwrap_or_else(|| format!("HTTP {status}"))
 }
 
 #[derive(Serialize, Debug, Default, PartialEq)]
@@ -83,10 +87,8 @@ pub struct Check {
 impl Check {
     fn failed(self, status: u16, v: &Value) -> Self {
         let said = message(status, v);
-        let (error, page) = match problem(status, &said) {
-            Some((error, page)) => (error.into(), page),
-            None => (format!("AI service: {said}"), ""),
-        };
+        let page = problem(status, &said).map_or("", |p| p.1);
+        let error = explain(status, &said).unwrap_or_else(|| format!("AI service: {said}"));
         Self {
             error,
             page,
@@ -111,14 +113,23 @@ async fn check(base: &str, key: &str, model: &str) -> Res<Check> {
     }
     let body =
         json!({ "model": model, "input": "Say OK.", "max_output_tokens": 200, "store": false });
-    let request = http.post(format!("{base}/v1/responses"));
-    let (status, v) = ask(request.bearer_auth(key).json(&body)).await?;
-    // An error while it answers comes with status 200.
+    let mut attempt = 0;
+    let (status, v) = loop {
+        let request = http.post(format!("{base}/v1/responses"));
+        let (status, v) = ask(request.bearer_auth(key).json(&body)).await?;
+        let status = crate::ai::status_of(status, &v);
+        // Often it works a moment later. When the questions of the day are used up, it does not.
+        attempt += 1;
+        if attempt == 3
+            || !crate::ai::passes(status)
+            || problem(status, &message(status, &v)).is_some()
+        {
+            break (status, v);
+        }
+        let pause = if cfg!(test) { 1 } else { 3000 * attempt };
+        tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
+    };
     if status != 200 || !v["error"].is_null() || v["status"] == "failed" {
-        let status = v["error"]["code"]
-            .as_u64()
-            .and_then(|c| u16::try_from(c).ok())
-            .unwrap_or(status);
         return Ok(found.failed(status, &v));
     }
     Ok(Check {
@@ -276,6 +287,27 @@ mod tests {
             );
             assert_eq!(c.error.is_empty(), answered);
         }
+        // A company that fails for a moment is asked again, also when that comes with status 200.
+        let down = json!({ "error": { "code": 502, "message": "Provider returned error", "metadata": { "provider_name": "Decart", "raw": "Overloaded" } } });
+        let well = (200, json!({ "status": "completed", "error": null }));
+        let answers = vec![key(true), (200, down.clone()), (502, down.clone()), well];
+        let (base, _served) = service(answers).await;
+        assert!(check(&base, "k", "m").await.unwrap().answered);
+        let answers = vec![
+            key(true),
+            (502, down.clone()),
+            (502, down.clone()),
+            (502, down),
+        ];
+        let (base, _served) = service(answers).await;
+        let c = check(&base, "k", "m").await.unwrap();
+        assert!(c.error.starts_with(BUSY), "{c:?}");
+        assert!(c.error.ends_with("(Decart: Overloaded)"), "{c:?}");
+        // What is wrong with the question itself is not asked again.
+        let wrong = json!({ "error": { "code": 400, "message": "Provider returned error", "metadata": { "raw": "Bad tool" } } });
+        let (base, _served) = service(vec![key(true), (400, wrong)]).await;
+        let c = check(&base, "k", "m").await.unwrap();
+        assert_eq!(c.error, "AI service: Provider returned error (Bad tool)");
         // Without a model there is no question.
         let (base, served) = service(vec![key(true)]).await;
         assert_eq!(check(&base, "k", "").await.unwrap(), Check::default());
@@ -283,6 +315,6 @@ mod tests {
         assert!(explain(404, "No endpoints found for x")
             .unwrap()
             .contains("any more"));
-        assert_eq!(explain(500, "x"), None);
+        assert_eq!(explain(400, "x"), None);
     }
 }

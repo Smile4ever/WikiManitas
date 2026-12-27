@@ -39,6 +39,8 @@ pub struct Shown {
     id: String,
     on: bool,
     log: String,
+    /// Where you let it work: see `store.rs`.
+    places: Vec<String>,
     /// Why it cannot run in this version of the app.
     problem: String,
     #[serde(flatten)]
@@ -92,6 +94,7 @@ pub(crate) fn extensions(state: State<AppState>) -> Res<Vec<Shown>> {
             id: i.id,
             on: i.on,
             log: i.log,
+            places: i.places,
             about: about.ok(),
         }
     });
@@ -148,6 +151,10 @@ pub(crate) async fn extension_install(state: State<'_, AppState>, id: String) ->
 #[tauri::command]
 pub(crate) fn extension_on(state: State<AppState>, id: String, on: bool) -> Res<()> {
     store::switch(&state.db(), &id, on)
+}
+#[tauri::command]
+pub(crate) fn extension_places(state: State<AppState>, id: String, places: Vec<String>) -> Res<()> {
+    store::place(&state.db(), &id, &places)
 }
 #[tauri::command]
 pub(crate) async fn extension_remove(

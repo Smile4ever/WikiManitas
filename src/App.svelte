@@ -1,5 +1,5 @@
 <script>
-  import { tm } from './i18n.js';
+  import { asis, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -15,6 +15,7 @@
   import Start from './Start.svelte';
   import Vandalism from './Vandalism.svelte';
   import Watchlist from './Watchlist.svelte';
+  import Five from './Five.svelte';
   import Links from './Links.svelte';
   import Article from './Article.svelte';
   import Assessment from './Assessment.svelte';
@@ -23,7 +24,7 @@
   import Translation from './Translation.svelte';
   import Log from './Log.svelte';
   import Iabot from './Iabot.svelte';
-  import { actions, buttonMenu, menuClosed, press, shortcut, shown, showOptions, tabMenu, tabsInPanel } from './webext.svelte.js';
+  import { actions, buttonMenu, menuClosed, press, screenMenu, shortcut, shown, showOptions, tabMenu, tabsInPanel } from './webext.svelte.js';
   import Chat from './Chat.svelte';
   import { looksAt } from './chats.svelte.js';
   import TabList from './TabList.svelte';
@@ -34,10 +35,14 @@
   import { hostOf, languageOf } from './wiki.js';
   import { useWording } from './phrases.js';
   import Report from './Report.svelte';
+  import ClaudeLimit from './ClaudeLimit.svelte';
   import ExtensionFrames from './ExtensionFrames.svelte';
   import ExtensionPage from './ExtensionPage.svelte';
+  import ExtensionScreen from './ExtensionScreen.svelte';
   import ExtensionSidebar from './ExtensionSidebar.svelte';
   import { PHONE } from './phone.js';
+  import { isSpace, layout } from './bar.js';
+  import Customize, { partName } from './Customize.svelte';
 
   const tab = $derived(active());
   // The window is called after the visible tab, so you also recognize it in the taskbar and with Alt+Tab.
@@ -153,6 +158,33 @@
     if (drag?.on) addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); }, { capture: true, once: true, signal: AbortSignal.timeout(50) });
     drag = null;
   }
+  // What is in the bar at the top. The tabs always are; on a phone the settings too, because there you have no other way to them.
+  const FIXED = ['tabs', ...(PHONE ? ['settings'] : [])];
+  const buttons = $derived(Object.fromEntries(actions().map((a) => [`ext:${a.x.id}`, a])));
+  const bar = $derived(shared.inst?.welcomed ? layout(shared.inst.toolbar, shared.inst.toolbar_off, Object.keys(buttons), FIXED) : []);
+  // The tabs are elsewhere and "Go to" is in front: then its list opens over the button.
+  const over = $derived((vertical || inPanel) && bar.find((id) => id !== 'tabs') === 'goto');
+  function customize() { menu = null; panel = ''; shared.customizing = true; }
+  /** Right-click on the bar or on one of its buttons. */
+  function barMenu(e) {
+    if (e.defaultPrevented || e.shiftKey) return;
+    e.preventDefault();
+    const el = e.target.closest('[data-item]'), r = (el ?? e.currentTarget).getBoundingClientRect();
+    menu = { bar: el?.dataset.item ?? 'bar', from: el, label: 'Toolbar', x: e.clientX || r.left, y: e.clientY || r.bottom };
+  }
+  function takeOut() {
+    const toolbar = bar.filter((id) => id !== menu.bar), toolbar_off = isSpace(menu.bar) ? shared.inst.toolbar_off : [...shared.inst.toolbar_off.filter((id) => id !== menu.bar), menu.bar];
+    menu = null;
+    Object.assign(shared.inst, { toolbar, toolbar_off });
+    call('save_settings', { updated: { toolbar, toolbar_off } });
+  }
+  /** Puts a panel under the button that opened it, wherever that is in the bar. */
+  const under = (item) => (el) => {
+    const r = document.querySelector(`header [data-item="${item}"]`)?.getBoundingClientRect();
+    if (!r?.width) return;
+    const left = r.left + r.width / 2 > windowWidth / 2 ? r.right - el.offsetWidth : r.left;
+    Object.assign(el.style, { insetInline: 'auto', marginInline: '0', left: `${Math.max(12, Math.min(left, windowWidth - el.offsetWidth - 12))}px` });
+  };
   /** The wheel also moves the row of tabs. */
   function sideways(e) { if (!vertical && !e.deltaX) e.currentTarget.scrollLeft += rtl() ? -e.deltaY : e.deltaY; }
   function openMenu(e, t) {
@@ -164,7 +196,7 @@
   /** The menu of the button of an extension. */
   function openButtonMenu(e, x) {
     const r = e.currentTarget.getBoundingClientRect(), m = buttonMenu(x, { from: e.currentTarget, x: e.clientX || r.left, y: e.clientY || r.bottom });
-    if (m) { e.preventDefault(); menu = m; }
+    if (m) { e.preventDefault(); menu = { ...m, bar: `ext:${x.id}` }; }
   }
   // With selected text, the ordinary menu (copy, paste) is more useful. Some systems select a word on a right click, so look before that.
   // A selected file name is the exception: then you can open the file as well.
@@ -173,19 +205,22 @@
     if (menu && !e.target.closest?.('.menu')) menu = null;
     // A panel floats over the screen: a click next to it closes it. The buttons that open one do that themselves.
     // Not while logging in: you may be fetching a password from elsewhere.
-    if (panel && !(panel === 'account' && loggingIn) && !e.target.closest?.('.panel, [aria-expanded]')) panel = '';
+    if (panel && !(panel === 'account' && loggingIn) && !e.target.closest?.('.panel, [aria-expanded], .mode')) panel = '';
     // A selection in a field only counts in that field.
     const f = e.target;
     selected = /^(TEXTAREA|INPUT)$/.test(f.tagName) ? f.value.slice(f.selectionStart ?? 0, f.selectionEnd ?? 0) : String(getSelection());
   }
-  /** Right-click on a link in the text or on a page in a list. With Shift you get the ordinary menu. */
+  /** Right-click on a link in the text or on a page in a list, or where extensions have something. With Shift you get the ordinary menu. */
   function linkMenu(e) {
-    if (e.defaultPrevented || e.shiftKey || !!(e.button === 2 && selected && !fileIn(selected))) return;
-    const link = (e.button === 2 && selected) ? { ...fileIn(selected), copy: selected } : linkUnder(e);
-    if (!link) return;
+    if (e.defaultPrevented || e.shiftKey) return;
+    const text = e.button === 2 ? selected : '', file = text && fileIn(text), link = file ? { ...file, copy: text } : text ? null : linkUnder(e);
+    const r = e.target.getBoundingClientRect(), at = { link, from: e.target, ...(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.top }) };
+    // What is in a field for a password is for nobody.
+    const field = !!e.target.closest?.('textarea, input'), image = e.target.closest?.('img')?.src;
+    const more = shared.inst?.welcomed && e.target.closest?.('.screen') && e.target.type !== 'password' ? screenMenu({ link, text, field, image: /^https:/.test(image ?? '') ? image : '' }, at) : at;
+    if (!link && !more.items?.length) { menuClosed(); return; }
     e.preventDefault();
-    const r = e.target.getBoundingClientRect();
-    menu = { link, from: e.target, ...(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.top }) };
+    menu = more;
   }
   function follow(what) {
     const { link } = menu, wiki = link.wiki ?? tabWiki();
@@ -244,6 +279,7 @@
     else if (e.key === '?' && !typing) help = !help;
     else if (e.key === 'Escape' && typing) e.target.blur();
     else if (e.key === 'Escape' && (help || panel)) { help = false; panel = ''; }
+    else if (e.key === 'Escape' && shared.customizing) shared.customizing = false;
     // The keys of the app itself come first.
     else if (!e.repeat && shortcut(e)) { /* an extension has it */ }
     else return;
@@ -281,6 +317,7 @@
 </script>
 
 <ExtensionFrames />
+{#if shared.inst?.welcomed && tab}<ExtensionScreen {tab} />{/if}
 <svelte:window bind:innerWidth={windowWidth} onkeydown={onkey} onframekey={frameKey} onpointerdown={pointer} onpointermove={dragging} onpointerup={drop} oncontextmenu={linkMenu} onpreviewlink={(e) => (menu = e.detail)} onblur={() => (menu = null, drag = null)} onresize={() => (menu = null)} />
 
 {#snippet tablist()}
@@ -297,18 +334,26 @@
   {#if !vertical && tabs.list.length > 4}<button class="plus all" aria-expanded={panel === 'tabs'} aria-label="All tabs: {tabs.list.length}" title="All tabs (Ctrl+Shift+A)" onclick={() => toggle('tabs')}>{tabs.list.length}</button>{/if}
 {/snippet}
 
-{#if shared.inst?.welcomed}<header>
+{#if shared.inst?.welcomed}{#if shared.customizing}<Customize fixed={FIXED} tabsHere={!vertical && !inPanel} done={() => (shared.customizing = false)} />{:else}<!-- svelte-ignore a11y_no_noninteractive_element_interactions --><header oncontextmenu={barMenu}>
   <h1 class="hidden">WikiManitas</h1>
-  {#if !vertical && !inPanel}{@render tablist()}{/if}
-  <button class="goto" class:field={vertical || inPanel} aria-expanded={panel === 'tabs'} title="Go to a tab, a task, a setting or a page (Ctrl+P)" onclick={() => toggle('tabs')}>Go to</button>
-  <span class="space"></span>
-  {#each actions() as a (a.x.id)}<button class="extension" disabled={a.off} title={a.title} aria-label={a.title} translate="no" onclick={() => press(a)} oncontextmenu={(e) => openButtonMenu(e, a.x)}>{#if a.icon}<img src={a.icon} alt="" width="18" height="18" />{:else}{a.title.slice(0, 2)}{/if}{#if a.badge}<span class="badge" style:background={a.color || null}>{a.badge}</span>{/if}</button>{/each}
-  <button class="helpbutton" aria-expanded={help} onclick={() => (help = !help)}>Shortcuts</button>
-  <button onclick={() => open('settings')}>Settings</button>
-  {#if message}<button class="message" aria-expanded={panel === 'message'} aria-label="New message on your talk page" title="New message on your talk page" onclick={() => toggle('message')}><span translate="no">✉</span></button>{/if}
-  <button class="account" aria-expanded={panel === 'account'} title={byBot ? 'Account for bot edits' : 'Account for edits by hand'} onclick={() => toggle('account')}>{#if !account}Log in{:else if login === 'ok'}<span dir="auto">{account.name}</span>{:else if login === 'busy'}Logging in{:else}<span class="error">{account.name}: not logged in</span>{/if}</button>
-  <button class="mode" data-live={!shared.inst.testmode} aria-expanded={panel === 'mode'} title={shared.inst.testmode ? 'Nothing is published' : 'Approving publishes to Wikipedia'} onclick={() => toggle('mode')}>{shared.inst.testmode ? 'Test mode' : 'Publishing on'}{tab?.wiki ? `: ${tab.wiki}` : ''}</button>
-</header>
+  {#each bar as id (id)}
+  {#if id === 'tabs'}{#if !vertical && !inPanel}{@render tablist()}{/if}
+  {:else if id === 'goto'}<button data-item={id} class="goto" class:field={vertical || inPanel} aria-expanded={panel === 'tabs'} title="Go to a tab, a task, a setting or a page (Ctrl+P)" onclick={() => toggle('tabs')}>Go to</button>
+  {:else if isSpace(id)}<span class="space" data-item={id}></span>
+  {:else if buttons[id]}{@const a = buttons[id]}<button data-item={id} class="extension" disabled={a.off} title={a.title} aria-label={a.title} translate="no" onclick={() => press(a)} oncontextmenu={(e) => openButtonMenu(e, a.x)}>{#if a.icon}<img src={a.icon} alt="" width="18" height="18" />{:else}{a.title.slice(0, 2)}{/if}{#if a.badge}<span class="badge" style:background={a.color || null}>{a.badge}</span>{/if}</button>
+  {:else if id === 'shortcuts'}<button data-item={id} class="helpbutton" aria-expanded={help} onclick={() => (help = !help)}>Shortcuts</button>
+  {:else if id === 'settings'}<button data-item={id} onclick={() => open('settings')}>Settings</button>
+  {:else if id === 'message'}{#if message}<button data-item={id} class="message" aria-expanded={panel === 'message'} aria-label="New message on your talk page" title="New message on your talk page" onclick={() => toggle('message')}><span translate="no">✉</span></button>{/if}
+  {:else if id === 'account'}<button data-item={id} class="account" aria-expanded={panel === 'account'} title={byBot ? 'Account for bot edits' : 'Account for edits by hand'} onclick={() => toggle('account')}>{#if !account}Log in{:else if login === 'ok'}<span dir="auto">{account.name}</span>{:else if login === 'busy'}Logging in{:else}<span class="error">{account.name}: not logged in</span>{/if}</button>
+  {:else if id === 'mode'}
+  <!-- Switching it on is always safe. Switching it off first says what that means. -->
+  <button data-item={id} class="mode" role="switch" aria-checked={shared.inst.testmode} title={shared.inst.testmode ? 'Nothing is published' : tab?.wiki ? `What you approve is published on ${tab.wiki}` : 'Approving publishes to Wikipedia'} onclick={() => (shared.inst.testmode ? toggle('mode') : setMode(true))}>Test mode<span class="switch"></span></button>
+  {:else if id === 'refresh'}<button data-item={id} title={asis('F5')} onclick={() => refresh(tabs.active)}>Refresh</button>
+  {:else if id === 'reopen'}<button data-item={id} title={asis('Ctrl+Shift+T')} onclick={reopen}>Reopen closed tab</button>
+  {:else if partName(id)}<button data-item={id} onclick={() => open(id.slice(5))}>{partName(id)}</button>{/if}
+  {/each}
+  <span class="break"></span>
+</header>{/if}
 {#if menu}{#key menu}<div class="menu" role="menu" tabindex="-1" aria-label={menu.link ? (menu.link.file ?? menu.link.url ?? menu.link.title) : (tabs.list.find((t) => t.id === menu.id)?.name ?? menu.label)} onkeydown={menuKey} oncontextmenu={(e) => e.preventDefault()} {@attach place}>
   {#if menu.link}
   <span class="target" dir="auto">{menu.link.file ?? menu.link.url ?? menu.link.title}</span>
@@ -326,14 +371,17 @@
   {/if}
   {#each menu.items ?? [] as item, n (n)}<button role="menuitem" tabindex="-1" class:apart={item.apart || (!n && (menu.link || menu.id))} translate="no" dir="auto" title={item.from} disabled={item.off} onclick={(e) => { menu = null; item.run(e); }}>{item.title}</button>{/each}
   {#if menu.button?.page.options}<button role="menuitem" tabindex="-1" class:apart={menu.items.length > 0} onclick={() => { const x = menu.button; menu = null; showOptions(x); }}>Settings</button>{/if}
+  {#if menu.bar}
+  {#if menu.bar !== 'bar' && !FIXED.includes(menu.bar)}<button role="menuitem" tabindex="-1" class:apart={menu.button} onclick={takeOut}>Remove from toolbar</button>{/if}
+  <button role="menuitem" tabindex="-1" onclick={customize}>Customize toolbar</button>
+  {/if}
 </div>{/key}{/if}
-{#if panel}<div class="anchor">{#if panel === 'tabs'}<div class="panel" class:start={vertical || inPanel}><TabList side={vertical || inPanel} done={() => (panel = '')} /></div>
-{:else if panel === 'account' && !loggingIn && account}<div class="panel end mine"><AccountMenu {account} done={() => (panel = '')} /></div>
-{:else}<div class="panel end">
+{#if panel}<div class="anchor">{#if panel === 'tabs'}<div class="panel" class:start={over}><TabList side={vertical || inPanel} done={() => (panel = '')} /></div>
+{:else if panel === 'account' && !loggingIn && account}<div class="panel end mine" {@attach under('account')}><AccountMenu {account} done={() => (panel = '')} /></div>
+{:else}<div class="panel end" {@attach under(panel)}>
   {#if panel === 'account'}<Accounts />
   {:else if panel === 'message'}{#if message}<p>{message.who || 'Somebody'} wrote on your talk page{message.what ? `: ${message.what}` : '.'}</p><button class="main" onclick={() => { panel = ''; open('page', { title: message.title }, message.title, message.wiki); }}>Open talk page</button> <button onclick={readMessage}>Mark as read</button>{/if}
-  {:else if shared.inst.testmode}<p>Everything works, but nothing is published. What you already approved in test mode stays unpublished until you approve it again.</p><button class="main" onclick={() => setMode(false)}>Start publishing</button>
-  {:else}<p>What you approve appears on Wikipedia right away.</p><button class="main" onclick={() => setMode(true)}>Switch to test mode</button>{/if}
+  {:else}<p>Everything works, but nothing is published. What you already approved in test mode stays unpublished until you approve it again.</p><button class="main" onclick={() => setMode(false)}>Start publishing</button>{/if}
   <button onclick={() => (panel = '')}>Close</button>
 </div>{/if}</div>{/if}{/if}
 
@@ -353,6 +401,7 @@
   <span role="status" class={shared.error && !shared.busy ? 'error' : ''}>{shared.busy ? '' : shared.text}</span>
   {#if shared.error && !shared.busy && shared.text}<Report text={shared.text} />{/if}
   {#if shared.saving}<span class="muted">{shared.saving} still to save</span>{/if}
+  <ClaudeLimit warn />
 </div>
 
 {#if shared.failed.length}
@@ -387,6 +436,7 @@
   {:else if tab.kind === 'workbench'}<Workbench {tab} />
   {:else if tab.kind === 'vandalism'}<Vandalism {tab} />
   {:else if tab.kind === 'watchlist'}<Watchlist {tab} />
+  {:else if tab.kind === 'five'}<Five {tab} />
   {:else if tab.kind === 'links'}<Links {tab} />
   {:else if tab.kind === 'page'}<SinglePage {tab} />
   {:else if tab.kind === 'article'}<Article {tab} />
@@ -405,7 +455,10 @@
 </div>
 
 <style>
-  header { display: flex; gap: 8px; align-items: center; padding: 7px 12px; border-bottom: 1px solid var(--edge); font-size: 14px; }
+  /* With more buttons than fit, the bar scrolls. */
+  header { display: flex; flex: none; gap: 8px; align-items: center; padding: 7px 12px; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--edge); font-size: 14px; }
+  header > nav { min-width: 120px; }
+  .break { display: none; }
   header > button { flex: none; }
   .extension { position: relative; padding-inline: 8px; } .extension img { display: block; }
   .extension:disabled { opacity: .45; }
@@ -427,7 +480,8 @@
   /* A phone: the tabs on a row of their own. */
   @media (max-width: 600px) {
     header { flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
-    header > .space { order: 1; flex: 0 0 100%; }
+    header > .space { display: none; }
+    header > .break { display: block; order: 1; flex: 0 0 100%; }
     header > nav { order: 2; flex: 0 1 auto; max-width: calc(100% - 100px); }
     header > .plus { order: 3; }
     header > nav .tab { flex: none; }
@@ -472,7 +526,12 @@
   .plus { font-size: 19px; line-height: 1; flex: none; }
   .all { font-size: 13px; } .all::after { content: '▾' / ''; margin-inline-start: 4px; }
   .message { background: var(--warning); }
-  .mode[data-live='true'] { background: var(--warning); }
+  .mode { display: flex; gap: 8px; align-items: center; }
+  .mode[aria-checked='false'] { background: var(--warning); }
+  .switch { flex: none; display: flex; width: 30px; padding: 2px; border: 1px solid var(--muted); border-radius: 9px; }
+  .switch::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--muted); }
+  [aria-checked='true'] > .switch { justify-content: end; border-color: var(--accent); background: var(--accent); }
+  [aria-checked='true'] > .switch::before { background: var(--on-accent); }
   .stopswitch { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 9px 16px; background: var(--dropped); }
   .failed { display: flex; gap: 12px; align-items: start; padding: 9px 16px; background: var(--dropped); font-size: 14px; }
   .failed strong { flex: none; } .failed button { flex: none; }

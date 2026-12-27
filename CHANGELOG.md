@@ -3,6 +3,29 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.19.0 (not released yet)
+
+### Added
+
+- "Five small things" on the start screen: choose a subject and get five small improvements, one at a time, with an explanation. Made for a first edit, and it uses no AI. Later you see which ones are still there. [More about it](docs/manual/five-small-things.md).
+- "Check source" in the editor puts a sentence next to the text of its source, and names the numbers that are not in the source. [More about it](docs/manual/editing-a-page.md#does-the-source-say-this).
+- "Other languages" in the editor shows which subjects and sources articles in other languages have and yours does not. [More about it](docs/manual/editing-a-page.md#what-other-languages-have).
+- Agreements with the AI, for each wiki: write what it must always keep to, such as "Do not link the names of countries". They go along with every question about that wiki. You find them in "Settings", under "AI". [More about it](docs/manual/using-ai.md#agreements-for-each-wiki).
+- With Claude Code you see how much of your Claude limit is used, for the 5 hours and for the week, before you start a round in Bot edits or Outdated sentences and in "Settings". From 80% on, it is also at the bottom of the window. Looking it up uses nothing of your limit.
+- When something goes wrong inside the app, it writes that down in a file on your computer. "Settings" shows the last error under "About WikiManitas", so you can read it, change it and send it along with "Report a problem". Nothing is sent by itself.
+- Extensions for Firefox and user scripts can work outside previews too. In "Settings", under "Extensions", you choose for each one where it works: previews, changes on your watchlist, the other screens of the app, and text fields such as the editor. For example, a middle click can close any tab, and an extension can look up the text that you selected in the editor. Until you choose, everything works where it did before.
+- Customize the bar at the top, like in Firefox: right-click it and choose "Customize toolbar". Drag buttons to another place, take them out, or add buttons for the parts of the app. [More about it](docs/manual/start-screen-and-tabs.md#customize-the-bar).
+
+### Changed
+
+- The button "Publishing on" at the top right is now a switch, "Test mode", that is on or off. Switching it on works with one click; switching it off still asks you to confirm.
+
+### Fixed
+
+- OpenRouter: "Provider returned error" now comes with the real reason, and the name of the company that runs the model. When that company fails for a moment, the app asks again by itself, also with "Test the model".
+- On Windows, the AI did not work when Claude Code was installed as a script (`claude.cmd`): Windows refused to start it.
+- When you stop the AI, or it takes too long, Claude Code and Codex now stop completely. When they were started through a script, the real program could go on in the background and use up your limit. The same goes for your own programs and modules in Bot edits.
+
 ## 0.18.0 (2026-12-27)
 
 ### Added
@@ -73,6 +96,10 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - A new article always gets a category: the AI gives one that exists, and without one there is a field to add it. Publishing a new article or translation without a category asks you to confirm.
 - Wherever you can take over something from the AI, a note reminds you to check everything yourself.
 - The edit summary of an edit with AI text ends with `#AI`, on every wiki.
+
+### Removed
+
+- The Dutch translation of the manual. The [manual](docs/manual/index.md) is now only in English; the app itself is still available in Dutch.
 
 ### Fixed
 
@@ -337,7 +364,7 @@ Found by running every correction and check on 500 real articles, and by reading
 
 - An app for Android phones and tablets (`.apk`), with the same parts as on a computer. AI works there with your own Anthropic API key. [What is different on Android](docs/features.md#on-android).
 - The interface in German.
-- A detailed [manual](docs/manual/index.md), with recipes for find and replace. Also [in Dutch](docs/handleiding/index.md).
+- A detailed [manual](docs/manual/index.md), with recipes for find and replace.
 - Colours in the editor: templates, links, footnotes, headings and comments each have their own. Everything you search for is marked, and so are mistakes in the markup. Turn it off in *Settings*, under General.
 - Read the titles for a list from a text file.
 - Colours and suggestions also in the texts you translate.

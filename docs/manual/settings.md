@@ -8,6 +8,7 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 - [Outdated sentences](#outdated-sentences)
 - [AI](#ai)
 - [Storage](#storage)
+- [Extensions](#extensions)
 - [Advanced](#advanced)
 - [About WikiManitas](#about-wikimanitas)
 
@@ -20,6 +21,7 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 | "Single letters as shortcuts (G approves, A rejects)" | turn this off if you hit keys by accident | on |
 | "Colours in wikitext" | colour for templates, links and footnotes | on |
 | "Show the tabs in a column at the side" | | off |
+| "Customize toolbar" | choose the buttons in the bar at the top; see [Customize the bar](start-screen-and-tabs.md#customize-the-bar) | |
 | "Play a sound when a task has finished" | only for jobs of more than five seconds that you did not stop yourself | off |
 
 ## Accounts
@@ -69,6 +71,7 @@ See [Using AI](using-ai.md) for the route, the model and the limits. "No AI: hid
 | "Sentences per round" | for outdated sentences, 1 to 100 | 10 |
 | "Searches per sentence" | how often the AI may search the web, 0 to 10. With 0, the AI does not read web pages in a conversation either | 3 |
 | "For outdated sentences, learn from what I rejected or edited" | | on |
+| "Agreements with the AI" | what the AI must keep to, for each wiki; see [Using AI](using-ai.md#agreements-for-each-wiki) | none |
 
 ## Storage
 
@@ -91,7 +94,7 @@ Under *Extensions* you also switch one off, see what it wrote the last time, or 
 
 ### Extensions for Firefox
 
-These work in every preview in WikiManitas:
+These work in every preview in WikiManitas, and [elsewhere if you allow it](#where-an-extension-works):
 
 | Extension | What it does here |
 |---|---|
@@ -116,7 +119,7 @@ Many other extensions can work too, if they need nothing that only a browser has
 
 - "Tab" is a tab of WikiManitas. Pages of the wiki open in a tab here, and other links in your browser. "New window" is always your browser.
 - A tab that you closed by accident comes back with Ctrl+Shift+T.
-- An extension with a button has it at the top of the app, next to "Shortcuts". A click opens its popup or does something with the page.
+- An extension with a button has it at the top of the app, next to "Shortcuts". You can [move or remove it](start-screen-and-tabs.md#customize-the-bar). A click opens its popup or does something with the page.
 - What an extension adds to the menu, you find with a right-click in the preview, on a tab or on its button. Shift + right-click gives the ordinary menu, for example to copy text.
 - Its own options are under the button "Settings" next to the extension.
 - A panel beside the page opens and closes with the button of the extension. Drag its edge to change the width. In a narrow window there is no panel.
@@ -129,6 +132,26 @@ Many other extensions can work too, if they need nothing that only a browser has
 - *Swift Bookmarks for Diigo*: click its button to log in at Diigo the first time. It does not change the website of Diigo itself, and cannot move bookmarks from your browser. A screenshot only works on Windows. Some small pictures in the library may be missing.
 - *Tab Center Reborn*: the dot for changes that are not published yet is not in its list; pinning and muting tabs, containers and private windows do not exist here.
 - Such an extension sees the page in the preview. It cannot reach the rest of the app. If it may use a website, it can send the text of the page there, so look at the list before you click "Install and allow". It never gets your login at Wikipedia or the cookies of your browser, and can only read from a wiki. The websites of Wikimedia that it reads from are in that list too.
+
+### Where an extension works
+
+Under *Extensions*, each extension for Firefox and each user script has a list "Where it works". Tick what you want. You only see the places that make a difference for that extension.
+
+| Place | At first | What it can do there |
+|---|---|---|
+| "Previews" | on | everything: it sees the page, and what you click and type there |
+| "Changes on your watchlist" | on | only for user scripts: see [below](#user-scripts) |
+| "Other screens" | off | it notices what you click and press on the other screens of WikiManitas, such as Settings, the log and lists. It can also add items to the menu of a right-click |
+| "Text fields" | off | it adds items to the menu of a right-click in a field, such as the editor. It gets the selected text when you choose one of them |
+
+- Good to use on other screens: *Middle Click On Page Closes Tab*, *Double Click On Page Closes Tab*, *Delete Tab* and *ScrollKey*. Good in text fields: extensions that look something up, such as *Translate Now* and *Wikimedia Commons Search*.
+- On other screens an extension cannot see or change what is on the screen, and cannot press a button. So *Wikipedia Peek*, *Who Wrote That?* and *Multi Links Plus*, which show something in the page itself, still only work in previews.
+- It does not hear what you type in a field, or a click on a button. The keys that WikiManitas uses itself do not reach it either.
+- Where an extension adds something to the menu, you no longer get the ordinary menu with "Copy" and "Paste". Hold Shift while you right-click for that one. A field for a password always has the ordinary menu.
+- It does not work in IABot, because that is a website in a window of its own.
+- When you update an extension, your choice stays.
+
+Extensions made for the editor of WikiManitas have no such list: they work in the editor, when you click their button or "Check text".
 
 ### User scripts
 
@@ -176,4 +199,5 @@ With your own client ID you can [log in with the browser](getting-started.md#log
 - "Show the welcome screens again"
 - "Look on GitHub once a day for a newer version" (on by default)
 - "Check now"
+- "The last internal error of the app": only there when something went wrong inside the app. You can change the text before you report it, or delete it
 - "Report a problem": see [Troubleshooting](troubleshooting.md#the-app-itself)

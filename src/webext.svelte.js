@@ -19,6 +19,13 @@ export const SHELL = address('page');
 export const pageAddress = (x, path) => address(`x${x.page.slot}`, path);
 /** The extensions for pages that are switched on. */
 export const onPages = () => installed.list.filter((x) => x.on && !x.problem && x.page);
+/** Did you let this extension work here? The places are in src-tauri/src/extensions/store.rs. */
+const worksIn = (x, place) => x.places.includes(place);
+/** The places that make a difference for this extension. A list of tabs, for example, is only a panel. */
+export const placesFor = (x) => {
+  const menu = has(x, 'contextMenus'), scripts = x.page.content.length > 0 || has(x, 'scripting') || has(x, 'userScripts');
+  return [(scripts || menu) && 'previews', x.page.userscript && 'changes', (scripts || menu) && 'screens', menu && !x.page.userscript && 'fields'].filter(Boolean);
+};
 /** Those with parts of their own, next to the scripts on a page. A user script is only that. */
 export const withBackground = () => onPages().filter((x) => !x.page.userscript);
 /** The page of an extension that is open over the app: { x, path }. With `popup` it belongs to the button, and `size` is what it asks for. */
@@ -44,8 +51,8 @@ export const tabsInPanel = () => { const p = openPanel(); return !!p?.x.page.lis
 const chosen = (c, url) => c.matches.some((p) => fits(p, url)) && !c.exclude.some((p) => fits(p, url)) && (!c.globs.length || c.globs.some((g) => globs(g, url))) && !c.exclude_globs.some((g) => globs(g, url));
 /** Can it do something on this page later: in the menu, or by putting a script in it? Manifest V2 has no permission for the last one. */
 const visits = (x, url) => !x.page.userscript && (has(x, 'contextMenus') || ((x.page.generation === 2 || has(x, 'scripting') || has(x, 'userScripts')) && (has(x, 'activeTab') || x.page.hosts.some((p) => fits(p, url)))));
-/** The scripts for a page: [{ x, script, css }]. Without a script, the extension only may come later. */
-export const scriptsFor = (url) => onPages().flatMap((x) => {
+/** The scripts for a page: [{ x, scripts, css }]. Without a script, the extension only may come later. */
+export const scriptsFor = (url, place = 'previews') => onPages().filter((x) => worksIn(x, place)).flatMap((x) => {
   // Each file by itself, as in a browser: a mistake in one does not stop the next, and a script can see which file it is in. An empty name only makes the world of the extension.
   // The files of a user script belong together.
   const own = (c, n) => (x.page.userscript ? [`x${x.page.slot}-${n}.js`] : (c.js.length ? c.js : ['']).map((f) => `x${x.page.slot}/${f.split('/').map(encodeURIComponent).join('/')}`));
@@ -53,6 +60,11 @@ export const scriptsFor = (url) => onPages().flatMap((x) => {
   return all.length || !visits(x, url) ? all : [{ x, scripts: [], css: [] }];
 });
 export const pageUrl = (title, wiki) => `${wikiOrigin(wiki)}/wiki/${encodeURIComponent(title.replace(/ /g, '_')).replace(/%(3A|2F)/g, decodeURIComponent)}`;
+
+/** What extensions get as the address of a screen of the app that is not a page: an empty page of its wiki. */
+export const SCREEN = 'Special:BlankPage/WikiManitas';
+/** The scripts for the screens of the app. What only has items for the menu needs no frame for that. */
+export const screenScripts = (url) => scriptsFor(url, 'screens').filter((s) => s.scripts.length || has(s.x, 'scripting') || has(s.x, 'userScripts'));
 
 /** The address of a change on the wiki. */
 export const diffUrl = (title, rev, base, wiki) => `${wikiOrigin(wiki)}/w/index.php?title=${encodeURIComponent(title.replace(/ /g, '_'))}&diff=${rev}&oldid=${base || 'prev'}`;
@@ -69,6 +81,7 @@ export const diffPage = (title, url, can) => {
 // A page of an extension also has a view: 'dialog', 'tab', 'sidebar', or 'inside' when it is in a frame of another page.
 // `live` has the extensions that have a script in a page. Only those can answer.
 // The frame of a change also has act(what), and quiet() for when the app itself says what happens.
+// The frame that stands for a screen of the app has scroll(how). It is never in view, and not a page in which an extension can do something later.
 const frames = new Map();
 // The backgrounds that are starting: what they ask waits until what is left of the last time is gone.
 const starting = new Map();
@@ -90,7 +103,7 @@ export const frame = (kind, xs, more = {}) => (element) => {
 /** A frame that a script of an extension made in a page, with a page of the extension itself. It can do no more than the frame it is in. */
 function inside(w, slot) {
   const host = w && w.parent !== window ? frames.get(w.parent) : null, x = host?.xs.find((y) => y.page.slot === slot);
-  if (!x || host.act) return undefined;
+  if (!x || host.act || host.scroll) return undefined;
   const f = { kind: 'options', view: 'inside', xs: [x], host: w.parent, tab: host.tab, element: host.element, url: '', ready: false, queue: [], live: new Set([x.id]), menu: [] };
   frames.set(w, f);
   return f;
@@ -137,14 +150,23 @@ export const scripted = (list, url, wiki, content, more = {}) => (element) => un
 });
 /** Another list of scripts or another address needs a new frame. */
 export const frameKey = (list, url) => (list.length ? `${url} ${list.map((s) => `${s.scripts.join() || s.x.id}${s.x.version}`).join()} ${installed.round}` : '');
+function sendIn(element, m) { const w = element.contentWindow, f = frames.get(w); if (f) later(f, () => send(w, { wikimanitas: 0, ...m })); }
 /** Gives a key to the scripts in a frame. */
-export function pressIn(element, { key, code, shiftKey }) {
-  const w = element.contentWindow, f = frames.get(w), go = () => send(w, { wikimanitas: 0, key: { key, code, shiftKey } });
-  if (f) later(f, go);
+export const pressIn = (element, { key, code, shiftKey }) => sendIn(element, { key: { key, code, shiftKey } });
+/** Gives them something that happened on a screen of the app. Not when the frame only starts long after it: then a key would still close a tab while you do something else. */
+export function echoIn(element, echo) {
+  const w = element?.contentWindow, f = frames.get(w), since = performance.now();
+  if (f) later(f, () => { if (performance.now() - since < 1500) send(w, { wikimanitas: 0, echo }); });
 }
 const GONE = 'Could not establish connection. Receiving end does not exist.';
 /** The frames of an extension, except the one that asks. */
 const others = (x, kinds, not) => [...frames].filter(([w, f]) => !(f.host && w.closed && frames.delete(w))).filter(([w, f]) => w !== not && kinds.includes(f.kind) && f.live.has(x.id));
+
+/** The frames with scripts of an extension in a tab: [those that count, the rest]. A preview knows more about the page than the frame that stands for the screen around it. */
+const inTab = (x, id, not) => {
+  const all = others(x, ['content'], not).filter(([, f]) => f.tab === id), pages = all.filter(([, f]) => !f.scroll);
+  return pages.length ? [pages, all.filter(([, f]) => f.scroll)] : [all, []];
+};
 
 // Answers from listeners that are still to come.
 const answers = new Map();
@@ -178,7 +200,7 @@ function onPort(x, { port: id, open, message, end }, f, w) {
   if (typeof id !== 'string' || !id.startsWith(`${slot}-`)) return;
   if (open) {
     if (ports.has(id)) return;
-    const to = typeof open.tab === 'number' ? others(x, ['content'], w).filter(([, y]) => y.tab === open.tab) : others(x, ['background', 'options'], w);
+    const to = typeof open.tab === 'number' ? inTab(x, open.tab, w)[0] : others(x, ['background', 'options'], w);
     if (!to.length) { send(w, { wikimanitas: slot, port: id, end: true }); return; }
     ports.set(id, { slot, from: w, to: new Set(to.map(([y]) => y)) });
     for (const [y, g] of to) later(g, () => send(y, { wikimanitas: slot, port: id, open: { name: String(open.name ?? ''), sender: senderOf(x, f) } }));
@@ -265,7 +287,7 @@ const itemHere = ({ x, item }, f, on, link) => {
 };
 /** Tells a page where a right-click has something to offer. */
 function offer() {
-  for (const [w, f] of frames) if (f.kind === 'content' && !f.act) {
+  for (const [w, f] of frames) if (f.kind === 'content' && !f.act && !f.scroll) {
     const on = CONTEXTS.filter((c) => itemsIn(f).some(({ item }) => item.visible !== false && item.type !== 'separator' && (item.contexts ?? ['page']).includes(c)));
     if (String(on) !== String(f.offered ?? [])) { f.offered = on; later(f, () => send(w, { wikimanitas: 0, menus: on })); }
   }
@@ -302,19 +324,30 @@ export function menuClosed() {
   if (openMenu) for (const x of openMenu.xs) tell(x, 'contextMenus.onHidden', []);
   openMenu = null;
 }
-/** Makes the menu for a place, and tells the extensions that it opens. `more` is what the app itself needs for it. */
-function menuFor(of, f, on, info, more) {
+/** Makes the menu for a place, and tells the extensions that it opens. `more` is what the app itself needs for it.
+ *  With `quiet` an extension only gets the selected text when you choose something of it. */
+function menuFor(of, f, on, info, more, quiet = false) {
   menuClosed();
   const build = () => ({ ...more, items: itemsAt(of(), f, on, info) });
   const detail = build(), tab = tabs.list.find((t) => t.id === f.tab);
   const xs = [...new Set(of().map((e) => e.x))].filter((x) => !x.page.userscript);
   openMenu = { xs, build };
-  for (const x of xs) tell(x, 'contextMenus.onShown', [{ ...info, contexts: on, menuIds: detail.items.filter((i) => i.from === x.name).map((i) => i.id) }, seen(x, tab)]);
+  const { selectionText, ...rest } = info;
+  for (const x of xs) tell(x, 'contextMenus.onShown', [{ ...(quiet ? rest : info), contexts: on, menuIds: detail.items.filter((i) => i.from === x.name).map((i) => i.id) }, seen(x, tab)]);
   return detail;
 }
 const listedFor = (xs) => xs.flatMap((x) => (listed[x.id] ?? []).map((item) => ({ x, item })));
 /** The menu of a tab, with what extensions add to it. */
 export const tabMenu = (t, place) => menuFor(() => listedFor(onPages()), { tab: t.id, url: urlOf(t) }, ['tab'], { pageUrl: urlOf(t), editable: false }, { ...place, id: t.id });
+/** The menu for a place on a screen of the app or in a field with text. `link` is as linkUnder gives it. */
+export function screenMenu({ link, text, image, field }, place) {
+  const t = tabs.list.find((y) => y.id === tabs.active), url = t.kind === 'page' ? urlOf(t) : pageUrl(SCREEN, t.wiki);
+  const own = field ? null : [...frames.values()].find((f) => f.scroll && f.tab === t.id);
+  const of = () => [...(own?.menu ?? []).map((item) => ({ x: own.xs.find((y) => y.id === item.x), f: own, item })), ...listedFor(onPages().filter((x) => worksIn(x, field ? 'fields' : 'screens')))];
+  const linkUrl = link && (link.url ?? pageUrl(link.title, link.wiki ?? t.wiki)), on = [link && 'link', image && 'image', field && 'editable', text && 'selection'].filter(Boolean);
+  const info = { pageUrl: url, frameId: 0, editable: !!field, ...(link && { linkUrl, linkText: link.title ?? link.url }), ...(text && { selectionText: text }), ...(image && { srcUrl: image, mediaType: 'image' }) };
+  return menuFor(of, { tab: t.id, url }, on.length ? on : ['page'], info, { link, label: t.name, ...place }, true);
+}
 /** The menu of the button of an extension, or nothing if there is nothing in it. */
 export function buttonMenu(x, place) {
   const t = tabs.list.find((y) => y.id === tabs.active);
@@ -407,23 +440,23 @@ const theWindow = (x, q) => ({ id: 1, focused: document.hasFocus(), type: 'norma
 /** The page in a tab, if the extension may put something in it. */
 function pageIn(x, id) {
   tabOf(id);
-  const found = [...frames].find(([, f]) => f.kind === 'content' && !f.act && f.tab === id && f.xs.some((y) => y.id === x.id));
+  const found = [...frames].find(([, f]) => f.kind === 'content' && !f.act && !f.scroll && f.tab === id && f.xs.some((y) => y.id === x.id));
   if (!found) throw new Error('There is no preview in this tab');
   if (!has(x, 'activeTab') && !x.page.hosts.some((p) => fits(p, found[1].url))) throw new Error('Missing host permission for the tab');
   return found;
 }
 const fileOf = (s) => String(s).replace(/^\.?\//, '');
-/** Runs files or the text of a function in a page. */
-function inject(x, tab, what) {
-  const [w, f] = pageIn(x, tab);
+/** Runs files or the text of a function in a page: the preview in a tab, or the frame `at`. */
+function inject(x, tab, what, at = pageIn(x, tab)) {
+  const [w, f] = at;
   return new Promise((good, bad) => {
     const id = ++last;
     answers.set(id, { good: (value) => good([{ frameId: 0, result: value ?? null }]), bad, to: w, slot: 0 });
     later(f, () => { f.live.add(x.id); send(w, { wikimanitas: 0, run: { id, slot: x.page.slot, ...what } }); });
   });
 }
-function dress(x, tab, { css, code, file, files }, off = false) {
-  const [w, f] = pageIn(x, tab), text = css ?? code, slot = x.page.slot;
+function dress(x, tab, { css, code, file, files }, off = false, at = pageIn(x, tab)) {
+  const [w, f] = at, text = css ?? code, slot = x.page.slot;
   const all = text === undefined ? [].concat(files ?? file ?? []).map((n) => ({ href: pageAddress(x, fileOf(n)) })) : [{ text: String(text) }];
   for (const one of all) later(f, () => send(w, { wikimanitas: 0, dress: { slot, off, ...one } }));
 }
@@ -465,16 +498,16 @@ async function request(x, { url, method = 'GET', headers = [], body = '', redire
   throw new Error('Too many redirects');
 }
 /** Scripts that an extension chose for pages itself, with `userScripts` or `scripting`. They stay until it takes them away or is updated. */
-async function registered(x, f) {
+async function registered(x, f, w) {
   if (x.page.userscript || !(has(x, 'scripting') || has(x, 'userScripts')) || !x.page.hosts.some((p) => fits(p, f.url))) return;
   const { scripts, talk } = await storage(x), some = (list, test) => (list ?? []).some((p) => test(p, f.url));
   const out = (s) => some(s.excludeMatches, fits) || some(s.excludeGlobs, globs);
   for (const s of scripts.content) if (some(s.matches, fits) && !out(s)) {
-    if (s.css?.length) dress(x, f.tab, { files: s.css });
-    if (s.js?.length) await inject(x, f.tab, { files: s.js.map(fileOf) });
+    if (s.css?.length) dress(x, f.tab, { files: s.css }, false, [w, f]);
+    if (s.js?.length) await inject(x, f.tab, { files: s.js.map(fileOf) }, [w, f]);
   }
   // Here a glob is another way to choose a page, not one more condition.
-  for (const s of scripts.user) if ((some(s.matches, fits) || some(s.includeGlobs, globs)) && !out(s)) await inject(x, f.tab, userRun(x, s.js, talk)).catch((e) => console.error(x.name, s.id, e));
+  for (const s of scripts.user) if ((some(s.matches, fits) || some(s.includeGlobs, globs)) && !out(s)) await inject(x, f.tab, userRun(x, s.js, talk), [w, f]).catch((e) => console.error(x.name, s.id, e));
 }
 const userRun = (x, js, talk) => ({ talk, user: [].concat(js ?? []).map((s) => (s.code !== undefined ? { code: String(s.code) } : { href: pageAddress(x, fileOf(s.file)) })) });
 /** The functions to keep such a list, which are the same for both kinds. */
@@ -692,7 +725,12 @@ const API = {
   'sidebarAction.setPanel': async (x, [{ panel } = {}]) => setPanel(x, 'popup', panel ? fileOf(String(panel).replace(pageAddress(x), '')) : null),
   'sidebarAction.getPanel': async (x) => pageAddress(x, panelOf(x).popup),
   'tabs.create': (x, [props = {}], f) => openTab(props, f.tab, x),
-  'tabs.sendMessage': (x, [id, message]) => deliver(x, others(x, ['content']).filter(([, f]) => f.tab === id), message, { id: x.id }),
+  'tabs.sendMessage': (x, [id, message]) => {
+    const [to, rest] = inTab(x, id);
+    // Such as "the settings changed": that is also for the others, but their answer does not count.
+    if (rest.length) deliver(x, rest, message, { id: x.id }).catch(() => {});
+    return deliver(x, to, message, { id: x.id });
+  },
   'windows.get': async (x, [id, q]) => { if (!inWindow(id)) throw new Error(`No window with id: ${id}`); return theWindow(x, q); },
   'windows.getCurrent': async (x, [q]) => theWindow(x, q),
   'windows.getLastFocused': async (x, [q]) => theWindow(x, q),
@@ -733,7 +771,8 @@ async function ready(w, f) {
   // Now a script can go into the page: many extensions wait for this.
   if (f.kind === 'content' && !f.act) {
     offer();
-    for (const x of f.xs) registered(x, f).catch((e) => console.error(e));
+    for (const x of f.xs) registered(x, f, w).catch((e) => console.error(e));
+    if (f.scroll) return;
     const t = tabs.list.find((y) => y.id === f.tab);
     if (t) for (const x of f.xs) arrived(x, t);
   }
@@ -791,7 +830,8 @@ addEventListener('message', async (e) => {
       if (!a || a.to !== e.source || a.slot !== 0) return;
       answers.delete(m.ran);
       if (m.error === undefined) a.good(m.value); else a.bad(String(m.error));
-    } else if (typeof m.act === 'string') f.act?.(m.act);
+    } else if (m.scroll) f.scroll?.(m.scroll);
+    else if (typeof m.act === 'string') f.act?.(m.act);
     else if (f.act && /[?&]diff=next$/.test(m.click)) f.act('next');
     else if (typeof m.click === 'string') followTo(previewTarget(m.click, wikiOrigin(f.wiki)), f.wiki, !!m.ctrl);
     else if (typeof m.menu === 'string') {

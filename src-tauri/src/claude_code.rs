@@ -1,7 +1,7 @@
 //! Optional link with an unmodified Claude Code CLI installed by the user.
 //! The app does not read, keep or change login data; logging in happens with `claude auth login`.
 use crate::ai::{Failure, Usage};
-use crate::{aitools::Toolbox, archive};
+use crate::{aitools::Toolbox, archive, claude_limit, family};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -28,7 +28,7 @@ pub struct Status {
     pub key_in_environment: bool,
 }
 
-const NAME: &str = "Claude Code";
+pub(crate) const NAME: &str = "Claude Code";
 const NOT_LOGGEDIN: &str = "Claude Code is not logged in. Run 'claude auth login' in a terminal.";
 
 pub fn locate(configured: &str) -> Result<PathBuf, String> {
@@ -80,18 +80,21 @@ pub(crate) fn instruction(path: &Path, map: &Path) -> Command {
     c.current_dir(map)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // no separate console window
     c
 }
 
 pub(crate) async fn turn(name: &str, mut c: Command, seconds: u64) -> Result<Output, String> {
-    tokio::time::timeout(Duration::from_secs(seconds), c.output())
+    let failed = |e| format!("{name} does not start: {e}");
+    let (child, family) = family::start(&mut c).map_err(failed)?;
+    let out = tokio::time::timeout(Duration::from_secs(seconds), child.wait_with_output())
         .await
         .map_err(|_| format!("{name} does not answer"))?
-        .map_err(|e| format!("{name} does not start: {e}"))
+        .map_err(failed)?;
+    family.ready();
+    Ok(out)
 }
 
 pub async fn status(path: &Path, map: &Path) -> Result<Status, String> {
@@ -110,14 +113,27 @@ pub async fn status(path: &Path, map: &Path) -> Result<Status, String> {
     })
 }
 
-/// Translates the JSON of `claude -p`. Note: `subtype` is "success" on errors too.
+/// Reads the events of `claude -p`, one per line; the last one is the result. Note: `subtype` is "success" on errors too.
 fn read(stdout: &[u8], stderr: &[u8]) -> Result<(Value, Usage), Failure> {
-    let Ok(v) = serde_json::from_slice::<Value>(stdout) else {
-        let e = String::from_utf8_lossy(if stderr.is_empty() { stdout } else { stderr });
+    let said = String::from_utf8_lossy(stdout);
+    let mut result = None;
+    for v in said
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+    {
+        claude_limit::note(&v);
+        if v.get("is_error").is_some() {
+            result = Some(v);
+        }
+    }
+    let Some(v) = result else {
+        let e = String::from_utf8_lossy(stderr);
+        // Without an error, a line that is no event may say what is wrong.
+        let e = if e.trim().is_empty() { said } else { e };
         return Err(Failure::Different(format!(
             "Claude Code: {}",
             e.lines()
-                .next()
+                .find(|l| !l.trim().is_empty() && !l.starts_with('{'))
                 .unwrap_or("no answer")
                 .chars()
                 .take(300)
@@ -208,9 +224,9 @@ pub(crate) async fn run(
     text: &str,
     own: Option<(&Toolbox, &OwnTools)>,
 ) -> Result<Output, String> {
-    let mut kind = c
-        .spawn()
-        .map_err(|e| format!("{name} does not start: {e}"))?;
+    // When the user stops or it takes too long, this ends the program and all it started.
+    let (mut kind, family) =
+        family::start(&mut c).map_err(|e| format!("{name} does not start: {e}"))?;
     if let Some(mut i) = kind.stdin.take() {
         // A failed write means the program already stopped; its output says why.
         let _ = i.write_all(text.as_bytes()).await;
@@ -238,6 +254,7 @@ pub(crate) async fn run(
     }
     .map_err(|_| format!("{name} took longer than {late} minutes"))?
     .map_err(|e| format!("{name}: {e}"))?;
+    family.ready();
     look();
     Ok(out)
 }
@@ -256,18 +273,21 @@ impl ClaudeCode {
             "{system}\n\nUse WebSearch at most {} times. Leave fields that do not apply empty.",
             self.searches
         );
+        // In a file: a script such as claude.cmd cannot take an argument of more than one line.
+        let file = Temporary::with(NAME, &system)?;
         let mut c = instruction(&self.path, &self.workdir);
         c.args([
             "-p",
             "--output-format",
-            "json",
+            "stream-json",
+            "--verbose",
             "--json-schema",
             &schema.to_string(),
-            "--system-prompt",
-            &system,
             "--model",
             &self.model,
-        ]);
+            "--system-prompt-file",
+        ])
+        .arg(&file.0);
         // Web search, and the app's own tools if asked: no files, commands, own settings, hooks or MCP servers.
         c.args([
             "--restricted",
@@ -330,6 +350,11 @@ mod tests {
             l(r#"{"is_error":false,"result":"tekst"}"#),
             Err(Failure::Different(_))
         ));
+        let events = "{\"type\":\"system\"}\n{\"type\":\"rate_limit_event\",\"rate_limit_info\":{}}\n{\"type\":\"result\",\"is_error\":false,\"structured_output\":{\"a\":1}}\n";
+        assert_eq!(l(events).unwrap().0["a"], 1);
+        assert!(
+            matches!(l("{\"type\":\"system\"}\n"), Err(Failure::Different(m)) if m == "Claude Code: no answer")
+        );
         assert!(
             matches!(read(b"", b"error: unknown option"), Err(Failure::Different(m)) if m.contains("unknown option"))
         );

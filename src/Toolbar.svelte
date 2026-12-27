@@ -4,6 +4,7 @@
   import { aiOn, call, say, shared } from './shared.svelte.js';
   import { asis, tm } from './i18n.js';
   import { hostOf } from './wiki.js';
+  import { projectOf } from './sourcelanguages.js';
   import { changedPoints, pointKey } from './pointed.js';
   import { linksTo, taskWith } from './newtask.js';
   import { open, tabWiki } from './tabs.svelte.js';
@@ -17,6 +18,8 @@
   import Signs from './Signs.svelte';
   import Images from './Images.svelte';
   import Footnote from './Footnote.svelte';
+  import ClaimCheck from './ClaimCheck.svelte';
+  import Abroad from './Abroad.svelte';
   import WikidataPanel from './WikidataPanel.svelte';
   import Note from './Note.svelte';
   let { field, text = $bindable(), summary = $bindable(), title, original, old = '', help, ai = true, todo = $bindable(), marks = $bindable(), side = false, talking = $bindable(false) } = $props();
@@ -43,6 +46,8 @@
   });
   let panel = $state('');
   let comparing = false;
+  /** A source from another language that becomes a footnote. */
+  let given = $state('');
   let spot = $state(null);
   /** Inserts at the cursor, or replaces a piece of text. */
   export function addIn(updated, from = field.selectionStart, until = field.selectionEnd) { write(from, until, updated); }
@@ -315,7 +320,22 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
     } else if (what === 'links') await question('links');
     else if (what === 'template') { if (panel !== 'template') await template(); }
     else if (what === 'incoming') await linksTo(wiki, title);
+    else if (what === 'claim') {
+      const i = text.indexOf(x.quote);
+      if (i < 0) { say(GONE, true); return; }
+      select(i, x.quote.length);
+      // Again from the start if it was open for another sentence.
+      panel = '';
+      await tick();
+      panel = 'claim';
+    }
     else { comparing = what === 'compare'; panel = comparing ? 'wikidata' : what; }
+  }
+  /** Asks the AI for a source for one sentence, in the chat beside the text. */
+  function sourceFor(claim) {
+    if (shared.inst?.searches === 0) { say('The AI may not search the web. In Settings, set the number of searches higher than zero.', true); return; }
+    chat.open = true;
+    ask('Find a source for this sentence.', asis(`Find a reliable source on the web that supports this sentence, and add it there as a footnote. If no source says exactly this, propose no edit and tell what the sources do say. The sentence: "${claim.sentence}" In the wikitext it begins with: "${claim.quote}"`));
   }
   /** Opens the search bar; a word selected in the text is filled in. */
   async function search() {
@@ -360,9 +380,11 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
   {#if headings.length > 2}<select class="jump" aria-label="Go to section" onchange={jump}><option value="">Go to section</option>{#each headings as h, n}<option value={n}>{h.name}</option>{/each}</select>{/if}
   <button aria-expanded={panel === 'template'} onclick={template}>Template</button>
   <button aria-expanded={panel === 'footnote'} title={asis('Ctrl+Shift+K')} onclick={() => (panel = panel === 'footnote' ? '' : 'footnote')}>Footnote</button>
+  {#if help}<button aria-expanded={panel === 'claim'} title="Puts the sentence at the cursor next to its source" onclick={() => (panel = panel === 'claim' ? '' : 'claim')}>Check source</button>{/if}
   <button aria-expanded={panel === 'image'} onclick={() => (panel = panel === 'image' ? '' : 'image')}>Image</button>
   <button aria-expanded={panel === 'wikidata'} onclick={() => { comparing = false; panel = panel === 'wikidata' ? '' : 'wikidata'; }}>Wikidata</button>
   <button aria-expanded={panel === 'check'} onclick={() => (panel = panel === 'check' ? '' : 'check')}>{checked?.errors.length ? `Check text (${checked.errors.length})` : 'Check text'}</button>
+  {#if help && projectOf(wiki) && !title.includes(':')}<button aria-expanded={panel === 'abroad'} title="What articles about this subject in other languages have, and yours does not" onclick={() => (panel = panel === 'abroad' ? '' : 'abroad')}>Other languages</button>{/if}
   {#if offered('commands').length}<button aria-expanded={panel === 'extensions'} onclick={() => (panel = panel === 'extensions' ? '' : 'extensions')}>Extensions</button>{/if}
   {#if help}
     <button disabled={!!busy || chat.busy} onclick={() => question('cleanup')}>{busy === 'cleanup' ? 'Busy' : 'Clean up markup'}</button>
@@ -387,7 +409,11 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
 {#if panel === 'template'}
   <TemplateHelp {spot} {title} {text} ready={(from, until, updated) => { addIn(updated, from, until); panel = ''; }} close={() => (panel = '')} />
 {:else if panel === 'footnote'}
-  <Footnote {field} {text} {write} added={withList} close={() => (panel = '')} />
+  <Footnote {field} {text} {write} {given} added={withList} close={() => { panel = given ? 'abroad' : ''; given = ''; }} />
+{:else if panel === 'claim'}
+  <ClaimCheck {field} {text} {title} show={select} find={ai && aiOn() ? sourceFor : undefined} close={() => (panel = '')} />
+{:else if panel === 'abroad'}
+  <Abroad {title} {text} show={select} cite={(what) => { given = what; panel = 'footnote'; }} close={() => (panel = '')} />
 {:else if panel === 'signs'}
   <Signs put={(t) => addIn(t)} around={mark} {lines} chosen={() => text.slice(field.selectionStart, field.selectionEnd)} close={() => (panel = '')} />
 {:else if panel === 'image'}

@@ -11,7 +11,7 @@ WikiManitas helps you edit Wikipedia: many pages in a row, a single page by hand
 
 ## The parts of the app
 
-The numbers are those on the start screen.
+The numbers are those on the start screen. The parts without a number are there too, or belong to the part above them.
 
 | | Part | What is it for? |
 |---|---|---|
@@ -28,7 +28,9 @@ The numbers are those on the start screen.
 | 7 | [Wikidata](wikidata.md) | linking, labels, descriptions and statements |
 | 8 | [Outdated sentences](outdated-sentences.md) | updating sentences with words such as "currently" or "will in 2009" |
 | 9 | [Log](log.md) | viewing and reverting what you published |
+| | [Five small things](five-small-things.md) | small improvements with an explanation, also if you never edited before |
 | | [Watchlist](watchlist.md) | changes on the pages you follow, and your notifications |
+| | [AI chat](using-ai.md#ai-chat) | questions about pages, talk pages and users, with proposals |
 
 ## Reference
 

@@ -1,6 +1,6 @@
 //! Runs a program or script of the user on the text of a page, instead of the modules that AutoWikiBrowser has.
 //! The text goes in through standard input, or through a file if %%file%% is one of the arguments, and comes back the same way.
-use crate::{rules::Title, Res};
+use crate::{family, rules::Title, Res};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::process::Stdio;
 use std::time::Duration;
@@ -89,9 +89,8 @@ fn new_file(path: &std::path::Path, text: &str) -> Res<()> {
 }
 /// Runs the program, with `input` as its standard input.
 async fn output(mut c: tokio::process::Command, input: Option<&str>) -> Res<std::process::Output> {
-    let mut p = c
-        .spawn()
-        .map_err(|e| format!("The program cannot be started: {e}"))?;
+    let (mut p, family) =
+        family::start(&mut c).map_err(|e| format!("The program cannot be started: {e}"))?;
     let mut into = p.stdin.take();
     let give = async {
         // A program that does not read everything closes this early; that is its own choice.
@@ -101,6 +100,7 @@ async fn output(mut c: tokio::process::Command, input: Option<&str>) -> Res<std:
         drop(into.take());
     };
     let (_, out) = tokio::join!(give, p.wait_with_output());
+    family.ready();
     out.map_err(|e| e.to_string())
 }
 /// The last line of the error output says what went wrong.
@@ -161,8 +161,7 @@ pub async fn run(host: &str, program: &str, args: &str, title: &str, text: &str)
         .env("PYTHONUTF8", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // no console window
     if by_file {
@@ -309,8 +308,7 @@ pub async fn run_module(code: &str, title: &str, text: &str, wiki: &str) -> Res<
     ])
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
-    .stderr(Stdio::piped())
-    .kill_on_drop(true);
+    .stderr(Stdio::piped());
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // no console window
     let into: String = [
@@ -325,7 +323,7 @@ pub async fn run_module(code: &str, title: &str, text: &str, wiki: &str) -> Res<
     .map(|x| STANDARD.encode(x) + "\n")
     .collect();
     let work = async {
-        let mut p = c.spawn().map_err(|e| {
+        let (mut p, family) = family::start(&mut c).map_err(|e| {
             format!("PowerShell is needed for a module, and cannot be started: {e}")
         })?;
         let mut pipe = p.stdin.take();
@@ -336,6 +334,7 @@ pub async fn run_module(code: &str, title: &str, text: &str, wiki: &str) -> Res<
             drop(pipe.take());
         };
         let (_, out) = tokio::join!(give, p.wait_with_output());
+        family.ready();
         out.map_err(|e| e.to_string())
     };
     let out = tokio::time::timeout(Duration::from_secs(SECONDS), work)

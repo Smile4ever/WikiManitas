@@ -3,6 +3,14 @@ use super::{Res, Version, Wiki};
 use serde_json::Value;
 use std::collections::HashSet;
 
+/// Whether MediaWiki gave a revision one of these marks.
+fn tagged(r: &Value, tags: &[&str]) -> bool {
+    r["tags"].as_array().is_some_and(|t| {
+        t.iter()
+            .any(|x| x.as_str().is_some_and(|x| tags.contains(&x)))
+    })
+}
+
 impl Wiki {
     /// Whether somebody imported the history of `from`, such as en:Ghent, into this page.
     pub async fn imported(&self, page: &str, from: &str) -> Res<Option<super::Imported>> {
@@ -100,6 +108,52 @@ impl Wiki {
             );
         }
         Ok(out)
+    }
+
+    /// Whether each of these edits was reverted since. An edit whose page is gone is not in the answer.
+    pub async fn fates(&self, revs: &[i64]) -> Res<std::collections::HashMap<i64, bool>> {
+        let mut out = std::collections::HashMap::new();
+        for part in revs.chunks(50) {
+            let ids: Vec<String> = part.iter().map(|r| r.to_string()).collect();
+            let v = self
+                .query(&[
+                    ("action", "query"),
+                    ("prop", "revisions"),
+                    ("rvprop", "ids|tags"),
+                    ("revids", &ids.join("|")),
+                ])
+                .await?;
+            let pages = v["query"]["pages"].as_array().into_iter().flatten();
+            for r in pages.flat_map(|p| p["revisions"].as_array().into_iter().flatten()) {
+                if let Some(rev) = r["revid"].as_i64() {
+                    out.insert(rev, tagged(r, &["mw-reverted"]));
+                }
+            }
+        }
+        Ok(out)
+    }
+    /// Who reverted this edit, and what they wrote. Empty if the wiki does not say.
+    pub async fn undone_by(&self, title: &str, rev: i64) -> Res<(String, String)> {
+        let v = self
+            .query(&[
+                ("action", "query"),
+                ("prop", "revisions"),
+                ("titles", title),
+                ("rvprop", "ids|user|comment|tags"),
+                ("rvdir", "newer"),
+                ("rvstartid", &rev.to_string()),
+                ("rvlimit", "50"),
+            ])
+            .await?;
+        let later = v["query"]["pages"][0]["revisions"]
+            .as_array()
+            .into_iter()
+            .flatten();
+        let by = later
+            .filter(|r| r["revid"].as_i64() != Some(rev))
+            .find(|r| tagged(r, &["mw-undo", "mw-rollback", "mw-manual-revert"]));
+        let g = |k: &str| by.and_then(|r| r[k].as_str()).unwrap_or("").to_string();
+        Ok((g("user"), g("comment")))
     }
 
     /// Newest edits in articles that are still at the top of the history, without bots.

@@ -2,6 +2,8 @@
 
 The pages you follow on Wikipedia, what changed on them, and your notifications. Open "Watchlist" from the start screen. If something is new, the start screen also shows it under "Continue".
 
+![The watchlist: the pages that changed on the left, the difference and a preview on the right](../screenshots/watchlist.png)
+
 You have to be logged in. The app shows the watchlist of the account for edits by hand, on the wiki of the tab.
 
 ## Changes

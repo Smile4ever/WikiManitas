@@ -6,6 +6,8 @@
 
 Enter the title or paste the address, and press Enter. The article opens in the editor, with its points next to it.
 
+![An article in the editor, with the points to improve on the right](../screenshots/points.png)
+
 ## Several articles
 
 1. Click **"Several articles"** and choose them, at most 200 at a time. Paste titles, have them suggested with "Suggest pages", or take them from a category, an address on Quarry or a task.

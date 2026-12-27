@@ -21,11 +21,13 @@
   import { keyOf, priced } from './models.js';
   import UpdateNotice from './UpdateNotice.svelte';
   import AiChoice from './AiChoice.svelte';
+  import Agreements from './Agreements.svelte';
+  import ClaudeLimit from './ClaudeLimit.svelte';
   import { languageOf } from './wiki.js';
   import { shared, checkUpdate, isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
-  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs'];
+  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs', 'toolbar', 'toolbar_off'];
   const start = () => ({ i: $state.snapshot(inst), cats: inst.categories.join('\n'), words: inst.words.join('\n'), key: '' });
   // Only what you changed yourself is put back: the rest may have been changed elsewhere.
   const begin = untrack(() => { const b = start(); return kept ? { ...b, ...kept, i: { ...b.i, ...kept.i } } : b; });
@@ -81,7 +83,7 @@
 
   async function save() {
     if (key) { await invoke('secret_set', { name: keyOf(i.ai_route), value: key }); key = ''; }
-    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, ...rest } = $state.snapshot(i);
+    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, toolbar, toolbar_off, ...rest } = $state.snapshot(i);
     await invoke('save_settings', { updated: { ...rest, categories: rules(cats), words: rules(words) } });
     if (i.language !== inst.language) return location.reload();
     await Promise.all([refresh(), stored()]);
@@ -98,6 +100,8 @@
   const wipe = () => call(async () => { await invoke('secret_set', { name: keyOf(i.ai_route), value: '' }); await refresh(); return 'Deleted.'; });
   let version = $state('');
   invoke('app_version').then((v) => (version = v));
+  let crash = $state('');
+  invoke('crash_last').then((c) => (crash = c ?? ''), () => {});
 </script>
 
 <svelte:window onkeydown={saveKey} />
@@ -118,6 +122,7 @@
           <label class="checkrow"><input type="checkbox" bind:checked={i.letters} /> Single letters as shortcuts (G approves, A rejects)</label>
           <label class="checkrow"><input type="checkbox" bind:checked={i.colours} /> Colours in wikitext</label>
           <label class="checkrow"><input type="checkbox" checked={inst.vertical_tabs} onchange={(e) => change({ vertical_tabs: e.currentTarget.checked })} /> Show the tabs in a column at the side</label>
+          <p><button type="button" onclick={() => (shared.customizing = true)}>Customize toolbar</button></p>
           <label class="checkrow"><input type="checkbox" checked={localStorage.getItem('sound') === '1'} onchange={(e) => localStorage.setItem('sound', e.currentTarget.checked ? '1' : '')} /> Play a sound when a task has finished</label>
         </fieldset>
       </div>
@@ -173,7 +178,12 @@
         </fieldset>
         {#if i.ai_route !== 'none'}
         <fieldset>
+          <legend>Agreements with the AI</legend>
+          <Agreements bind:i home={new URL(home).hostname} />
+        </fieldset>
+        <fieldset>
           <legend>AI usage</legend>
+          {#if view.section === 'ai'}<p><ClaudeLimit /></p>{/if}
           {#if usage.length}
             <p>This month:</p>
             <ul>{#each usage as v}<li>{v.route}: {number(v.tokens)} tokens, {number(v.find)} searches{v.cost ? `, $${v.cost.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''}</li>{/each}</ul>
@@ -266,7 +276,12 @@
         <fieldset>
           <legend>Does something not work?</legend>
           <p class="muted">Opens a report on GitHub in your browser, with the version of the app filled in. You need an account on GitHub. The report is public; nothing is sent before you send it there.</p>
-          <Report link={false} />
+          {#if crash}
+            <label>The last internal error of the app<textarea rows="6" spellcheck="false" bind:value={crash}></textarea></label>
+            <p class="muted">This goes along with your report. Take out what others may not read, such as text of a draft.</p>
+          {/if}
+          <Report link={false} text={crash} />
+          {#if crash}<button type="button" onclick={() => call(async () => { await invoke('crash_forget'); crash = ''; return ''; })}>Delete this error</button>{/if}
         </fieldset>
       </div>
     </div>

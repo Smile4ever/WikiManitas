@@ -3,14 +3,14 @@
   import Note from './Note.svelte';
   // Without `run` this is a reading list; in the editor each point gets buttons.
   let { points = $bindable(), language = 'nl', busy = false, run } = $props();
-  const KIND = { sources: 'Sources', outdated: 'Outdated', maintenance: 'Maintenance', intro: 'Introduction', structure: 'Structure', addition: 'Missing', links: 'Dead links', markup: 'Markup', neutrality: 'Neutrality', readability: 'Readability', contradiction: 'Contradiction', missing: 'Missing', judgement: 'AI judgement', chat: 'From the AI chat' };
-  const HELP = { links: 'Repair dead links', template: 'Template', wikidata: 'Wikidata', image: 'Image', incoming: 'Link from other articles' };
+  const KIND = { sources: 'Sources', outdated: 'Outdated', maintenance: 'Maintenance', intro: 'Introduction', structure: 'Structure', addition: 'Missing', links: 'Dead links', markup: 'Markup', neutrality: 'Neutrality', readability: 'Readability', contradiction: 'Contradiction', missing: 'Missing', judgement: 'AI judgement', chat: 'From the AI chat', proof: 'Source' };
+  const HELP = { links: 'Repair dead links', template: 'Template', wikidata: 'Wikidata', image: 'Image', incoming: 'Link from other articles', claim: 'Check source' };
 </script>
 
 {#if points?.length}<ul class:narrow={run}>{#each points as p}
   <li class:ready={p.ready}>
     <strong>{KIND[p.kind] ?? p.kind}</strong>{#if p.ai}<span class="ai">AI</span>{/if}
-    <p>{#if p.ai}{p.text}{:else}<Note text={p.text} />{/if}</p>
+    <p>{#if p.ai && p.kind !== 'proof'}{p.text}{:else}<Note text={p.text} />{/if}</p>
     {#if p.quote}<blockquote lang={language} dir="auto">{p.quote.length > 180 ? `${p.quote.slice(0, 180)}…` : p.quote}</blockquote>{/if}
     {#if run}<div class="buttons">
       {#if p.quote}<button onclick={() => run(p, 'show')}>Show</button>{/if}

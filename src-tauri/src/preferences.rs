@@ -158,6 +158,12 @@ pub(crate) async fn save_settings(
     updated
         .wikis
         .retain(|w| db::wikihost(&w.host).as_ref() == Some(&w.host));
+    updated.agreements.retain(|_, a| !a.trim().is_empty());
+    for a in updated.agreements.values_mut() {
+        *a = a.chars().take(4000).collect();
+    }
+    updated.toolbar.truncate(200);
+    updated.toolbar_off.truncate(200);
     updated.depth = updated.depth.min(5);
     updated.per_round = updated.per_round.clamp(1, 100);
     updated.searches = updated.searches.min(10);

@@ -2,7 +2,7 @@
 
 For people working on WikiManitas itself: building, tests, releases, translations and the layout of the code.
 Installing it is covered in the [README](../README.md), using it in the [manual](manual/index.md); what it can do is in [features.md](features.md).
-The English manual in `docs/manual/` comes first; `docs/handleiding/` is its Dutch translation.
+The manual in `docs/manual/` is only in English.
 A change users will notice also goes in the [changelog](../CHANGELOG.md), under the version that isn't released yet.
 
 WikiManitas is a [Tauri 2](https://tauri.app) app: a Rust backend (`src-tauri/`) and a Svelte 5 interface (`src/`) in the system WebView.
@@ -27,6 +27,8 @@ npm run quick        # a quick build without installer: src-tauri/target/debug/w
 ```
 
 Don't use a bare `cargo build` for this: the interface isn't built in then.
+
+After `npm run quick` and `npm run release`, `old-builds.mjs` removes old builds: `src-tauri/target` in other copies of WikiManitas in the temporary folder of your computer, and `wikimanitas-old*.exe` in this copy. It keeps a build that was used in the last hour or whose app is still open, and never touches copies elsewhere. `node old-builds.mjs --dry-run` only says what would go.
 
 ## Building
 
@@ -74,19 +76,32 @@ cd src-tauri && cargo fmt --check               # layout of the Rust code; witho
 cd src-tauri && cargo test --lib                # backend tests
 cd src-tauri && cargo clippy -- -D warnings     # Rust lints
 npm run i18n                                    # every text translated
-node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js test/templatedata.test.js test/calls.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with, the form for a template, names and calls that do not exist
+node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js test/templatedata.test.js test/calls.test.js test/marked.test.js test/five.test.js test/bar.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with, what is in the bar at the top, the form for a template, names and calls that do not exist
 npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 ```
 
 The last one operates the real app against a simulated Wikipedia, Wikidata and AI (`test/mock_server.py`); nothing is sent to the real ones. On Linux it needs `tauri-driver`, `WebKitWebDriver` and `claude` in the PATH; on Windows only Node.js and `claude`: there `npm run quick`, then `python test/e2e.py`. macOS has no driver. Names after `e2e.py` run only those tests. `SHOTS=folder python3 test/e2e.py docshots` makes the screenshots in `docs/screenshots/`.
 
-The screen tests run up to four at the same time, each in a process of its own with its own ports and data folder, so another run can go on beside it. `JOBS=1` runs them one after the other, `JOBS=2` helps when the computer is short of memory. A new test goes in the list `TESTS`, the longest ones first. In a test, use `MOCK` for the address of the simulated server, never a fixed port.
+The screen tests run up to four at the same time, each in a process of its own with its own ports and data folder, so another run can go on beside it. Each run first removes the data folders of earlier runs that were not used in the last hour. `JOBS=1` runs them one after the other, `JOBS=2` helps when the computer is short of memory. A new test goes in the list `TESTS`, the longest ones first. In a test, use `MOCK` for the address of the simulated server, never a fixed port.
 
 `src-tauri/src/robust.rs` sends random, broken and long wikitext through everything that reads or changes it. `ROBUST=30000 cargo test --lib robust -- --nocapture` does that thoroughly, in a few minutes, and prints what is slow.
 
 CI (`.github/workflows/ci.yml`) runs all of these on every push, and builds the app for Windows, macOS, Linux and Android. When a screen test fails, its screenshots are under *Artifacts* with the run.
 
 The job *Known vulnerabilities* in CI runs `npm audit` and `cargo audit`. It never blocks a build, so look at it before a release. The actions in the workflow are fixed to a commit; Dependabot proposes newer ones once a month (`.github/dependabot.yml`).
+
+### Testing the verdict on sources
+
+The AI can say whether a source supports a sentence (`claimcheck.rs`), and that verdict also stands with the facts from other languages (`abroad.rs`). A wrong "yes" is worse than no answer, so released versions leave it out until it has passed this test: `TESTED` in `claimcheck.rs` is only true in a build for development. A person has to do the second step.
+
+1. `cargo test --lib collect_claims -- --ignored --nocapture` takes 200 sentences with their source from random articles, 100 in English and 100 in Dutch, and writes them to `test/claims.json`. In 60 of them it changes a number.
+2. Read each source and fill in `verdict`: `yes`, `partly`, `no` or `unclear`. Do this before you see what the AI says.
+3. `cargo test --lib judge_claims -- --ignored --nocapture` has the AI judge them, and prints a table with the differences. This uses your allowance or costs money. `CLAIMS_MODEL` and `CLAIMS_ROUTE` choose another model or route.
+4. It passes with at least 200 judged and at most 2 times a wrong "yes". Then make `TESTED` `true`, and take the note about testing out of the [manual](manual/editing-a-page.md#does-the-source-say-this).
+
+Look at "Could not be checked" too: above half, the verdict is honest but of little use.
+
+The texts of the sources are not in `test/claims.json`, because of copyright.
 
 ### Releasing
 
@@ -148,7 +163,7 @@ Each account keeps its client ID and refresh token in the keychain. Wikimedia re
 
 ## Code layout
 
-New here? Read [architecture.md](architecture.md) first: it follows one click through the code and has recipes for the most common changes. [extensions-plan.md](extensions-plan.md) explains the choices behind extensions, and what may come later.
+New here? Read [architecture.md](architecture.md) first: it follows one click through the code and has recipes for the most common changes. [extensions-plan.md](extensions-plan.md) explains the choices behind extensions, and what may come later. [dream-plan.md](dream-plan.md) is about where WikiManitas could go in the long run.
 
 The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the text field for wikitext: an ordinary text field with a layer of colours under it, made by `highlight.js`. `phone.js` says whether the app runs on Android. The backend is in `src-tauri/src/`:
 
@@ -157,6 +172,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `lib.rs` | the start of the app, the list of modules and the list of commands the interface can call |
 | `state.rs`, `progress.rs`, `macros.rs` | what the whole app shares while it runs; telling how far a long task is; `lazy!` for patterns |
 | `preferences.rs`, `messages.rs`, `browser.rs` | settings, keychain, open tabs; messages on your talk page; opening links in the browser |
+| `crash.rs`, `family.rs` | internal errors in a file, for a report; ending a program with everything it started. Start a program that can take long with `family::start`, not with `spawn` |
 | `accounts.rs` | Wikipedia accounts: logging in, switching, passwords in the keychain |
 | `oauth.rs` | logging in through the browser: asking for permission and renewing it |
 | `workbench/` | tasks: `list.rs`, `compute.rs` (one proposal), `queue.rs` (a series, and saving automatically), `approve.rs`, `revert.rs`, `log.rs`, `ai.rs` and more |
@@ -198,6 +214,11 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `wiki/` | the MediaWiki API: `login.rs`, `lists.rs`, `pages.rs` (reading), `save.rs`, `history.rs`, `services.rs` |
 | `assistant.rs` | picks the AI route and keeps count of the usage |
 | `claude_code.rs`, `codex.rs`, `ai.rs`, `openai.rs`, `openrouter.rs`, `ollama.rs` | the AI routes: Claude Code, Codex, the API of Anthropic, those of OpenAI and OpenRouter (`openai.rs` does both; `openrouter.rs` connects through the browser), and Ollama. `claude_code.rs` also has what the two programs share, and `ai.rs` what the two APIs share |
+| `claude_limit.rs` | how much of the limit of a Claude subscription is used |
+| `claims.rs` | a sentence and the footnotes behind it, from a text and a position. No network and no AI |
+| `claimcheck.rs`, `claimtrial.rs` | a sentence next to its source, and the verdict of the AI, which the app checks and only makes more careful; the [test](#testing-the-verdict-on-sources) with 200 footnotes |
+| `abroad.rs` | what articles in other languages have: subjects and sources by their links, and facts with the AI |
+| `five.rs` | five small things: finding them, and what became of them |
 | `archive.rs` | the AI's tool for archive links; Claude Code and Codex start the app themselves with `--archive-tool` to use it over MCP |
 | `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there. Extensions for pages: `web.rs` serves their documents, `web.js` is what they get as `browser`, `shell.js` is the frame around a preview, `userscript.rs` makes such an extension from a user script, and `src/webext.svelte.js` does what they ask. `catalog.rs` has the list for the catalog and gets the rest from addons.mozilla.org |
 | `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |

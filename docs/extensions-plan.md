@@ -26,7 +26,7 @@ The key `wikimanitas` in the manifest decides which kind it is.
 | | For the editor | For pages |
 |---|---|---|
 | Made for | WikiManitas | a browser, or a user script |
-| Works on | the wikitext | the preview of a page |
+| Works on | the wikitext | the preview of a page, and other places if you allow it |
 | Gives | a new text, a message or remarks | whatever it does in the page, a button, a menu, a panel |
 | Runs in | an engine without a document, in a process of its own | frames with a sandbox |
 | Runs when | the app asks it something | the page is open; its background always |
@@ -66,6 +66,15 @@ There are two because neither place suits both. An engine without a way out is t
 - **Without such an extension, a preview has no scripts at all.**
 - **A user script** becomes an extension for pages with one script. On the watchlist it can press the buttons to patrol and to thank, which are public, but only shortly after you pressed a key, and once for each key.
 
+### Outside previews
+
+You choose for each extension where it works. The choice is the column `places` in the table `extension`; without one, it is previews and the changes of the watchlist.
+
+- **A screen of the app never has a script of an extension in it**, because such a script could publish. `ExtensionScreen.svelte` has a frame of the same kind as a preview, which is empty and not in view, and tells it about clicks and keys. All an extension can do with those is what it could do already, such as closing a tab, and scrolling.
+- **Nothing of an extension is drawn over the app.** It could put "Cancel" over a button that publishes. So extensions that show something in the page only work in previews.
+- **Fields only have the menu.** What you type does not go to an extension, and it gets the selected text when you choose its item, not when the menu opens.
+- **Off at first**, because what you read before you installed it only spoke of previews.
+
 ## The package and the catalog
 
 - **The package stays one file in the database** and is only read in memory. Nothing is unpacked on the disk, so no name in it can end up elsewhere.
@@ -83,6 +92,7 @@ What we protect: your account, your texts and drafts, your computer, and the wik
 | publishes something in your name | there is no function for it, requests to a wiki can only read, and it never gets the cookies of a wiki |
 | calls a command of the app | the engine does not know Tauri, and Tauri does not listen to the frames |
 | sends your text away | the engine has no internet. An extension for pages only reaches the addresses that you saw. **It can send the text of the page there**, and the installation screen says so |
+| listens to what you do in the app | only where you allow it. It never gets the keys you press in a field, the text on the screen or a password |
 | reaches your own network | the app only sends requests to public addresses, and checks that again after every redirect |
 | hangs or eats memory in the engine | limits on time, memory and size, and the app ends the process. After three failures in a row, the extension is switched off |
 | a package that is far larger than it seems | the size is counted while unpacking |

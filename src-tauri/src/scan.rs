@@ -338,7 +338,7 @@ fn begins(c: char, language: &str) -> bool {
 }
 
 /// Boundaries of sentences within one line, in bytes of the full text.
-fn sentences(
+pub(crate) fn sentences(
     t: &str,
     m: &[bool],
     from: usize,
