@@ -319,7 +319,7 @@ def keyboard():
     k("b"); a.wait("!!document.querySelector('textarea')", "bewerkveld"); k("g", el="document.querySelector('textarea')"); assert a.edits() == []
     k("Enter", el="document.querySelector('textarea')", ctrlKey=True); a.text("Leuven: published."); assert len(a.edits()) == 1
     k("F1"); a.text("Save changes, without"); a.shot("w3-sneltoetsen"); k("Escape"); a.wait("!document.body.innerText.includes('Save changes, without')", "hulp dicht")
-    a.click('Settings'); a.fill("Single letters as shortcuts", False); a.click("Save"); a.text("Settings saved."); k("&", "Digit1", ctrlKey=True); a.text("Approve and publish")
+    a.click('Settings'); a.fill("Single letters as shortcuts", False); a.click("Save"); a.text("Settings saved."); k("é", "Digit2", ctrlKey=True); a.text("Approve and publish")
     k("g"); k("a"); assert len(a.edits()) == 1 and a.db("select status from page where title='Gent'") == [("ready",)]
     a.close()
 
@@ -384,7 +384,7 @@ def editor():
     a = App(begin="Edit a single page", testmode=False)
     a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "bewerkveld"); v = lambda: a.js("return document.querySelector('textarea.mono').value")
     a.js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'f',ctrlKey:true,bubbles:true,cancelable:true}))"); a.wait("!!document.querySelector('[aria-label=\"Search in text\"]')", "zoekbalk")
-    a.fill("Search in text", "STAD"); a.text("Found: 3"); a.fill("Replace in text with", "gemeente"); a.click("Next"); assert a.js("const t=document.querySelector('textarea.mono');return t.value.slice(t.selectionStart,t.selectionEnd)") == "stad"
+    a.fill("Search in text", "STAD"); a.text("Found: 3"); a.fill("Replace in text with", "gemeente"); a.click("Next"); a.wait("(t=>t.value.slice(t.selectionStart,t.selectionEnd))(document.querySelector('textarea.mono'))==='stad'", "the first place found")
     a.click("Replace"); assert v().count("gemeente") == 1, v(); a.click("Replace all"); a.text("Replaced 2 times."); assert "stad" not in v().lower()
     a.js("document.querySelector('textarea.mono').focus();document.execCommand('undo')"); time.sleep(.3); assert v().count("gemeente") == 1, v()
     # with a regular expression, a group and capitals
@@ -413,21 +413,21 @@ def editor():
     edit(0, "Apply"); edit(1, "Do not apply"); assert v().endswith("Zin een. Tweede zin. Derde zin."), v(); assert "eerste" in summ() and "drie zinnen" not in summ() and "tweede" not in summ(), summ()
     a.js("document.querySelector('textarea.mono').focus();document.execCommand('undo')"); time.sleep(.3); assert v().endswith("Eerste zin. Tweede zin. Derde zin.") and "eerste" not in summ(), summ()
     edit(0, "Apply"); edit(2, "Apply"); assert v().endswith("Zin een. Tweede zin. Zin drie."), v()
-    a.tab("Log"); a.js("document.querySelector('.tab[data-active=true] .close').click()"); time.sleep(.4)
+    a.tab("Log"); a.js("document.querySelector('.tab[data-active=true] .close').click()"); time.sleep(.4); a.tab("Gent")
     assert "nagekeken door mens" not in a.js("return document.querySelector('.single .sam input').value"); a.click("Difference"); a.text("New"); a.shot("e2-verschil"); assert a.edits() == []
     # Enter in the summary publishes, and then the article itself is shown.
     a.js("document.querySelector('.single .sam input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}))"); a.text("Gent: published."); a.wait("!!document.querySelector('iframe[srcdoc]')", "article"); assert len(a.edits()) == 1
     a.newtab("Log"); a.text("View change"); a.fill("Type", "vandalism"); a.text("Nothing found."); a.fill("Type", ""); a.text("View change"); a.shot("e3-logboek"); a.click("Revert"); a.click("Yes, revert"); a.text("Gent: reverted."); a.text("Reverted")
     # close and reopen a tab, follow live
     k = lambda key, **m: (a.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],bubbles:true,cancelable:true,...arguments[1]}))", key, m), time.sleep(.4))
-    k("w", ctrlKey=True); assert a.tabs() == ["Gent"]; k("T", ctrlKey=True, shiftKey=True); assert a.tabs() == ["Gent", "Log"], a.tabs()
+    k("w", ctrlKey=True); assert a.tabs() == ["Home", "Gent"]; k("T", ctrlKey=True, shiftKey=True); assert a.tabs() == ["Home", "Gent", "Log"], a.tabs()
     a.js("window.__liveMs=500"); a.newtab("Fighting vandalism"); a.fill("Follow live", True); a.text("Tram 1"); a.text("HAHA kaas"); time.sleep(1.2); assert a.js("return document.querySelectorAll('.risk').length") == 3
     a.fill("Follow live", False); a.js("const s=document.querySelector('.source');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Get changes"); a.text("1 change fetched."); a.text("beste vervoermiddel")
     # the menu of a tab: duplicate, refresh, close
     menu = lambda n, what: (a.js("[...document.querySelectorAll('.tab')].find(x=>x.innerText.trim().startsWith(arguments[0])).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:60,clientY:20}))", n), a.wait("!!document.querySelector('.menu')", "tab menu"), a.js("[...document.querySelectorAll('.menu button')].find(b=>b.innerText===arguments[0]).click()", what), time.sleep(.4))
     n = a.tabs(); menu("Log", "Duplicate"); assert a.tabs().count("Log") == 2 and len(a.tabs()) == len(n) + 1, a.tabs()
     menu("Log", "Refresh"); a.text("Reverted"); menu("Log", "Close"); assert a.tabs() == n, a.tabs()
-    first = lambda: a.js("return document.querySelector('.tab[data-active=true]')?.previousElementSibling === null"); a.tab("Log"); [k("PageUp", ctrlKey=True, shiftKey=True) for _ in n]; assert first() and sorted(a.tabs()) == sorted(n), a.tabs(); n = a.tabs()
+    first = lambda: a.js("return document.querySelector('.tab[data-active=true]')?.previousElementSibling?.classList.contains('home')"); a.tab("Log"); [k("PageUp", ctrlKey=True, shiftKey=True) for _ in n]; assert first() and sorted(a.tabs()) == sorted(n), a.tabs(); n = a.tabs()
     menu("Log", "Tabs at the side"); a.wait("!!document.querySelector('aside .tab')", "tabs at the side"); assert a.tabs() == n, a.tabs(); a.shot("e3-tabs-side")
     # The list floats: it moves nothing, does not repeat the tabs, and closes with a click next to it.
     top = "return document.querySelector('.body').getBoundingClientRect().top"; before = a.js(top); a.js("document.querySelector('.goto').click()"); a.wait("document.querySelectorAll('.panel .tabname').length>=9", "list without tabs"); assert a.js(top) == before and not a.js("return !!document.querySelector('.panel .close')"); a.shot("e3-goto-side")
@@ -1042,7 +1042,7 @@ def handing_over():
     again(link("https://nl.m.wikipedia.org/w/index.php?title=Brugge&action=edit")); a.wait("[...document.querySelectorAll('.tab .name')].some(x=>x.innerText.trim()==='Brugge')", "second page"); n = len(a.tabs())
     again(link("https://nl.wikipedia.org/wiki/Gent")); a.wait("document.querySelector('.tab[data-active=true]').innerText.includes('Gent')", "back to the first page"); assert len(a.tabs()) == n, a.tabs()
     again(link("https://de.wikipedia.org/wiki/Gent")); a.wait("document.querySelector('.tab[data-active=true]').innerText.includes('Gent') && document.querySelectorAll('.tab').length === %d" % (n + 1), "a wiki that is new is added"); n += 1
-    again(link("https://www.wikidata.org/wiki/Q100")); a.text("Open on Wikidata"); a.click("+"); n += 2
+    again(link("https://www.wikidata.org/wiki/Q100")); a.text("Open on Wikidata"); a.click("+"); n += 1
     again(link("https://example.org/wiki/Gent")); a.text("This is not the address of a page on a wiki."); assert len(a.tabs()) == n and a.edits() == []
     a.close()
 
@@ -1132,10 +1132,12 @@ def pages_extension():
     a.newtab("Edit a single page"); a.fill("Title or address", "Brugge"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); a.onkey("v")
     a.wait("!!document.querySelector('iframe.in-page:not([srcdoc])')", "closed-off frame"); a.text("| app closed | no internet | /wiki/Brugge | Brugge | 5 | no commands | " + ("http://wmext.page.localhost" if WINDOWS else "wmext://page.localhost")); a.shot("z5-pages")
     at = lambda: a.js("const r=document.querySelector('iframe.in-page').getBoundingClientRect();return [Math.round(r.left),Math.round(r.top)]"); x, y = at()
-    # The first link is in the list below the first paragraph.
-    a.mouse(x + 60, y + 72, 1); a.wait("document.querySelectorAll('.tab').length>=4", "a tab in the background"); n = a.tabs(); assert n[n.index("Brugge") + 1] == "Gent", n
-    assert a.js("return document.querySelector('.tab[data-active=true]').innerText").strip().startswith("Brugge")
-    a.mouse(x + 400, y + 30, 1); a.wait("![...document.querySelectorAll('.tab .name')].some(b=>b.innerText.trim()==='Brugge')", "tab closed"); assert "Gent" in a.tabs()
+    # Only on Windows: the driver of WebKit presses the middle button, and then lets go of the left one.
+    if WINDOWS:
+        # The first link is in the list below the first paragraph.
+        a.mouse(x + 60, y + 72, 1); a.wait("document.querySelectorAll('.tab').length>=4", "a tab in the background"); n = a.tabs(); assert n[n.index("Brugge") + 1] == "Gent", n
+        assert a.js("return document.querySelector('.tab[data-active=true]').innerText").strip().startswith("Brugge")
+        a.mouse(x + 400, y + 30, 1); a.wait("![...document.querySelectorAll('.tab .name')].some(b=>b.innerText.trim()==='Brugge')", "tab closed"); assert "Gent" in a.tabs()
     a.tab("Settings"); a.click("Extensions"); a.js("document.querySelector('[data-section=extensions] section[aria-label=Closer] p + p button, [data-section=extensions] section[aria-label=Closer] ul + p button').click()"); a.wait("!!document.querySelector('dialog iframe')", "its settings"); a.text("Options: Brugge!"); a.shot("z6-pages")
     a.close(); del env["WIKIMANITAS_EXTENSION"]; os.remove(package)
 
