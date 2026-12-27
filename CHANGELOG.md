@@ -76,6 +76,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Fixed
 
+- Clicking a Wikidata item in the log opens it in the app again.
 - When you clicked "Cancel" in the browser while logging in, for example because it was the wrong account, you got an empty page and the app kept waiting. The page now says what to do, and the app lets you try again right away.
 - Extensions with an id that Mozilla made up, such as `{0c8fbd76-…}`, can be installed. That is almost half of them.
 - Extensions: items for the menu that an extension makes when it starts no longer disappear, and scripts of one extension can use each other's functions. A mistake in one script no longer stops the next one.

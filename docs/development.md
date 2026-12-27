@@ -74,7 +74,7 @@ cd src-tauri && cargo fmt --check               # layout of the Rust code; witho
 cd src-tauri && cargo test --lib                # backend tests
 cd src-tauri && cargo clippy -- -D warnings     # Rust lints
 npm run i18n                                    # every text translated
-node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with
+node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js test/templatedata.test.js test/calls.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with, the form for a template, names and calls that do not exist
 npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 ```
 

@@ -395,9 +395,9 @@ def editor():
     # Only cosmetic work: the button must apply that too.
     earlier = v(); a.fill("New text of the page", "{{Infobox plaats\n| locatie=\n| soort = Buurtschap\n| naam= Vriezelaar\n| web= \n|lat=51\n}}\nGent.")
     a.click("Clean up markup"); a.wait("document.querySelector('textarea.mono').value.includes('naam = Vriezelaar')", "spaties")
-    assert v() == "{{Infobox plaats\n| locatie =\n| soort = Buurtschap\n| naam = Vriezelaar\n| web =\n| lat = 51\n}}\nGent.", v(); a.fill("New text of the page", earlier)
+    assert v() == "{{Infobox plaats\n| locatie =\n| soort = Buurtschap\n| naam = Vriezelaar\n| web = \n| lat = 51\n}}\nGent.", v(); a.fill("New text of the page", earlier)
     a.fill("New text of the page", v() + "\nGent is netjes."); a.click("Ask AI"); a.fill("Message to the AI", "Maak neutraal."); a.click("Send"); a.wait("document.querySelectorAll('.edits > li').length === 1", "AI", timeout=60)
-    assert "Gent is netjes." in v(), "nothing changes before you decide"; a.click("Apply"); a.wait("document.querySelector('textarea.mono').value.includes('Gent is een stad')", "applied")
+    assert "Gent is netjes." in v(), "nothing changes before you decide"; a.click("Apply"); a.wait("document.querySelector('textarea.mono').value.includes('Gent is een stad') && document.querySelector('textarea.mono').value.includes('{{Appendix}}')", "applied, with a list of footnotes")
     # An answer without an edit gets its own place, with lists and links.
     before = v(); a.fill("Message to the AI", "Wat ontbreekt er?"); a.click("Send"); a.wait("document.querySelectorAll('.answer li').length === 2", "answer", timeout=60)
     assert v() == before and "**" not in a.js("return document.querySelector('.answer').innerText") and "Voorzitter" not in a.js("return document.querySelector('.status').innerText")
@@ -474,7 +474,7 @@ def keeping():
     edits = "document.querySelectorAll('.turn:last-child .edits > li').length === 3"; asked = lambda: len(http("GET", MOCK + "/routes"))
     edit = lambda n, what: (a.js("[...document.querySelectorAll('.turn:last-child .edits > li')[arguments[0]].querySelectorAll('button')].find(b=>b.innerText===arguments[1]).click()", n, what), time.sleep(.3))
     def restart(): time.sleep(1); http("DELETE", a.u); time.sleep(1); a.start(); a.wait("!!document.querySelector('.tab[data-active=true]')", "the tabs are back")
-    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); a.fill("New text of the page", v() + "\nEerste zin. Tweede zin. Derde zin.")
+    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); a.fill("New text of the page", v() + "\n{{Appendix}}\nEerste zin. Tweede zin. Derde zin.")
     a.click("Ask AI"); a.fill(T, "Drie dingen."); a.click("Send"); a.wait(edits, "three edits", timeout=60); edit(0, "Apply"); edit(1, "Do not apply"); n = asked()
     restart(); a.tab("Gent"); a.wait(edits, "edits kept"); assert v().endswith("Zin een. Tweede zin. Derde zin."), v(); a.shot("k1-kept")
     said = a.js("return document.querySelector('.turn .edits').innerText"); assert said.count("Applied") == 1 and said.count("Not applied") == 1, said
@@ -701,10 +701,12 @@ def comfort():
     a.newtab("Edit a single page"); a.fill("Title or address", "Gent"); a.click("Open page"); a.fill("New text of the page", "Intro\n\n== Een ==\na\n=== Twee ===\nb\n== Drie ==\nc"); a.wait("!!document.querySelector('.jump')", "sections")
     assert a.js("const s=document.querySelector('.jump');s.value='1';s.dispatchEvent(new Event('change',{bubbles:true}));const f=document.querySelector('textarea');return f.value.slice(f.selectionStart,f.selectionEnd)") == "=== Twee ==="
     # a footnote from an address, the same source again, footnotes with only an address, and a page nobody can read
-    val = lambda: a.js("return document.querySelector('textarea.mono').value"); C = "{{Citeer web |url=https://krant.example/tram |titel=Tram rijdt |werk=De Krant |bezochtdatum=" + time.strftime("%Y-%m-%d") + "}}"
+    val = lambda: a.js("return document.querySelector('textarea.mono').value"); C = "{{Citeer web |url=https://krant.example/tram |titel=Tram rijdt |werk=De Krant |bezochtdatum=" + time.strftime("%Y-%m-%d") + "}}"; L = "\n\n{{Appendix}}"
     cur = lambda t: a.js("const f=document.querySelector('textarea.mono');f.focus();const i=f.value.indexOf(arguments[0])+arguments[0].length;f.setSelectionRange(i,i)", t); src = "Web address, DOI, ISBN or PMID of the source"
-    a.fill("New text of the page", "Een tram.\nEen bus."); cur("tram."); a.click("Footnote"); a.fill(src, "krant.example/tram"); a.click("Insert footnote"); a.text("Footnote added."); assert val() == "Een tram.<ref>" + C + "</ref>\nEen bus.", val()
-    cur("bus."); a.click("Footnote"); a.fill(src, "https://krant.example/tram"); a.click("Insert footnote"); a.text("This source was already in the text"); assert val() == 'Een tram.<ref name="krant">' + C + '</ref>\nEen bus.<ref name="krant" />', val()
+    a.fill("New text of the page", "Een tram.\nEen bus." + L); cur("tram."); a.click("Footnote"); a.fill(src, "krant.example/tram"); a.click("Insert footnote"); a.text("Footnote added."); assert val() == "Een tram.<ref>" + C + "</ref>\nEen bus." + L, val()
+    cur("bus."); a.click("Footnote"); a.fill(src, "https://krant.example/tram"); a.click("Insert footnote"); a.text("This source was already in the text"); assert val() == 'Een tram.<ref name="krant">' + C + '</ref>\nEen bus.<ref name="krant" />' + L, val()
+    # whoever adds the first footnote gets a list of footnotes too
+    a.fill("New text of the page", "Een tram.\n\n[[Categorie:Tram]]"); cur("tram."); a.click("Footnote"); a.fill(src, "krant.example/tram"); a.click("Insert footnote"); a.text("with a list of footnotes at the end"); assert val() == "Een tram.<ref>" + C + "</ref>" + L + "\n\n[[Categorie:Tram]]", val()
     dead = MOCK + "/dood"; a.fill("New text of the page", "A<ref>[https://krant.example/x]</ref> B<ref name=b>" + dead + "</ref>"); a.click("Footnote"); a.click("Complete these"); a.text("Footnotes completed: 1."); a.text("because the page cannot be read: 1"); assert val() == "A<ref>" + C + "</ref> B<ref name=b>" + dead + "</ref>", val()
     # titles while you type a link or a template
     key2 = lambda k: a.js("document.querySelector('textarea.mono').dispatchEvent(new KeyboardEvent('keydown',{key:arguments[0],bubbles:true,cancelable:true}))", k); typing = lambda t: a.js("const f=document.querySelector('textarea.mono');f.focus();document.execCommand('insertText',false,arguments[0])", t)
@@ -737,7 +739,7 @@ def comfort():
     a.fill("New text of the page", "De [[Mercurius|planeet]] is [[Gent]] en [[Gent|stad]].\n[[Categorie:Onzin]] {{weg"); a.text("Check text (1)"); a.click("Check text (1)"); a.text("{{ is not closed with }}."); a.text("Linked more than once: 1")
     a.wait("!!document.querySelector('[aria-label=\"Intended page for Mercurius\"]')", "meanings"); a.js("const s=document.querySelector('[aria-label=\"Intended page for Mercurius\"]');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); a.wait("document.querySelector('textarea.mono').value.startsWith('De [[Mercurius (planeet)|planeet]] is')", "meaning chosen")
     a.js("document.querySelectorAll('section details').forEach(d=>d.open=true)"); time.sleep(.6); a.click("Remove link"); assert "[[Gent]] en stad." in val(), val(); a.shot("c1-check"); a.click("Footnote")
-    a.fill(src, dead + "?x"); a.click("Insert footnote"); a.text("Enter the title yourself."); a.fill("Title", "Zelf"); a.click("Insert footnote"); a.text("Footnote added."); assert "|titel=Zelf |" in val(), val()
+    a.fill(src, dead + "?x"); a.click("Insert footnote"); a.text("Enter the title yourself."); a.fill("Title", "Zelf"); a.click("Insert footnote"); a.wait("document.querySelector('textarea.mono').value.includes('|titel=Zelf |')", "a title of your own")
     # the preview next to the text, and in the log an edit that somebody else undid
     a.fill("New text of the page", "Een stad die ongewenst"); a.click("Preview beside the text"); a.wait("!!document.querySelector('.together iframe')", "preview beside"); a.shot("c2-beside"); a.click("Preview beside the text")
     a.fill("Edit summary", "Proef"); a.click("Publish"); a.text("Gent: published."); a.newtab("Log"); a.text("Edits undone by somebody else: 1"); a.text("Undone by somebody else"); a.shot("c3-log")
@@ -867,7 +869,7 @@ def backups():
         if os.path.exists(db + x): os.remove(db + x)
     a.start(); a.text("was damaged. WikiManitas put back the backup of"); a.shot("reserve-2"); assert ("Leuven",) in a.db("select title from page"); a.click("Close"); assert "was damaged" not in a.js("return document.body.innerText")
     # a question before something is replaced is in the language of the app
-    a.js("const e=document.querySelector('header select');e.value='nl';e.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Instellingen"); a.click("Opslag"); a.click("Deze reservekopie terugzetten"); a.text("Ja, vervang wat ik nu heb"); a.text("Wat je nu hebt, wordt ook een reservekopie.")
+    a.tab("Home"); a.wait("!!document.querySelector('header select')", "the start screen"); a.js("const e=document.querySelector('header select');e.value='nl';e.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Instellingen"); a.click("Opslag"); a.click("Deze reservekopie terugzetten"); a.text("Ja, vervang wat ik nu heb"); a.text("Wat je nu hebt, wordt ook een reservekopie.")
     # a newer version made it: the app says so and touches nothing
     time.sleep(.6); http("DELETE", a.u); time.sleep(1); c = sqlite3.connect(db); c.execute("PRAGMA user_version=99"); c.commit(); c.close()
     a.start(); a.wait("!!document.querySelector('.failed.fatal')", "the message, in the language of the system"); assert not a.js("return !!document.querySelector('header, .choices')"); a.shot("reserve-3"); a.close()
@@ -1128,7 +1130,7 @@ def pages_extension():
     with zipfile.ZipFile(package, "w") as z: [z.writestr(n, t) for n, t in files.items()]
     a = App(begin="Edit a single page"); a.click("Settings"); a.click("Extensions"); a.click("Install from a file"); a.text("Works in previews"); a.shot("z4-pages"); a.click("Install and allow"); a.text("The extension is installed.")
     a.newtab("Edit a single page"); a.fill("Title or address", "Brugge"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); a.onkey("v")
-    a.wait("!!document.querySelector('iframe.in-page:not([srcdoc])')", "closed-off frame"); a.text("| app closed | no internet | /wiki/Brugge | Brugge | 5 | no commands | http://wmext.page.localhost"); a.shot("z5-pages")
+    a.wait("!!document.querySelector('iframe.in-page:not([srcdoc])')", "closed-off frame"); a.text("| app closed | no internet | /wiki/Brugge | Brugge | 5 | no commands | " + ("http://wmext.page.localhost" if WINDOWS else "wmext://page.localhost")); a.shot("z5-pages")
     at = lambda: a.js("const r=document.querySelector('iframe.in-page').getBoundingClientRect();return [Math.round(r.left),Math.round(r.top)]"); x, y = at()
     # The first link is in the list below the first paragraph.
     a.mouse(x + 60, y + 72, 1); a.wait("document.querySelectorAll('.tab').length>=4", "a tab in the background"); n = a.tabs(); assert n[n.index("Brugge") + 1] == "Gent", n

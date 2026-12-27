@@ -81,7 +81,6 @@
 
   async function save() {
     if (key) { await invoke('secret_set', { name: keyOf(i.ai_route), value: key }); key = ''; }
-    for (const k of ['access', 'secret']) if (archive[k]) { await invoke('secret_set', { name: `archive_${k}`, value: archive[k] }); archive[k] = ''; }
     const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, ...rest } = $state.snapshot(i);
     await invoke('save_settings', { updated: { ...rest, categories: rules(cats), words: rules(words) } });
     if (i.language !== inst.language) return location.reload();

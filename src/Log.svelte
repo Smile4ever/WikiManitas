@@ -2,6 +2,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { LOCALE } from './i18n.js';
   import { call, shared, say } from './shared.svelte.js';
+  import { open } from './tabs.svelte.js';
   import Confirm from './Confirm.svelte';
   let find = $state('');
   let kind = $state('');

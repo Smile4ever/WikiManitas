@@ -41,7 +41,7 @@ jobs:
         working-directory: src-tauri
       - run: npm ci
       - run: npm run i18n
-      - run: node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js test/templatedata.test.js
+      - run: node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js test/templatedata.test.js test/calls.test.js
       - run: npm run build
       - run: cargo test --lib
         working-directory: src-tauri
