@@ -299,7 +299,7 @@ pub(crate) fn extension_cookie_set(
 fn label(slot: i64) -> String {
     format!("site-{slot}")
 }
-#[cfg(desktop)]
+#[cfg(any(windows, target_os = "macos"))]
 fn profile(slot: i64) -> [u8; 16] {
     let mut p = *b"wmext\0\0\0\0\0\0\0\0\0\0\0";
     p[8..].copy_from_slice(&slot.to_be_bytes());
