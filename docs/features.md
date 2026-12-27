@@ -133,8 +133,9 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - *Ask AI* is a conversation per page: refer to earlier questions, answers and edits, also after you close the app
 - If someone edits the page in between, in another place, both edits are put together for you to check. In the same place, your text stays and is compared with the newest version
 - Undo one change or one line in the difference, and click a line number to go to that line
-- *Check source*: puts a sentence next to the text of its source, at the place that looks most like it, and names the numbers that are not in the source. A page that is gone is read from the archive
-- *Other languages*: subjects and sources that articles in up to four other languages have and yours does not, without AI. One click makes a footnote of a source
+- *Check source*: puts a sentence next to the text of its source, at the place that looks most like it, and names the numbers that are not in the source. A page that is gone is read from the archive. The AI can judge whether the source says it, with the passage; the app checks that passage
+- *Check the sources*: the same for a whole article, as points to improve
+- *Other languages*: subjects and sources that articles in up to four other languages have and yours does not, without AI. One click makes a footnote of a source. The AI can also name facts, with the sentence and whether its source says it
 - *Link from other articles*: finds articles that mention the title without a link, and makes a task that links the first mention in each
 - If you wish, the summary starts with the section you changed
 - Titles are suggested while you type

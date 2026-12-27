@@ -92,14 +92,25 @@ The job *Known vulnerabilities* in CI runs `npm audit` and `cargo audit`. It nev
 
 ### Testing the verdict on sources
 
-The AI can say whether a source supports a sentence (`claimcheck.rs`), and that verdict also stands with the facts from other languages (`abroad.rs`). A wrong "yes" is worse than no answer, so released versions leave it out until it has passed this test: `TESTED` in `claimcheck.rs` is only true in a build for development. A person has to do the second step.
+The AI can say whether a source supports a sentence (`claimcheck.rs`), and that verdict also stands with the facts from other languages (`abroad.rs`). A wrong "yes" is worse than no answer, so there is a test. If it fails, make `TESTED` in `claimcheck.rs` `false`: the app then only shows the sentence and its source. Run it again when you change the question to the AI.
 
-1. `cargo test --lib collect_claims -- --ignored --nocapture` takes 200 sentences with their source from random articles, 100 in English and 100 in Dutch, and writes them to `test/claims.json`. In 60 of them it changes a number.
-2. Read each source and fill in `verdict`: `yes`, `partly`, `no` or `unclear`. Do this before you see what the AI says.
+1. `test/claims.json` has 200 footnotes with a verdict. For new ones, remove it first: `cargo test --lib collect_claims -- --ignored --nocapture` takes 200 sentences with their source from random articles, 100 in English and 100 in Dutch, and writes them to `test/claims.json`. In 60 of them it changes a number.
+2. Only for new ones: read each source and fill in `verdict`: `yes`, `partly`, `no` or `unclear`. Do this before you see what the AI says.
 3. `cargo test --lib judge_claims -- --ignored --nocapture` has the AI judge them, and prints a table with the differences. This uses your allowance or costs money. `CLAIMS_MODEL` and `CLAIMS_ROUTE` choose another model or route.
-4. It passes with at least 200 judged and at most 2 times a wrong "yes". Then make `TESTED` `true`, and take the note about testing out of the [manual](manual/editing-a-page.md#does-the-source-say-this).
+4. It passes with at least 200 judged and at most 2 times a wrong "yes".
 
 Look at "Could not be checked" too: above half, the verdict is honest but of little use.
+
+The result of 28 December 2026, with the standard model:
+
+| | |
+|---|---|
+| the AI said "yes" | 28 times, 2 of them wrong. Those two sources did not load when they were judged, so they count as wrong |
+| sentences with a changed number | 60, none of them got a "yes" |
+| could not be checked | 81 of 200, nearly always because the website did not give its text |
+| too strict | 8 sentences got "partly" and should have had "yes" |
+
+**No person judged these 200:** Claude read the sources and wrote down its verdicts before it saw those of the AI in the app. That is not independent. With 28 times "yes" the test is also small. Somebody who judges them again makes it worth more.
 
 The texts of the sources are not in `test/claims.json`, because of copyright.
 

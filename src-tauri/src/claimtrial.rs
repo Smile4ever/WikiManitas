@@ -3,13 +3,36 @@
 use super::*;
 use crate::wiki::Wiki;
 use std::collections::BTreeMap;
+use std::future::Future;
+use std::sync::Arc;
+use tokio::{sync::Semaphore, task::JoinSet};
 
 const FILE: &str = "../test/claims.json";
 /// Per language: so many footnotes, and in so many of them a number is changed.
 const EACH: usize = 100;
 const CHANGED: usize = 30;
 
-/// One footnote. A person fills in the verdict: yes, partly, no or unclear.
+/// Does the same for every one, a few at once: most of the time goes to waiting for websites and for the AI.
+async fn each<T: 'static, R: Send + 'static, F: Future<Output = R> + Send + 'static>(
+    all: Vec<T>,
+    at_once: usize,
+    work: impl Fn(T) -> F,
+) -> Vec<R> {
+    let room = Arc::new(Semaphore::new(at_once));
+    let mut set = JoinSet::new();
+    for (n, x) in all.into_iter().enumerate() {
+        let (room, job) = (room.clone(), work(x));
+        set.spawn(async move {
+            let _place = room.acquire_owned().await.unwrap();
+            (n, job.await)
+        });
+    }
+    let mut out = set.join_all().await;
+    out.sort_by_key(|x| x.0);
+    out.into_iter().map(|x| x.1).collect()
+}
+
+/// One footnote. Whoever reads the source fills in the verdict: yes, partly, no or unclear.
 #[derive(Serialize, Deserialize, Clone, Default)]
 #[serde(default)]
 struct Case {
@@ -65,30 +88,37 @@ async fn collect_claims() {
         let (mut plain, mut changed) = (0, 0);
         while plain + changed < EACH {
             let titles = wiki.list("random", "", "0", 50, 0, || false).await.unwrap();
-            for (_, p) in wiki.pages(&titles).await.unwrap() {
+            // One per article, so that they are about different subjects.
+            let fits = |c: &Claim| {
+                c.sources.len() == 1
+                    && !c.sources[0].url.is_empty()
+                    && (40..400).contains(&c.sentence.chars().count())
+            };
+            let found: Vec<(String, Claim)> = wiki
+                .pages(&titles)
+                .await
+                .unwrap()
+                .into_iter()
+                .filter_map(|(_, p)| {
+                    let all = claims::every(&p.text, language);
+                    Some((p.title, all.into_iter().find(fits)?))
+                })
+                .collect();
+            let read = each(found, 12, |(title, c)| async move {
+                let text = read(&c.sources[0]).await.map(|r| r.lines.join("\n"));
+                (title, c, text.unwrap_or_default())
+            })
+            .await;
+            for (article, c, text) in read {
                 if plain + changed == EACH {
                     break;
                 }
-                // One per article, so that they are about different subjects.
-                let all = claims::every(&p.text, language);
-                let fits = |c: &&Claim| {
-                    c.sources.len() == 1
-                        && !c.sources[0].url.is_empty()
-                        && (40..400).contains(&c.sentence.chars().count())
-                };
-                let Some(c) = all.iter().find(fits) else {
-                    continue;
-                };
                 let mut case = Case {
                     language: language.into(),
-                    article: p.title,
+                    article,
                     sentence: c.sentence.clone(),
                     source: c.sources[0].clone(),
                     ..Default::default()
-                };
-                let text = match read(&c.sources[0]).await {
-                    Ok(r) => r.lines.join("\n"),
-                    Err(_) => String::new(),
                 };
                 match with_other_number(&c.sentence, &text).filter(|_| changed < CHANGED) {
                     Some(other) => {
@@ -99,8 +129,8 @@ async fn collect_claims() {
                     None => continue,
                 }
                 out.push(case);
-                println!("{language}: {plain} as they are, {changed} with another number");
             }
+            println!("{language}: {plain} as they are, {changed} with another number");
         }
     }
     std::fs::write(FILE, serde_json::to_string_pretty(&out).unwrap()).unwrap();
@@ -133,12 +163,21 @@ async fn judge_claims() {
     }
     let ai = Assistant::new(&settings, &std::env::temp_dir()).unwrap();
     let mut table: BTreeMap<(String, String), usize> = BTreeMap::new();
-    for c in &judged {
-        let about = About {
-            title: &c.article,
-            paragraph: "",
-        };
-        let v = judge(&ai, &c.sentence, &c.source, &about).await.unwrap();
+    let ai = Arc::new(ai);
+    let answers = each(judged.clone(), 5, move |c| {
+        let ai = ai.clone();
+        async move {
+            let about = About {
+                title: &c.article,
+                paragraph: "",
+            };
+            let v = judge(&ai, &c.sentence, &c.source, &about).await;
+            (c, v)
+        }
+    })
+    .await;
+    for (c, v) in answers {
+        let v = v.unwrap();
         if v.verdict != c.verdict {
             println!(
                 "{} | person: {} | AI: {} | {}\n  {}\n  {}",

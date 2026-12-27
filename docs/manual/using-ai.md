@@ -22,8 +22,8 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 | Making lists | write a query for Quarry from your description |
 | Fighting vandalism | judge and explain a change, and answer questions about it |
 | Watchlist | sort changes by what you should check first, and tick pages you could stop following |
-| Editing a single page | answer questions and propose edits |
-| Assessing articles | look for more points to improve |
+| Editing a single page | answer questions and propose edits, judge whether a source says what the sentence says, and name facts that another language has |
+| Assessing articles | look for more points to improve, and check the sources |
 | New article, translating | find sources, write a draft or translate |
 | Wikidata | propose descriptions |
 | Outdated sentences | propose a sentence that is up to date or does not go out of date |

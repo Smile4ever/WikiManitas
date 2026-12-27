@@ -127,7 +127,7 @@ The start screen begins on your default wiki, and goes back to it after you open
 2. At "Language code or address", enter a code such as `fr`, or an address such as `commons.wikimedia.org`.
 3. Click "Add". The app first checks whether the wiki exists.
 
-Only Wikimedia wikis are accepted. The tab gets a mark, and the top right corner shows which wiki you publish on. The wiki belongs to the task or page itself and does not change afterwards. If you paste an address from a different wiki, the app refuses it.
+Only Wikimedia wikis are accepted. The tab gets a mark, and "Test mode" at the top right says which wiki you publish on when you point at it. The wiki belongs to the task or page itself and does not change afterwards. If you paste an address from a different wiki, the app refuses it.
 
 Every part of the app works on every wiki, in the language of that wiki and with its templates. The app knows the customs of the big Wikipedias best: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic and Indonesian. On any other wiki the app learns the customs the first time you use it: it asks the wiki for its names, and counts in fifty of its articles how they write footnotes, dates and dashes. What the articles do not agree on is left out. What it learned is in "Settings", under "Publish", with a button to learn it again. The app looks again after half a year.
 

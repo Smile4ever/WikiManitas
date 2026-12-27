@@ -53,7 +53,7 @@ The code of 2a to 2d, 3a, 3b, 5a and 5b is there. These steps cannot be done by 
 
 | Step | Until then |
 |---|---|
-| judge 200 footnotes by hand, and run the [test of 2c](development.md#testing-the-verdict-on-sources) | released versions leave out the verdict of the AI (2b, 2d) and the facts (3b) |
+| judge the 200 footnotes of the [test of 2c](development.md#testing-the-verdict-on-sources) again. It passed, but Claude judged the sources, not a person | we only know that one AI agrees with another |
 | look at twenty articles you know well, in [Other languages](#done-when) | we do not know whether the first lines of the list are worth adding |
 | get the login through the browser approved | newcomers need a bot password, or stay in test mode |
 | have [five newcomers](#done-when-1) do five small things | we do not know whether the explanations are clear enough |

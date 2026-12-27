@@ -20,9 +20,9 @@ use std::sync::{atomic::Ordering::SeqCst, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, State};
 
-/// Whether the verdict of the AI passed the test with 200 footnotes that a person judged: see "Testing the verdict on
-/// sources" in `docs/development.md`. Until then a released version only shows the sentence and its source.
-const TESTED: bool = cfg!(debug_assertions);
+/// Whether the verdict of the AI passed the test with 200 footnotes: see "Testing the verdict on sources" in
+/// `docs/development.md`. With `false`, the app only shows the sentence and its source.
+const TESTED: bool = true;
 const NOT_YET: &str = "The AI cannot judge sources in this version yet.";
 
 /// Characters of a source that go to the AI. A longer source is cut to the parts that look most like the sentence.

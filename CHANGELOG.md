@@ -3,13 +3,13 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
-## 0.19.0 (not released yet)
+## 0.19.0 (2026-12-28)
 
 ### Added
 
 - "Five small things" on the start screen: choose a subject and get five small improvements, one at a time, with an explanation. Made for a first edit, and it uses no AI. Later you see which ones are still there. [More about it](docs/manual/five-small-things.md).
-- "Check source" in the editor puts a sentence next to the text of its source, and names the numbers that are not in the source. [More about it](docs/manual/editing-a-page.md#does-the-source-say-this).
-- "Other languages" in the editor shows which subjects and sources articles in other languages have and yours does not. [More about it](docs/manual/editing-a-page.md#what-other-languages-have).
+- "Check source" in the editor puts a sentence next to the text of its source, and names the numbers that are not in the source. If you want, the AI judges whether the source says it, for one sentence or with "Check the sources" for the whole article. [More about it](docs/manual/editing-a-page.md#does-the-source-say-this).
+- "Other languages" in the editor shows which subjects and sources articles in other languages have and yours does not. The AI can also name facts, each with its source checked. [More about it](docs/manual/editing-a-page.md#what-other-languages-have).
 - Agreements with the AI, for each wiki: write what it must always keep to, such as "Do not link the names of countries". They go along with every question about that wiki. You find them in "Settings", under "AI". [More about it](docs/manual/using-ai.md#agreements-for-each-wiki).
 - With Claude Code you see how much of your Claude limit is used, for the 5 hours and for the week, before you start a round in Bot edits or Outdated sentences and in "Settings". From 80% on, it is also at the bottom of the window. Looking it up uses nothing of your limit.
 - When something goes wrong inside the app, it writes that down in a file on your computer. "Settings" shows the last error under "About WikiManitas", so you can read it, change it and send it along with "Report a problem". Nothing is sent by itself.

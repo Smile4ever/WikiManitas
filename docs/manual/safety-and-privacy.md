@@ -96,6 +96,8 @@ As with all internet traffic, every service sees your IP address.
 | New article | your text, the content of your sources and the conversation |
 | Translating | the section, without footnotes and templates |
 | Assessing articles | title and wikitext |
+| Check source, Check the sources | title, paragraph and sentence, and the text of the source |
+| Facts with AI | the text of both articles, and after that what is sent for "Check source" |
 | Outdated sentences | title, paragraph and sentence |
 
 With Claude Code or Codex this goes through the program on your computer, with the API directly. It ends up at Anthropic, at OpenAI if you chose Codex or its API, or at OpenRouter and the maker of the model if you chose that; with a model on your own computer (Ollama) it stays there, and their terms apply. The app asks OpenAI not to keep the conversation (`store: false`). Do not put private information in an instruction.

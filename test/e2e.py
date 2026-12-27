@@ -790,7 +790,7 @@ def other_wikis():
     status = lambda t: a.wait("document.querySelector('[role=status]').innerText.includes(%s)" % json.dumps(t), t)
     empty = lambda: a.js("document.querySelector('.plus').click()") or time.sleep(.4)
     a.text("What do you want to do?"); a.fill(W, "+"); a.fill("Language code or address", "https://en.wikipedia.org.kwaad.com/"); a.click("Add"); a.text("This is not a Wikimedia wiki"); a.fill("Language code or address", "en"); a.shot("m0-toevoegen"); a.click("Add")
-    a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en gekozen"); a.text(": en.wikipedia.org"); a.shot("m1-start-en")
+    a.wait("document.querySelector('.wiki select')?.value==='en.wikipedia.org'", "en gekozen"); a.wait("document.querySelector('header .mode').title.includes('en.wikipedia.org')", "wiki bij de schakelaar"); a.shot("m1-start-en")
     assert a.js("return [...document.querySelectorAll('section li button')].filter(b=>b.disabled).length") == 0
     # task on enwiki
     a.pick("Bot edits"); a.click("New task"); a.fill("Category", "category:Work"); a.click("Get"); a.text("1 page found, 1 new")

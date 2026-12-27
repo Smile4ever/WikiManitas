@@ -1,6 +1,6 @@
 # Assessing articles
 
-**What is it for?** Finding out what could be better in an article, or in a set of articles, and fixing it point by point. The app does not give a grade and does not check facts. This part works on every wiki: choose the wiki on the start screen.
+**What is it for?** Finding out what could be better in an article, or in a set of articles, and fixing it point by point. The app does not give a grade. Whether the sources say what the article says, the AI can [check](#checking-the-sources) if you ask. This part works on every wiki: choose the wiki on the start screen.
 
 ## One article
 
@@ -47,6 +47,12 @@ The app knows the maintenance templates and the headings of the end of an articl
 "Have the AI check it too" is above the points in the editor, and in the list. In the editor the AI looks at the text as you have it at that moment. It looks at neutrality, structure, readability, contradictions and missing parts. The app leaves out points with a quote that is not in the article. Points from the AI are marked "AI".
 
 In the editor the AI then proposes edits right away, in "Ask AI", for the points it can solve without new facts. You decide on each edit. For a point that needs a source or a choice of yours, it says so. This is a second question to the AI, so it uses a little more of your allowance. In the list you only get the points; open the article to work on them.
+
+### Checking the sources
+
+"Check the sources" is above the points in the editor, with the number of sentences that can be checked. The AI reads the source behind each one, and adds a point if the source says only a part of it or nothing of it. A message says how many could not be checked, for example because a page does not load. It takes a while and uses more of your allowance than other questions; "Stop" at the bottom keeps what was found so far. What was checked is remembered for 90 days.
+
+A point is a reason to look, not proof of a mistake. See [Does the source say this?](editing-a-page.md#does-the-source-say-this)
 
 ## Working with the points
 

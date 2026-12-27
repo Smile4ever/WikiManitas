@@ -125,7 +125,20 @@ Put the cursor in a sentence with a footnote and click "Check source". You see t
 
 The app changes nothing in your text, and does not say whether a sentence is *true*: only what its source says.
 
-> The app can also have the AI judge whether the source says it, for one sentence or for the whole article. That part is still being tested, so released versions do not have it yet.
+### The verdict of the AI
+
+Click "Have the AI judge it". The AI only gets the sentence and the text of the source, and cannot search anywhere else.
+
+| Verdict | Means |
+|---|---|
+| "The source says this" | with the passage that says it |
+| "The source says only a part of this" | with what is missing |
+| "Not found in the source" | the source says nothing of the kind, or something else |
+| "Could not be checked" | with the reason, such as a page that does not load |
+
+The app checks the AI too. If the passage is not literally in the source, or a number of the sentence is not in the passage, the verdict becomes more careful. So it is often too strict: "only a part" can be about a detail. It can also be wrong, so read the passage yourself before you change something.
+
+For the whole article, use "Check the sources" above the points to improve. See [Assessing articles](assessing-articles.md#checking-the-sources).
 
 ## What other languages have
 
@@ -133,6 +146,8 @@ Click "Other languages" to see in which languages the article exists, with its l
 
 - **"Subjects your article does not mention"**: pages on your own wiki that the other articles link to in a sentence, and yours does not. What several languages mention comes first. Click a title to open that page.
 - **"Sources your article does not have"**: click "Make a footnote" to put one at the cursor in your text. Read the source first.
+
+- **"Facts with AI"**: the AI compares both articles and names facts that yours lacks, or that differ. With each one you see the sentence in the other article and whether its source says it. If the source does not say it, do not take it over. If the two articles differ, you see both; the app does not say who is right.
 
 With each line you see the sentence in the other language. Not everything on the list belongs in your article: you decide.
 
