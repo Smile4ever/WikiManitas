@@ -20,7 +20,7 @@
   let field = $state();
   const open = $derived(['proposal', 'doubt', 'trial', 'conflict'].includes(item.status));
   const d = $derived(diff(item.sentence, text));
-  const can = $derived(open && !busy && text.trim() && text.trim() !== item.sentence && summary.trim() && !(trial && item.status === 'trial' && text.trim() === item.updated && summary.trim() === item.summary));
+  const can = $derived(open && !busy && text.trim() && text.trim() !== item.sentence && !(trial && item.status === 'trial' && text.trim() === item.updated && summary.trim() === item.summary));
   const date = $derived(item.added ? new Date(item.added).toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }) : null);
 
   $effect(() => {
@@ -119,7 +119,7 @@
     {/if}
 
     {#if open && (text || editing)}
-      <label class="sam"><h3>Edit summary</h3><input bind:value={summary} maxlength="400" /></label>
+      <label class="sam"><h3>Edit summary</h3><input placeholder="Optional" bind:value={summary} maxlength="400" /></label>
       <label class="sam"><h3>Reason for rejecting (optional)</h3><input bind:value={reason} maxlength="300" onkeydown={(e) => { if (e.key === 'Enter' && reason.trim()) reject(); }} /></label>
     {/if}
   </div>

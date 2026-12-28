@@ -605,7 +605,7 @@ fn check(c: &Change, claims: &Value, types: &HashMap<String, String>, new: &Valu
     Ok(())
 }
 /// `ai`: the AI proposed this change.
-fn summary(ai: Option<bool>) -> &'static str {
+pub(crate) fn summary(ai: Option<bool>) -> &'static str {
     if ai == Some(true) {
         "via WikiManitas #AI"
     } else {

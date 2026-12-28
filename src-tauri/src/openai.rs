@@ -3,6 +3,7 @@
 //! OpenRouter speaks the same language, for the models of many makers.
 use crate::{ai, aitools::Toolbox};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
 pub struct OpenAi {
     /// Dollars per million tokens, as the user entered them; zero is unknown.
@@ -13,6 +14,8 @@ pub struct OpenAi {
     pub model: String,
     pub searches: u32,
     pub service: Service,
+    /// Which of `openrouter::in_turn` answers: after a busy model, the next one stays for the rest of the round.
+    pub turn: AtomicUsize,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -56,7 +59,14 @@ fn arguments(call: &Value) -> Option<Value> {
 }
 
 impl OpenAi {
-    fn body(&self, system: &str, schema: &Value, input: &[Value], own: Option<&Toolbox>) -> Value {
+    fn body(
+        &self,
+        model: &str,
+        system: &str,
+        schema: &Value,
+        input: &[Value],
+        own: Option<&Toolbox>,
+    ) -> Value {
         let function = |name: &str, description: &str, parameters: Value| json!({ "type": "function", "name": name, "description": description, "parameters": parameters, "strict": false });
         let mut tools = vec![function(
             "deliver_answer",
@@ -72,7 +82,7 @@ impl OpenAi {
         } else {
             ""
         };
-        let mut body = json!({ "model": self.model, "instructions": format!("{system}\n\n{alone}\n\n{}", ai::SLOT), "input": input,
+        let mut body = json!({ "model": model, "instructions": format!("{system}\n\n{alone}\n\n{}", ai::SLOT), "input": input,
             "max_output_tokens": 30000, "store": false, "include": ["reasoning.encrypted_content"] });
         if self.searches > 0 {
             tools.push(match self.service {
@@ -87,6 +97,46 @@ impl OpenAi {
         }
         body["tools"] = json!(tools);
         body
+    }
+
+    /// Asks OpenRouter. When a free model is too busy, the next one gets the question.
+    async fn ask_router(
+        &self,
+        http: &reqwest::Client,
+        body: &mut Value,
+        input: &mut Vec<Value>,
+    ) -> Result<Value, String> {
+        let models = crate::openrouter::in_turn(&self.model);
+        let mut first = None;
+        loop {
+            let at = self.turn.load(SeqCst).min(models.len() - 1);
+            let last = at + 1 == models.len();
+            body["model"] = json!(models[at]);
+            let request = || self.request(http, body);
+            let tries = if last { 4 } else { 1 };
+            let explain = crate::openrouter::explain;
+            let e = match ai::send_explained(request, explain, tries).await {
+                Ok(answer) => return Ok(answer),
+                Err(e) => e,
+            };
+            // Something else can be wrong with a model that you did not choose, so then the next one gets a chance too.
+            let go_on = e.busy || first.is_some();
+            let said = first.get_or_insert(e.message);
+            if last || !go_on {
+                // The next question starts with the chosen model again.
+                self.turn.store(0, SeqCst);
+                return Err(said.clone());
+            }
+            self.turn.store(at + 1, SeqCst);
+            // One model cannot read the reasoning of another.
+            input.retain(|i| i["type"] != "reasoning");
+            body["input"] = json!(input);
+        }
+    }
+    fn request(&self, http: &reqwest::Client, body: &Value) -> reqwest::RequestBuilder {
+        http.post(format!("{}/v1/responses", self.base.trim_end_matches('/')))
+            .bearer_auth(&self.key)
+            .json(body)
     }
 
     /// Asks one question and returns the answer in the shape of `schema`. See `Ai::question`.
@@ -112,17 +162,10 @@ impl OpenAi {
         })?;
         let mut input = vec![json!({"role": "user", "content": text})];
         for _ in 0..ai::rounds(own) {
-            let body = self.body(system, schema, &input, own);
-            let request = || {
-                http.post(format!("{}/v1/responses", self.base.trim_end_matches('/')))
-                    .bearer_auth(&self.key)
-                    .json(&body)
-            };
+            let mut body = self.body(&self.model, system, schema, &input, own);
             let answer = match self.service {
-                Service::OpenAi => ai::send(request).await?,
-                Service::OpenRouter => {
-                    ai::send_explained(request, crate::openrouter::explain).await?
-                }
+                Service::OpenAi => ai::send(|| self.request(&http, &body)).await?,
+                Service::OpenRouter => self.ask_router(&http, &mut body, &mut input).await?,
             };
             let used = match self.service {
                 Service::OpenAi => {
@@ -228,6 +271,7 @@ mod tests {
             model: "m".into(),
             searches: 3,
             service: Service::OpenAi,
+            turn: 0.into(),
         };
         let (found, mut tally) = (Toolbox::archives(), ai::Usage::default());
         let schema = json!({"type": "object"});
@@ -265,6 +309,7 @@ mod tests {
                 model: "z-ai/glm-5.3:free".into(),
                 searches,
                 service: Service::OpenRouter,
+                turn: 0.into(),
             };
             let mut tally = ai::Usage::default();
             let found = ai.question("s", "t", &json!({}), &mut tally, None).await;
@@ -277,6 +322,42 @@ mod tests {
             assert_eq!(said.contains(ai::NO_SEARCH), searches == 0);
         }
         assert!(is_free("z-ai/glm-5.3:free") && !is_free("z-ai/glm-5.3"));
+    }
+    #[tokio::test]
+    async fn a_busy_free_model_makes_way_for_the_next() {
+        let done = |output: Value| json!({ "status": "completed", "output": output });
+        let answer = json!({ "type": "function_call", "call_id": "c", "name": "deliver_answer", "arguments": "{\"comment\":\"done\"}" });
+        let busy = json!({ "error": { "code": 429, "message": "Provider returned error", "metadata": { "provider_name": "Decart", "raw": "z-ai/glm-5.3:free is temporarily rate-limited upstream." } } });
+        let reasoning = json!({ "type": "reasoning", "id": "r1", "encrypted_content": "x" });
+        let (base, server) = ai::fake_service(vec![
+            done(json!([reasoning, { "type": "message", "content": [] }])),
+            busy,
+            done(json!([answer])),
+            done(json!([answer])),
+        ])
+        .await;
+        let ai = OpenAi {
+            price_in: 0.0,
+            price_out: 0.0,
+            base,
+            key: "k".into(),
+            model: "z-ai/glm-5.3:free".into(),
+            searches: 0,
+            service: Service::OpenRouter,
+            turn: 0.into(),
+        };
+        for _ in 0..2 {
+            let found = ai
+                .question("s", "t", &json!({}), &mut Default::default(), None)
+                .await;
+            assert_eq!(found.unwrap()["comment"], "done");
+        }
+        let bodies = server.await.unwrap();
+        let models: Vec<&str> = bodies.iter().filter_map(|b| b["model"].as_str()).collect();
+        let (glm, flint) = ("z-ai/glm-5.3:free", "~recursive/flint-latest:free");
+        assert_eq!(models, [glm, glm, flint, flint]);
+        let thought = |b: &Value| b["input"].as_array().unwrap().contains(&reasoning);
+        assert!(thought(&bodies[1]) && !thought(&bodies[2]));
     }
     #[tokio::test]
     async fn says_why_there_is_no_answer() {
@@ -299,6 +380,7 @@ mod tests {
                 model: "m".into(),
                 searches: 0,
                 service: Service::OpenAi,
+                turn: 0.into(),
             };
             let answer = ai
                 .question("s", "t", &json!({}), &mut Default::default(), None)

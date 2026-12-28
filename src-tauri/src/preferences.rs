@@ -149,9 +149,9 @@ pub(crate) async fn save_settings(
     }
     updated.categories.retain(|c| !c.trim().is_empty());
     updated.words.retain(|c| !c.trim().is_empty());
-    // Claude Code, Codex and Ollama do not exist for Android.
+    // Claude Code, Codex, GitHub Copilot and Ollama do not exist for Android.
     let fallback_route = if cfg!(mobile) { "api" } else { "claude_code" };
-    let here = ["codex", "ollama"].contains(&updated.ai_route.as_str()) && !cfg!(mobile);
+    let here = ["codex", "copilot", "ollama"].contains(&updated.ai_route.as_str()) && !cfg!(mobile);
     if !here && !["api", "openai", "openrouter", "none"].contains(&updated.ai_route.as_str()) {
         updated.ai_route = fallback_route.into();
     }

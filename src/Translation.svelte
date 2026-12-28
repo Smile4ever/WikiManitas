@@ -149,9 +149,9 @@
   {:else}
   <footer>
     <label>Publish as<select bind:value={sandbox}><option value={true}>Sandbox under my user page</option><option value={false} disabled={!all}>Article{all ? '' : ' (check everything first)'}</option></select></label>
-    <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
-    {#if !sandbox && !v.categories.length && !v.placed[target]}<Confirm label="Publish" yes="Publish without a category" disabled={busy || !summary.trim() || !v.title.trim() || !all} action={place} />
-    {:else}<button class="main" disabled={busy || !summary.trim() || !v.title.trim() || empty.length === v.parts.length || (!sandbox && !all)} onclick={place}>{v.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>{/if}
+    <label class="sam">Edit summary<input placeholder="Optional" bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
+    {#if !sandbox && !v.categories.length && !v.placed[target]}<Confirm label="Publish" yes="Publish without a category" disabled={busy || !v.title.trim() || !all} action={place} />
+    {:else}<button class="main" disabled={busy || !v.title.trim() || empty.length === v.parts.length || (!sandbox && !all)} onclick={place}>{v.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>{/if}
     {#if v.placed[target]}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: target, view: true })}>View</button>{/if}
     {#if v.placed[v.title] && v.wikidata}<button onclick={() => call('open_source', { language: '', rev: 0, wikidata: v.wikidata })}>Link on Wikidata</button>{/if}
     <span class="muted">{#if sandbox && !v.account}Log in to publish this in your sandbox.{:else}Becomes {target}{/if}</span>

@@ -144,6 +144,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 ## Five small things
 
 - For a first edit: five small improvements about a subject you choose, one at a time, with an explanation and the difference. No AI
+- *Find five with AI*: the AI works out all five in one question. You see them together, take away what is not right, and publish the rest with one click
 - Five kinds: a short description on Wikidata, a link to a disambiguation page, an article that nothing links to, a dead link with a saved copy, and a mistake in the markup
 - Can be tried without an account, in test mode
 - Later: how many of your improvements are still there, and who undid one and why
@@ -165,21 +166,22 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - Add a statement with a date and a source from the article's footnotes. A source is required, except for images, "instance of", the official website and identifiers
 - Give a newer number priority over an older one, which stays
 - Make a new item, after choosing what kind of subject it is and seeing possible duplicates
-- *Software versions*: new versions of programs from Tweakers Downloads (the "Meuktracker"), compared with Wikidata. The day of release comes from the source that the article links to, often GitHub. Save the newer ones one by one, with their sources and the old version kept. Unfinished versions, and items with several current versions, are left to you
+- *Software versions*: new versions of programs from Tweakers Downloads (the "Meuktracker"), compared with Wikidata. The day of release comes from the source that the article links to, often GitHub. Save the newer ones one by one, with their sources and the old version kept. Unfinished versions, and items with several current versions, are left to you. Looks every day by itself if you want, and tells you on the start screen; it never saves by itself
 - Not possible: decades and centuries, dates before our era, lexemes, and merging items
 
 ## AI
 
-- Claude Code (`claude -p`), Codex (`codex exec`), the Anthropic API, the OpenAI API with the models behind ChatGPT, OpenRouter (also with free models) or Ollama on your own computer, with your own login or key. The Anthropic API can take over when Claude Code reaches its limit (off by default)
+- Claude Code (`claude -p`), Codex (`codex exec`), GitHub Copilot (`copilot`), the Anthropic API, the OpenAI API with the models behind ChatGPT, OpenRouter (also with free models) or Ollama on your own computer, with your own login or key. The Anthropic API can take over when Claude Code reaches its limit (off by default)
 - *AI chat*: ask about pages, talk pages, users, changes, guidelines and Wikidata on any Wikimedia wiki. The AI looks things up itself, also on web pages, and you see what it looked at
 - It can propose a message or a reply on a talk page, a page to edit, or a list for a task. You can change the text first, and nothing happens until you click
 - Conversations and their proposals are kept until you delete them, so that you can go on later without asking again
 - *No AI*: one setting that hides everything that uses AI, and refuses it in the core as well
 - The edit summary of an edit with AI text ends with `#AI`
-- Claude Code and Codex only get web search and WikiManitas's own tools, which read public pages of wikis and the web and look for archive links: no files, commands, hooks or other MCP servers
+- Claude Code, Codex and GitHub Copilot only get web search and WikiManitas's own tools, which read public pages of wikis and the web and look for archive links: no files, commands, hooks or other MCP servers
 - Ask for an archive link: the AI looks for a copy in the Wayback Machine, or has the page saved there. It can't make up an archive link: one that didn't come from the Internet Archive is left out
 - An edit only counts if the old text occurs exactly once on the page
 - A limit per run in tokens or dollars
+- Another title: the AI proposes it, for a new article or any page, and you apply it or move the page with a click
 
 ## Safeguards
 
@@ -207,7 +209,9 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - The menu under your name also has your user page, talk page, contributions and watchlist
 - Drag tabs into the order you want, or use Ctrl+Shift+Page Up and Page Down
 - F5 or Ctrl+R refreshes a tab (in bot edits only Ctrl+R: there, F5 calculates proposals)
+- Back and forward, as in a browser: with the buttons, Alt+← and Alt+→, or the side of the mouse
 - Reopen the tabs you closed last
+- Can open by itself when you log in to your computer
 - Right-click a link in the text, or a page in a list, to open it in a new tab or in your browser
 - Right-click a file name to open the image in your browser
 - Only the visible tab is loaded, so many tabs use little memory
@@ -229,7 +233,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 
 The same app and the same parts as on a computer, with these differences:
 
-- AI only through OpenRouter, or with your own API key from Anthropic or OpenAI: Claude Code, Codex and Ollama do not exist for Android
+- AI only through OpenRouter, or with your own API key from Anthropic or OpenAI: Claude Code, Codex, GitHub Copilot and Ollama do not exist for Android
 - No extensions, no programs or modules on each page, and no searching a database dump
 - InternetArchiveBot and Quarry open in your browser; for a new query, the SQL is on the clipboard
 - A backup every day, but no saving one elsewhere or reading one from a file

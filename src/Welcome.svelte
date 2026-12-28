@@ -28,8 +28,8 @@
     try {
       if (step === 2) {
         if (key) { await invoke('secret_set', { name: keyOf(i.ai_route), value: key }); key = ''; status = await invoke('secret_status'); }
-        const { ai_route, claude_path, codex_path, ollama_url, openrouter_search, fallback_api, model, price_in, price_out } = $state.snapshot(i);
-        await invoke('save_settings', { updated: { ai_route, claude_path, codex_path, ollama_url, openrouter_search, fallback_api, model, price_in, price_out } });
+        const { ai_route, claude_path, codex_path, copilot_path, ollama_url, openrouter_search, fallback_api, model, price_in, price_out } = $state.snapshot(i);
+        await invoke('save_settings', { updated: { ai_route, claude_path, codex_path, copilot_path, ollama_url, openrouter_search, fallback_api, model, price_in, price_out } });
       }
       say('');
       if (step < 3) step++;

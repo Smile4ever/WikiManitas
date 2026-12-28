@@ -636,9 +636,6 @@ pub async fn vandal_revert(
     summary: String,
 ) -> Res<String> {
     let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
-    if summary.trim().is_empty() {
-        return Err("Fill in an edit summary.".into());
-    }
     if settings.testmode {
         return Ok(format!("{title}: test mode, nothing was reverted."));
     }

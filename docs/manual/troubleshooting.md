@@ -37,7 +37,6 @@ Look for the message you see. Where this chapter has dots, the app shows a name,
 | "Somebody else just edited the article. Try again." | an edit conflict | calculate the proposal again |
 | "Stopped: ... wrote on your talk page ..." | the [emergency stop](safety-and-privacy.md#the-emergency-stop) | read the message, solve the problem and click "Read, continue" |
 | "Your bot is not approved on ... yet. Confirm it in Settings once it is." | bot edits on another wiki | ask for approval there and tick it under "Publish" |
-| "Fill in an edit summary first." | the field is empty | fill it in |
 | "A task is already running." | only one long job can run at a time | wait, or click "Stop" |
 | "Wikipedia cannot be reached. Trying again in a minute." | while saving automatically | nothing: the app keeps trying for half an hour |
 | "Test mode was changed during the work." | saving automatically stopped because of this | start again |
@@ -105,11 +104,13 @@ A page with a warning is never saved automatically.
 
 | Message | What do you do? |
 |---|---|
-| "Claude Code was not found..." or "Codex was not found. Install it, or enter the path in Settings." | see [Using AI](using-ai.md#choosing-a-route) |
-| "Claude Code is not logged in. Run 'claude auth login' in a terminal.", or the same for Codex with 'codex login' | do that, and click "Check again" |
+| "Claude Code was not found..." or "Codex was not found. Install it, or enter the path in Settings.", or the same for GitHub Copilot | see [Using AI](using-ai.md#choosing-a-route) |
+| "Claude Code is not logged in. Run 'claude auth login' in a terminal.", or the same for Codex with 'codex login' and GitHub Copilot with 'copilot login' | do that, and click "Check again" |
 | "ANTHROPIC_API_KEY is set in your environment. Claude Code then uses that key instead of your subscription." | remove that environment variable if you don't want this |
 | "The Claude Code limit has been reached. ..." | wait, or let the API take over |
-| "The Codex limit has been reached. ..." | wait, or choose another route |
+| "The Codex limit has been reached. ..." or "The GitHub Copilot limit has been reached. ..." | wait, or choose another route |
+| you did log in with `copilot login`, but the app says that GitHub Copilot is not logged in | Copilot then kept your login in a file, because your system has no keychain. The app does not use that file. Install a keychain such as GNOME Keyring, and log in again |
+| "The company that runs this model for OpenRouter is busy or has a problem. ..." | with a free model from the list, the app already tried the other free ones. Try again later, or choose another model |
 | "First enter your Anthropic API key in Settings.", or the same for OpenAI | enter it, or choose the other route |
 | "Enter the price per million tokens in Settings; without a price the cost limit cannot work." | enter both prices, or set the limit to 0 |
 | "Your limit per round has been reached (...)." | start a new round, or raise the limit |

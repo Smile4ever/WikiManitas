@@ -1,6 +1,6 @@
 <script module>
   import { choices } from './Start.svelte';
-  const NAMED = { tabs: 'Tabs', goto: 'Go to', shortcuts: 'Shortcuts', settings: 'Settings', message: 'New message on your talk page', account: 'Accounts', mode: 'Test mode', refresh: 'Refresh', reopen: 'Reopen closed tab' };
+  const NAMED = { back: 'Back', forward: 'Forward', tabs: 'Tabs', goto: 'Go to', shortcuts: 'Shortcuts', settings: 'Settings', message: 'New message on your talk page', account: 'Accounts', mode: 'Test mode', refresh: 'Refresh', reopen: 'Reopen closed tab' };
   /** Buttons that are not in the bar until you put them there: the parts of the app, and what you otherwise do with keys. */
   export const extras = () => ['refresh', 'reopen', ...choices().map(([kind]) => `part:${kind}`)];
   /** The name of a part of the app, or nothing if it is not there, such as AI chat without AI. */

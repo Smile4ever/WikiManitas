@@ -2,11 +2,13 @@
   // Something the AI proposes next to its answer: a message, a page to edit or a list. Only your click does it.
   import { call, say, shared } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
+  import { movePage } from './moving.js';
+  import Confirm from './Confirm.svelte';
   import Note from './Note.svelte';
   import WikidataChange from './WikidataChange.svelte';
   let { p = $bindable(), wiki } = $props();
   let busy = $state(false);
-  const KIND = { message: 'New subject on a talk page', reply: 'Reply on a talk page', open_page: 'Page to edit', list: 'List for bot edits', wikidata: 'Change on Wikidata' };
+  const KIND = { message: 'New subject on a talk page', reply: 'Reply on a talk page', open_page: 'Page to edit', list: 'List for bot edits', move: 'New title for a page', wikidata: 'Change on Wikidata' };
   const DONE = { posted: 'Posted', opened: 'Opened', refused: 'Not used' };
   const talk = $derived(p.kind === 'message' || p.kind === 'reply');
   async function post() {
@@ -17,6 +19,15 @@
     // In test mode nothing was placed, so you can still post it later.
     if (!shared.inst?.testmode) p.state = 'posted';
     say(m);
+  }
+  async function moveIt() {
+    busy = true;
+    // The conversation can go along to the new title, so what became of this comes first.
+    const { state } = p;
+    p.state = 'posted';
+    const r = await movePage(wiki, p.page, { what: 'move', to: p.to, reason: p.reason, talk: p.talk, no_redirect: p.no_redirect });
+    if (!r || !r.title) p.state = state;
+    busy = false;
   }
   /** `ask`: the AI works out its proposal right away. */
   async function openPage(ask) {
@@ -49,17 +60,23 @@
     <label>Message<textarea dir="auto" rows={Math.min(9, 2 + Math.ceil(p.text.length / 90))} bind:value={p.text} disabled={p.state !== 'open'}></textarea></label>
   {:else if p.kind === 'open_page'}
     {#if p.instruction}<label>What should change<textarea dir="auto" rows="2" bind:value={p.instruction} disabled={p.state !== 'open'}></textarea></label>{/if}
+  {:else if p.kind === 'move'}
+    <label>New title<input dir="auto" bind:value={p.to} disabled={busy || p.state !== 'open'} /></label>
+    <label>Reason for the log<input dir="auto" placeholder="Optional" bind:value={p.reason} maxlength="400" disabled={busy || p.state !== 'open'} /></label>
+    <label class="checkrow"><input type="checkbox" bind:checked={p.talk} disabled={busy || p.state !== 'open'} /> Move the talk page too</label>
+    <label class="checkrow"><input type="checkbox" bind:checked={p.no_redirect} disabled={busy || p.state !== 'open'} /> Leave no redirect behind</label>
   {:else if p.kind === 'wikidata'}<WikidataChange bind:p {wiki} />
   {:else}
     <details><summary>{p.titles.length} pages</summary><p dir="auto">{p.titles.join(' · ')}</p></details>
   {/if}
   {#if p.notes.length}<ul class="block caution">{#each p.notes as n}<li><Note text={n} /></li>{/each}</ul>{/if}
   <p class="row">
-    {#if p.state !== 'open'}<span class="muted">{p.kind === 'wikidata' && p.state === 'posted' ? 'Saved on Wikidata' : DONE[p.state]}</span>{/if}
+    {#if p.state !== 'open'}<span class="muted">{p.kind === 'wikidata' && p.state === 'posted' ? 'Saved on Wikidata' : p.kind === 'move' && p.state === 'posted' ? 'Moved' : DONE[p.state]}</span>{/if}
     {#if talk}{#if p.state !== 'posted'}<button type="button" class:main={p.state === 'open'} disabled={busy || !p.heading.trim() || !p.text.trim()} onclick={post}>{shared.inst?.testmode ? 'Post on talk page (test)' : 'Post on talk page'}</button>{/if}
     {:else if p.kind === 'open_page'}
       <button type="button" disabled={busy} onclick={() => openPage(false)}>Open page</button>
       {#if p.instruction.trim()}<button type="button" disabled={busy} onclick={() => openPage(true)}>Open and let the AI propose edits</button>{/if}
+    {:else if p.kind === 'move'}{#if p.state !== 'posted'}<Confirm label="Move" yes="Yes, move this page" disabled={busy || !p.to.trim()} action={moveIt} />{/if}
     {:else if p.kind === 'list'}<button type="button" disabled={busy} onclick={makeTask}>Make a task with these pages</button>{/if}
     {#if p.state === 'open'}<button type="button" disabled={busy} onclick={() => (p.state = 'refused')}>Do not use</button>{/if}
   </p>

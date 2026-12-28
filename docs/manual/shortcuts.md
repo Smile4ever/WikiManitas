@@ -8,6 +8,7 @@ Press F1 or `?` for the overview in the app. On a Mac, Cmd usually works instead
 |---|---|
 | Ctrl+T | new tab |
 | Ctrl+W | close tab |
+| Alt+←, Alt+→ | back, forward (on a Mac: Cmd+[ and Cmd+]) |
 | Ctrl+Shift+T | reopen closed tab |
 | Ctrl+1 to Ctrl+9 | go to that tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | next, previous tab (with Ctrl on a Mac too) |

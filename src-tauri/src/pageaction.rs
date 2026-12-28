@@ -1,5 +1,5 @@
 //! Move, delete, protect or watch one page. Always after a click and a confirmation, never as part of a task.
-use crate::{state::AppState, Res};
+use crate::{db::Settings, state::AppState, Res};
 use serde::Deserialize;
 use tauri::State;
 
@@ -24,7 +24,7 @@ pub struct Action {
 /// The parameters for the wiki, or what is still missing.
 fn request(title: &str, a: &Action) -> Res<Vec<(&'static str, String)>> {
     let t = |x: &str| x.trim().to_string();
-    if a.reason.trim().is_empty() && !a.what.ends_with("watch") {
+    if a.reason.trim().is_empty() && a.what != "move" && !a.what.ends_with("watch") {
         return Err("Enter a reason. It is shown in the log of the wiki.".into());
     }
     let mut p = match a.what.as_str() {
@@ -85,11 +85,20 @@ pub async fn page_action(
     action: Action,
 ) -> Res<String> {
     let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
+    carry_out(&state, &settings, &title, &action).await
+}
+/// Does it on the wiki, and says what happened. In test mode it only says so.
+pub async fn carry_out(
+    state: &AppState,
+    settings: &Settings,
+    title: &str,
+    action: &Action,
+) -> Res<String> {
     let watching = action.what.ends_with("watch");
     let p = if watching {
         vec![]
     } else {
-        request(&title, &action)?
+        request(title, action)?
     };
     if settings.testmode {
         return Ok(format!(
@@ -98,9 +107,9 @@ pub async fn page_action(
     }
     let _slot = state.saving.lock().await;
     for again in [true, false] {
-        let w = state.logged_in(&settings).await?;
+        let w = state.logged_in(settings).await?;
         let r = if watching {
-            w.watch_page(&title, action.what == "watch").await
+            w.watch_page(title, action.what == "watch").await
         } else {
             w.with_token(&p.iter().map(|(a, b)| (*a, b.as_str())).collect::<Vec<_>>())
                 .await
@@ -147,6 +156,12 @@ mod tests {
                 ("movetalk", "1".into())
             ]
         );
+        // Why a page moves is optional.
+        let quiet = Action {
+            reason: String::new(),
+            ..a("move", "B")
+        };
+        assert!(request("A", &quiet).is_ok());
         assert!(request("A", &a("move", "A")).is_err() && request("A", &a("what", "")).is_err());
         assert!(request(
             "A",

@@ -1,10 +1,10 @@
-//! The AI routes together: picks Claude Code, Codex, the API of Anthropic that of OpenAI, OpenRouter or Ollama, and keeps count of the usage.
+//! The AI routes together: picks Claude Code, Codex, GitHub Copilot, the API of Anthropic, that of OpenAI, OpenRouter or Ollama, and keeps count of the usage.
 use crate::aitools::Toolbox;
 use crate::db::Settings;
 use crate::preferences::{secret, UILANGUAGE};
 use crate::state::AppState;
 use crate::Res;
-use crate::{ai, claude_code, codex, db, ollama, openai, openrouter};
+use crate::{ai, claude_code, codex, copilot, db, ollama, openai, openrouter};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::Mutex;
 use tauri::State;
@@ -23,6 +23,14 @@ pub(crate) async fn codex_status(
     path: String,
 ) -> Res<claude_code::Status> {
     codex::status(&codex::locate(&path)?, &state.workdir).await
+}
+
+#[tauri::command]
+pub(crate) async fn copilot_status(
+    state: State<'_, AppState>,
+    path: String,
+) -> Res<copilot::Status> {
+    copilot::status(&copilot::locate(&path)?, &state.workdir).await
 }
 
 #[tauri::command]
@@ -98,6 +106,7 @@ pub(crate) fn agreements(host: &str, text: &str) -> String {
 pub struct Assistant {
     pub(crate) claude: Option<claude_code::ClaudeCode>,
     pub(crate) codex: Option<codex::Codex>,
+    pub(crate) copilot: Option<copilot::Copilot>,
     pub(crate) api: Option<ai::Ai>,
     /// OpenAI, or OpenRouter.
     pub(crate) openai: Option<openai::OpenAi>,
@@ -162,11 +171,12 @@ impl Assistant {
         let via_openai = i.ai_route == "openai";
         let via_claude = i.ai_route == "claude_code" && !cfg!(mobile);
         let via_codex = i.ai_route == "codex" && !cfg!(mobile);
+        let via_copilot = i.ai_route == "copilot" && !cfg!(mobile);
         let via_router = i.ai_route == "openrouter";
         let via_ollama = i.ai_route == "ollama" && !cfg!(mobile);
-        let elsewhere = via_openai || via_codex || via_router || via_ollama;
+        let elsewhere = via_openai || via_codex || via_copilot || via_router || via_ollama;
         let via_api = !elsewhere && (!via_claude || i.fallback_api);
-        // OpenRouter says itself what an answer cost, and Ollama costs nothing.
+        // OpenRouter and GitHub Copilot say themselves what an answer cost, and Ollama costs nothing.
         if i.max_cost > 0.0
             && (via_api || via_openai || via_codex)
             && (i.price_in <= 0.0 || i.price_out <= 0.0)
@@ -215,6 +225,7 @@ impl Assistant {
             price_in: 0.0,
             price_out: 0.0,
             service: openai::Service::OpenRouter,
+            turn: 0.into(),
         });
         let ollama = via_ollama
             .then(|| ollama::address(&i.ollama_url))
@@ -235,6 +246,7 @@ impl Assistant {
             price_in: i.price_in,
             price_out: i.price_out,
             service: openai::Service::OpenAi,
+            turn: 0.into(),
         });
         Ok(Self {
             openai: openai.or(router),
@@ -243,6 +255,9 @@ impl Assistant {
             agreements: agreements(&i.real_host(), i.agreement()),
             claude,
             codex,
+            copilot: via_copilot
+                .then(|| copilot::Copilot::new(i, workdir))
+                .transpose()?,
             api,
             quota: false.into(),
             model: i.model.clone(),
@@ -308,6 +323,15 @@ impl Assistant {
                 Ok((o, t)) => {
                     self.tally(codex::NAME, t);
                     Ok((o, codex::NAME))
+                }
+                Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => Err(m),
+            };
+        }
+        if let Some(c) = &self.copilot {
+            return match c.question(system, text, schema, own).await {
+                Ok((o, t)) => {
+                    self.tally(copilot::NAME, t);
+                    Ok((o, copilot::NAME))
                 }
                 Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => Err(m),
             };

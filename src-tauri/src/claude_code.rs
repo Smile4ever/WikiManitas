@@ -69,10 +69,19 @@ pub(crate) fn find_program(
     names
         .iter()
         .flat_map(|n| folders.iter().map(move |m| m.join(n)))
-        .find(|p| p.is_absolute() && p.is_file())
+        .find(|p| p.is_absolute() && p.is_file() && !stands_in(p))
         .ok_or(format!(
             "{name} was not found. Install it, or enter the path in Settings."
         ))
+}
+
+/// VS Code puts a script called `copilot` on the PATH, which only says that Copilot CLI is not there.
+fn stands_in(path: &Path) -> bool {
+    path.components().any(|part| {
+        ["copilot-shim", "copilotCli"]
+            .iter()
+            .any(|s| part.as_os_str() == *s)
+    })
 }
 
 pub(crate) fn instruction(path: &Path, map: &Path) -> Command {
@@ -328,6 +337,11 @@ mod tests {
     use super::*;
     fn l(s: &str) -> Result<(Value, Usage), Failure> {
         read(s.as_bytes(), b"")
+    }
+    #[test]
+    fn passes_by_the_script_of_vs_code() {
+        assert!(stands_in(Path::new("/x/VS Code/bin/copilot-shim/copilot")));
+        assert!(!stands_in(Path::new("/usr/local/bin/copilot")));
     }
     #[test]
     fn reads_answer_and_errors() {

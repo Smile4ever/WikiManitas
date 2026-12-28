@@ -3,11 +3,21 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
-## 0.20.0 (not released yet)
+## 0.20.0 (2026-12-28)
 
 ### Added
 
-- "Software versions" on the Wikidata screen: new versions of programs that the Dutch website Tweakers writes about, next to what Wikidata has. The app looks up the day of release at the source, often GitHub. You check each one and save it, with its sources. The version it replaces stays, without its priority. [More about it](docs/manual/wikidata.md#new-software-versions).
+- GitHub Copilot as a way to use AI, next to Claude Code and Codex. It works with every Copilot plan, also the free one. Install Copilot CLI and log in with `copilot login`. [More about it](docs/manual/using-ai.md#choosing-a-route).
+- Two more free models at OpenRouter: Flint and Particle-1. When a free model is too busy, the app asks the next free one in the list by itself. [More about it](docs/manual/using-ai.md#choosing-a-route).
+- "Software versions" on the Wikidata screen: new versions of programs that the Dutch website Tweakers writes about, next to what Wikidata has. The app looks up the day of release at the source, often GitHub. You check each one and save it, with its sources. The version it replaces stays, without its priority. If you want, the app looks every day by itself and shows on the start screen what is new. [More about it](docs/manual/wikidata.md#new-software-versions).
+- "Find five with AI" in "Five small things": the AI works out all five, and you see them together on one page. Take away the tick where you do not agree, and publish the rest with one click. [More about it](docs/manual/five-small-things.md#with-ai).
+- WikiManitas can open by itself when you log in to your computer. You switch that on in "Settings", under "General".
+- "Back" and "Forward" at the top left, as in a browser. Alt+← and Alt+→ and the side buttons of a mouse do the same. [More about it](docs/manual/start-screen-and-tabs.md#back-and-forward).
+- The AI can propose another title. In a new article you apply it with one click, and what you published already moves along with another click. In "Ask AI" and "AI chat" it can propose to move any page. [More about it](docs/manual/new-article.md#another-title).
+
+### Changed
+
+- An edit summary is optional everywhere, and so is the reason for moving a page.
 
 ## 0.19.0 (2026-12-28)
 

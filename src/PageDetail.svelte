@@ -4,7 +4,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { shared, say, call, isSaveKey } from './shared.svelte.js';
   import { pagediff } from './pagediff.js';
-  import { sectionOf, untagged } from './summary.js';
+  import { sectionOf } from './summary.js';
   import { phrase } from './phrases.js';
   import { hasCategory, languageOf } from './wiki.js';
   import { undoRow } from './diff.js';
@@ -84,9 +84,7 @@
   const elsewhere = $derived(!single && !open && !['waiting', 'saving'].includes(p.status));
   const toEditor = () => openTab('page', { title: p.title }, p.title, p.wiki);
   const trial = $derived(shared.inst?.testmode);
-  // The hashtag of the AI alone does not say what changed.
-  const described = $derived(!!untagged(summary));
-  const can = $derived(open && text.trim() && text !== p.old && described && !(trial && p.status === 'trial' && text === p.updated && summary === p.summary && minor === p.minor));
+  const can = $derived(open && text.trim() && text !== p.old && !(trial && p.status === 'trial' && text === p.updated && summary === p.summary && minor === p.minor));
   /** A new article without a category; a redirect needs none. */
   const bare = $derived(single && open && !p.old && !p.title.includes(':') && !!text.trim() && !/^\s*#/.test(text) && !hasCategory(text, p.wiki));
   async function categorise(name) {
@@ -271,7 +269,7 @@
 {#snippet finish()}
   <label class="checkrow"><input type="checkbox" bind:checked={minor} /> Minor edit</label>
   {#if section}<label class="checkrow"><input type="checkbox" bind:checked={named} onchange={() => localStorage.setItem('section', named ? '1' : '0')} /> Name the section: {section}</label>{/if}
-  <label class="sam">Edit summary<input bind:value={summary} maxlength="500" list={earlier.length ? 'earlier' : undefined} onkeydown={summaryKey} /></label>
+  <label class="sam">Edit summary<input placeholder="Optional" bind:value={summary} maxlength="500" list={earlier.length ? 'earlier' : undefined} onkeydown={summaryKey} /></label>
   {#if earlier.length}<datalist id="earlier">{#each earlier as e}<option value={e}></option>{/each}</datalist>{/if}
 {/snippet}
 
@@ -343,7 +341,7 @@
     {#if p.status === 'published' && p.new_revision}
       <Confirm label="Revert" yes={'Yes, revert on Wikipedia'} action={() => reverting(p)} />
     {/if}
-    {#if open}<span class="muted" class:keys={can && text !== p.old}>{text === p.old ? 'Nothing has changed yet.' : !described ? 'Fill in an edit summary first.' : can || !text.trim() ? 'F1 shows shortcuts' : 'Already approved in test mode.'}</span>{/if}
+    {#if open}<span class="muted" class:keys={can && text !== p.old}>{text === p.old ? 'Nothing has changed yet.' : can || !text.trim() ? 'F1 shows shortcuts' : 'Already approved in test mode.'}</span>{/if}
   </footer>
 </section>
 

@@ -11,6 +11,23 @@ use url::Url;
 
 const SITE: &str = "https://openrouter.ai";
 
+/// The free models of the list in `src/models.js`, in the same order.
+const FREE: [&str; 3] = [
+    "z-ai/glm-5.3:free",
+    "~recursive/flint-latest:free",
+    "particle-ai/particle-1:free",
+];
+/// The model, and which ones to ask when it is too busy: the other free ones, from there on through the list.
+/// A paid model never takes over, and nothing takes over from a model that you chose outside the list.
+pub fn in_turn(model: &str) -> Vec<String> {
+    let mut all = vec![model.to_string()];
+    if let Some(at) = FREE.iter().position(|m| *m == model) {
+        let others = FREE.iter().cycle().skip(at + 1).take(FREE.len() - 1);
+        all.extend(others.map(|m| m.to_string()));
+    }
+    all
+}
+
 /// Address of the API. A test can put a service of its own here.
 pub fn base() -> String {
     std::env::var("WIKIMANITAS_OPENROUTER")
@@ -80,6 +97,8 @@ pub struct Check {
     credit: bool,
     /// Whether the model answered a question just now.
     answered: bool,
+    /// The model that answered, if the chosen one was too busy.
+    instead: String,
     error: String,
     /// The page in the settings of OpenRouter where you solve it: "credits" or "privacy".
     page: &'static str,
@@ -97,6 +116,32 @@ impl Check {
     }
 }
 
+/// Asks one model a short question, at most `tries` times when it is busy.
+async fn try_out(base: &str, key: &str, model: &str, tries: u64) -> Res<(u16, Value)> {
+    let http = crate::ai::client(90)?;
+    let body =
+        json!({ "model": model, "input": "Say OK.", "max_output_tokens": 200, "store": false });
+    let mut attempt = 0;
+    loop {
+        let request = http.post(format!("{base}/v1/responses"));
+        let (status, v) = ask(request.bearer_auth(key).json(&body)).await?;
+        let status = crate::ai::status_of(status, &v);
+        // Often it works a moment later. When the questions of the day are used up, it does not.
+        attempt += 1;
+        if attempt >= tries || !busy(status, &v) {
+            return Ok((status, v));
+        }
+        let pause = if cfg!(test) { 1 } else { 3000 * attempt };
+        tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
+    }
+}
+fn busy(status: u16, v: &Value) -> bool {
+    crate::ai::passes(status) && problem(status, &message(status, v)).is_none()
+}
+fn answers(status: u16, v: &Value) -> bool {
+    status == 200 && v["error"].is_null() && v["status"] != "failed"
+}
+
 /// Looks whether the key works, and with a model also whether that answers.
 async fn check(base: &str, key: &str, model: &str) -> Res<Check> {
     let http = crate::ai::client(90)?;
@@ -111,31 +156,28 @@ async fn check(base: &str, key: &str, model: &str) -> Res<Check> {
     if model.is_empty() {
         return Ok(found);
     }
-    let body =
-        json!({ "model": model, "input": "Say OK.", "max_output_tokens": 200, "store": false });
-    let mut attempt = 0;
-    let (status, v) = loop {
-        let request = http.post(format!("{base}/v1/responses"));
-        let (status, v) = ask(request.bearer_auth(key).json(&body)).await?;
-        let status = crate::ai::status_of(status, &v);
-        // Often it works a moment later. When the questions of the day are used up, it does not.
-        attempt += 1;
-        if attempt == 3
-            || !crate::ai::passes(status)
-            || problem(status, &message(status, &v)).is_some()
-        {
-            break (status, v);
-        }
-        let pause = if cfg!(test) { 1 } else { 3000 * attempt };
-        tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
-    };
-    if status != 200 || !v["error"].is_null() || v["status"] == "failed" {
-        return Ok(found.failed(status, &v));
+    let models = in_turn(model);
+    let tries = if models.len() > 1 { 1 } else { 3 };
+    let first = try_out(base, key, model, tries).await?;
+    if answers(first.0, &first.1) {
+        return Ok(Check {
+            answered: true,
+            ..found
+        });
     }
-    Ok(Check {
-        answered: true,
-        ..found
-    })
+    if busy(first.0, &first.1) {
+        for other in &models[1..] {
+            let (status, v) = try_out(base, key, other, 1).await?;
+            if answers(status, &v) {
+                return Ok(Check {
+                    answered: true,
+                    instead: other.clone(),
+                    ..found
+                });
+            }
+        }
+    }
+    Ok(found.failed(first.0, &first.1))
 }
 
 /// Connects through the browser. `ready` and `failed` are what you read there afterwards, in the language of the app.
@@ -241,6 +283,19 @@ mod tests {
         assert!(asked[0].contains(&door.verifier) && asked[0].contains("C1"));
     }
 
+    #[test]
+    fn the_next_model_is_free_and_in_the_list() {
+        let list = include_str!("../../src/models.js");
+        let at: Vec<usize> = FREE
+            .iter()
+            .map(|m| list.find(&format!("id: '{m}'")).expect(m))
+            .collect();
+        assert!(at.is_sorted());
+        assert_eq!(list.matches(":free'").count(), FREE.len());
+        assert_eq!(in_turn(FREE[1]), [FREE[1], FREE[2], FREE[0]]);
+        assert_eq!(in_turn("x/y:free"), ["x/y:free"]);
+    }
+
     #[tokio::test]
     async fn says_what_to_do() {
         let key = |free: bool| (200, json!({ "data": { "is_free_tier": free } }));
@@ -303,6 +358,20 @@ mod tests {
         let c = check(&base, "k", "m").await.unwrap();
         assert!(c.error.starts_with(BUSY), "{c:?}");
         assert!(c.error.ends_with("(Decart: Overloaded)"), "{c:?}");
+        // A free model of the list makes way for the next one.
+        let full = json!({ "error": { "code": 429, "message": "Provider returned error", "metadata": { "provider_name": "Decart", "raw": "temporarily rate-limited upstream" } } });
+        let answers = vec![
+            key(true),
+            (429, full.clone()),
+            (200, full.clone()),
+            (200, json!({ "status": "completed", "error": null })),
+        ];
+        let (base, _served) = service(answers).await;
+        let c = check(&base, "k", FREE[0]).await.unwrap();
+        assert_eq!((c.answered, &*c.instead), (true, FREE[2]));
+        let (base, served) = service(vec![key(true), (429, error(429, limit))]).await;
+        assert_eq!(check(&base, "k", FREE[0]).await.unwrap().page, "credits");
+        assert_eq!(served.await.unwrap().len(), 2);
         // What is wrong with the question itself is not asked again.
         let wrong = json!({ "error": { "code": 400, "message": "Provider returned error", "metadata": { "raw": "Bad tool" } } });
         let (base, _served) = service(vec![key(true), (400, wrong)]).await;

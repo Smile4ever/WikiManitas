@@ -310,18 +310,33 @@ pub(crate) fn said(v: &Value) -> Option<String> {
 }
 /// Sends a question to an AI service, and again when the service is busy.
 pub(crate) async fn send(request: impl Fn() -> reqwest::RequestBuilder) -> Result<Value, String> {
-    send_explained(request, |_, _| None).await
+    send_explained(request, |_, _| None, 4)
+        .await
+        .map_err(|e| e.message)
 }
-/// `explain` can put an error of the service, by its status and message, in better words.
+/// Why a service did not answer.
+pub(crate) struct Refused {
+    pub message: String,
+    /// Another model may well answer.
+    pub busy: bool,
+}
+/// `explain` can put an error of the service, by its status and message, in better words. A busy service is asked `tries` times.
 pub(crate) async fn send_explained(
     request: impl Fn() -> reqwest::RequestBuilder,
     explain: impl Fn(u16, &str) -> Option<String>,
-) -> Result<Value, String> {
-    for attempt in 0..4u64 {
-        let r = request()
-            .send()
-            .await
-            .map_err(|e| format!("The AI service cannot be reached: {}", e.without_url()))?;
+    tries: u64,
+) -> Result<Value, Refused> {
+    let other = |message| Refused {
+        message,
+        busy: false,
+    };
+    for attempt in 0..tries {
+        let r = request().send().await.map_err(|e| {
+            other(format!(
+                "The AI service cannot be reached: {}",
+                e.without_url()
+            ))
+        })?;
         let s = r.status().as_u16();
         let waiting = r
             .headers()
@@ -332,24 +347,33 @@ pub(crate) async fn send_explained(
         // OpenAI also says 429 when your credit is used up; waiting does not help then.
         let v = r.json::<Value>().await;
         let s = v.as_ref().map_or(s, |v| status_of(s, v));
-        let busy = passes(s) && attempt < 3;
+        let busy = passes(s);
         let credit = v.as_ref().is_ok_and(|v| {
             // OpenRouter does so for the free models of the day.
             let said = v["error"]["message"].as_str().unwrap_or("");
             v["error"]["code"] == "insufficient_quota" || said.contains("per-day")
         });
-        if busy && !credit {
+        if busy && !credit && attempt + 1 < tries {
             tokio::time::sleep(Duration::from_secs(waiting)).await;
             continue;
         }
-        let v = v.map_err(|_| format!("Unreadable answer from the AI service (HTTP {s})"))?;
+        let busy = busy && !credit;
+        let v = v.map_err(|_| Refused {
+            message: format!("Unreadable answer from the AI service (HTTP {s})"),
+            busy,
+        })?;
         if s == 200 {
             return Ok(v);
         }
         let said = said(&v).unwrap_or_else(|| "unknown error".into());
-        return Err(explain(s, &said).unwrap_or_else(|| format!("AI service: {said}")));
+        return Err(Refused {
+            message: explain(s, &said).unwrap_or_else(|| format!("AI service: {said}")),
+            busy,
+        });
     }
-    Err("The AI service is overloaded; try again later".into())
+    Err(other(
+        "The AI service is overloaded; try again later".into(),
+    ))
 }
 
 /// A service on this computer that gives these answers, and returns the questions it got.

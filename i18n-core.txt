@@ -73,7 +73,6 @@ The page {0} does not exist.
 This edit had already been reverted.
 Later edits make automatic reverting impossible. Do it on Wikipedia itself.
 Turn off test mode first to revert an edit.
-Fill in an edit summary.
 First log in with your Wikipedia account in Settings, under Accounts.
 Logged in as {0}.
 Login failed: {0}
@@ -708,3 +707,8 @@ This item has several current versions. Open the item and add the version there.
 Enter one finished version, for example 5.3.2.
 The day of the release is in the future.
 Looking up the days of release
+This only works in the installed app.
+Your system refused this: {0}
+AI is working out the improvements
+There is already a page with this title: {0}
+The new page is now called {0}. Nothing has been published.

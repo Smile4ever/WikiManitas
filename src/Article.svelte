@@ -155,6 +155,19 @@
     if (over && ownSummary && summary.trim()) summary = tagged(summary);
     await load();
   }
+  /** Only the draft. What is on the wiki already keeps its title until you move it. */
+  function retitle(t) {
+    if (a.title && page.endsWith(a.title)) page = page.slice(0, -a.title.length) + t;
+    a.title = t; tab.name = t;
+    save();
+  }
+  async function movePlaced(from, to) {
+    busy = true;
+    await save();
+    const r = await call('article_move', { id: a.id, from, to });
+    busy = false;
+    if (r) { say(r.message); a.placed = r.placed; }
+  }
   async function source(url) {
     busy = true;
     const r = await call('article_source', { id: a.id, url });
@@ -228,7 +241,10 @@
     const h = setTimeout(() => invoke('article_example', now).then((r) => { if (!late) { live = previewPage(r); previewed = key; } }, () => {}), untrack(() => live) ? 1200 : 0);
     return () => { late = true; clearTimeout(h); };
   });
-  const inSandbox = $derived(a ? nl(`${a.space}:${a.account}/${a.title}`) : '');
+  const own = $derived(a ? nl(`${a.space}:${a.account}/`) : '');
+  const inSandbox = $derived(a ? own + a.title : '');
+  /** Published by this app under an earlier title: [from, to]. A page that you named yourself is not one of these. */
+  const earlier = $derived(!a?.title.trim() ? [] : Object.keys(a.placed).filter((x) => x !== a.title && x !== inSandbox && x !== page.trim() && (x.startsWith(own) || !x.includes(':'))).map((x) => [x, x.startsWith(own) ? inSandbox : a.title]).filter(([, to]) => !a.placed[to]));
   const target = $derived(!a ? '' : where === 'page' ? page.trim() : where === 'sandbox' ? inSandbox : a.title);
   // The page it was published as before, or else the sandbox as an example to change.
   function chosen() {
@@ -272,6 +288,7 @@
         <button aria-pressed={tools} onclick={() => showTools(!tools)}>Tools</button>
       </div>
       {#if a.present && a.title === named && !a.placed[a.title]}<p class="block caution">An article with this title already exists. <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: a.title, view: true })}>View</button></p>{/if}
+      {#each earlier as [from, to] (from)}<p class="block caution row"><span>Published as <strong dir="auto">{from}</strong>.</span> <Confirm label="Move to the new title" yes="Yes, move this page" disabled={busy} action={() => movePlaced(from, to)} /></p>{/each}
       {#if viewed}
         <div class="proposal">
           <p class="row"><strong>AI proposal</strong><span class="space"></span>
@@ -304,6 +321,7 @@
             <div class="message" class:me={b.role === 'me'}>
               <p class="text">{b.text}</p>
               {#if b.sources.length}<ul>{#each b.sources as x}<li><strong>{x.title || x.url}</strong> {x.why}<br /><span class="muted address">{x.url}</span><br /><OpenUrl url={x.url} /> {#if has(x.url)}<span class="muted">Added</span>{:else}<button class="minor" disabled={busy} onclick={() => source(x.url)}>Add as source</button>{/if}</li>{/each}</ul>{/if}
+              {#if b.title}<p class="row"><span>New title: <strong dir="auto">{b.title}</strong></span>{#if b.title === a.title}<span class="muted">Applied</span>{:else}<button class="minor" onclick={() => retitle(b.title)}>Use this title</button>{/if}</p>{/if}
               {#if b.proposal}<p class="row">{#if viewed?.id !== b.id}{@render choice(b)}{/if}<button class="minor" aria-pressed={viewed?.id === b.id} onclick={() => look(b)}>View proposal</button></p>
               {:else if b.status}<p class="muted">{b.status === 'accepted' ? 'Accepted' : 'Not accepted'}</p>{/if}
             </div>
@@ -356,9 +374,9 @@
     <label class="checkrow"><input type="checkbox" bind:checked={a.checked} disabled={!a.text.trim()} /> Whole text checked against the sources</label>
     <label>Publish as<select bind:value={where} onchange={chosen}><option value="sandbox">Sandbox</option><option value="article">Article{a.checked ? '' : ' (check everything first)'}</option><option value="page">Other page</option></select></label>
     {#if where === 'page'}<label class="sam">Page title<input dir="auto" bind:value={page} disabled={busy} /></label>{/if}
-    <label class="sam">Edit summary<input bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
-    {#if where === 'article' && bare && !a.placed[target]}<Confirm label="Publish" yes="Publish without a category" disabled={busy || !summary.trim() || !target || !a.checked} action={place} />
-    {:else}<button class="main" disabled={busy || !a.text.trim() || !summary.trim() || !target || (where === 'article' && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>{/if}
+    <label class="sam">Edit summary<input placeholder="Optional" bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
+    {#if where === 'article' && bare && !a.placed[target]}<Confirm label="Publish" yes="Publish without a category" disabled={busy || !target || !a.checked} action={place} />
+    {:else}<button class="main" disabled={busy || !a.text.trim() || !target || (where === 'article' && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>{/if}
     {#if a.placed[target]}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: target, view: true })}>View</button>{/if}
     {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button><button title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo(tab.wiki, a.title)}>Link from other articles</button>{/if}
     <span class="muted">{#if where === 'sandbox' && !a.account}Log in to publish this in your sandbox.{:else if target}Becomes {target}{/if}</span>

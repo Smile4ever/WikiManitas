@@ -6,7 +6,7 @@
 <script>
   import { invoke } from '@tauri-apps/api/core';
   import { onMount, tick, untrack } from 'svelte';
-  import { call, say, shared } from './shared.svelte.js';
+  import { aiOn, call, say, shared } from './shared.svelte.js';
   import { tm } from './i18n.js';
   import { runLong } from './assess.js';
   import { meaning } from './diff.js';
@@ -17,7 +17,9 @@
   import { hostOf, languageOf } from './wiki.js';
   import { open } from './tabs.svelte.js';
   import { view } from './Settings.svelte';
+  import { tagged } from './summary.js';
   import Diff from './Diff.svelte';
+  import FiveAi from './FiveAi.svelte';
   import OpenUrl from './OpenUrl.svelte';
   import Preview from './Preview.svelte';
   // One small improvement at a time, for somebody who never edited before. The explanations are fixed, and nothing is published without a look.
@@ -40,7 +42,7 @@
     deadlink: 'The footnote leads to the saved copy.', markup: 'The reader sees the text as it was meant.',
   };
   const MOST = 250;
-  const r = $state(rounds.get(wiki) ?? { list: null, nr: 0, done: [] });
+  const r = $state(rounds.get(wiki) ?? { list: null, nr: 0, done: [], advice: null, ai: false });
   rounds.set(wiki, r);
   let subject = $state(untrack(() => tab.s.subject ?? ''));
   let choice = $state('');
@@ -61,7 +63,7 @@
   const tried = $derived(r.done.filter((d) => d.how === 'tried'));
 
   onMount(() => { invoke('five_fate', { wiki }).then((f) => (fate = f), () => {}); });
-  $effect(() => { if (x) untrack(begin); });
+  $effect(() => { if (x && !r.advice) untrack(begin); });
   function begin() { choice = x.kind === 'markup' ? x.line : ''; error = html = left = checked = ''; }
   // Whether the mistake is gone, once you stop typing.
   $effect(() => {
@@ -78,44 +80,58 @@
     }, 400);
     return () => { late = true; clearTimeout(h); };
   });
-  async function find(e) {
-    e?.preventDefault();
+  /** With `ai`, the AI works out all five, and you look at them together. */
+  async function find(ai) {
     tab.s.subject = subject.trim();
     const list = await runLong('five_find', { wiki, subject: subject.trim() });
     if (!list) return;
-    Object.assign(r, { list, nr: 0, done: [] });
+    const things = ai && list.length ? list.map(({ old, updated, ...rest }) => rest) : null;
+    const advice = things && await runLong('five_ai', { wiki, things });
+    // If the AI fails, you can still do them yourself; the reason is on the screen.
+    Object.assign(r, { list, nr: 0, done: [], advice: advice ?? null, ai });
     if (!list.length) say('Nothing found. Try another subject.');
     await focus();
   }
   async function focus() { await tick(); heading?.focus(); }
-  async function next(how, message = '') {
-    const { title, kind, target } = x, item = kind === 'description' ? target : '';
+  function note({ title, kind, target }, how) {
+    const item = kind === 'description' ? target : '';
     r.done.push({ title, kind, how, item });
     invoke('five_done', { wiki, title, kind, item, published: how === 'published' }).catch(() => {});
+  }
+  /** All that the AI worked out was dealt with. */
+  async function together(list) {
+    for (const { x, how } of list) note(x, how);
+    r.nr = r.list.length;
+    await focus();
+  }
+  async function next(how, message = '') {
+    note(x, how);
     r.nr++;
     say(message);
     await focus();
   }
   /** The page in the editor, if it is still as it was and nobody works on it. */
-  async function page() {
+  async function page(x) {
     const id = await invoke('single_open', { wiki, title: x.title, fresh: false, create: false });
     const p = await invoke('page', { id });
     return p.old === x.old && p.updated === p.old && !p.drafttext ? p : null;
+  }
+  /** Publishes one. `ai`: the AI chose or wrote it, and the summary says so. */
+  async function send(x, choice, ai = false) {
+    const how = test ? 'tried' : 'published';
+    if (x.kind === 'description') return { how, message: await invoke('wd_set', { wiki, id: x.target, what: 'description', value: choice.trim(), was: '', ai }) };
+    const now = improved(x, choice), p = await page(x);
+    if (!p) return { how: 'changed', message: 'Somebody changed this page in the meantime, so this one was skipped.' };
+    const own = x.kind === 'meaning' ? phrase(language, 'solved', `[[${x.target}]] → [[${choice}]]`) : x.summary, summary = ai ? tagged(own) : own;
+    return { how, message: await invoke('page_approve', { id: p.id, text: now, summary, minor: false, computed: now }) };
   }
   async function publish() {
     if (busy || !ready) return;
     busy = true; error = '';
     try {
-      let message;
-      if (x.kind === 'description') message = await invoke('wd_set', { wiki, id: x.target, what: 'description', value: choice.trim(), was: '' });
-      else {
-        const now = text, p = await page();
-        if (!p) { busy = false; await next('changed', 'Somebody changed this page in the meantime, so this one was skipped.'); return; }
-        const summary = x.kind === 'meaning' ? phrase(language, 'solved', `[[${x.target}]] → [[${choice}]]`) : x.summary;
-        message = await invoke('page_approve', { id: p.id, text: now, summary, minor: false, computed: now });
-      }
+      const { how, message } = await send(x, choice);
       busy = false;
-      await next(test ? 'tried' : 'published', message);
+      await next(how, message);
     } catch (e) { error = String(e); }
     busy = false;
   }
@@ -123,14 +139,14 @@
     busy = true; error = '';
     const now = text;
     try {
-      const p = await page();
+      const p = await page(x);
       const h = p && await invoke('example', { id: p.id, text: now });
       if (h && now === text) html = previewPage(h);
       if (!p) error = 'Somebody changed this page in the meantime. Skip this one.';
     } catch (e) { error = String(e); }
     busy = false;
   }
-  function stop() { Object.assign(r, { list: null, nr: 0, done: [] }); say(''); }
+  function stop() { Object.assign(r, { list: null, nr: 0, done: [], advice: null }); say(''); }
   const article = (title) => call('open_wiki', { wiki, title, view: true });
   const wikiOf = (kind) => (kind === 'description' ? 'https://www.wikidata.org' : `https://${hostOf(wiki)}`);
   const talk = (u) => call('open_web', { url: `${wikiOf(u.kind)}/wiki/User_talk:${encodeURIComponent(u.user.replaceAll(' ', '_'))}` });
@@ -148,12 +164,17 @@
         <ul>{#each fate.undone as u (`${u.kind}${u.rev}`)}<li><strong><bdi>{u.title}</bdi></strong>{#if u.user}{' '}<span class="muted">Undone by {u.user}</span>{/if}{#if u.comment}<q dir="auto">{u.comment}</q>{/if}
           <span class="buttons"><button class="small" onclick={() => change(u)}>View your edit</button>{#if u.user}<button class="small" onclick={() => talk(u)}>Ask on their talk page</button>{/if}</span></li>{/each}</ul>{/if}
     </div>{/if}
-    <form onsubmit={find}>
+    <form onsubmit={(e) => { e.preventDefault(); find(false); }}>
       <!-- svelte-ignore a11y_autofocus -->
       <label>Subject<input bind:value={subject} placeholder="trains, Kenya, jazz" autofocus /></label>
       <button class="main" disabled={shared.busy}>{shared.busy ? 'Searching' : 'Find five'}</button>
+      {#if aiOn()}<button type="button" disabled={shared.busy} onclick={() => find(true)}>Find five with AI</button>{/if}
     </form>
+    {#if aiOn()}<p class="muted">With AI, you get all five worked out on one page. You look at them, and publish what is right with one click.</p>{/if}
     <p class="muted">Leave it empty for any subject. Searching can take two minutes, because the app also visits websites to see whether they still exist. Stop earlier, and you get what was found so far.</p>
+  {:else if x && r.advice}
+    <h2 tabindex="-1" bind:this={heading}>Five small things</h2>
+    <FiveAi {wiki} {language} list={r.list} advice={r.advice} heads={HEAD} {send} done={together} {stop} />
   {:else if x}
     <p class="muted">{r.nr + 1} of {r.list.length}</p>
     <h2 tabindex="-1" bind:this={heading}>{HEAD[x.kind]}</h2>
@@ -190,7 +211,7 @@
       <ul class="links">{#each tried as d}<li><button class="link" onclick={() => again(d)}><bdi>{d.title}</bdi></button></li>{/each}</ul>
       {#if !shared.accounts.length}<p><button onclick={() => { view.section = 'accounts'; open('settings'); }}>Set up account</button></p>{/if}
     {/if}
-    <p class="buttons steps"><button class="main" disabled={shared.busy} onclick={find}>{shared.busy ? 'Searching' : 'Five more'}</button><button onclick={stop}>Done</button></p>
+    <p class="buttons steps"><button class="main" disabled={shared.busy} onclick={() => find(r.ai && aiOn())}>{shared.busy ? 'Searching' : 'Five more'}</button><button onclick={stop}>Done</button></p>
   {/if}
 </div></section>
 

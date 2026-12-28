@@ -913,9 +913,6 @@ pub async fn write(
     placed: &str,
 ) -> Res<(String, String, Option<i64>)> {
     let (target, sam) = (target.to_string(), summary.trim());
-    if sam.is_empty() {
-        return Err("Fill in an edit summary.".into());
-    }
     if settings.testmode {
         return Ok((placed.into(), target, None));
     }

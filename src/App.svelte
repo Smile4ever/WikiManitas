@@ -4,7 +4,7 @@
   import { listen } from '@tauri-apps/api/event';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { onMount, tick, untrack } from 'svelte';
-  import { shared, say, call, loadInst, loadAccounts, checkUpdate } from './shared.svelte.js';
+  import { shared, say, call, loadInst, loadAccounts, checkAccount, checkUpdate, countVersions } from './shared.svelte.js';
   import Workbench from './Workbench.svelte';
   import Sentences from './Sentences.svelte';
   import Settings from './Settings.svelte';
@@ -32,7 +32,7 @@
   import SinglePage from './SinglePage.svelte';
   import { fileIn, linkUnder } from './linkat.js';
   import { digit } from './shared.svelte.js';
-  import { tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short, homeMoved, isFavourite, toggleFavourite } from './tabs.svelte.js';
+  import { tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short, homeMoved, isFavourite, toggleFavourite, visited, canGo, go } from './tabs.svelte.js';
   import { hostOf, languageOf } from './wiki.js';
   import { useWording } from './phrases.js';
   import Report from './Report.svelte';
@@ -52,6 +52,8 @@
     document.title = windowTitle;
     if (!PHONE) getCurrentWindow().setTitle(windowTitle).catch((e) => console.error(e));
   });
+  // For Back and Forward.
+  $effect(() => { if (tabs.ready) { const t = active(); t?.id; t?.s.id; t?.s.task; t?.s.step; untrack(visited); } });
   // The database was damaged, or comes from a newer version.
   let trouble = $state(null);
   $effect(() => {
@@ -112,6 +114,20 @@
     const h = setInterval(checkUpdate, 3_600_000), off = listen('update', (e) => (shared.update = e.payload));
     return () => { clearInterval(h); off.then((f) => f()); };
   });
+  // New versions of software: at the start, and every ten minutes the app asks itself whether it is time again.
+  const daily = $derived(!!shared.inst?.welcomed && shared.inst.versions_daily);
+  $effect(() => {
+    countVersions();
+    if (!daily) return;
+    countVersions(true);
+    const h = setInterval(() => countVersions(true), 600_000);
+    return () => clearInterval(h);
+  });
+  // Right after you log in to your computer there may be no internet yet.
+  function online() {
+    for (const a of shared.accounts) if ((a.hand || a.bot) && !['ok', 'busy'].includes(shared.logins[a.login])) checkAccount(a.login);
+    if (daily) countVersions(true);
+  }
   async function readMessage() { try { await invoke('message_read', { wiki: message.wiki }); message = null; panel = ''; } catch (e) { say(e, true); } }
   async function setMode(testmode) {
     try { await invoke('save_settings', { updated: { testmode } }); await loadInst(); say(''); panel = ''; } catch (e) { say(e, true); }
@@ -164,7 +180,7 @@
   const buttons = $derived(Object.fromEntries(actions().map((a) => [`ext:${a.x.id}`, a])));
   const bar = $derived(shared.inst?.welcomed ? layout(shared.inst.toolbar, shared.inst.toolbar_off, Object.keys(buttons), FIXED) : []);
   // The tabs are elsewhere and "Go to" is in front: then its list opens over the button.
-  const over = $derived((vertical || inPanel) && bar.find((id) => id !== 'tabs') === 'goto');
+  const over = $derived((vertical || inPanel) && bar.find((id) => !['back', 'forward', 'tabs'].includes(id)) === 'goto');
   function customize() { menu = null; panel = ''; shared.customizing = true; }
   /** Right-click on the bar or on one of its buttons. */
   function barMenu(e) {
@@ -250,12 +266,17 @@
     else return;
     e.preventDefault();
   }
+  const MAC = /mac/i.test(navigator.platform);
+  /** The buttons on the side of a mouse. */
+  function sideButton(e) { const step = { 3: -1, 4: 1 }[e.button]; if (step) { e.preventDefault(); if (shared.inst?.welcomed && e.type === 'mouseup') go(step); } }
   /** The keys for tabs and help. These also work when the keyboard is in a preview or in a page of an extension. */
   function tabKey(e) {
     const n = digit(e);
     const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
     const k = e.key.toLowerCase();
-    if (ctrl && n) { if (tabs.list[n - 1]) choose(tabs.list[n - 1].id); }
+    const side = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !MAC ? { arrowleft: -1, arrowright: 1 }[k] : e.metaKey && !e.altKey && !e.shiftKey && MAC ? { '[': -1, ']': 1 }[k] : 0;
+    if (side) go(rtl() && !MAC ? -side : side);
+    else if (ctrl && n) { if (tabs.list[n - 1]) choose(tabs.list[n - 1].id); }
     else if (ctrl && k === 't') e.shiftKey ? reopen() : open('start');
     // Not the whole window but this tab. In Bot edits, F5 calculates proposals.
     else if (k === 'f5' || (ctrl && k === 'r')) { if (!e.repeat && !(k === 'f5' && tab?.kind === 'workbench')) refresh(tabs.active); }
@@ -319,7 +340,7 @@
 
 <ExtensionFrames />
 {#if shared.inst?.welcomed && tab}<ExtensionScreen {tab} />{/if}
-<svelte:window bind:innerWidth={windowWidth} onkeydown={onkey} onframekey={frameKey} onpointerdown={pointer} onpointermove={dragging} onpointerup={drop} oncontextmenu={linkMenu} onpreviewlink={(e) => (menu = e.detail)} onblur={() => (menu = null, drag = null)} onresize={() => (menu = null)} />
+<svelte:window bind:innerWidth={windowWidth} ononline={online} onkeydown={onkey} onmousedown={sideButton} onmouseup={sideButton} onframekey={frameKey} onpointerdown={pointer} onpointermove={dragging} onpointerup={drop} oncontextmenu={linkMenu} onpreviewlink={(e) => (menu = e.detail)} onblur={() => (menu = null, drag = null)} onresize={() => (menu = null)} />
 
 {#snippet tablist()}
   <nav aria-label="Tabs" onwheel={sideways}>
@@ -339,6 +360,8 @@
   <h1 class="hidden">WikiManitas</h1>
   {#each bar as id (id)}
   {#if id === 'tabs'}{#if !vertical && !inPanel}{@render tablist()}{/if}
+  {:else if id === 'back'}<button data-item={id} class="go" disabled={!canGo(-1)} aria-label="Back" title="Back (Alt+←)" onclick={() => go(-1)}><span translate="no">←</span></button>
+  {:else if id === 'forward'}<button data-item={id} class="go" disabled={!canGo(1)} aria-label="Forward" title="Forward (Alt+→)" onclick={() => go(1)}><span translate="no">→</span></button>
   {:else if id === 'goto'}<button data-item={id} class="goto" class:field={vertical || inPanel} aria-expanded={panel === 'tabs'} title="Go to a tab, a task, a setting or a page (Ctrl+P)" onclick={() => toggle('tabs')}>Go to</button>
   {:else if isSpace(id)}<span class="space" data-item={id}></span>
   {:else if buttons[id]}{@const a = buttons[id]}<button data-item={id} class="extension" disabled={a.off} title={a.title} aria-label={a.title} translate="no" onclick={() => press(a)} oncontextmenu={(e) => openButtonMenu(e, a.x)}>{#if a.icon}<img src={a.icon} alt="" width="18" height="18" />{:else}{a.title.slice(0, 2)}{/if}{#if a.badge}<span class="badge" style:background={a.color || null}>{a.badge}</span>{/if}</button>
@@ -377,7 +400,7 @@
   <button role="menuitem" tabindex="-1" onclick={customize}>Customize toolbar</button>
   {/if}
 </div>{/key}{/if}
-{#if panel}<div class="anchor">{#if panel === 'tabs'}<div class="panel" class:start={over}><TabList side={vertical || inPanel} done={() => (panel = '')} /></div>
+{#if panel}<div class="anchor">{#if panel === 'tabs'}<div class="panel" class:start={over} {@attach over ? under('goto') : undefined}><TabList side={vertical || inPanel} done={() => (panel = '')} /></div>
 {:else if panel === 'account' && !loggingIn && account}<div class="panel end mine" {@attach under('account')}><AccountMenu {account} done={() => (panel = '')} /></div>
 {:else}<div class="panel end" {@attach under(panel)}>
   {#if panel === 'account'}<Accounts />
@@ -462,6 +485,8 @@
   header > nav { min-width: 120px; }
   .break { display: none; }
   header > button { flex: none; }
+  .go { padding-inline: 9px; } .go:disabled { opacity: .4; }
+  :global([dir='rtl']) .go span { display: inline-block; transform: scaleX(-1); }
   .extension { position: relative; padding-inline: 8px; } .extension img { display: block; }
   .extension:disabled { opacity: .45; }
   .badge { position: absolute; inset-block-end: -5px; inset-inline-end: -4px; padding: 0 4px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 650; line-height: 15px; }
@@ -482,7 +507,7 @@
   /* A phone: the tabs on a row of their own. */
   @media (max-width: 600px) {
     header { flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
-    header > .space { display: none; }
+    header > .space, header > .go { display: none; }
     header > .break { display: block; order: 1; flex: 0 0 100%; }
     header > nav { order: 2; flex: 0 1 auto; max-width: calc(100% - 100px); }
     header > .plus { order: 3; }

@@ -27,7 +27,7 @@
   import { shared, checkUpdate, isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
-  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs', 'toolbar', 'toolbar_off'];
+  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs', 'versions_daily', 'toolbar', 'toolbar_off'];
   const start = () => ({ i: $state.snapshot(inst), cats: inst.categories.join('\n'), words: inst.words.join('\n'), key: '' });
   // Only what you changed yourself is put back: the rest may have been changed elsewhere.
   const begin = untrack(() => { const b = start(); return kept ? { ...b, ...kept, i: { ...b.i, ...kept.i } } : b; });
@@ -83,7 +83,7 @@
 
   async function save() {
     if (key) { await invoke('secret_set', { name: keyOf(i.ai_route), value: key }); key = ''; }
-    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, toolbar, toolbar_off, ...rest } = $state.snapshot(i);
+    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, versions_daily, toolbar, toolbar_off, ...rest } = $state.snapshot(i);
     await invoke('save_settings', { updated: { ...rest, categories: rules(cats), words: rules(words) } });
     if (i.language !== inst.language) return location.reload();
     await Promise.all([refresh(), stored()]);
@@ -100,6 +100,10 @@
   const wipe = () => call(async () => { await invoke('secret_set', { name: keyOf(i.ai_route), value: '' }); await refresh(); return 'Deleted.'; });
   let version = $state('');
   invoke('app_version').then((v) => (version = v));
+  /** Whether the system opens the app; null when this copy cannot do that. */
+  let atLogin = $state(null);
+  const lookAtLogin = () => invoke('autostart').then((r) => (atLogin = r), () => {});
+  lookAtLogin();
   let crash = $state('');
   invoke('crash_last').then((c) => (crash = c ?? ''), () => {});
 </script>
@@ -122,6 +126,7 @@
           <label class="checkrow"><input type="checkbox" bind:checked={i.letters} /> Single letters as shortcuts (G approves, A rejects)</label>
           <label class="checkrow"><input type="checkbox" bind:checked={i.colours} /> Colours in wikitext</label>
           <label class="checkrow"><input type="checkbox" checked={inst.vertical_tabs} onchange={(e) => change({ vertical_tabs: e.currentTarget.checked })} /> Show the tabs in a column at the side</label>
+          {#if !PHONE}<label class="checkrow"><input type="checkbox" checked={!!atLogin} disabled={busy || atLogin === null} onchange={(e) => { const on = e.currentTarget.checked; call(async () => { try { await invoke('autostart_set', { on }); } finally { atLogin = on; await lookAtLogin(); } return 'Settings saved.'; }); }} /> <span>Open WikiManitas when I log in to my computer{#if atLogin === null}{' '}<span class="muted">This only works in the installed app.</span>{/if}</span></label>{/if}
           <p><button type="button" onclick={() => (shared.customizing = true)}>Customize toolbar</button></p>
           <label class="checkrow"><input type="checkbox" checked={localStorage.getItem('sound') === '1'} onchange={(e) => localStorage.setItem('sound', e.currentTarget.checked ? '1' : '')} /> Play a sound when a task has finished</label>
         </fieldset>

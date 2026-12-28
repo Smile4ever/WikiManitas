@@ -67,6 +67,7 @@
   const everything = $derived([
     ...(news?.notices ? [{ key: 'notices', n: news.notices, name: 'Notifications', what: `Unread: ${news.notices}`, go: () => follow('notices') }] : []),
     ...(news?.changes ? [{ key: 'watchlist', n: news.changes, name: 'Watchlist', what: `Changed: ${news.changes > 99 ? '99+' : news.changes}`, go: () => follow('changes') }] : []),
+    ...(shared.versions ? [{ key: 'versions', n: shared.versions, name: 'Software versions', what: `New: ${shared.versions}`, go: () => open('versions') }] : []),
     ...tasks.map((t) => ({ key: `t${t.id}`, n: t.counts.ready, name: t.name, what: 'To review' + `: ${t.counts.ready}`, go: () => open('workbench', { task: t.id, step: 'reviewing' }, t.name) })),
     ...(o?.single ?? []).map((title, n) => ({ key: `p${title}`, mark: o.marks[n], n: chats.find((x) => x.page && x.name === title)?.open ?? 0, name: title, what: 'Unfinished', go: () => open('page', { title }, title) })),
     // A page with changes of your own is already in the list above.
@@ -83,7 +84,7 @@
   }
   // Only when everything is there: a page waits for its conversation too.
   $effect(() => {
-    if (!['notices', 'p', 't', 'a', 'v', ...(aiOn() ? ['c'] : [])].every((k) => fetched.includes(k))) return;
+    if (shared.versions === null || !['notices', 'p', 't', 'a', 'v', ...(aiOn() ? ['c'] : [])].every((k) => fetched.includes(k))) return;
     const list = everything, h = host;
     untrack(() => {
       const old = handled[h] ?? {}, next = settle($state.snapshot(old), list, (k) => k[0] !== 'c' || aiOn());

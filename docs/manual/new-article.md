@@ -67,6 +67,12 @@ If the article has no category yet, a field for it appears below the text. Enter
 
 This is how to keep the article reliable: add good sources first, then ask for a first version, and compare every sentence with the source. Rewrite it in your own words.
 
+### Another title
+
+Ask for another title, for example because a name in it has to go. The proposal is in the chat: click "Use this title". That only changes your draft, and you can still type another title yourself.
+
+Did you publish the article already? Then its old title is above the text. "Move to the new title" moves that page, with your account for edits by hand. The old title then leads to the new one, and it stays visible in the history and the log. Only an administrator can hide it there.
+
 ## Publishing
 
 1. Under "Publish as", choose where it goes:

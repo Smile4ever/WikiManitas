@@ -148,7 +148,7 @@ Above each page there are links: "Page", "Logs", "What links here" and "Watch". 
 - **Delete:** only a reason.
 - **Protect:** "Who may edit", "Who may move" and "How long". This replaces the current protection.
 
-"Reason for the log" is always required. Click "Carry out" and confirm.
+"Reason for the log" is required for deleting and protecting, and optional for moving. Click "Carry out" and confirm.
 
 This happens on the wiki right away, with your account for edits by hand. In test mode nothing happens. Only administrators can delete and protect, and your bot password or your permission through the browser must include that right.
 
@@ -171,6 +171,6 @@ In Windows, right-click the shortcut, choose Properties and add this at the end 
 ## What can go wrong?
 
 - **"No page was changed".** All pages were skipped. Choose "Skipped" under "Show" and read the reason. Often the text is in a template or footnote: see protected text in [Find and replace](find-and-replace.md).
-- **The approve button is grey.** The edit summary is empty, nothing has changed, or you already approved the page in test mode. The reason is next to the buttons.
+- **The approve button is grey.** Nothing has changed, or you already approved the page in test mode. The reason is next to the buttons.
 - **The page is back in the queue.** Somebody edited it in the meantime. Nothing was saved; have the proposal calculated again.
 - **Saving stops after a message on your talk page.** That is the emergency stop. Read the message and click "Read, continue".

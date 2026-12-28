@@ -7,12 +7,17 @@
   import OpenRouter from './OpenRouter.svelte';
   // `i` are the settings of the screen, `key` a new API key; `status` tells which keys there already are.
   let { i = $bindable(), key = $bindable(''), status = {}, wipe, refresh } = $props();
-  const ABOUT = { 'claude-sonnet-5-6': 'Good balance, recommended', 'claude-opus-5-6': 'More thorough, uses more', 'claude-haiku-5-5': 'Fastest and cheapest', 'claude-fable-5-2': 'Most capable, uses the most',
+  const ABOUT = { auto: 'Copilot chooses the model, recommended', 'claude-sonnet-5-6': 'Good balance, recommended', 'claude-opus-5-6': 'More thorough, uses more', 'claude-haiku-5-5': 'Fastest and cheapest', 'claude-fable-5-2': 'Most capable, uses the most',
     'gpt-6.2-sol': 'Good balance, recommended', 'gpt-6.3-astra': 'Most capable, uses the most', 'gpt-6.1-terra': 'Cheaper', 'gpt-6-luna': 'Fastest and cheapest',
-    'z-ai/glm-5.3:free': 'The free version, with a limit per day', 'moonshotai/kimi-k3.2-flash': 'Better, and cheap', 'deepseek/deepseek-v4.1-flash-1214': 'Cheaper', 'anthropic/claude-sonnet-5.6': 'Better still, costs more', 'anthropic/claude-opus-5.6': 'More thorough, uses more' };
-  const models = $derived(modelsOf(i.ai_route)), stored = $derived(status[keyOf(i.ai_route)]);
+    'z-ai/glm-5.3:free': 'The free version, with a limit per day', '~recursive/flint-latest:free': 'Also free', 'particle-ai/particle-1:free': 'Also free', 'moonshotai/kimi-k3.2-flash': 'Better, and cheap', 'deepseek/deepseek-v4.1-flash-1214': 'Cheaper', 'anthropic/claude-sonnet-5.6': 'Better still, costs more', 'anthropic/claude-opus-5.6': 'More thorough, uses more' };
+  const models = $derived(listOf(i.ai_route)), stored = $derived(status[keyOf(i.ai_route)]);
   const ollama = $derived(i.ai_route === 'ollama'), router = $derived(i.ai_route === 'openrouter');
   const free = $derived(router && /:free$|^openrouter\/free$/.test(i.model));
+  /** Copilot itself says which models your subscription has. */
+  function listOf(route) {
+    const all = modelsOf(route), more = route === 'copilot' && found.route === route && found.s?.models || [];
+    return [...all, ...more.filter((m) => !all.some((x) => x.id === m.id)).map((m) => ({ ...m, price: [0, 0] }))];
+  }
   let own = $state(untrack(() => !modelsOf(i.ai_route).some((m) => m.id === i.model)));
   function choose(id) {
     const m = models.find((x) => x.id === id);
@@ -30,11 +35,11 @@
     if (other) { key = ''; choose(models[0]?.id); }
   }
   // Programs on this computer, with a login of their own. `path` is the setting that says where it is.
-  const PROGRAMS = { ollama: { name: asis('Ollama'), path: 'ollama_url', status: 'ollama_status' }, claude_code: { name: asis('Claude Code'), path: 'claude_path', status: 'claude_status', login: asis('claude auth login') }, codex: { name: asis('Codex'), path: 'codex_path', status: 'codex_status', login: asis('codex login') } };
+  const PROGRAMS = { ollama: { name: asis('Ollama'), path: 'ollama_url', status: 'ollama_status' }, claude_code: { name: asis('Claude Code'), path: 'claude_path', status: 'claude_status', login: asis('claude auth login') }, codex: { name: asis('Codex'), path: 'codex_path', status: 'codex_status', login: asis('codex login') }, copilot: { name: asis('GitHub Copilot'), path: 'copilot_path', status: 'copilot_status', login: asis('copilot login') } };
   const program = $derived(PROGRAMS[i.ai_route]);
   // Those of the APIs, where you pay per use.
   const paid = $derived(!program || i.fallback_api && i.ai_route === 'claude_code');
-  const about = (m) => (paid && m.price[0] ? `${m.name}: ${ABOUT[m.id]}, $${m.price[0]} in and $${m.price[1]} out per million tokens` : `${m.name}: ${ABOUT[m.id]}`);
+  const about = (m) => (!ABOUT[m.id] ? m.name : paid && m.price[0] ? `${m.name}: ${ABOUT[m.id]}, $${m.price[0]} in and $${m.price[1]} out per million tokens` : `${m.name}: ${ABOUT[m.id]}`);
   let found = $state({ route: '', busy: false, error: '', s: null });
   async function findProgram() {
     const route = i.ai_route, p = PROGRAMS[route];
@@ -45,6 +50,7 @@
     // You can have chosen the other one in the meantime.
     if (found.route !== route) return;
     found = { route, busy: false, error, s };
+    if (route === 'copilot' && models.some((m) => m.id === i.model)) own = false;
     if (route === 'ollama' && s?.models.length && !i.model) i.model = s.models[0];
   }
   onMount(() => { if (PHONE) { if (!['openai', 'openrouter', 'none'].includes(i.ai_route)) i.ai_route = 'api'; i.fallback_api = false; } else findProgram(); });
@@ -52,7 +58,8 @@
 
 {#snippet route(name)}<input type="radio" name="ai-route" checked={i.ai_route === name} onchange={() => changeRoute(name)} />{/snippet}
 {#if !PHONE}<label class="checkrow">{@render route('claude_code')} Claude Code on this computer (paid Claude subscription needed)</label>
-<label class="checkrow">{@render route('codex')} Codex on this computer (paid ChatGPT subscription needed, Plus or higher)</label>{/if}
+<label class="checkrow">{@render route('codex')} Codex on this computer (paid ChatGPT subscription needed, Plus or higher)</label>
+<label class="checkrow">{@render route('copilot')} GitHub Copilot on this computer (every Copilot plan, also the free one)</label>{/if}
 <label class="checkrow">{@render route('api')} Anthropic API, with your own key (you pay for what you use)</label>
 <label class="checkrow">{@render route('openai')} OpenAI API, with the models behind ChatGPT and your own key (you pay for what you use)</label>
 <label class="checkrow">{@render route('openrouter')} OpenRouter, log in with your browser (free to start, models of many makers)</label>
@@ -60,7 +67,9 @@
 <label class="checkrow">{@render route('none')} No AI: hide everything that uses it</label>
 {#if i.ai_route === 'openai'}<p class="muted">A ChatGPT subscription is not enough: OpenAI charges for the API separately.</p>{/if}
 {#if i.ai_route === 'codex'}<p class="muted">With the free ChatGPT plan, Codex only works in OpenAI's own app, not here.</p>{/if}
+{#if i.ai_route === 'copilot'}<p class="muted">With the free plan, only "Auto" works. Do you have Copilot through an organization? Then it must allow Copilot CLI.</p>{/if}
 {#if free}<p class="muted">You can ask a free model 50 questions a day, or 1000 once you have bought $10 of credit. When the AI looks something up, one question of yours counts several times. The maker of a free model may use what you send to train it.</p>{/if}
+{#if free && !own}<p class="muted">Is the model too busy? Then the app asks the next free one in the list.</p>{/if}
 {#if ollama}
   <p class="muted">Your questions stay on your computer, unless the name of the model has "cloud" in it. The AI cannot search the web here, and small models make more mistakes.</p>
   <p role="status">
@@ -91,7 +100,7 @@
 {/if}
 {#if ollama}<label>Model<select bind:value={i.model} required>{#each new Set([i.model, ...(found.s?.models ?? [])].filter(Boolean)) as m}<option value={m}>{m}</option>{/each}</select></label>
 {:else}<label>Model<select value={own ? '+' : i.model} onchange={(e) => choose(e.currentTarget.value)}>{#each models as m}<option value={m.id}>{about(m)}</option>{/each}<option value="+">Another model</option></select></label>
-{#if own}<label>Name of the model<input bind:value={i.model} placeholder={keyOf(i.ai_route) === 'openai' ? 'gpt-…' : router ? asis('openai/gpt-6.2-sol') : 'claude-…'} autocomplete="off" spellcheck="false" required /></label>{/if}
+{#if own}<label>Name of the model<input bind:value={i.model} placeholder={['openai', 'copilot'].includes(keyOf(i.ai_route)) ? 'gpt-…' : router ? asis('openai/gpt-6.2-sol') : 'claude-…'} autocomplete="off" spellcheck="false" required /></label>{/if}
 {#if free}<label class="checkrow"><input type="checkbox" bind:checked={i.openrouter_search} /> Let the free model search the web too (less than 1 cent per search, from your credit)</label>{/if}
 {/if}
 {/if}

@@ -13,7 +13,17 @@
 
 Not sure? Click "Skip". Nobody sees that you skipped one. After the last one, "Five more" looks for new ones on the same subject.
 
-You may get fewer than five, if the app cannot find more. No AI is used here: the explanations are always the same.
+You may get fewer than five, if the app cannot find more. "Find five" uses no AI: the explanations are always the same.
+
+## With AI
+
+Click "Find five with AI" if you want less work. The AI writes the description, chooses the meaning, repairs the line, and judges whether a link or a saved copy fits. You get all five on one page, each with a short reason.
+
+1. Look at each one. You can change what the AI wrote or chose.
+2. Take away the tick where you do not agree. Where the AI is not sure, there is no tick.
+3. Click "Publish". The number says how many. The rest is skipped.
+
+Nothing is published before that click, and you are responsible for the edits, as always. The app checks the answers too: a meaning must be on the list, and a repaired line may not change a word. The edit summary ends with `#AI`. It is one question to the AI for all five. If you chose to work without AI, the button is not there.
 
 ## The five kinds
 

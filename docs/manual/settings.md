@@ -21,6 +21,7 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 | "Single letters as shortcuts (G approves, A rejects)" | turn this off if you hit keys by accident | on |
 | "Colours in wikitext" | colour for templates, links and footnotes | on |
 | "Show the tabs in a column at the side" | | off |
+| "Open WikiManitas when I log in to my computer" | handy with the [daily look for software versions](wikidata.md#new-software-versions). It is a setting of your system, so you can also switch it off there | off |
 | "Customize toolbar" | choose the buttons in the bar at the top; see [Customize the bar](start-screen-and-tabs.md#customize-the-bar) | |
 | "Play a sound when a task has finished" | only for jobs of more than five seconds that you did not stop yourself | off |
 

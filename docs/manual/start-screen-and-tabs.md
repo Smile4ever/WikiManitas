@@ -30,6 +30,7 @@ If you have no account yet, you also see "Set up account".
 
 | What | What it does |
 |---|---|
+| ← and → | [back and forward](#back-and-forward) |
 | "Go to" | jump to a tab, task, setting or page |
 | envelope | there is a new message on your own talk page |
 | name of your account | your own pages and your [favourite tabs](#favourites); log in, switch or log out |
@@ -42,6 +43,12 @@ The app checks for messages after you log in, and every ten minutes after that. 
 Messages, errors and progress appear at the bottom of the window. During a long job you also find "Stop" there. If a job finishes while you are working in another program, the button on the taskbar asks for your attention. The app can also play a sound: see [Settings](settings.md#general).
 
 Only one long job can run at a time. If you start a second one, the app says "A task is already running."
+
+### Back and forward
+
+← takes you to where you were before, → forward again. You also do this with Alt+← and Alt+→, with the side buttons of a mouse, and on a Mac with Cmd+[ and Cmd+].
+
+They go through the tabs you looked at. Within a tab, they also go through the pages and articles you opened there, and through the steps of a task in Bot edits. A tab that you closed is skipped; Ctrl+Shift+T opens it again. Going back undoes nothing: your texts stay as they are.
 
 ### Customize the bar
 
@@ -57,7 +64,7 @@ With the keyboard, the arrow keys move a button in the bar and Delete removes it
 
 To remove one button, right-click it and choose "Remove from toolbar". The tabs always stay. Without their buttons, you still find test mode and your accounts in "Settings", and "Settings" with Ctrl+P. Test mode works the same with or without its button, but without it you no longer see at the top whether your edits are published.
 
-With more buttons than fit, the bar scrolls sideways. In a narrow window, "Shortcuts" and "Go to" are hidden.
+With more buttons than fit, the bar scrolls sideways. In a narrow window, "Shortcuts" and "Go to" are hidden, and on a phone ← and → too.
 
 ## Tabs
 

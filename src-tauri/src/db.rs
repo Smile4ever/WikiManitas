@@ -71,6 +71,8 @@ pub struct Settings {
     pub colours: bool,
     /// Show the tabs in a column at the side instead of in a row at the top.
     pub vertical_tabs: bool,
+    /// Look for new versions of software once a day.
+    pub versions_daily: bool,
     /// What is in the bar at the top, in order; empty is how the app comes. The names are in src/bar.js.
     pub toolbar: Vec<String>,
     /// What the user took out of that bar. Anything else that is missing there is new, and gets its usual place.
@@ -83,10 +85,11 @@ pub struct Settings {
     pub max_tokens: u64,
     pub max_cost: f64,
     pub ai_learn: bool,
-    /// "claude_code", "codex", "api" (of Anthropic), "openai", "openrouter", "ollama", or "none": no AI at all
+    /// "claude_code", "codex", "copilot", "api" (of Anthropic), "openai", "openrouter", "ollama", or "none": no AI at all
     pub ai_route: String,
     pub claude_path: String,
     pub codex_path: String,
+    pub copilot_path: String,
     /// Where Ollama runs; empty is this computer.
     pub ollama_url: String,
     /// Search the web with a free model of OpenRouter too, which costs credit.
@@ -145,6 +148,7 @@ impl Default for Settings {
             letters: true,
             colours: true,
             vertical_tabs: false,
+            versions_daily: false,
             toolbar: vec![],
             toolbar_off: vec![],
             dump_path: String::new(),
@@ -156,6 +160,7 @@ impl Default for Settings {
             ai_route: "claude_code".into(),
             claude_path: String::new(),
             codex_path: String::new(),
+            copilot_path: String::new(),
             ollama_url: String::new(),
             openrouter_search: false,
             fallback_api: false,
@@ -579,20 +584,26 @@ pub fn mark(text: &str) -> String {
 /// Version of the tables. Raise it when they change, and convert older databases in `open`.
 const SCHEMA: i64 = 3;
 
-/// Where an extension works. Without a new number for the tables, because older versions can go on with this one.
-fn extension_places(c: &Connection) -> Res<()> {
-    let there: bool = c
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('extension') WHERE name='places')",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(db_error)?;
-    if there {
-        return Ok(());
+/// Columns that came later: where an extension works, and the title that the AI proposes. Without a new number for the
+/// tables, because older versions can go on with these.
+fn later_columns(c: &Connection) -> Res<()> {
+    for (table, column, kind) in [
+        ("extension", "places", "TEXT"),
+        ("message", "title", "TEXT NOT NULL DEFAULT ''"),
+    ] {
+        let there: bool = c
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?1) WHERE name=?2)",
+                [table, column],
+                |r| r.get(0),
+            )
+            .map_err(db_error)?;
+        if !there {
+            c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))
+                .map_err(db_error)?;
+        }
     }
-    c.execute_batch("ALTER TABLE extension ADD COLUMN places TEXT")
-        .map_err(db_error)
+    Ok(())
 }
 impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
@@ -660,7 +671,7 @@ impl Db {
              CREATE TABLE IF NOT EXISTS claim(key TEXT PRIMARY KEY, verdict TEXT NOT NULL, made TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
              CREATE TABLE IF NOT EXISTS small(id INTEGER PRIMARY KEY, wiki TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, rev INTEGER, made TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
              CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
-        ).map_err(db_error).and_then(|()| extension_places(&c))?;
+        ).map_err(db_error).and_then(|()| later_columns(&c))?;
         // 2: the values of a Quarry result per page.
         if v == 1 {
             c.execute_batch("ALTER TABLE page ADD COLUMN source_row TEXT NOT NULL DEFAULT ''")

@@ -3,7 +3,7 @@
 use crate::{
     db::{Db, Settings},
     progress::report,
-    release,
+    release::{self, Release},
     rules::fixes::first_upper,
     source,
     state::AppState,
@@ -11,11 +11,11 @@ use crate::{
     wiki::Wiki,
     wikidata, Res,
 };
-use chrono::{DateTime, Datelike, NaiveDate};
-use serde::Serialize;
+use chrono::{DateTime, Datelike, Local, NaiveDate};
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::Ordering::SeqCst;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use tauri::{AppHandle, State};
 
 const FEED: &str = "https://tweakers.net/feeds/meuktracker.xml";
@@ -41,7 +41,7 @@ lazy!(
 );
 
 /// One article in the feed.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Article {
     url: String,
     title: String,
@@ -49,7 +49,7 @@ pub struct Article {
     day: String,
 }
 /// An item, and what it says now.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Found {
     id: String,
     label: String,
@@ -59,15 +59,31 @@ pub struct Found {
     /// Its repository on GitHub, or empty.
     repo: String,
 }
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Row {
     name: String,
     version: String,
     article: Article,
     item: Option<Found>,
     state: Standing,
+    /// The day of the release, or empty, and the page where the app looked for it.
+    released: String,
+    maker: Option<Release>,
 }
-#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+impl Row {
+    pub(crate) fn found(&mut self, r: Release) {
+        self.released.clone_from(&r.day);
+        self.maker = Some(r);
+    }
+}
+/// The list as it was the last time the app looked.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct Saved {
+    /// Seconds since 1970.
+    looked: i64,
+    rows: Vec<Row>,
+}
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Standing {
     /// Newer than what Wikidata has.
@@ -147,6 +163,8 @@ fn feed(xml: &str) -> Vec<Row> {
             article: Article { url, title, day },
             item: None,
             state,
+            released: String::new(),
+            maker: None,
         };
         let same = out
             .iter_mut()
@@ -442,6 +460,65 @@ fn address() -> String {
         .unwrap_or_else(|| FEED.into())
 }
 
+const LIST: &str = "versions";
+/// What nobody saved within this many days leaves the list.
+const KEPT: i64 = 30;
+/// Not quite a day, so that it can be at the same hour every day.
+const AGAIN: i64 = 20 * 3600;
+
+fn saved(db: &Db) -> Res<Saved> {
+    let old = db.value(LIST)?;
+    Ok(old
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default())
+}
+fn save(db: &Db, s: &Saved) -> Res<()> {
+    db.set_value(LIST, &serde_json::to_string(s).map_err(|e| e.to_string())?)
+}
+/// Changes one line of the list.
+pub(crate) fn change(db: &Db, article: &str, how: impl FnOnce(&mut Row)) -> Res<()> {
+    let mut s = saved(db)?;
+    if let Some(r) = s.rows.iter_mut().find(|r| r.article.url == article) {
+        how(r);
+        save(db, &s)?;
+    }
+    Ok(())
+}
+fn count(s: &Saved) -> usize {
+    s.rows.iter().filter(|r| r.state == Standing::New).count()
+}
+/// What is no longer in the feed and was not saved yet, to look at again.
+fn waiting(old: &[Row], fresh: &[Row], today: NaiveDate) -> Vec<Row> {
+    let recent = |r: &Row| {
+        let day = r.article.day.parse::<NaiveDate>();
+        day.is_ok_and(|d| (today - d).num_days() <= KEPT)
+    };
+    old.iter()
+        .filter(|r| r.state == Standing::New && recent(r))
+        .filter(|r| !fresh.iter().any(|f| f.name == r.name))
+        .map(|r| Row {
+            item: None,
+            state: Standing::Unknown,
+            ..r.clone()
+        })
+        .collect()
+}
+/// Keeps what is known about a line. `before` is the list from before the app looked, and `now` that of this moment:
+/// what you saved in between is not new any more.
+fn keep(rows: &mut [Row], before: &[Row], now: &[Row]) {
+    let find = |all: &[Row], r: &Row| all.iter().find(|o| o.article.url == r.article.url).cloned();
+    for r in rows {
+        let Some(o) = find(now, r) else { continue };
+        if r.maker.is_none() {
+            (r.maker, r.released) = (o.maker, o.released);
+        }
+        let was_new = find(before, r).is_some_and(|b| b.state == Standing::New);
+        if was_new && o.state == Standing::There {
+            (r.state, r.item) = (o.state, o.item);
+        }
+    }
+}
+
 /// What Tweakers wrote about lately, next to what Wikidata has.
 #[tauri::command]
 pub async fn versions_list(
@@ -451,6 +528,33 @@ pub async fn versions_list(
 ) -> Res<Vec<Row>> {
     let _busy = state.start()?;
     let settings = state.db().settings()?.for_wiki(&wiki)?;
+    Ok(look_again(Some(&app), &state, &settings).await?.rows)
+}
+/// The list of the last time, for when you open the screen.
+#[tauri::command]
+pub fn versions_saved(state: State<AppState>) -> Res<Saved> {
+    saved(&state.db())
+}
+/// How many new versions wait for you. With `look`, the app first looks again if that is due and you asked for it.
+/// This runs beside your work: it is not a task that you see or stop, and it never saves anything on Wikidata.
+#[tauri::command]
+pub async fn versions_daily(state: State<'_, AppState>, look: bool) -> Res<usize> {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let (settings, old) = {
+        let db = state.db();
+        (db.settings()?, saved(&db)?)
+    };
+    let since = Local::now().timestamp() - old.looked;
+    let due = settings.versions_daily && !(0..AGAIN).contains(&since);
+    if !look || !due || BUSY.swap(true, SeqCst) {
+        return Ok(count(&old));
+    }
+    let r = look_again(None, &state, &settings).await;
+    BUSY.store(false, SeqCst);
+    r.map(|s| count(&s))
+}
+/// Makes the list again and keeps it. Without `app` nobody waits for it, so it shows no progress.
+async fn look_again(app: Option<&AppHandle>, state: &AppState, settings: &Settings) -> Res<Saved> {
     let xml = source::fetch(&address(), local())
         .await
         .map_err(|_| "Tweakers cannot be reached.")?;
@@ -458,6 +562,10 @@ pub async fn versions_list(
     if rows.is_empty() {
         return Err("Unreadable answer from Tweakers.".into());
     }
+    let before = saved(&state.db())?.rows;
+    let fresh = rows.len();
+    let today = Local::now().date_naive();
+    rows.extend(waiting(&before, &rows, today));
     let names: Vec<String> = rows
         .iter()
         .filter(|r| r.state == Standing::Unknown)
@@ -465,10 +573,10 @@ pub async fn versions_list(
         .collect();
     let old = remembered(&state.db(), &names)?;
     let mut s = Search {
-        app: Some(&app),
-        state: Some(&state),
-        wiki: wikidata::client(&settings)?,
-        language: wdlang::of(&settings),
+        app,
+        state: app.map(|_| state),
+        wiki: wikidata::client(settings)?,
+        language: wdlang::of(settings),
         items: HashMap::new(),
     };
     let known = s.all(&names, old.clone()).await?;
@@ -476,7 +584,27 @@ pub async fn versions_list(
         state.db().set_value(&key(n), id)?;
     }
     fill(&mut rows, &known, &s);
-    Ok(rows)
+    // Of what left the feed, only what can still be added is of use.
+    let mut nr = 0;
+    rows.retain(|r| {
+        nr += 1;
+        nr <= fresh || r.state == Standing::New
+    });
+    keep(&mut rows, &before, &saved(&state.db())?.rows);
+    for r in &mut rows {
+        let repo = r.item.as_ref().map_or("", |i| &i.repo);
+        if r.state == Standing::New && r.released.is_empty() && !repo.is_empty() {
+            if let Some(d) = release::on_github(repo, &r.version).await {
+                r.found(d);
+            }
+        }
+    }
+    let out = Saved {
+        looked: Local::now().timestamp(),
+        rows,
+    };
+    save(&state.db(), &out)?;
+    Ok(out)
 }
 
 #[derive(Serialize)]
@@ -493,6 +621,7 @@ pub async fn versions_item(
     name: String,
     version: String,
     id: String,
+    article: String,
 ) -> Res<Look> {
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     if !wikidata::is_item(&id) {
@@ -500,11 +629,18 @@ pub async fn versions_item(
     }
     let e = wdwrite::read(&settings, &id, "labels|descriptions|claims").await?;
     state.db().set_value(&key(&name), &id)?;
-    Ok(Look {
+    let l = Look {
         version: styled(&version, &e["claims"]),
         item: found(&id, &e, wdlang::of(&settings)),
         state: compare(&e["claims"], &version).0,
-    })
+    };
+    change(&state.db(), &article, |r| {
+        r.version.clone_from(&l.version);
+        r.item = Some(l.item.clone());
+        r.state = l.state;
+        (r.maker, r.released) = (None, String::new());
+    })?;
+    Ok(l)
 }
 
 fn day(d: NaiveDate) -> Value {
@@ -605,7 +741,7 @@ pub async fn versions_add(
         return Err("The source is not a web address.".into());
     }
     wdwrite::check_source(&maker)?;
-    let today = chrono::Local::now().date_naive();
+    let today = Local::now().date_naive();
     let released = date(&released)?;
     if released.is_some_and(|d| d > today) {
         return Err("The day of the release is in the future.".into());
@@ -647,6 +783,13 @@ pub async fn versions_add(
         "via WikiManitas",
     )
     .await?;
+    change(&state.db(), &url, |r| {
+        r.version = version.into();
+        r.state = Standing::There;
+        if let Some(i) = &mut r.item {
+            i.now = vec![version.into()];
+        }
+    })?;
     Ok(format!("{id}: saved on Wikidata."))
 }
 
@@ -838,6 +981,56 @@ mod tests {
             wikidata::raw(&s[0]["qualifiers"]["P577"][0]["datavalue"]),
             "2026-12-26"
         );
+    }
+    #[test]
+    fn from_day_to_day() {
+        let row = |name: &str, day: &str, state| Row {
+            name: name.into(),
+            version: "1.0".into(),
+            article: Article {
+                url: format!("{SITE}{name}"),
+                title: String::new(),
+                day: day.into(),
+            },
+            item: None,
+            state,
+            released: String::new(),
+            maker: None,
+        };
+        let (new, there) = (Standing::New, Standing::There);
+        let old = [
+            row("waits", "2026-12-20", new),
+            row("saved", "2026-12-20", there),
+            row("again", "2026-12-20", new),
+            row("forgotten", "2026-10-20", new),
+        ];
+        let feed = [row("again", "2026-12-28", new)];
+        let w = waiting(&old, &feed, "2026-12-28".parse().unwrap());
+        assert_eq!(
+            w.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            ["waits"]
+        );
+        // Saved while the app was looking; and one that was there before and was reverted since.
+        let before = [row("a", "", new), row("b", "", there)];
+        let mut now = [row("a", "", there), row("b", "", there)];
+        now[1].released = "2026-12-24".into();
+        let mut rows = [row("a", "", new), row("b", "", new)];
+        keep(&mut rows, &before, &now);
+        assert_eq!((rows[0].state, rows[1].state), (there, new));
+        assert_eq!(rows[1].released, "2026-12-24");
+        // The list survives a restart, and a newer app that knows more.
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        assert_eq!(count(&saved(&db).unwrap()), 0);
+        let s = Saved {
+            looked: 5,
+            rows: rows.to_vec(),
+        };
+        save(&db, &s).unwrap();
+        change(&db, &rows[1].article.url, |r| r.state = there).unwrap();
+        let s = saved(&db).unwrap();
+        assert_eq!((s.looked, count(&s)), (5, 0));
+        db.set_value(LIST, "[]").unwrap();
+        assert_eq!(saved(&db).unwrap().rows.len(), 0);
     }
     /// Reads the real feed and the real Wikidata, and changes nothing: `cargo test --lib versions_live -- --ignored --nocapture`
     #[tokio::test]

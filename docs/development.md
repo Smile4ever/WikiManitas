@@ -196,7 +196,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `program.rs`, `module.ps1`, `wikifunctions.cs` | the user's own program or script on each page, and modules for AutoWikiBrowser, compiled by PowerShell, with our own version of the functions of AWB they use most. Never take a program from an imported file, and never switch on a module from one |
 | `listtools.rs` | keeping or removing waiting pages, Check Wikipedia, links on a web page |
 | `websearch.rs` | a list from Google, Bing or DuckDuckGo: the user searches in a window, the app reads the links |
-| `pageaction.rs` | move, delete, protect and watch |
+| `pageaction.rs` | move, delete, protect and watch; `page_move` in `workbench/single.rs` also takes along what you have open of a page |
 | `power.rs` | keeping the computer awake, sleep and shutdown, `--task` and `--start` |
 | `opening.rs` | pages that the browser sends with `wikimanitas://open?url=…`, also when the app is open already. Any website can use such an address: it may open a page and do nothing else |
 | `risk.rs` | what can go wrong with find and replace: tries the rules, asks the AI, and checks its answer |
@@ -224,15 +224,17 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `signals.rs`, `checklist.rs` | what differs per language: signal words, abbreviations and summaries; template and heading names for assessing |
 | `wiki/` | the MediaWiki API: `login.rs`, `lists.rs`, `pages.rs` (reading), `save.rs`, `history.rs`, `services.rs` |
 | `assistant.rs` | picks the AI route and keeps count of the usage |
-| `claude_code.rs`, `codex.rs`, `ai.rs`, `openai.rs`, `openrouter.rs`, `ollama.rs` | the AI routes: Claude Code, Codex, the API of Anthropic, those of OpenAI and OpenRouter (`openai.rs` does both; `openrouter.rs` connects through the browser), and Ollama. `claude_code.rs` also has what the two programs share, and `ai.rs` what the two APIs share |
+| `claude_code.rs`, `codex.rs`, `copilot.rs`, `ai.rs`, `openai.rs`, `openrouter.rs`, `ollama.rs` | the AI routes: Claude Code, Codex, GitHub Copilot, the API of Anthropic, those of OpenAI and OpenRouter (`openai.rs` does both; `openrouter.rs` connects through the browser), and Ollama. `claude_code.rs` also has what the three programs share, and `ai.rs` what the two APIs share |
 | `claude_limit.rs` | how much of the limit of a Claude subscription is used |
 | `claims.rs` | a sentence and the footnotes behind it, from a text and a position. No network and no AI |
 | `claimcheck.rs`, `claimtrial.rs` | a sentence next to its source, and the verdict of the AI, which the app checks and only makes more careful; the [test](#testing-the-verdict-on-sources) with 200 footnotes |
 | `abroad.rs` | what articles in other languages have: subjects and sources by their links, and facts with the AI |
 | `release.rs` | the day a version came out: from GitHub, or from the page that an article on Tweakers links to, which opens in a window |
+| `autostart.rs` | opening the app when you log in to your computer |
 | `versions.rs` | new versions of software from the feed of Tweakers, next to Wikidata |
 | `five.rs` | five small things: finding them, and what became of them |
-| `archive.rs` | the AI's tool for archive links; Claude Code and Codex start the app themselves with `--archive-tool` to use it over MCP |
+| `fiveai.rs` | the AI works those out, and the app checks its answers |
+| `archive.rs` | the AI's tool for archive links; Claude Code, Codex and GitHub Copilot start the app themselves with `--archive-tool` to use it over MCP |
 | `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there. Extensions for pages: `web.rs` serves their documents, `web.js` is what they get as `browser`, `shell.js` is the frame around a preview, `userscript.rs` makes such an extension from a user script, and `src/webext.svelte.js` does what they ask. `catalog.rs` has the list for the catalog and gets the rest from addons.mozilla.org |
 | `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |
 | `db.rs` | SQLite; raise `SCHEMA` when a table changes, and convert older databases there |

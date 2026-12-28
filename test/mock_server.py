@@ -373,6 +373,9 @@ def instruction(t):
         return {"points": [{"kind": "neutrality", "quote": "Brugge is netjes.", "explanation": "Netjes is een waardeoordeel.", "instruction": "Beschrijf wat Brugge is, zonder oordeel."}, {"kind": "readability", "quote": "staat er niet", "explanation": "Verzonnen punt", "instruction": ""}, {"kind": "missing", "quote": "", "explanation": "Er staat niets over de geschiedenis.", "instruction": "x"}]}
     if "Help with this new article" in t:
         w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; v = w["question_from_the_editor"]
+        if v == "Andere titel.":
+            assert "Gebruiker:Hoofd/Testtram" in w["published_as"], w
+            return {"answer": "Zo dan.", "kind": "none", "title": "Gebruiker:Hoofd/Nieuwe naam"}
         if v.startswith(("Zoek", "Find")): return {"answer": "Ik vond een jaarverslag.", "kind": "none", "sources": [{"url": "http://127.0.0.1:%d/bron" % P, "title": "Jaarverslag 2025", "why": "noemt het aantal haltes"}]}
         if v.startswith(("Schrijf", "Write")):
             assert "In 2025 telde het net 52 haltes" in w["sources"][0]["text"] and w["sources"][0]["marker"] == "⟦B1⟧", w

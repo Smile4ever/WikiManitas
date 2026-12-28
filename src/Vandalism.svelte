@@ -220,7 +220,7 @@
     loadThanks(tab.wiki);
   }
   async function back() {
-    if (!d || d.alone || !row || busy || !summary.trim()) return;
+    if (!d || d.alone || !row || busy) return;
     const [r, o] = [row, verdict];
     busy = true;
     const m = await call('vandal_revert', { wiki: tab.wiki, title: r.title, rev: r.rev, summary });
@@ -346,13 +346,13 @@
           {#if d.count > 1}<p class="block caution">These are {d.count} consecutive changes by {d.user}. Reverting applies to all of them.</p>{/if}
           {#if d.earlier}<p class="block caution">You already reverted this page {d.earlier} times in the past 24 hours. Discuss first, to avoid an edit war.</p>{/if}
           <Diff rows={diff} headings={['Before', 'After the change']} />
-          {#if !d.alone}<label class="sam">Summary when reverting<input bind:value={summary} maxlength="480" /></label>{/if}
+          {#if !d.alone}<label class="sam">Summary when reverting<input placeholder="Optional" bind:value={summary} maxlength="480" /></label>{/if}
           <h3>Page after the change</h3>
           {#if preview.html}<Preview html={preview.html} title={row.title} look="after-change" />{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
         {:else}<p class="muted">Loading difference</p>{/if}
       </div>
       <footer>
-        {#if !missed && !d?.alone}<button class="main" disabled={!d || busy || !summary.trim()} onclick={back}>{shared.inst?.testmode ? 'Revert (test)' : 'Revert'}</button>{/if}
+        {#if !missed && !d?.alone}<button class="main" disabled={!d || busy} onclick={back}>{shared.inst?.testmode ? 'Revert (test)' : 'Revert'}</button>{/if}
         <button class:main={d?.alone || (missed && (!judge || newer.mine))} disabled={busy} title={judge && row.unpatrolled ? 'Also marks the change as patrolled, which everybody can see in the log' : undefined} onclick={inOrder}>{!judge ? 'Remove from list' : row.unpatrolled ? 'All right, patrolled' : 'All right'}</button>
         {#if newer?.state !== 'gone'}<button disabled={busy} onclick={() => edit()}>Edit</button>
           {#if judge}<button disabled={busy} title="Takes the change off the list and opens the page in the editor" onclick={() => edit(false, false, true)}>All right & edit</button>{/if}{/if}

@@ -312,8 +312,9 @@
   }
   /** You leave the tab. While a task runs, saving is refused; then the edits wait in the tab until you come back. */
   function leave() {
+    const { task } = tab.s, keep = (unsaved) => { if (tab.s.task === task) tab.s = { ...tab.s, unsaved }; };
     const mine = { name, config: $state.snapshot(config) };
-    invoke('task_save', { id: taskId, ...mine }).then((errors) => { tab.s = { ...tab.s, unsaved: undefined }; if (errors.length) say(errors.join(' '), true); }, () => { tab.s = { ...tab.s, unsaved: mine }; });
+    invoke('task_save', { id: taskId, ...mine }).then((errors) => { keep(undefined); if (errors.length) say(errors.join(' '), true); }, () => keep(mine));
   }
   onMount(() => {
     load().then(() => { if (begin.updated) updated(false); else if (begin.start) preparing(); });

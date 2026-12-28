@@ -442,12 +442,16 @@ def toolbar():
     a = App(begin=None); a.text("What do you want to do?"); items = lambda: a.js("return [...document.querySelectorAll('header > button[data-item]')].map(e=>e.dataset.item)")
     menu = lambda item, what: (a.js("document.querySelector(`header [data-item=\"${arguments[0]}\"]`).dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:300,clientY:20}))", item), a.wait("!!document.querySelector('.menu')", "menu of the bar"), a.js("[...document.querySelectorAll('.menu button')].find(b=>b.innerText===arguments[0]).click()", what), time.sleep(.4))
     spare = lambda name: (a.js("[...document.querySelectorAll('.spare button')].find(b=>b.innerText.trim()===arguments[0]).click()", name), time.sleep(.3))
-    was = items(); assert was[0] == "goto" and was[-1] == "mode", was
+    was = items(); assert was[:3] == ["back", "forward", "goto"] and was[-1] == "mode", was
     menu("shortcuts", "Remove from toolbar"); assert "shortcuts" not in items(), items()
     menu("settings", "Customize toolbar"); a.text("Drag a button to the place you want."); spare("Log"); a.shot("t1-customize"); assert items()[-1] == "part:log", items()
     a.js("const b=document.querySelector('header [data-item=\"part:log\"]');b.focus();b.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true,cancelable:true}))"); time.sleep(.4); assert items()[-2:] == ["part:log", "mode"], items()
     a.click("Close"); a.wait("!document.querySelector('.spare')", "customizing is done"); now = items(); http("DELETE", a.u); time.sleep(1); a.start(); a.text("What do you want to do?"); assert items() == now, (items(), now)
     a.js("document.querySelector('header [data-item=\"part:log\"]').click()"); a.wait("document.querySelector('.tab[data-active=true]').innerText.startsWith('Log')", "the button opens its part")
+    # Back and forward: with the button, a key and the side of the mouse.
+    front = lambda name: a.wait("document.querySelector('.tab[data-active=true]').innerText.startsWith(%s)" % json.dumps(name), "in front: " + name); off = lambda item: a.js("return document.querySelector(`header [data-item=${arguments[0]}]`).disabled", item)
+    assert off("forward") and not off("back"); a.js("document.querySelector('header [data-item=back]').click()"); front("Home"); assert off("back")
+    a.js("window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',altKey:true,bubbles:true,cancelable:true}))"); front("Log"); a.js("document.body.dispatchEvent(new MouseEvent('mouseup',{button:3,bubbles:true,cancelable:true}))"); front("Home")
     menu("settings", "Customize toolbar"); a.click("Restore defaults"); a.click("Close"); a.wait("!document.querySelector('.spare')", "customizing is done"); assert items() == was, items(); a.close()
 
 def chatting():
@@ -535,6 +539,9 @@ def fresh_article():
     # any other page, by its full title: the categories become links there, and it does not have to be checked
     a.fill("Whole text checked", False); a.js("const s=document.querySelector('footer select');s.selectedIndex=2;s.dispatchEvent(new Event('change',{bubbles:true}))"); a.wait("[...document.querySelectorAll('footer input')].some(x=>x.value==='Gebruiker:Hoofd/Testtram')", "the sandbox as an example")
     a.fill("Page title", "Gebruiker:Ander/Tramlijn"); a.text("Becomes Gebruiker:Ander/Tramlijn"); a.click("Publish"); a.text("Gebruiker:Ander/Tramlijn: published."); assert a.edits()[-1]["title"] == "Gebruiker:Ander/Tramlijn" and "[[Categorie:" not in a.edits()[-1]["text"]
+    # the AI gives another title, and what was published moves along after a click
+    a.click("AI chat"); a.fill("Message to the AI", "Andere titel."); a.click("Send"); a.text("New title: Nieuwe naam", timeout=60); a.click("Use this title"); a.wait("document.querySelector('[aria-label=\"Article title\"]').value==='Nieuwe naam'", "title"); a.text("Published as Gebruiker:Hoofd/Testtram"); a.shot("z4-titel")
+    a.click("Move to the new title"); a.click("Yes, move this page"); a.text("Gebruiker:Hoofd/Testtram: moved to Gebruiker:Hoofd/Nieuwe naam."); e = a.edits()[-1]; assert (e["from"], e["to"]) == ("Gebruiker:Hoofd/Testtram", "Gebruiker:Hoofd/Nieuwe naam"), e
     a.close()
 
 def data():
@@ -624,19 +631,30 @@ def items():
 def software():
     """New versions of software from Tweakers: the day of release from GitHub, and one edit that replaces the old version."""
     a = App(begin="Wikidata", testmode=False, mainuser="Hoofd@x"); a.click("Software versions"); a.click("Find new versions"); a.text("Newer than on Wikidata (1)"); a.text("No item with a version found (1)"); a.text("Nothing to add (1)"); a.shot("v1-versions")
-    a.click("Look up the days of release"); a.text("Day found at qBittorrent v5.3.2"); assert a.js("return document.querySelector('input[type=date]').value") == "2026-12-24"; assert a.edits() == []; a.shot("v2-day")
+    a.text("Day found at qBittorrent v5.3.2"); assert a.js("return document.querySelector('input[type=date]').value") == "2026-12-24"; assert a.edits() == []; a.shot("v2-day")
     a.click("Save"); a.text("Q600: saved on Wikidata."); e = a.edits()[-1]; old, c = json.loads(e["data"])["claims"]; print(c); assert e["id"] == "Q600" and old["id"] and old["rank"] == "normal" and old["mainsnak"]["datavalue"]["value"] == "5.3.1"
     assert c["rank"] == "preferred" and c["mainsnak"]["datavalue"]["value"] == "5.3.2" and c["qualifiers"]["P577"][0]["datavalue"]["value"]["time"] == "+2026-12-24T00:00:00Z" and c["qualifiers"]["P548"][0]["datavalue"]["value"]["id"] == "Q2804309"
     assert [r["snaks"]["P854"][0]["datavalue"]["value"] for r in c["references"]] == ["https://github.com/qbittorrent/qBittorrent/releases/tag/release-5.3.2", "https://tweakers.net/downloads/1/x.html"]; a.text("Newer than on Wikidata (0)")
     # An item you choose yourself is remembered, and gets its first version.
     a.click("Choose item"); a.click("Damme"); a.text("No version on Wikidata yet"); assert a.db("select value from setting where key='software:damme'") == [("Q200",)]; a.close()
+    # Every day by itself: the start screen says what waits, and nothing was saved.
+    a = App(begin=None, versions_daily=True); a.text("New: 1"); assert a.edits() == []; a.shot("v3-start")
+    a.js("[...document.querySelectorAll('.work li button')].find(b=>b.innerText.startsWith('Software versions')).click()"); a.text("Day found at qBittorrent v5.3.2"); a.text("Last looked:"); assert a.js("return document.querySelector('input[type=date]').value") == "2026-12-24"; a.close()
+
+def at_login():
+    """The system opens the app when you log in, and no longer after you switch that off."""
+    file = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "autostart", "WikiManitas.desktop")
+    if WINDOWS: return print("only on Linux: it would change this computer")
+    a = App(begin=None); a.click("Settings"); label = "Open WikiManitas when I log in to my computer"; a.text(label); assert not os.path.exists(file)
+    a.fill(label, True); a.text("Settings saved."); assert "Exec=" + os.path.realpath(APP) in open(file).read(), open(file).read()
+    a.fill(label, False); a.wait("![...document.querySelectorAll('label')].find(l=>l.innerText.startsWith('%s')).querySelector('input').disabled" % label, "ready"); time.sleep(.5); assert not os.path.exists(file); a.close()
 
 def new_page():
     a = App(begin="Edit a single page", testmode=False, mainuser="Hoofd@x")
     a.fill("Title or address", "gloednieuw onderwerp"); a.click("Open page"); a.text("gloednieuw onderwerp does not exist yet."); a.text("Start new article"); a.fill("Title or address", "Wikipedia:gloednieuw onderwerp"); a.click("Open page"); a.click("Create new page"); a.wait("!!document.querySelector('textarea')", "bewerkveld")
     a.fill("New text of the page", "'''Iets''' is iets."); a.fill("Edit summary", "nieuw artikel"); a.click("Publish"); a.text("Wikipedia:gloednieuw onderwerp: published."); e = a.edits(); print(e); assert e == [{"title": "Wikipedia:gloednieuw onderwerp", "text": "'''Iets''' is iets.", "summary": "nieuw artikel"}]
     a.click("Revert"); a.click("Yes, "); a.text("you cannot revert a new page"); a.click("Edit latest version"); a.wait("document.querySelector('textarea')?.value.includes('is iets')", "bestaat nu")
-    a.fill("New text of the page", "'''Iets''' is meer."); a.fill("Edit summary", "beter"); a.click("Publish"); a.wait("document.querySelector('[role=status]').innerText.includes('published')", "tweede"); assert a.edits()[-1]["pageid"] == "501"
+    a.fill("New text of the page", "'''Iets''' is meer."); a.fill("Edit summary", ""); a.click("Publish"); a.wait("document.querySelector('[role=status]').innerText.includes('published')", "tweede"); assert a.edits()[-1]["pageid"] == "501" and not a.edits()[-1].get("summary"), a.edits()[-1]
     a.close()
 
 def translating():
@@ -1172,7 +1190,7 @@ def pages_extension():
         x, y = a.js("const r=document.querySelector('.screen').getBoundingClientRect();return [Math.round(r.right-40),Math.round(r.bottom-80)]"); time.sleep(1); a.mouse(x, y, 1); a.wait("![...document.querySelectorAll('.tab .name')].some(b=>b.innerText.trim()==='Settings')", "Settings closed")
     a.close(); del env["WIKIMANITAS_EXTENSION"]; os.remove(package)
 
-TESTS = [automatic, docshots, parity, comfort, editor, toolbar, chatting, keeping, updates, extensions, pages_extension, catalog, userscript, handled, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, software, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, docshots, parity, comfort, editor, toolbar, chatting, keeping, updates, extensions, pages_extension, catalog, userscript, handled, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, software, at_login, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 

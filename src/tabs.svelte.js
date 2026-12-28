@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { say } from './shared.svelte.js';
 import { t as _t } from './i18n.js';
 import { hostOf } from './wiki.js';
+import * as visits from './visits.js';
 // A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
 // the others take next to no memory. Texts and drafts are in the database.
 export const NAMES = { start: _t('Home'), workbench: _t('Bot edits'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), versions: _t('Software versions'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), five: _t('Five small things'), log: _t('Log'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
@@ -18,7 +19,7 @@ export const tabWiki = () => active()?.wiki ?? '';
 export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
 const HOME_ONLY = ['settings', 'log', 'iabot', 'extension'];
 
-const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki });
+const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki, arriving: !!s.title && !s.id });
 /** Another default wiki was chosen: every tab stays on the wiki it was on. */
 export function homeMoved(was, now) {
   for (const t of tabs.list) if (t.kind !== 'start' && !HOME_ONLY.includes(t.kind)) t.wiki = t.wiki === '' ? was : t.wiki === now ? '' : t.wiki;
@@ -79,6 +80,7 @@ export function closetab(id) {
   if (n < 1) return;
   const was = id === tabs.active;
   const [dropped] = tabs.list.splice(n, 1);
+  went = visits.forget(went, id);
   close.push({ kind: dropped.kind, name: dropped.name, wiki: dropped.wiki, s: $state.snapshot(dropped.s), session: `${id}`, at: Date.now() }); if (close.length > 10) close.shift();
   // What was opened from this tab goes back to where this tab came from.
   for (const t of tabs.list) if (t.from === id) t.from = dropped.from === t.id ? undefined : dropped.from;
@@ -132,9 +134,42 @@ export function openFavourite(f) {
   const there = tabs.list.find((t) => canFavour(t) && favouriteOf(t).key === f.key);
   if (there) choose(there.id); else open(f.kind, $state.snapshot(f.s), f.name ?? NAMES[f.kind], f.host === hostOf('') ? '' : f.host);
 }
+// Back and forward go through the places you saw: tabs, and in one tab the pages, articles and steps of a task.
+let went = $state.raw(visits.start());
+const OPENS = ['page', 'article', 'translation', 'item'];
+const inTab = ({ kind, s }) => (OPENS.includes(kind) ? (s.id ? { id: s.id } : {}) : kind === 'workbench' && s.task ? { task: s.task, step: s.step } : {});
+/** Remembers where you are now. */
+export function visited() {
+  const t = active();
+  if (!t) return;
+  const s = inTab(t);
+  went = visits.visit(went, { tab: t.id, place: JSON.stringify(s), s }, t.arriving);
+  if (s.id) t.arriving = false;
+}
+export const canGo = (step) => !!visits.next(went, step);
+/** One step back (-1) or forward (1). */
+export function go(step) {
+  const to = visits.next(went, step), t = to && tabs.list.find((x) => x.id === to.tab);
+  if (!t) return;
+  went = { ...went, at: went.at + step };
+  const other = JSON.stringify(inTab(t)) !== to.place;
+  // Another step of the same task keeps what you did not save yet.
+  if (other) { t.s = to.s.task && to.s.task === t.s.task ? { ...t.s, ...to.s } : { ...to.s }; t.arriving = false; if (!to.s.id && !to.s.task) t.name = NAMES[t.kind]; }
+  choose(t.id);
+  if (other) tabs.round++;
+}
 let refreshing = 0;
 /** Loads the screen of a tab again. Only the visible tab is loaded, so this goes to that tab. */
 export function refresh(id) { refreshing = id; choose(id); tabs.round++; }
+/** A page moved: its tabs go along, and the visible one loads it again. */
+export function retitled(wiki, from, to) {
+  const host = hostOf(wiki);
+  for (const t of tabs.list) if (t.kind === 'page' && t.name === from && hostOf(t.wiki) === host) {
+    t.name = to;
+    if (t.s.title === from) t.s.title = to;
+    if (t.id === tabs.active) refresh(t.id);
+  }
+}
 /** For screens that also fetch something from the wiki then: true once after a refresh. */
 export function refreshed(id) { const r = refreshing === id; if (r) refreshing = 0; return r; }
 export function shift(d) {

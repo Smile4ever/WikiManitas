@@ -50,6 +50,7 @@ Choose "AI chat" on the start screen, and ask your question. The AI looks things
 | "New subject on a talk page", "Reply on a talk page" | change the text, then click "Post on talk page". The app adds your signature |
 | "Page to edit" | "Open page", or "Open and let the AI propose edits". In the editor you choose each edit yourself |
 | "List for bot edits" | "Make a task with these pages" |
+| "New title for a page" | change the title or the reason, click "Move" and confirm |
 | "Change on Wikidata" | check the statement, label or description, change it if you like, then click "Save". Removing a statement asks you to confirm |
 
 "Do not use" puts a proposal aside. The AI remembers what you did with its proposals for the rest of the conversation. In test mode, no message is posted.
@@ -85,6 +86,7 @@ Set this in "Settings", under "AI".
 | --- | --- |
 | Claude Code | a paid Claude subscription |
 | Codex | a paid ChatGPT subscription, Plus or higher |
+| GitHub Copilot | every Copilot plan, also the free one, up to the limit of that plan |
 | Anthropic API, OpenAI API | you pay for what you use. The list of models shows the prices |
 | OpenRouter | nothing with a free model; with the others you pay for what you use |
 | Ollama | nothing, but good models need a powerful computer |
@@ -105,6 +107,16 @@ The app finds the program by itself. If it doesn't, fill in "Path to Claude Code
 
 With the free ChatGPT plan, Codex only works in OpenAI's own app, so not here. When you reach the limit of your subscription, the app says so and stops; no API takes over. The app does not see your login details. This route is new and was tested with a simulated service, so check the first answers well.
 
+**"GitHub Copilot on this computer (every Copilot plan, also the free one)"**
+
+1. Install [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli). This is a separate program by GitHub. The Copilot extension of an editor such as VS Code is not enough.
+2. Run `copilot login` in a terminal.
+3. Click "Check again" in the app. You see the version, and "Model" lists the models of your plan.
+
+With "Auto", Copilot chooses the model. With the free plan, that is the only choice. Each question uses AI credits or premium requests of your plan, and a question for which the AI looks things up uses more. If you have Copilot through an organization, it must allow Copilot CLI.
+
+The app does not see your login details, and does not use your own settings, instructions and MCP servers of Copilot. If you are logged in to GitHub's own program `gh`, Copilot can use that login too. This route is new and was tested with a simulated service, so check the first answers well.
+
 **"Anthropic API, with your own key (you pay for what you use)"**
 
 Make a key at Anthropic and enter it at "Anthropic API key". You pay for what you use. API credit from your Claude subscription works with a key from the linked Console organisation.
@@ -123,7 +135,7 @@ OpenRouter is one service for models of many makers. This is the easiest way to 
 
 The app asks the model a short question to test it. If something is wrong, you read what to do, with a button to the right page of OpenRouter. "Test the model" does the same again; with a free model it counts as one of your questions of that day. If you already have a key, choose "I already have a key". You can withdraw the key of the app at [openrouter.ai](https://openrouter.ai/settings/keys).
 
-The list starts with the free version of GLM 5.3. The ordinary GLM 5.3, without `:free` in its name, costs money. The other models in the list also cost money, and are better. For those you first buy credit at OpenRouter; the app has a button for that. For any other model, choose "Another model" and enter its name as OpenRouter writes it, such as `openai/gpt-6.2-sol`. It must be able to use tools.
+The list starts with three free models: GLM 5.3, Flint and Particle-1. When the one you chose is too busy, the app asks the next free one, and stays with that one until the round is done. It never moves on to a model that costs money, and a free model that you entered under "Another model" does not change. The ordinary GLM 5.3, without `:free` in its name, costs money. The models below the free ones also cost money, and are better. For those you first buy credit at OpenRouter; the app has a button for that. For any other model, choose "Another model" and enter its name as OpenRouter writes it, such as `openai/gpt-6.2-sol`. It must be able to use tools.
 
 - A free model answers 50 questions a day, or 1000 once you have ever bought $10 of credit. When the AI looks something up, one question counts several times.
 - The maker of a free model may use what you send to train it. You decide that in the [privacy settings](https://openrouter.ai/settings/privacy) of OpenRouter; if you do not allow it, some free models do not answer.

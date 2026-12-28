@@ -7,6 +7,7 @@
 // What the whole app shares
 #[macro_use]
 mod macros;
+pub mod autostart;
 pub mod backup;
 pub mod browser;
 pub mod crash;
@@ -49,6 +50,7 @@ pub mod claude_code;
 pub mod claude_limit;
 pub mod codex;
 pub mod conversations;
+pub mod copilot;
 pub mod followai;
 pub mod ollama;
 mod openai;
@@ -91,6 +93,7 @@ pub mod claims;
 pub mod classes;
 pub mod disambig;
 pub mod five;
+pub mod fiveai;
 pub mod follow;
 pub mod ideas;
 pub mod sentences;
@@ -143,7 +146,9 @@ pub fn run() {
     crash::watch();
     let builder = tauri::Builder::default().manage(opening::Asked::default());
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::Builder::new().build());
     builder
         // Without its script for links: that also runs in the frames of extensions, where it takes a click and then fails.
         .plugin(
@@ -214,6 +219,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             // What the whole app shares
+            autostart::autostart,
+            autostart::autostart_set,
             backup::backup_choose,
             backup::backup_restore,
             backup::backup_save,
@@ -317,6 +324,7 @@ pub fn run() {
             assistant::claude_status,
             claude_limit::claude_limits,
             assistant::codex_status,
+            assistant::copilot_status,
             assistant::ollama_status,
             openrouter::openrouter_check,
             openrouter::openrouter_connect,
@@ -385,6 +393,7 @@ pub fn run() {
             workbench::revert::task_revert,
             workbench::single::single_help,
             workbench::single::single_open,
+            workbench::single::page_move,
             workbench::single::single_follow,
             workbench::storage::storage,
             workbench::storage::storage_cleanup,
@@ -402,9 +411,12 @@ pub fn run() {
             // The other screens
             release::versions_released,
             versions::versions_add,
+            versions::versions_daily,
+            versions::versions_saved,
             versions::versions_item,
             versions::versions_list,
             five::five_done,
+            fiveai::five_ai,
             five::five_fate,
             five::five_find,
             abroad::abroad_compare,
@@ -421,6 +433,7 @@ pub fn run() {
             article::article_outline,
             article::article_proposal,
             article::article_publish,
+            article::article_move,
             article::article_save,
             article::article_source,
             article::article_source_delete,

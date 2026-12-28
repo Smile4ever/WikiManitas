@@ -285,9 +285,6 @@ pub(crate) async fn approve(
     if text.is_empty() || text == it.sentence {
         return Err("The new sentence is empty or the same as the old one.".into());
     }
-    if summary.trim().is_empty() {
-        return Err("Fill in an edit summary.".into());
-    }
     if it.ai_new.is_empty() && !it.updated.is_empty() && text != it.updated {
         it.ai_new = it.updated.clone();
     }

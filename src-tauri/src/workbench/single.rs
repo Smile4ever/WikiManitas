@@ -152,6 +152,76 @@ pub async fn single_open(
     .map_err(db_error)
 }
 
+/// Gives an unfinished page another title here in the app. True if that worked: what you did under the new title before stays.
+fn rename(db: &rusqlite::Connection, task: i64, from: &str, to: &str) -> Res<bool> {
+    db.execute("DELETE FROM page WHERE task_id=?1 AND title=?2 AND status<>'saving' AND NOT (status IN ('ready','trial') AND (draft<>'' OR updated<>old)) AND EXISTS(SELECT 1 FROM page WHERE task_id=?1 AND title=?3)", params![task, to, from]).map_err(db_error)?;
+    let n = db
+        .execute(
+            "UPDATE OR IGNORE page SET title=?3 WHERE task_id=?1 AND title=?2 AND status<>'saving'",
+            params![task, from, to],
+        )
+        .map_err(db_error)?;
+    Ok(n > 0)
+}
+#[derive(serde::Serialize)]
+pub struct Moved {
+    message: String,
+    /// The new title, as the wiki writes it. Empty in test mode: then nothing moved.
+    title: String,
+}
+/// Moves a page, and what you have open of it. A page that is not on the wiki yet only gets another title here.
+#[tauri::command]
+pub async fn page_move(
+    state: State<'_, AppState>,
+    wiki: String,
+    title: String,
+    action: crate::pageaction::Action,
+) -> Res<Moved> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
+    let to = titles_from(&action.to)
+        .into_iter()
+        .next()
+        .map(|t| problemlist::title_on(&settings.real_host(), &t))
+        .ok_or("Enter a new title that differs from the old one.")?;
+    if to == title {
+        return Err("Enter a new title that differs from the old one.".into());
+    }
+    let task = single_id(&state, &settings.host())?;
+    let draft: bool = match task {
+        Some(t) => state.db().0.query_row("SELECT EXISTS(SELECT 1 FROM page WHERE task_id=?1 AND title=?2 AND page_id=0 AND status IN ('ready','trial'))", params![t, title], |r| r.get(0)).map_err(db_error)?,
+        None => false,
+    };
+    let message = if draft {
+        let there = Wiki::new(&settings.api_url, &settings.user)?
+            .facts(std::slice::from_ref(&to))
+            .await?
+            .values()
+            .any(|f| !f.missing);
+        if there {
+            return Err(format!("There is already a page with this title: {to}"));
+        }
+        format!("The new page is now called {to}. Nothing has been published.")
+    } else {
+        let action = crate::pageaction::Action {
+            what: "move".into(),
+            to: to.clone(),
+            ..action
+        };
+        let message = crate::pageaction::carry_out(&state, &settings, &title, &action).await?;
+        if settings.testmode {
+            return Ok(Moved {
+                message,
+                title: String::new(),
+            });
+        }
+        message
+    };
+    if let Some(t) = task {
+        rename(&state.db().0, t, &title, &to)?;
+    }
+    Ok(Moved { message, title: to })
+}
+
 /// The newest part of a conversation that still fits with the page, oldest first.
 pub(crate) fn recent(conversation: Vec<Value>) -> Vec<Value> {
     let mut room = 40_000usize;
@@ -291,5 +361,21 @@ mod tests {
         ] {
             assert_eq!(wants_redirect(address), expected, "{address}");
         }
+    }
+}
+
+#[cfg(test)]
+mod moving {
+    use super::*;
+    #[test]
+    fn a_draft_follows_its_page() {
+        let db = crate::db::Db::open(std::path::Path::new(":memory:")).unwrap();
+        db.0.execute_batch("INSERT INTO page(task_id,title,status,old,updated) VALUES(9,'A','ready','a','b'),(9,'B','published','',''),(9,'C','ready','c','d')").unwrap();
+        // What is left of an earlier visit makes room, but unfinished work does not.
+        assert!(rename(&db.0, 9, "A", "B").unwrap());
+        assert!(!rename(&db.0, 9, "B", "C").unwrap());
+        assert!(!rename(&db.0, 9, "X", "Y").unwrap());
+        let all: String = db.0.query_row("SELECT group_concat(title||updated,' ') FROM (SELECT * FROM page WHERE task_id=9 ORDER BY title)", [], |r| r.get(0)).unwrap();
+        assert_eq!(all, "Bb Cd");
     }
 }

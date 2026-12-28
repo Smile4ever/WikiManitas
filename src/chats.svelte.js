@@ -59,6 +59,15 @@ export async function forget(key) {
   if (chat) chat.turns = [];
   await invoke('chat_delete', { key });
 }
+/** A page has another title now: its conversation goes along, unless there is one under the new title. */
+export async function chatMoved(wiki, from, to) {
+  const was = chatOf(wiki, from), now = chatOf(wiki, to);
+  await Promise.all([read.get(was.key), read.get(now.key)]);
+  if (!was.turns.length || was.busy || now.turns.length || !now.loaded) return;
+  now.turns = $state.snapshot(was.turns);
+  now.open = was.open;
+  await forget(was.key);
+}
 /** Questions about a new article that the AI is still answering, per article. They stay when you go to another tab. */
 export const waiting = $state({});
 /** The AI is looking at something, for the conversation with this key or about this new article. */
@@ -74,7 +83,7 @@ export const proposalsOf = (r) => r.proposals.map((p) => ({ ...p, state: 'open' 
 export const said = (chat) => chat.turns.map((t) => ({
   editor: t.question, you: t.answer,
   your_edits: t.edits.map((e) => ({ old: e.old, updated: e.updated, decision: e.state === 'open' ? 'undecided' : e.state })),
-  your_proposals: t.proposals.map(({ kind, page, heading, text, instruction, name, state }) => ({ kind, page, heading, text, instruction, name, decision: state === 'open' ? 'undecided' : state })),
+  your_proposals: t.proposals.map(({ kind, page, to, heading, text, instruction, name, state }) => ({ kind, page, new_title: to, heading, text, instruction, name, decision: state === 'open' ? 'undecided' : state })),
 }));
 /** Asks something. `send` calls the core; what comes back goes to `answered`. A question that fails goes back to the input. */
 export async function askIn(chat, question, send, answered) {

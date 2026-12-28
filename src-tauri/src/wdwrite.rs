@@ -111,6 +111,7 @@ pub async fn wd_set(
     what: String,
     value: String,
     was: String,
+    ai: Option<bool>,
 ) -> Res<String> {
     let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
     let language = wdlang::of(&settings);
@@ -164,7 +165,7 @@ pub async fn wd_set(
         e["lastrevid"].as_i64().unwrap_or(0),
         &data,
         &format!("{name}: {w}"),
-        "via WikiManitas",
+        wditem::summary(ai),
     )
     .await?;
     Ok(format!("{id}: saved on Wikidata."))

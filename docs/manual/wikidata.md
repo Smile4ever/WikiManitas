@@ -114,6 +114,8 @@ Wikidata has the current version of many programs, and Wikipedias show it in the
 
 The app adds the version as a stable version, with the page of the maker and the article as its sources, and gives it priority. The version that had priority stays, as a normal value.
 
+**Every day by itself.** Tick "Look every day while the app is open", and the start screen shows under "Continue" how many new versions wait for you. To be sure that the app is open, let it [open when you log in to your computer](settings.md#general). The app only looks; you still save each version yourself. The list of Tweakers goes back a few days, so you miss nothing if you skip a weekend. A version you did not save stays in your list for a month. The day of release is filled in already when the item names a repository on GitHub. For the others, the app only opens a window when you click "Look up the days of release".
+
 **No item with a version found.** The app only picks an item itself if that item already has a version, because a name such as "fish" is not only a program. Click "Choose item" if you know that there is one. The app remembers your choice.
 
 **Nothing to add.** Here is everything the app leaves alone, with the reason:

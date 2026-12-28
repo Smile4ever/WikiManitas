@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { tm } from './i18n.js';
 // Shared state of the window: one running task, one status line.
-export const shared = $state({ busy: false, stopped: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {}, customizing: false });
+export const shared = $state({ busy: false, stopped: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {}, customizing: false, versions: null });
 export function say(text, error = false) { shared.text = tm(String(text)); shared.error = error; }
 /** False when you chose to work without AI: then nothing that uses it is on the screen. The core refuses it too. */
 export const aiOn = () => shared.inst?.ai_route !== 'none';
@@ -56,6 +56,10 @@ export async function call(cmd, args = {}) {
 /** Is there a new version? `now` also asks when you switched off the daily look, and passes on what went wrong. */
 export async function checkUpdate(now = false) {
   try { shared.update = await invoke('update_check', { now }); } catch (e) { if (now) throw e; }
+}
+/** How many new versions of software wait. `look` first looks for more, if you asked for that and the last time is a day ago. */
+export async function countVersions(look = false) {
+  try { shared.versions = await invoke('versions_daily', { look }); } catch { /* Tries again in ten minutes. */ }
 }
 /** Digit key regardless of the layout: on azerty, Ctrl+1 otherwise gives another character. */
 export const digit = (e) => Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1] ?? 0);

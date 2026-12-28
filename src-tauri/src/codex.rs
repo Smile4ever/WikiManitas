@@ -115,7 +115,7 @@ fn strict(schema: &Value) -> Value {
     s
 }
 /// Takes the fields that were left out away again.
-fn without_nulls(v: Value) -> Value {
+pub(crate) fn without_nulls(v: Value) -> Value {
     match v {
         Value::Object(m) => m
             .into_iter()

@@ -41,7 +41,7 @@ If the page is a redirect, the page it leads to opens, as on Wikipedia. "Redirec
 
 **"Preview"** shows the page as it will look. On a wide screen, "Preview beside the text" puts the article next to your text. It updates by itself when you stop typing for a moment. Click a link there to open the page in a tab, or Ctrl+click to open it in your browser. Right-click a link for both choices and to copy it.
 
-**The summary** describes the end result, not every step along the way. If you type something yourself, it stays. Empty the field to get a new suggestion at your next step. If you change something in one section only, you can tick "Name the section". The summary then starts with the name of that section, as on Wikipedia itself.
+**The summary** is optional. It describes the end result, not every step along the way. If you type something yourself, it stays. Empty the field to get a new suggestion at your next step. If you change something in one section only, you can tick "Name the section". The summary then starts with the name of that section, as on Wikipedia itself.
 
 ## Typing and formatting
 
@@ -196,6 +196,8 @@ The summary only mentions what you applied. You can also ask for another one, su
 
 **Earlier edits.** You can also ask about what others changed, for example "Did the last user remove something we should have kept?". The AI gets the last 15 versions: who edited, when, and which lines went and came. With very large edits it does not see everything, and it then says so.
 
+**Another title.** The AI can also propose another title for the page. You can change it first. "Move" moves the page after you confirm, and what you were writing goes along. A page that is not on the wiki yet only gets another title in the app.
+
 **Other pages.** The AI can also read the talk page, other articles and guidelines, and propose a message or another page to edit. See [AI chat](using-ai.md#ai-chat).
 
 The conversation and its proposals are kept, also when you close the app, until you click "New conversation". See [Using AI](using-ai.md#ai-chat).
@@ -226,6 +228,6 @@ If the page contains `{{in use}}`, you get a warning. Somebody else is working o
 
 ## What can go wrong?
 
-- **"Publish" is greyed out.** Nothing has changed, or the summary is empty. The reason is shown next to the buttons.
+- **"Publish" is greyed out.** Nothing has changed, or you already saved this text in test mode. The reason is shown next to the buttons.
 - **"Not saved", with an explanation.** Wikipedia refused the edit, for example because of page protection or a filter. The explanation comes from Wikipedia. Your text is kept.
 - **A warning about brackets or footnotes.** See [Troubleshooting](troubleshooting.md).

@@ -44,9 +44,9 @@ pub struct Ask {
     repo: String,
 }
 /// The page of the maker, with the day if it was found there.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Release {
-    day: String,
+    pub(crate) day: String,
     url: String,
     title: String,
 }
@@ -88,7 +88,7 @@ fn in_releases(all: &Value, version: &str) -> Option<Release> {
                 .unwrap_or_else(|| t(&r["tag_name"])),
         })
 }
-async fn on_github(url: &str, version: &str) -> Option<Release> {
+pub(crate) async fn on_github(url: &str, version: &str) -> Option<Release> {
     let (owner, name) = repo(url)?;
     // The screen tests have a GitHub of their own.
     let test = versions::local()
@@ -354,6 +354,11 @@ pub async fn versions_released(
             }
         }
         window::close(&app);
+    }
+    for (a, r) in asks.iter().zip(&out) {
+        if let Some(r) = r {
+            versions::change(&state.db(), &a.article, |row| row.found(r.clone()))?;
+        }
     }
     Ok(out)
 }

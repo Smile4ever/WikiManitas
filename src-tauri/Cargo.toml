@@ -1,6 +1,6 @@
 [package]
 name = "wikimanitas"
-version = "0.19.0"
+version = "0.20.0"
 description = "Edit many Wikipedia pages in a row and approve every change yourself"
 authors = ["Geoffrey De Belie"]
 license = "GPL-3.0-or-later"
@@ -51,6 +51,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 # "unstable" is for a website in a tab: a second webview in the window (iabot.rs).
 tauri = { version = "2", features = ["unstable"] }
 tauri-plugin-updater = "2"
+tauri-plugin-autostart = "2"
 rquickjs = "0.15"
 dirs = "7"
 

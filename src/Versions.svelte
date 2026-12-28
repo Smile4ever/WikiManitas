@@ -1,11 +1,6 @@
-<script module>
-  /** The list per wiki. It is too large to keep with the tab, and old by tomorrow. */
-  const lists = $state({});
-</script>
-
 <script>
-  import { untrack } from 'svelte';
-  import { call, say, shared } from './shared.svelte.js';
+  import { onMount, untrack } from 'svelte';
+  import { call, countVersions, loadInst, say, shared } from './shared.svelte.js';
   import { LOCALE } from './i18n.js';
   import { runLong } from './assess.js';
   import { open } from './tabs.svelte.js';
@@ -14,7 +9,9 @@
   // New versions of software from Tweakers Downloads, next to what Wikidata has. Each one is saved after a click.
   let { tab } = $props();
   const wiki = untrack(() => tab.wiki);
-  const rows = $derived(lists[wiki]);
+  /** The core keeps the list, also for the next time. */
+  let rows = $state(null);
+  let looked = $state(0);
   const WHY = {
     there: 'Already on Wikidata', older: 'Wikidata has a newer version', several: 'Several current versions: add it in the item itself',
     trial: 'Not a finished version', unclear: 'More than one version in the title',
@@ -28,7 +25,17 @@
   const day = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString(LOCALE, { dateStyle: 'medium' }) : '');
   async function load() {
     const r = await runLong('versions_list', { wiki });
-    if (r) lists[wiki] = r.map((x) => ({ ...x, released: '' }));
+    if (r) { rows = r; looked = Date.now() / 1000; countVersions(); }
+  }
+  onMount(async () => {
+    const s = await call('versions_saved');
+    if (s?.looked && !rows) { rows = s.rows; looked = s.looked; }
+  });
+  async function daily(e) {
+    const on = e.currentTarget.checked;
+    await call('save_settings', { updated: { versions_daily: on } });
+    await loadInst();
+    if (on && !rows) load();
   }
   const undated = $derived(fresh.filter((r) => !r.released && !r.looked));
   async function days() {
@@ -44,9 +51,9 @@
   }
   async function pick(r, id) {
     busy = r.article.url;
-    const l = await call('versions_item', { wiki, name: r.name, version: r.version, id });
+    const l = await call('versions_item', { wiki, name: r.name, version: r.version, id, article: r.article.url });
     busy = '';
-    if (l) Object.assign(r, l, { other: false, looked: false, maker: null, released: '' });
+    if (l) { Object.assign(r, l, { other: false, looked: false, maker: null, released: '' }); countVersions(); }
   }
   async function save(r) {
     busy = r.article.url;
@@ -55,7 +62,7 @@
     busy = '';
     if (!m) return;
     say(m);
-    if (!test) { r.state = 'there'; r.item.now = [version]; }
+    if (!test) { r.state = 'there'; r.item.now = [version]; countVersions(); }
   }
 </script>
 
@@ -67,7 +74,8 @@
 <section>
   <h2>Software versions</h2>
   <p class="muted intro">Tweakers, a Dutch website, writes about new versions of software every day. The app compares the latest ones with Wikidata. You check each one and save it, with the article as its source.</p>
-  <p><button class="main" disabled={shared.busy} onclick={load}>{shared.busy ? 'Searching' : rows ? 'Search again' : 'Find new versions'}</button></p>
+  <p><button class="main" disabled={shared.busy} onclick={load}>{shared.busy ? 'Searching' : rows ? 'Search again' : 'Find new versions'}</button> {#if looked}<span class="muted">Last looked: {new Date(looked * 1000).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' })}</span>{/if}</p>
+  <p><label class="checkrow"><input type="checkbox" checked={shared.inst?.versions_daily} onchange={daily} /> Look every day while the app is open, and show on the start screen what is new</label></p>
   {#if rows}
     <h3>Newer than on Wikidata ({fresh.length})</h3>
     {#if !fresh.length}<p>Nothing found.</p>

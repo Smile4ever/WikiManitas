@@ -47,9 +47,6 @@ pub(super) async fn approve(
     if text.trim().is_empty() || text == p.old {
         return Err("The new text is empty or the same as the old one.".into());
     }
-    if summary.trim().is_empty() {
-        return Err("Fill in an edit summary.".into());
-    }
     // Claims the page in one step, so that a double click does not save twice.
     let n = state.db().0.execute("UPDATE page SET status='saving',dp='[]',draft='',adjusted=max(adjusted,?5),computed=CASE WHEN ?5=1 THEN ?6 ELSE computed END,updated=?2,summary=?3,minor=?4,changed=CURRENT_TIMESTAMP WHERE id=?1 AND status IN ('ready','trial')",
         params![id, text, summary.trim(), minor, text != computed, computed]).map_err(db_error)?;

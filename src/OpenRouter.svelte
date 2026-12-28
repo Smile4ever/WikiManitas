@@ -1,5 +1,6 @@
 <script>
   import { asis, tm } from './i18n.js';
+  import { modelsOf } from './models.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, untrack } from 'svelte';
   // Leads you to a working connection: the browser brings a key, and the app tests it. `refresh` asks again which keys there are.
@@ -30,6 +31,7 @@
   // Also when you just saved a key of your own.
   $effect(() => { if (stored) untrack(() => { if (!busy) look(''); }); });
   onDestroy(() => { if (busy === 'browser') stop(); });
+  const nameOf = (id) => modelsOf('openrouter').find((m) => m.id === id)?.name ?? id;
   // What was found about another model says nothing about this one.
   const about = $derived(check && (!check.error || !tested || tested === model) ? check : null);
 </script>
@@ -42,6 +44,7 @@
     <p role="status">
       {#if busy}<span class="muted">Testing the model. This can take a minute.</span>
       {:else if about?.error}<span class="error">{tm(about.error)}</span>
+      {:else if about?.instead && tested === model}The model you chose is too busy now, so {nameOf(about.instead)} answers instead.
       {:else if about?.answered && tested === model}<strong>Everything works.</strong> You are connected to OpenRouter and the model answers.
       {:else}You are connected to OpenRouter.{/if}
     </p>
