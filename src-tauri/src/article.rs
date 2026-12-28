@@ -17,7 +17,7 @@ use crate::{
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::Ordering::SeqCst;
 use tauri::{AppHandle, Emitter, State};
 
@@ -528,7 +528,8 @@ pub struct Article {
     ai: bool,
     present: bool,
     sources: Vec<Source>,
-    placed: HashMap<String, (i64, i64)>,
+    /// In a fixed order, for the screen.
+    placed: BTreeMap<String, (i64, i64)>,
     account: String,
     /// Name of the namespace for your sandbox.
     space: &'static str,
@@ -1260,7 +1261,7 @@ pub async fn article_chat(
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .map_err(db_error)?;
-    let published_as: Vec<String> = serde_json::from_str::<HashMap<String, Value>>(&placed)
+    let published_as: Vec<String> = serde_json::from_str::<BTreeMap<String, Value>>(&placed)
         .map_or(vec![], |p| p.into_keys().collect());
     let conversation = conversation(&state, id)?;
     if text.len() > 200_000 {
@@ -1564,7 +1565,8 @@ pub async fn article_publish(
 #[derive(Serialize)]
 pub struct Replaced {
     message: String,
-    placed: HashMap<String, (i64, i64)>,
+    /// In a fixed order, for the screen.
+    placed: BTreeMap<String, (i64, i64)>,
 }
 /// Moves a page that this article was published as, after you gave the article another title.
 #[tauri::command]
@@ -1575,7 +1577,7 @@ pub async fn article_move(
     to: String,
 ) -> Res<Replaced> {
     let settings = settings_of(&state, "article", id)?.as_main_account();
-    let read = || -> Res<HashMap<String, (i64, i64)>> {
+    let read = || -> Res<BTreeMap<String, (i64, i64)>> {
         let placed: String = state
             .db()
             .0
