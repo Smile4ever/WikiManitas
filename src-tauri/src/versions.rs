@@ -1,0 +1,865 @@
+//! New versions of software on Wikidata, from the feed of Tweakers Downloads (the "Meuktracker").
+//! The app only proposes. What it cannot be sure about, such as an item with several current versions, it leaves to you.
+use crate::{
+    db::{Db, Settings},
+    progress::report,
+    release,
+    rules::fixes::first_upper,
+    source,
+    state::AppState,
+    wdlang, wdwrite,
+    wiki::Wiki,
+    wikidata, Res,
+};
+use chrono::{DateTime, Datelike, NaiveDate};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::Ordering::SeqCst;
+use tauri::{AppHandle, State};
+
+const FEED: &str = "https://tweakers.net/feeds/meuktracker.xml";
+pub(crate) const SITE: &str = "https://tweakers.net/";
+/// Software version identifier.
+const VERSION: &str = "P348";
+const STABLE: &str = "Q2804309";
+/// Items with every version since the first one are large, so a few at a time.
+const AT_ONCE: usize = 10;
+
+lazy!(ITEM, r"(?s)<item>(.*?)</item>");
+lazy!(NUMBER, r"(?i)^v?\d[\w.+-]*$");
+lazy!(DOTTED, r"(?i)^v?\d+(?:\.\d+)+");
+lazy!(PIECE, r"\d+|\p{L}+");
+lazy!(
+    TRIAL,
+    r"(?i)(?:^|[^\p{L}])(?:alpha|beta|rc|preview|pre|dev|nightly|canary|insider|test|snapshot|milestone)(?:[^\p{L}]|$)|\d[ab]\d"
+);
+// Words that belong to a version. Any other word means that the title says something more.
+lazy!(
+    PART,
+    r"(?i)^\(?(?:v|version|build|update|hotfix|patch|sp|r|rev|revision|release|final|stable|lts|esr|alpha|beta|rc|preview|pre|dev|nightly|canary|insider|test|snapshot|milestone|[a-z])\d*[.)]?$"
+);
+
+/// One article in the feed.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Article {
+    url: String,
+    title: String,
+    /// When Tweakers wrote about it. That is not always the day of the release.
+    day: String,
+}
+/// An item, and what it says now.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Found {
+    id: String,
+    label: String,
+    description: String,
+    /// The versions that count as current there.
+    now: Vec<String>,
+    /// Its repository on GitHub, or empty.
+    repo: String,
+}
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Row {
+    name: String,
+    version: String,
+    article: Article,
+    item: Option<Found>,
+    state: Standing,
+}
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Standing {
+    /// Newer than what Wikidata has.
+    New,
+    /// Wikidata has this one already.
+    There,
+    /// Wikidata has a newer one.
+    Older,
+    /// The item has several current versions, for example per system.
+    Several,
+    /// A version to try out.
+    Trial,
+    /// The title is about more than one version.
+    Unclear,
+    /// No item found.
+    Unknown,
+}
+
+/// The value of a tag in the feed, without the escapes.
+fn tag(item: &str, name: &str) -> Option<String> {
+    let v = item
+        .split_once(&format!("<{name}>"))?
+        .1
+        .split_once(&format!("</{name}>"))?
+        .0
+        .trim();
+    let v = v
+        .strip_prefix("<![CDATA[")
+        .and_then(|v| v.strip_suffix("]]>"))
+        .unwrap_or(v);
+    Some(html_escape::decode_html_entities(v).trim().to_string())
+}
+/// "Software-update - qBittorrent 5.3.2" is qBittorrent, version 5.3.2.
+fn split(title: &str) -> Option<(String, String)> {
+    let t = title.split_once(" - ").map_or(title, |x| x.1);
+    let words: Vec<&str> = t.split_whitespace().collect();
+    let mut at = (1..words.len()).find(|i| NUMBER.is_match(words[*i]))?;
+    // In "Visual Studio 2026 18.1" and "Paint 3D 6.2" the first number belongs to the name.
+    if !DOTTED.is_match(words[at]) && words.get(at + 1).is_some_and(|w| DOTTED.is_match(w)) {
+        at += 1;
+    }
+    let version = words[at..].join(" ");
+    let version = version.strip_prefix(['v', 'V']).unwrap_or(&version);
+    Some((words[..at].join(" "), version.into()))
+}
+/// Whether this is one version, and nothing more.
+fn single(version: &str) -> bool {
+    version
+        .split_whitespace()
+        .all(|w| NUMBER.is_match(w) || PART.is_match(w))
+        && version.chars().any(|c| c.is_ascii_digit())
+        && version.chars().count() <= 60
+}
+/// The newest version of each program in the feed.
+fn feed(xml: &str) -> Vec<Row> {
+    let mut out: Vec<Row> = vec![];
+    for c in ITEM.captures_iter(xml) {
+        let (Some(title), Some(url)) = (tag(&c[1], "title"), tag(&c[1], "link")) else {
+            continue;
+        };
+        let Some((name, version)) = split(&title).filter(|_| url.starts_with(SITE)) else {
+            continue;
+        };
+        let day = tag(&c[1], "pubDate")
+            .and_then(|d| DateTime::parse_from_rfc2822(&d).ok())
+            .map_or(String::new(), |d| d.date_naive().to_string());
+        let state = if !single(&version) {
+            Standing::Unclear
+        } else if TRIAL.is_match(&version) {
+            Standing::Trial
+        } else {
+            Standing::Unknown
+        };
+        let row = Row {
+            name,
+            version,
+            article: Article { url, title, day },
+            item: None,
+            state,
+        };
+        let same = out
+            .iter_mut()
+            .find(|r| r.name == row.name && r.state == row.state);
+        match same {
+            Some(r) if numbers(&row.version) > numbers(&r.version) => *r = row,
+            Some(_) => {}
+            None => out.push(row),
+        }
+    }
+    out
+}
+
+/// A version as numbers to compare: 1.1.1w is 1, 1, 1, 23. Zeros at the end mean nothing.
+pub(crate) fn numbers(version: &str) -> Vec<u64> {
+    let v = version.trim().to_lowercase();
+    let v = v.strip_prefix('v').unwrap_or(&v);
+    let mut out: Vec<u64> = PIECE
+        .find_iter(v)
+        .filter_map(|m| {
+            let s = m.as_str();
+            let b = s.as_bytes();
+            if b[0].is_ascii_digit() {
+                Some(s.parse().unwrap_or(u64::MAX))
+            } else if b.len() == 1 && b[0].is_ascii_lowercase() && b[0] != b'v' {
+                Some(u64::from(b[0] - b'a') + 1)
+            } else {
+                None
+            }
+        })
+        .collect();
+    while out.last() == Some(&0) {
+        out.pop();
+    }
+    out
+}
+fn value(c: &Value) -> &str {
+    c["mainsnak"]["datavalue"]["value"].as_str().unwrap_or("")
+}
+/// Whether a statement is about a version for everybody. Without a kind, the version itself tells.
+fn is_stable(c: &Value) -> bool {
+    let kinds = c["qualifiers"]["P548"].as_array();
+    let kinds: Vec<_> = kinds
+        .into_iter()
+        .flatten()
+        .map(|k| wikidata::raw(&k["datavalue"]))
+        .collect();
+    kinds.iter().any(|k| k == STABLE) || (kinds.is_empty() && !TRIAL.is_match(value(c)))
+}
+fn versions(claims: &Value) -> Vec<&Value> {
+    claims[VERSION]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["rank"] != "deprecated" && !value(c).is_empty())
+        .collect()
+}
+/// Where a version stands next to what the item has, and which statements it takes the place of.
+fn compare<'a>(claims: &'a Value, version: &str) -> (Standing, Vec<&'a Value>) {
+    let all = versions(claims);
+    let own = numbers(version);
+    if all.iter().any(|c| {
+        value(c).eq_ignore_ascii_case(version)
+            || (numbers(value(c)) == own && !TRIAL.is_match(value(c)))
+    }) {
+        return (Standing::There, vec![]);
+    }
+    let stable: Vec<_> = all.into_iter().filter(|c| is_stable(c)).collect();
+    // "AIMP for Android v2.71 - build 559" cannot be compared.
+    let readable = |c: &Value| single(value(c));
+    if stable
+        .iter()
+        .any(|c| readable(c) && numbers(value(c)) > own)
+    {
+        return (Standing::Older, vec![]);
+    }
+    let now: Vec<_> = stable
+        .into_iter()
+        .filter(|c| c["rank"] == "preferred")
+        .collect();
+    // P400 is the platform and P306 the operating system: the others may still be on the old version.
+    let bound = |c: &Value| {
+        ["P400", "P306"]
+            .iter()
+            .any(|p| !c["qualifiers"][p].is_null())
+    };
+    if now.len() > 1 || now.iter().any(|c| bound(c) || !readable(c)) {
+        return (Standing::Several, vec![]);
+    }
+    (Standing::New, now)
+}
+/// The versions to show: those with priority, or else the highest one.
+fn current(claims: &Value) -> Vec<String> {
+    let all = versions(claims);
+    let first: Vec<String> = all
+        .iter()
+        .filter(|c| c["rank"] == "preferred")
+        .map(|c| value(c).to_string())
+        .collect();
+    if first.is_empty() {
+        let highest = all.iter().max_by_key(|c| numbers(value(c)));
+        return highest.map(|c| value(c).to_string()).into_iter().collect();
+    }
+    first
+}
+/// Tweakers writes "5.40 build 2732" where the item may write 5.40.2726. The way of the item goes first.
+fn styled(version: &str, claims: &Value) -> String {
+    let now = current(claims);
+    if !now.is_empty() && !now.iter().any(|v| v.contains(' ')) {
+        return version.replace(" build ", ".");
+    }
+    version.into()
+}
+fn found(id: &str, e: &Value, language: &str) -> Found {
+    Found {
+        id: id.into(),
+        label: wikidata::named(e, "labels", language),
+        description: wikidata::named(e, "descriptions", language),
+        now: current(&e["claims"]),
+        repo: e["claims"]["P1324"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(value)
+            .find(|u| release::repo(u).is_some())
+            .unwrap_or("")
+            .into(),
+    }
+}
+
+/// Which item a program was found to be, or which one you chose.
+fn key(name: &str) -> String {
+    format!("software:{}", name.to_lowercase())
+}
+/// Tweakers writes an apostrophe as ’, and Wikidata often as '.
+fn plain(name: &str) -> String {
+    name.replace('’', "'")
+}
+/// Items of articles with these titles: one question for all of them.
+async fn by_title(w: &Wiki, site: &str, names: &[String]) -> Res<HashMap<String, String>> {
+    let mut out = HashMap::new();
+    for part in names.chunks(50) {
+        let titles: Vec<String> = part.iter().map(|n| first_upper(&plain(n))).collect();
+        let v = w
+            .query(&[
+                ("action", "wbgetentities"),
+                ("sites", site),
+                ("titles", &titles.join("|")),
+                ("props", "sitelinks"),
+                ("sitefilter", site),
+            ])
+            .await?;
+        for (id, e) in v["entities"].as_object().into_iter().flatten() {
+            let title = e["sitelinks"][site]["title"].as_str().unwrap_or("");
+            if let Some(i) = titles.iter().position(|t| t == title) {
+                out.insert(part[i].clone(), id.clone());
+            }
+        }
+    }
+    Ok(out)
+}
+/// Items with exactly this name, in capitals or not.
+async fn by_name(w: &Wiki, name: &str) -> Res<Vec<String>> {
+    let name = plain(name);
+    let v = w
+        .query(&[
+            ("action", "wbsearchentities"),
+            ("search", &name),
+            ("language", "en"),
+            ("type", "item"),
+            ("limit", "7"),
+        ])
+        .await?;
+    Ok(v["search"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| {
+            [&r["match"]["text"], &r["label"]]
+                .iter()
+                .any(|t| t.as_str().unwrap_or("").to_lowercase() == name.to_lowercase())
+        })
+        .filter_map(|r| r["id"].as_str().map(String::from))
+        .collect())
+}
+
+/// Looks items up, and keeps what was read.
+struct Search<'a> {
+    app: Option<&'a AppHandle>,
+    state: Option<&'a AppState>,
+    wiki: Wiki,
+    language: &'a str,
+    items: HashMap<String, Value>,
+}
+impl Search<'_> {
+    fn stopped(&self) -> bool {
+        self.state.is_some_and(|s| s.stop.load(SeqCst))
+    }
+    fn tell(&self, n: usize, total: usize) {
+        if let Some(a) = self.app {
+            report(a, "Looking up items on Wikidata".into(), n, total);
+        }
+    }
+    async fn read(&mut self, ids: &[String]) -> Res<()> {
+        let mut seen = HashSet::new();
+        let ids: Vec<String> = ids
+            .iter()
+            .filter(|i| !self.items.contains_key(*i) && seen.insert(*i))
+            .cloned()
+            .collect();
+        for (n, part) in ids.chunks(AT_ONCE).enumerate() {
+            if self.stopped() {
+                break;
+            }
+            self.tell(n * AT_ONCE, ids.len());
+            let props = "labels|descriptions|claims";
+            let e = wikidata::entities(&self.wiki, part, props, "", self.language).await?;
+            self.items.extend(e);
+        }
+        Ok(())
+    }
+    fn has_versions(&self, id: &str) -> bool {
+        self.items
+            .get(id)
+            .is_some_and(|e| !versions(&e["claims"]).is_empty())
+    }
+    /// The item of each program. Only items that have a version already: "fish" is also an animal.
+    async fn all(
+        &mut self,
+        names: &[String],
+        mut known: HashMap<String, String>,
+    ) -> Res<HashMap<String, String>> {
+        let ids: Vec<String> = known.values().cloned().collect();
+        self.read(&ids).await?;
+        for site in ["enwiki", "nlwiki"] {
+            let left: Vec<String> = names
+                .iter()
+                .filter(|n| !known.contains_key(*n))
+                .cloned()
+                .collect();
+            let hits = by_title(&self.wiki, site, &left).await?;
+            let ids: Vec<String> = hits.values().cloned().collect();
+            self.read(&ids).await?;
+            known.extend(hits.into_iter().filter(|(_, id)| self.has_versions(id)));
+        }
+        let left: Vec<&String> = names.iter().filter(|n| !known.contains_key(*n)).collect();
+        let mut hits = vec![];
+        for (i, n) in left.iter().enumerate() {
+            if self.stopped() {
+                break;
+            }
+            self.tell(i, left.len());
+            hits.push(((*n).clone(), by_name(&self.wiki, n).await?));
+        }
+        let ids: Vec<String> = hits.iter().flat_map(|h| h.1.clone()).collect();
+        self.read(&ids).await?;
+        for (name, mut ids) in hits {
+            ids.retain(|i| self.has_versions(i));
+            // Two programs with one name: you choose.
+            if let [id] = ids.as_slice() {
+                known.insert(name, id.clone());
+            }
+        }
+        Ok(known)
+    }
+}
+fn fill(rows: &mut [Row], known: &HashMap<String, String>, s: &Search) {
+    for r in rows.iter_mut().filter(|r| r.state == Standing::Unknown) {
+        let Some((id, e)) = known.get(&r.name).and_then(|i| Some((i, s.items.get(i)?))) else {
+            continue;
+        };
+        r.item = Some(found(id, e, s.language));
+        r.version = styled(&r.version, &e["claims"]);
+        r.state = compare(&e["claims"], &r.version).0;
+    }
+}
+fn remembered(db: &Db, names: &[String]) -> Res<HashMap<String, String>> {
+    let mut out = HashMap::new();
+    for n in names {
+        if let Some(id) = db.value(&key(n))?.filter(|i| wikidata::is_item(i)) {
+            out.insert(n.clone(), id);
+        }
+    }
+    Ok(out)
+}
+pub(crate) fn local() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some()
+}
+fn address() -> String {
+    local()
+        .then(|| std::env::var("WIKIMANITAS_VERSIONS").ok())
+        .flatten()
+        .unwrap_or_else(|| FEED.into())
+}
+
+/// What Tweakers wrote about lately, next to what Wikidata has.
+#[tauri::command]
+pub async fn versions_list(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    wiki: String,
+) -> Res<Vec<Row>> {
+    let _busy = state.start()?;
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let xml = source::fetch(&address(), local())
+        .await
+        .map_err(|_| "Tweakers cannot be reached.")?;
+    let mut rows = feed(&xml);
+    if rows.is_empty() {
+        return Err("Unreadable answer from Tweakers.".into());
+    }
+    let names: Vec<String> = rows
+        .iter()
+        .filter(|r| r.state == Standing::Unknown)
+        .map(|r| r.name.clone())
+        .collect();
+    let old = remembered(&state.db(), &names)?;
+    let mut s = Search {
+        app: Some(&app),
+        state: Some(&state),
+        wiki: wikidata::client(&settings)?,
+        language: wdlang::of(&settings),
+        items: HashMap::new(),
+    };
+    let known = s.all(&names, old.clone()).await?;
+    for (n, id) in known.iter().filter(|(n, _)| !old.contains_key(*n)) {
+        state.db().set_value(&key(n), id)?;
+    }
+    fill(&mut rows, &known, &s);
+    Ok(rows)
+}
+
+#[derive(Serialize)]
+pub struct Look {
+    version: String,
+    item: Found,
+    state: Standing,
+}
+/// You chose the item of a program yourself. The app remembers it for the next version.
+#[tauri::command]
+pub async fn versions_item(
+    state: State<'_, AppState>,
+    wiki: String,
+    name: String,
+    version: String,
+    id: String,
+) -> Res<Look> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    if !wikidata::is_item(&id) {
+        return Err("First choose an item.".into());
+    }
+    let e = wdwrite::read(&settings, &id, "labels|descriptions|claims").await?;
+    state.db().set_value(&key(&name), &id)?;
+    Ok(Look {
+        version: styled(&version, &e["claims"]),
+        item: found(&id, &e, wdlang::of(&settings)),
+        state: compare(&e["claims"], &version).0,
+    })
+}
+
+fn day(d: NaiveDate) -> Value {
+    json!({"type": "time", "value": {"time": format!("+{:04}-{:02}-{:02}T00:00:00Z", d.year(), d.month(), d.day()), "timezone": 0, "before": 0, "after": 0, "precision": 11, "calendarmodel": "http://www.wikidata.org/entity/Q1985727"}})
+}
+/// A source: address, title, the language of the title, and the day it was written.
+struct Page<'a> {
+    url: &'a str,
+    title: &'a str,
+    language: &'a str,
+    written: Option<NaiveDate>,
+}
+/// The new version with its sources. It gets priority, and the version it replaces becomes a normal one; its sources stay.
+fn statements(
+    version: &str,
+    released: Option<NaiveDate>,
+    sources: &[Page],
+    today: NaiveDate,
+    replaced: &[&Value],
+) -> Vec<Value> {
+    let snak = |p: &str, w: &Value| json!([wdwrite::snak(p, w)]);
+    let text = |s: &str| json!({"type": "string", "value": s});
+    let mut c = json!({"mainsnak": wdwrite::snak(VERSION, &text(version)), "type": "statement", "rank": "preferred"});
+    c["qualifiers"] = json!({"P548": snak("P548", &json!({"type": "wikibase-entityid", "value": {"entity-type": "item", "id": STABLE}}))});
+    if let Some(d) = released {
+        c["qualifiers"]["P577"] = snak("P577", &day(d));
+    }
+    let reference = |p: &Page| {
+        let mut s = json!({"P854": snak("P854", &text(p.url)), "P813": snak("P813", &day(today))});
+        let title: String = p.title.trim().chars().take(250).collect();
+        if !title.is_empty() {
+            s["P1476"] = snak(
+                "P1476",
+                &json!({"type": "monolingualtext", "value": {"text": title, "language": p.language}}),
+            );
+        }
+        if let Some(d) = p.written {
+            s["P577"] = snak("P577", &day(d));
+        }
+        json!({"snaks": s})
+    };
+    c["references"] = sources.iter().map(reference).collect();
+    replaced
+        .iter()
+        .map(|x| {
+            let mut x = (*x).clone();
+            x["rank"] = json!("normal");
+            x
+        })
+        .chain([c])
+        .collect()
+}
+fn date(s: &str) -> Res<Option<NaiveDate>> {
+    if s.trim().is_empty() {
+        return Ok(None);
+    }
+    NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
+        .map(Some)
+        .map_err(|_| {
+            "This date is unreadable. Write for example 1950-05-03, 1950-05 or 1950.".into()
+        })
+}
+/// What is wrong with this version next to what the item has now.
+fn refusal(state: Standing) -> Option<&'static str> {
+    match state {
+        Standing::New => None,
+        Standing::There => Some("This value is already on Wikidata."),
+        Standing::Older => Some("Wikidata already has a newer version."),
+        _ => {
+            Some("This item has several current versions. Open the item and add the version there.")
+        }
+    }
+}
+
+/// Adds one version, after a click. `released` is the day of the release, or empty. `maker` is the page where that day was found.
+#[tauri::command]
+pub async fn versions_add(
+    state: State<'_, AppState>,
+    wiki: String,
+    id: String,
+    version: String,
+    released: String,
+    url: String,
+    title: String,
+    written: String,
+    maker: String,
+    maker_title: String,
+) -> Res<String> {
+    let settings: Settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
+    let version = version.trim();
+    if !wikidata::is_item(&id) {
+        return Err("First choose an item.".into());
+    }
+    if !single(version) || TRIAL.is_match(version) {
+        return Err("Enter one finished version, for example 5.3.2.".into());
+    }
+    if !url.starts_with(SITE) {
+        return Err("The source is not a web address.".into());
+    }
+    wdwrite::check_source(&maker)?;
+    let today = chrono::Local::now().date_naive();
+    let released = date(&released)?;
+    if released.is_some_and(|d| d > today) {
+        return Err("The day of the release is in the future.".into());
+    }
+    let _slot = state.saving.lock().await;
+    // Somebody else may have been first since the list was made.
+    let item = wdwrite::read(&settings, &id, "info|claims").await?;
+    let (standing, replaced) = compare(&item["claims"], version);
+    if let Some(e) = refusal(standing) {
+        return Err(e.into());
+    }
+    if settings.testmode {
+        return Ok(format!("Test mode: {id} was not changed."));
+    }
+    let mut sources = vec![Page {
+        url: &url,
+        title: &title,
+        language: "nl",
+        written: date(&written).unwrap_or(None),
+    }];
+    if !maker.is_empty() {
+        // The maker goes first. In which language that page is, is unknown.
+        let page = Page {
+            url: &maker,
+            title: &maker_title,
+            language: "und",
+            written: None,
+        };
+        sources.insert(0, page);
+    }
+    let claims = statements(version, released, &sources, today, &replaced);
+    wdwrite::edit(
+        &state,
+        &settings,
+        &id,
+        item["lastrevid"].as_i64().unwrap_or(0),
+        &json!({"claims": claims}),
+        &format!("software version identifier ({VERSION}): {version}"),
+        "via WikiManitas",
+    )
+    .await?;
+    Ok(format!("{id}: saved on Wikidata."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn claim(version: &str, rank: &str, kind: &str) -> Value {
+        let mut c = json!({"id": format!("Q1${version}"), "rank": rank, "mainsnak": {"snaktype": "value", "datavalue": {"type": "string", "value": version}}, "references": [{"hash": "x"}]});
+        if !kind.is_empty() {
+            c["qualifiers"] = json!({"P548": [{"datavalue": {"type": "wikibase-entityid", "value": {"id": kind}}}]});
+        }
+        c
+    }
+    fn item(all: &[(&str, &str, &str)]) -> Value {
+        json!({"P348": all.iter().map(|c| claim(c.0, c.1, c.2)).collect::<Vec<_>>()})
+    }
+
+    #[test]
+    fn names_and_versions() {
+        for (title, name, version) in [
+            (
+                "Software-update - qBittorrent 5.3.2",
+                "qBittorrent",
+                "5.3.2",
+            ),
+            (
+                "Software-update - foobar2000 2.26.5",
+                "foobar2000",
+                "2.26.5",
+            ),
+            ("Software-update - 7-Zip 26.01", "7-Zip", "26.01"),
+            ("Software-update - The Bat! 12.5", "The Bat!", "12.5"),
+            (
+                "Firmware-update - QNAP QTS 5.2.11.3715",
+                "QNAP QTS",
+                "5.2.11.3715",
+            ),
+            (
+                "Software-update - AIMP 5.40 build 2732",
+                "AIMP",
+                "5.40 build 2732",
+            ),
+            (
+                "Software-update - System Cleanup 2026-12-23",
+                "System Cleanup",
+                "2026-12-23",
+            ),
+            (
+                "Software-update - Visual Studio 2026 18.1",
+                "Visual Studio 2026",
+                "18.1",
+            ),
+            ("Software-update - Fan Control v290", "Fan Control", "290"),
+        ] {
+            assert_eq!(split(title), Some((name.into(), version.into())));
+            assert!(single(version), "{version}");
+        }
+        assert_eq!(split("Software-update - Windows"), None);
+        for v in ["6.7 / Web 6.6.2 / FTL 6.9.1", "7.5 for Android", "x"] {
+            assert!(!single(v), "{v}");
+        }
+        for v in ["163.0b7", "27.2 Beta1", "6.0 RC 2", "4.0-rc1", "1.0 alpha"] {
+            assert!(TRIAL.is_match(v), "{v}");
+        }
+        for v in ["5.40 build 2732", "1.1.1w", "3.0 Update 2"] {
+            assert!(!TRIAL.is_match(v), "{v}");
+        }
+    }
+    #[test]
+    fn order_of_versions() {
+        for (a, b) in [
+            ("5.3.10", "5.3.9"),
+            ("1.1.1w", "1.1.1"),
+            ("2026.4", "2026.3"),
+            ("5.40 build 2732", "5.40 build 2731"),
+        ] {
+            assert!(numbers(a) > numbers(b), "{a} {b}");
+        }
+        assert_eq!(numbers("16.0"), numbers("v16"));
+        assert_eq!(numbers("5.40 build 2732"), numbers("5.40.2732"));
+    }
+    #[test]
+    fn the_feed() {
+        let item = |t: &str, u: &str| {
+            format!("<item><title>{t}</title><link>{u}</link><pubDate>Mon, 28 Dec 2026 00:30:00 +0100</pubDate></item>")
+        };
+        let xml = [
+            item(
+                "Software-update - Tom &amp; Co 1.2",
+                "https://tweakers.net/downloads/1/a.html",
+            ),
+            item(
+                "Software-update - Tom &amp; Co 1.10",
+                "https://tweakers.net/downloads/2/b.html",
+            ),
+            item("Software-update - Elsewhere 1.0", "https://example.org/"),
+            item(
+                "Software-update - Firefox 163.0 beta 7",
+                "https://tweakers.net/downloads/3/c.html",
+            ),
+        ]
+        .concat();
+        let r = feed(&xml);
+        assert_eq!(r.len(), 2);
+        assert_eq!(
+            (r[0].name.as_str(), r[0].version.as_str()),
+            ("Tom & Co", "1.10")
+        );
+        // The day in the Netherlands, not in Greenwich.
+        assert_eq!(r[0].article.day, "2026-12-28");
+        assert_eq!(r[1].state, Standing::Trial);
+    }
+    #[test]
+    fn next_to_the_item() {
+        let of = |c: &[(&str, &str, &str)], v: &str| compare(&item(c), v).0;
+        let one = [("5.3.1", "preferred", STABLE), ("5.3.0", "normal", STABLE)];
+        assert_eq!(of(&one, "5.3.2"), Standing::New);
+        assert_eq!(of(&one, "5.3"), Standing::There);
+        assert_eq!(of(&one, "5.2.9"), Standing::Older);
+        assert_eq!(of(&[], "1.0"), Standing::New);
+        // LibreOffice: a long-term version and a beta stand beside it, and stay.
+        let office = [
+            ("26.2.7", "preferred", "Q6736813"),
+            ("27.2 Beta1", "preferred", "Q3295609"),
+            ("26.8.4", "preferred", STABLE),
+        ];
+        let (c, v) = (item(&office), "26.8.5");
+        let (state, replaced) = compare(&c, v);
+        assert_eq!(state, Standing::New);
+        assert_eq!(
+            replaced.iter().map(|c| value(c)).collect::<Vec<_>>(),
+            ["26.8.4"]
+        );
+        assert_eq!(of(&office, "26.2.8"), Standing::Older);
+        // The finished version is not there because its beta is.
+        assert_eq!(of(&office, "27.2"), Standing::New);
+        // Nobody gave the newer one priority yet.
+        let behind = [("2.0", "preferred", STABLE), ("3.0", "normal", STABLE)];
+        assert_eq!(of(&behind, "2.5"), Standing::Older);
+        let two = [("7.1", "preferred", STABLE), ("6.9", "preferred", STABLE)];
+        assert_eq!(of(&two, "7.2"), Standing::Several);
+        let mut phone = item(&[("7.1", "preferred", STABLE)]);
+        phone["P348"][0]["qualifiers"]["P400"] = json!([{}]);
+        assert_eq!(compare(&phone, "7.2").0, Standing::Several);
+        let aimp = [
+            ("AIMP for Android v2.71 - build 559", "normal", STABLE),
+            ("5.40.2726", "preferred", STABLE),
+        ];
+        assert_eq!(of(&aimp, "5.40 build 2732"), Standing::New);
+        assert_eq!(styled("5.40 build 2732", &item(&aimp)), "5.40.2732");
+        assert_eq!(styled("5.40 build 2732", &item(&[])), "5.40 build 2732");
+    }
+    #[test]
+    fn what_is_saved() {
+        let c = item(&[("5.3.1", "preferred", STABLE)]);
+        let replaced = compare(&c, "5.3.2").1;
+        let d = |s| date(s).unwrap();
+        let article = [Page {
+            url: "https://tweakers.net/downloads/1/a.html",
+            title: "Titel",
+            language: "nl",
+            written: d("2026-12-27"),
+        }];
+        let s = statements("5.3.2", None, &article, d("2026-12-28").unwrap(), &replaced);
+        // The old one keeps its id and sources, and loses only its priority.
+        assert_eq!(s[0]["rank"], "normal");
+        assert_eq!(
+            (&s[0]["id"], &s[0]["references"]),
+            (&c["P348"][0]["id"], &c["P348"][0]["references"])
+        );
+        assert_eq!(
+            (value(&s[1]), &s[1]["rank"]),
+            ("5.3.2", &json!("preferred"))
+        );
+        // The day of the article belongs to the source. It is not the day of the release.
+        assert!(s[1]["qualifiers"]["P577"].is_null());
+        let source = &s[1]["references"][0]["snaks"];
+        assert_eq!(wikidata::raw(&source["P577"][0]["datavalue"]), "2026-12-27");
+        assert_eq!(source["P1476"][0]["datavalue"]["value"]["language"], "nl");
+        let s = statements(
+            "5.3.2",
+            d("2026-12-26"),
+            &article,
+            d("2026-12-28").unwrap(),
+            &[],
+        );
+        assert_eq!(
+            wikidata::raw(&s[0]["qualifiers"]["P577"][0]["datavalue"]),
+            "2026-12-26"
+        );
+    }
+    /// Reads the real feed and the real Wikidata, and changes nothing: `cargo test --lib versions_live -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore = "uses the network"]
+    async fn versions_live() {
+        let mut rows = feed(&source::fetch(FEED, false).await.unwrap());
+        let names: Vec<String> = rows
+            .iter()
+            .filter(|r| r.state == Standing::Unknown)
+            .map(|r| r.name.clone())
+            .collect();
+        let mut s = Search {
+            app: None,
+            state: None,
+            wiki: Wiki::new(&wikidata::api(), "").unwrap(),
+            language: "en",
+            items: HashMap::new(),
+        };
+        let known = s.all(&names, HashMap::new()).await.unwrap();
+        fill(&mut rows, &known, &s);
+        for r in rows {
+            println!("{:?}\t{} {}\t{:?}", r.state, r.name, r.version, r.item);
+        }
+    }
+}

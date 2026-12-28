@@ -72,7 +72,10 @@ WD = {"Q100": {"labels": {"nl": {"value": "Gent"}, "en": {"value": "Ghent"}}, "d
         "P1082": [{"rank": "preferred", "mainsnak": {"snaktype": "value", "datatype": "quantity", "datavalue": {"type": "quantity", "value": {"amount": "+265086", "unit": "1"}}}}, {"rank": "normal", "mainsnak": {"snaktype": "value", "datatype": "quantity", "datavalue": {"type": "quantity", "value": {"amount": "+1", "unit": "1"}}}}],
         "P214": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datatype": "external-id", "datavalue": {"type": "string", "value": "123"}}}]}},
       "Q31": {"labels": {"nl": {"value": "België"}}, "sitelinks": {"nlwiki": {"title": "België"}}}, "P17": {"datatype": "wikibase-item", "labels": {"nl": {"value": "land"}}}, "P1082": {"datatype": "quantity", "labels": {"nl": {"value": "inwonertal"}}}, "P6": {"datatype": "wikibase-item", "labels": {"nl": {"value": "burgemeester"}}}, "Q5": {"labels": {"nl": {"value": "human"}}, "descriptions": {"nl": {"value": "kind"}}}, "Q400": {"labels": {"nl": {"value": "Mathias"}}},
-      "Q200": {"labels": {"en": {"value": "Damme"}}, "descriptions": {"en": {"value": "town"}}, "sitelinks": {}, "claims": {}}}
+      "Q200": {"labels": {"en": {"value": "Damme"}}, "descriptions": {"en": {"value": "town"}}, "sitelinks": {}, "claims": {}},
+      "Q600": {"labels": {"en": {"value": "qBittorrent"}}, "descriptions": {"en": {"value": "BitTorrent client"}}, "sitelinks": {}, "claims": {
+        "P1324": [{"rank": "normal", "mainsnak": {"snaktype": "value", "datatype": "url", "datavalue": {"type": "string", "value": "https://github.com/qbittorrent/qBittorrent"}}}],
+        "P348": [{"rank": "preferred", "mainsnak": {"snaktype": "value", "datatype": "string", "datavalue": {"type": "string", "value": "5.3.1"}}}]}}}
 # The population has a date and a source; the mayor only "imported from Wikipedia".
 _w = lambda x: [{"snaktype": "value", "datavalue": {"value": x}}]
 WD["Q100"]["claims"]["P1082"][0].update(qualifiers={"P585": _w({"time": "+2024-01-01T00:00:00Z", "precision": 11})}, references=[{"snaks": {"P854": _w("https://stad.gent/cijfers"), "P1476": _w({"text": "Gent in cijfers", "language": "nl"})}}])
@@ -92,7 +95,7 @@ def _name(claims):
                 s.setdefault("snaktype", "value"); s.setdefault("datatype", WD.get(k, {}).get("datatype", "string")); s["hash"] = str(abs(hash(json.dumps(s.get("datavalue"), sort_keys=True) + k)))
 for _i, _n in {"P17": "country", "P1082": "population", "P6": "head of government", "Q31": "Belgium", "Q400": "Mathias De Clercq"}.items(): WD[_i]["labels"]["en"] = {"value": _n}
 WD["P214"] = {"datatype": "external-id", "labels": {"en": {"value": "VIAF ID"}}}; WD["P1476"] = {"datatype": "monolingualtext", "labels": {"en": {"value": "title"}}}; WD["P143"] = {"datatype": "wikibase-item", "labels": {"en": {"value": "imported from Wikimedia project"}}}; WD["Q10000"] = {"labels": {"en": {"value": "Dutch Wikipedia"}}}
-_name(WD["Q100"]["claims"])
+_name(WD["Q100"]["claims"]); _name(WD["Q600"]["claims"])
 WDREV = {}; WDOUD = {}
 WDID = {"Gent": "Q100"}
 TD = {"title": "Sjabloon:Infobox plaats", "description": {"nl": "Gegevens over een plaats"}, "format": "block", "paramOrder": ["naam", "land", "inwoners", "burgemeester", "oud"], "params": {"naam": {"label": {"nl": "Naam"}, "type": "string", "required": True}, "land": {"type": "wiki-page-name", "suggested": True}, "inwoners": {"type": "number", "suggested": True, "description": {"nl": "Aantal inwoners"}}, "burgemeester": {"type": "string"}, "oud": {"deprecated": True}}}
@@ -161,6 +164,7 @@ def wd(p):
     if g("action") == "wbgetentities": return {"entities": {i: {"id": i, "lastrevid": WDREV.get(i, 1000), **WD[i]} if i in WD else {"id": i, "missing": ""} for i in g("ids").split("|")}}
     if g("action") == "wbsearchentities" and g("search") in ("human", "Mathias"): i = {"human": "Q5", "Mathias": "Q400"}[g("search")]; return {"search": [{"id": i, "label": g("search"), "description": "x"}]}
     if g("action") == "wbsearchentities" and g("type") == "property": return {"search": [{"id": "P1082", "label": "inwonertal", "description": "count"}]}
+    if g("action") == "wbsearchentities" and g("search") == "qBittorrent": return {"search": [{"id": "Q600", "label": "qBittorrent", "description": "BitTorrent client", "match": {"text": "qBittorrent"}}]}
     if g("action") == "wbsearchentities": return {"search": [{"id": "Q200", "label": "Damme", "description": "town"}] if g("search") == "Damme" else []}
     assert g("token") == "C+\\" and g("assert") == "user", p
     EDITS.append({k: g(k) for k in ("action", "id", "new", "baserevid", "data", "title", "undo", "summary") if g(k)})
@@ -458,6 +462,10 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/lose_answer": LOSE.append(1); return self.send({})
         if u.path == "/away": AWAY[0] = time.time() + 5; return self.send({})
+        if u.path == "/meuktracker":
+            item = lambda n, t: f"<item><title>Software-update - {t}</title><link>https://tweakers.net/downloads/{n}/x.html</link><pubDate>Sun, 27 Dec 2026 08:00:00 +0100</pubDate></item>"
+            return self.send("<rss><channel>" + item(1, "qBittorrent 5.3.2") + item(2, "Damme 1.0") + item(3, "Coffee 2.0 beta 1") + "</channel></rss>", "text/xml")
+        if u.path == "/repos/qbittorrent/qBittorrent/releases": return self.send([{"tag_name": "release-5.3.2", "name": "qBittorrent v5.3.2", "html_url": "https://github.com/qbittorrent/qBittorrent/releases/tag/release-5.3.2", "published_at": "2026-12-24T10:00:00Z", "draft": False, "prerelease": False}])
         if u.path == "/bron": return self.send("<title>Jaarverslag 2025</title><p>In 2025 telde het net <b>52</b>&nbsp;haltes.</p>" + "<p>Gewone woorden over het jaar.</p>" * 9, "text/html")
         if u.path.startswith("/api/rest_v1/data/citation/mediawiki/"):
             if "krant" in u.path: return self.send([{"itemType": "webpage", "title": "Tram rijdt", "websiteTitle": "De Krant", "url": "https://krant.example/tram", "language": "nl"}])

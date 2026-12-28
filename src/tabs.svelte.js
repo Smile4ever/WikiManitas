@@ -4,8 +4,8 @@ import { t as _t } from './i18n.js';
 import { hostOf } from './wiki.js';
 // A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
 // the others take next to no memory. Texts and drafts are in the database.
-export const NAMES = { start: _t('Home'), workbench: _t('Bot edits'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), five: _t('Five small things'), log: _t('Log'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
-const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'wikidata', 'assessment', 'watchlist', 'iabot', 'five'];
+export const NAMES = { start: _t('Home'), workbench: _t('Bot edits'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), versions: _t('Software versions'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), five: _t('Five small things'), log: _t('Log'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
+const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'wikidata', 'assessment', 'watchlist', 'iabot', 'five', 'versions'];
 const close = [];
 let counter = 1;
 export const tabs = $state({ list: [], favourites: [], active: 0, ready: false, round: 0 });

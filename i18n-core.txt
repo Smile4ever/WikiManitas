@@ -701,3 +701,10 @@ Not found in the source "{0}". {1}
 {0} of {1} sentences with a source checked. Supported: {2}. To look at: {3}. Could not be checked: {4}.
 Comparing with {0}
 Looking for small things
+Tweakers cannot be reached.
+Unreadable answer from Tweakers.
+Wikidata already has a newer version.
+This item has several current versions. Open the item and add the version there.
+Enter one finished version, for example 5.3.2.
+The day of the release is in the future.
+Looking up the days of release

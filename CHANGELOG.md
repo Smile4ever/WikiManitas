@@ -3,6 +3,12 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.20.0 (not released yet)
+
+### Added
+
+- "Software versions" on the Wikidata screen: new versions of programs that the Dutch website Tweakers writes about, next to what Wikidata has. The app looks up the day of release at the source, often GitHub. You check each one and save it, with its sources. The version it replaces stays, without its priority. [More about it](docs/manual/wikidata.md#new-software-versions).
+
 ## 0.19.0 (2026-12-28)
 
 ### Added

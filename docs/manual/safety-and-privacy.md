@@ -73,6 +73,8 @@ The app has no server of its own and collects no statistics. It talks to these s
 | Quarry, IABot | when you open them | what you do there yourself |
 | Check Wikipedia, a web page as a source for a list | when you choose that source | the address you request |
 | websites used as sources | for dead links (also in Five small things), reading sources, "Check source", checking quotations, and when the AI reads a web page in a conversation | the app visits the page, as a browser would |
+| Tweakers | when you look for new software versions | nothing about you; the app reads its public list. To look up a day of release it can open articles in a window, as in a browser, with the cookies you allow there |
+| GitHub and the websites of makers | when you look up the days of release of software | the name of the program |
 | Internet Archive | for dead links and archive links | the address of the source |
 | GitHub | once a day, if turned on | nothing about you. The app reads the number of the newest version, and downloads it if that is turned on |
 | addons.mozilla.org, greasyfork.org | when you open "Catalog" in the settings, and when you install one from there | nothing about you. The app asks for the extensions in its catalog, in your language |

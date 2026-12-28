@@ -8,6 +8,7 @@
 - [Comparing with the infobox](#comparing-with-the-infobox)
 - [Adding a statement](#adding-a-statement)
 - [Opening a whole item](#opening-a-whole-item)
+- [New software versions](#new-software-versions)
 - [Putting values into an article](#putting-values-into-an-article)
 - [Conflicts and reverting](#conflicts-and-reverting)
 
@@ -100,6 +101,27 @@ You can see and change everything about an item: the names in every language, th
 Every "Save" is an edit of its own, which you can revert from the [Log](log.md). In test mode nothing is saved, and what you typed stays.
 
 Only on Wikidata itself: decades and centuries, dates before our era, lexemes, merging items, and making an item that does not belong to an article.
+
+## New software versions
+
+Wikidata has the current version of many programs, and Wikipedias show it in their infoboxes. This part helps to keep it up to date.
+
+1. On the Wikidata screen, click "Software versions", and then "Find new versions". The app reads the latest articles of Tweakers, a Dutch website that writes about new versions every day. That is about forty, so the last few days.
+2. Under "Newer than on Wikidata" you see what can be added. Check that the item is the right program: click its name to see it. If it is not, click "Other item".
+3. Click "Look up the days of release". The app looks at GitHub if the item names a repository there. Otherwise it opens the article on Tweakers in a window, and follows the link to the source. The first time, that window asks for your privacy choice. Make it there; the app goes on by itself and closes the window at the end.
+4. Next to "Day found at" you see on which page the day is. Check it if you are not sure. If no day was found, fill in "Day of the release" yourself, or leave it empty. The day of the article is not used, because Tweakers may write about a version days later.
+5. Click "Save".
+
+The app adds the version as a stable version, with the page of the maker and the article as its sources, and gives it priority. The version that had priority stays, as a normal value.
+
+**No item with a version found.** The app only picks an item itself if that item already has a version, because a name such as "fish" is not only a program. Click "Choose item" if you know that there is one. The app remembers your choice.
+
+**Nothing to add.** Here is everything the app leaves alone, with the reason:
+
+- Wikidata has this version already, or a newer one. Sometimes Wikidata follows another edition, such as the app for phones.
+- The item has several current versions, for example one per system. Open the item and add the version there.
+- It is a beta or another version to try out.
+- The title is about more than one version.
 
 ## Putting values into an article
 

@@ -33,6 +33,7 @@ pub mod linkstart;
 pub mod oauth;
 pub mod pageaction;
 pub mod quarry;
+pub mod release;
 pub mod wditem;
 pub mod wdlang;
 pub mod wdwrite;
@@ -95,6 +96,7 @@ pub mod ideas;
 pub mod sentences;
 pub mod translate;
 pub mod vandal;
+pub mod versions;
 
 // Text: looking through it, comparing and checking
 pub mod merge;
@@ -398,6 +400,10 @@ pub fn run() {
             workbench::typos::typo_info,
             workbench::typos::typo_load,
             // The other screens
+            release::versions_released,
+            versions::versions_add,
+            versions::versions_item,
+            versions::versions_list,
             five::five_done,
             five::five_fate,
             five::five_find,

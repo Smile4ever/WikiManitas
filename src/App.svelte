@@ -16,6 +16,7 @@
   import Vandalism from './Vandalism.svelte';
   import Watchlist from './Watchlist.svelte';
   import Five from './Five.svelte';
+  import Versions from './Versions.svelte';
   import Links from './Links.svelte';
   import Article from './Article.svelte';
   import Assessment from './Assessment.svelte';
@@ -442,6 +443,7 @@
   {:else if tab.kind === 'article'}<Article {tab} />
   {:else if tab.kind === 'assessment'}<Assessment {tab} />
   {:else if tab.kind === 'wikidata'}<Wikidata {tab} />
+  {:else if tab.kind === 'versions'}<Versions {tab} />
   {:else if tab.kind === 'item'}<Item {tab} />
   {:else if tab.kind === 'translation'}<Translation {tab} />
   {:else if tab.kind === 'sentences'}<Sentences {tab} />

@@ -165,6 +165,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - Add a statement with a date and a source from the article's footnotes. A source is required, except for images, "instance of", the official website and identifiers
 - Give a newer number priority over an older one, which stays
 - Make a new item, after choosing what kind of subject it is and seeing possible duplicates
+- *Software versions*: new versions of programs from Tweakers Downloads (the "Meuktracker"), compared with Wikidata. The day of release comes from the source that the article links to, often GitHub. Save the newer ones one by one, with their sources and the old version kept. Unfinished versions, and items with several current versions, are left to you
 - Not possible: decades and centuries, dates before our era, lexemes, and merging items
 
 ## AI

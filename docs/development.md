@@ -229,6 +229,8 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `claims.rs` | a sentence and the footnotes behind it, from a text and a position. No network and no AI |
 | `claimcheck.rs`, `claimtrial.rs` | a sentence next to its source, and the verdict of the AI, which the app checks and only makes more careful; the [test](#testing-the-verdict-on-sources) with 200 footnotes |
 | `abroad.rs` | what articles in other languages have: subjects and sources by their links, and facts with the AI |
+| `release.rs` | the day a version came out: from GitHub, or from the page that an article on Tweakers links to, which opens in a window |
+| `versions.rs` | new versions of software from the feed of Tweakers, next to Wikidata |
 | `five.rs` | five small things: finding them, and what became of them |
 | `archive.rs` | the AI's tool for archive links; Claude Code and Codex start the app themselves with `--archive-tool` to use it over MCP |
 | `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there. Extensions for pages: `web.rs` serves their documents, `web.js` is what they get as `browser`, `shell.js` is the frame around a preview, `userscript.rs` makes such an extension from a user script, and `src/webext.svelte.js` does what they ask. `catalog.rs` has the list for the catalog and gets the rest from addons.mozilla.org |

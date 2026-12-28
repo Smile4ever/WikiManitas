@@ -3,7 +3,7 @@
 use crate::{state::AppState, workbench, Res};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use std::time::Duration;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 #[cfg(desktop)]
 use tauri::{WebviewUrl, WebviewWindowBuilder};
 use url::Url;
@@ -135,6 +135,21 @@ pub async fn websearch_open(
     }
 }
 
+/// What a script gives in the page of a window, as JSON.
+pub(crate) async fn ask(window: &WebviewWindow, script: &str, wait: Duration) -> Option<String> {
+    let (send, receive) = tokio::sync::oneshot::channel();
+    // The window may answer more than once as far as the compiler knows; only the first answer counts.
+    let send = std::sync::Mutex::new(Some(send));
+    window
+        .eval_with_callback(script, move |json| {
+            if let Some(send) = send.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                let _ = send.send(json);
+            }
+        })
+        .ok()?;
+    tokio::time::timeout(wait, receive).await.ok()?.ok()
+}
+
 /// Adds the pages on the open page of results to the list of a task.
 #[tauri::command]
 pub async fn websearch_take(app: AppHandle, state: State<'_, AppState>, id: i64) -> Res<String> {
@@ -142,20 +157,8 @@ pub async fn websearch_take(app: AppHandle, state: State<'_, AppState>, id: i64)
         .get_webview_window(WINDOW)
         .ok_or("Search first: the window with the results is not open.")?;
     let host = workbench::settings_for_task(&state, id)?.real_host();
-    let (send, receive) = tokio::sync::oneshot::channel();
-    // The window may answer more than once as far as the compiler knows; only the first answer counts.
-    let send = std::sync::Mutex::new(Some(send));
-    window
-        .eval_with_callback(LINKS, move |json| {
-            if let Some(send) = send.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                let _ = send.send(json);
-            }
-        })
-        .map_err(|e| e.to_string())?;
-    let json = tokio::time::timeout(Duration::from_secs(10), receive)
+    let json = ask(&window, LINKS, Duration::from_secs(10))
         .await
-        .ok()
-        .and_then(|answer| answer.ok())
         .ok_or("The window with the results does not answer. Search again.")?;
     let links: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
     let titles = titles(&links, &host);

@@ -20,7 +20,7 @@ def ports():
 RESERVED, MOCK_PORT, DRIVER_PORT, DEBUG_PORT = ports(); MOCK = f"http://127.0.0.1:{MOCK_PORT}"; DRIVER = f"http://127.0.0.1:{DRIVER_PORT}"
 DATA = os.path.join(tempfile.gettempdir() if WINDOWS else "/tmp", f"wikimanitas-e2e-{MOCK_PORT}"); ROUND = 0; TEST = ""
 sys.stdout.reconfigure(encoding="utf-8")
-env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_RELEASES": MOCK + "/release", "WIKIMANITAS_ADDONS": MOCK, "WIKIMANITAS_SEARCH": MOCK + "/zoek", "WIKIMANITAS_UPDATE_KEY": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI5QTdDNkFGNjVGNEY1RTEKUldUaDlmUmxyOGFudWRyckpDVHd0U0laNXQ3TUlKZTZkMHV1aWhneTBha2xVbEUvOTkyTUlWTUUK", "WIKIMANITAS_WIKIDATA": MOCK + "/wd", "WIKIMANITAS_QUARRY": MOCK, "WIKIMANITAS_MODELS": MOCK + "/models/", "WIKIMANITAS_COMMONS": MOCK + "/w/api.php", "WIKIMANITAS_IABOT": MOCK + "/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_OPENAI_KEY": "openai-secret", "WIKIMANITAS_OPENAI": MOCK, "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
+env = {**os.environ, "WIKIMANITAS_DATA": DATA, "WIKIMANITAS_TEST": "1", "WIKIMANITAS_RELEASES": MOCK + "/release", "WIKIMANITAS_ADDONS": MOCK, "WIKIMANITAS_SEARCH": MOCK + "/zoek", "WIKIMANITAS_UPDATE_KEY": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI5QTdDNkFGNjVGNEY1RTEKUldUaDlmUmxyOGFudWRyckpDVHd0U0laNXQ3TUlKZTZkMHV1aWhneTBha2xVbEUvOTkyTUlWTUUK", "WIKIMANITAS_WIKIDATA": MOCK + "/wd", "WIKIMANITAS_QUARRY": MOCK, "WIKIMANITAS_VERSIONS": MOCK + "/meuktracker", "WIKIMANITAS_GITHUB": MOCK, "WIKIMANITAS_MODELS": MOCK + "/models/", "WIKIMANITAS_COMMONS": MOCK + "/w/api.php", "WIKIMANITAS_IABOT": MOCK + "/iabot/index.php", "WIKIMANITAS_WIKI_MAIN": "secret", "WIKIMANITAS_API_KEY": "k", "WIKIMANITAS_OPENAI_KEY": "openai-secret", "WIKIMANITAS_OPENAI": MOCK, "WIKIMANITAS_WIKI_PASS": "secret", "ANTHROPIC_API_KEY": "sk-test",
        "ANTHROPIC_BASE_URL": MOCK, "WIKIMANITAS_ARCHIVE": MOCK + "/archief", "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
        "WEBKIT_DISABLE_COMPOSITING_MODE": "1", "LIBGL_ALWAYS_SOFTWARE": "1", "APP_BIN": APP, "PYTHONUTF8": "1", "XDG_DOWNLOAD_DIR": DATA, **({} if WINDOWS else {"XDG_DATA_HOME": DATA + "-webview"})}
 op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -621,6 +621,16 @@ def items():
     a.click("Save"); a.text("Q31: saved"); assert len(a.edits()) == n + 1; a.close()
     a = App(begin="Wikidata", testmode=True); a.fill("Open an item", "Damme"); a.click("Damme"); a.wait("document.querySelector('h2')?.innerText==='Damme'||document.querySelector('h2')?.innerText==='Q200'", "item"); a.fill("Label (en)", "Damme!"); a.click("Save (test)"); a.text("Test mode: Q200 was not changed."); assert a.edits() == [] and a.js("return document.querySelector('[aria-label=\"Label (en)\"]').value") == "Damme!"; a.close()
 
+def software():
+    """New versions of software from Tweakers: the day of release from GitHub, and one edit that replaces the old version."""
+    a = App(begin="Wikidata", testmode=False, mainuser="Hoofd@x"); a.click("Software versions"); a.click("Find new versions"); a.text("Newer than on Wikidata (1)"); a.text("No item with a version found (1)"); a.text("Nothing to add (1)"); a.shot("v1-versions")
+    a.click("Look up the days of release"); a.text("Day found at qBittorrent v5.3.2"); assert a.js("return document.querySelector('input[type=date]').value") == "2026-12-24"; assert a.edits() == []; a.shot("v2-day")
+    a.click("Save"); a.text("Q600: saved on Wikidata."); e = a.edits()[-1]; old, c = json.loads(e["data"])["claims"]; print(c); assert e["id"] == "Q600" and old["id"] and old["rank"] == "normal" and old["mainsnak"]["datavalue"]["value"] == "5.3.1"
+    assert c["rank"] == "preferred" and c["mainsnak"]["datavalue"]["value"] == "5.3.2" and c["qualifiers"]["P577"][0]["datavalue"]["value"]["time"] == "+2026-12-24T00:00:00Z" and c["qualifiers"]["P548"][0]["datavalue"]["value"]["id"] == "Q2804309"
+    assert [r["snaks"]["P854"][0]["datavalue"]["value"] for r in c["references"]] == ["https://github.com/qbittorrent/qBittorrent/releases/tag/release-5.3.2", "https://tweakers.net/downloads/1/x.html"]; a.text("Newer than on Wikidata (0)")
+    # An item you choose yourself is remembered, and gets its first version.
+    a.click("Choose item"); a.click("Damme"); a.text("No version on Wikidata yet"); assert a.db("select value from setting where key='software:damme'") == [("Q200",)]; a.close()
+
 def new_page():
     a = App(begin="Edit a single page", testmode=False, mainuser="Hoofd@x")
     a.fill("Title or address", "gloednieuw onderwerp"); a.click("Open page"); a.text("gloednieuw onderwerp does not exist yet."); a.text("Start new article"); a.fill("Title or address", "Wikipedia:gloednieuw onderwerp"); a.click("Open page"); a.click("Create new page"); a.wait("!!document.querySelector('textarea')", "bewerkveld")
@@ -1162,7 +1172,7 @@ def pages_extension():
         x, y = a.js("const r=document.querySelector('.screen').getBoundingClientRect();return [Math.round(r.right-40),Math.round(r.bottom-80)]"); time.sleep(1); a.mouse(x, y, 1); a.wait("![...document.querySelectorAll('.tab .name')].some(b=>b.innerText.trim()==='Settings')", "Settings closed")
     a.close(); del env["WIKIMANITAS_EXTENSION"]; os.remove(package)
 
-TESTS = [automatic, docshots, parity, comfort, editor, toolbar, chatting, keeping, updates, extensions, pages_extension, catalog, userscript, handled, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, docshots, parity, comfort, editor, toolbar, chatting, keeping, updates, extensions, pages_extension, catalog, userscript, handled, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, software, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 
