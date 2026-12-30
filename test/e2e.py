@@ -310,7 +310,7 @@ def further():
     a.click("Search articles"); a.text("3 new candidates"); a.click("Make proposals"); a.text("3 sentences assessed"); a.text("$0,00")
     a.onkey("b"); a.fill("New sentence in wikitext", "De nieuwe versie stond gepland voor 2009."); time.sleep(.6); a.newtab("Bot edits"); a.tab("Outdated sentences"); a.text("Your earlier edits have been restored"); a.click("Approve and publish"); a.text("published.")
     assert "stond gepland voor 2009" in a.edits()[0]["text"]; assert a.db("select ai_new from item where status='published'") == [("De nieuwe versie was aangekondigd voor 2009.",)]
-    a.wait("!!document.querySelector('input[value=published]')", "published pages"); a.fill("Published", True); a.click("Revert"); a.click("Yes, "); a.text("reverted."); a.click("Insight"); a.text("zal in [jaar]"); a.shot("v6-zinnen")
+    a.wait("!!document.querySelector('option[value=published]')", "published pages"); a.fill("Show", "published"); a.click("Revert"); a.click("Yes, "); a.text("reverted."); a.click("Insight"); a.text("zal in [jaar]"); a.shot("v6-zinnen")
     a.close()
 
 def keyboard():
