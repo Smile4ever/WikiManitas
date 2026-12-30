@@ -1231,7 +1231,9 @@ def one(name):
     print("OK", name, f"{time.time() - start:.0f}s", flush=True); return True
 def apart(name):
     """Runs one test in a process of its own, and keeps what it prints together."""
-    r = subprocess.run([sys.executable, os.path.abspath(__file__), name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"})
+    # Programs on one X display share one primary selection: text selected in one test would take away the selection in the other.
+    own = ["xvfb-run", "-n", str(200 + list(globals()).index(name)), "-s", "-screen 0 1280x840x24"] if shutil.which("xvfb-run") else []
+    r = subprocess.run([*own, sys.executable, os.path.abspath(__file__), name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"})
     return name, r.returncode == 0, r.stdout
 
 def remove_leftovers(folder=tempfile.gettempdir() if WINDOWS else "/tmp"):
