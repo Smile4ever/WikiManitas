@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fileText } from '../src/filetext.js';
-import { linkAt } from '../src/linkat.js';
+import { linkAt, selectedUrl } from '../src/linkat.js';
 import { placeNow } from '../src/place.js';
 import { afterStep, atText, memoOf, noteAfterRevert, tagged, untagged } from '../src/summary.js';
 import { blockPage, imageLink, momentIn, phrase, standardPhrase, useWording } from '../src/phrases.js';
@@ -116,4 +116,13 @@ test('the hashtag for text of the AI', () => {
   m = memoOf('ai-3', 'a');
   assert.equal(untagged(afterStep(m, '', 'a', 'insert', step('b', ''))), '');
   assert.equal(m.ai, true);
+});
+
+test('a selected address can be opened', () => {
+  const under = { url: 'https://a.be/x?full=true' };
+  assert.deepEqual(selectedUrl('a.be/x', under), under);
+  assert.deepEqual(selectedUrl(' https://b.be/y ', null), { url: 'https://b.be/y' });
+  assert.deepEqual(selectedUrl('https://b.be/y|titel=T', null), { url: 'https://b.be/y' });
+  for (const s of ['', 'word', 'see https://b.be/y now']) assert.equal(selectedUrl(s, null), null);
+  assert.equal(selectedUrl('word', { title: 'word' }), null);
 });

@@ -23,7 +23,9 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 | "Show the tabs in a column at the side" | | off |
 | "Open WikiManitas when I log in to my computer" | handy with the [daily look for software versions](wikidata.md#new-software-versions). It is a setting of your system, so you can also switch it off there | off |
 | "Customize toolbar" | choose the buttons in the bar at the top; see [Customize the bar](start-screen-and-tabs.md#customize-the-bar) | |
+| "Show a notification when a task has finished" | from your system, with the result. Only when you are in another program, and for jobs of more than five seconds that you did not stop yourself. For a scheduled task it always comes | on |
 | "Play a sound when a task has finished" | only for jobs of more than five seconds that you did not stop yourself | off |
+| "Keep the computer and the screen on while a task runs" | only on Windows. During a pause the computer may go to sleep. A laptop still sleeps when you close it, if Windows is set that way | on |
 
 ## Accounts
 
@@ -79,6 +81,7 @@ See [Using AI](using-ai.md) for the route, the model and the limits. "No AI: hid
 Here you see how large the database is.
 
 - **"Delete old texts"** removes the full text of pages you finished more than 30 days ago. The log and reverting keep working; you just no longer see the difference in the app.
+- **"Open the trash"** shows what you deleted in the last 30 days. See [The trash](start-screen-and-tabs.md#the-trash).
 - **Backups:** see [Backups](safety-and-privacy.md#backups).
 
 ## Extensions
@@ -91,7 +94,7 @@ An extension is a small program by somebody else that adds buttons and checks to
 
 An extension cannot publish, log in or open your files. One made for WikiManitas has no internet either; an [extension for Firefox](#extensions-for-firefox) or user script only reaches the websites that you see before you install it. It can still propose something that looks right and is wrong.
 
-Under *Extensions* you also switch one off, see what it wrote the last time, or remove it. If it fails three times in a row, the app switches it off. To update one, install the newer file; what it remembered stays.
+Under *Extensions* you also switch one off, see what it wrote the last time, or remove it. If it fails three times in a row, the app switches it off. One that you installed from a file and that is not in the catalog, you update by installing the newer file; what it remembered stays.
 
 ### Extensions for Firefox
 
@@ -114,17 +117,18 @@ These work in every preview in WikiManitas, and [elsewhere if you allow it](#whe
 | [Resurrect Pages](https://addons.mozilla.org/firefox/addon/resurrect-pages/) | opens an archived version of a page or a dead link |
 | [Reverse Image Search](https://addons.mozilla.org/firefox/addon/image-reverse-search/) | looks for other places with the same picture: right-click on it |
 
-They are in *Catalog*, the page after *Extensions*. Click "Install", read what the extension may do, and click "Install and allow". The app gets the names, pictures and files from addons.mozilla.org and greasyfork.org when you open this part of the settings. When there is a newer version, the button says "Update"; nothing is updated by itself.
+They are in *Catalog*, the page after *Extensions*. Click "Install", read what the extension may do, and click "Install and allow". The app gets the names, pictures and files from addons.mozilla.org and greasyfork.org when you open the settings, so that the catalog is ready sooner. When there is a newer version, the button says "Update".
 
 Many other extensions can work too, if they need nothing that only a browser has, such as history: save the `.xpi` file and use "Install from a file". The app says so when it asks for more.
 
 - "Tab" is a tab of WikiManitas. Pages of the wiki open in a tab here, and other links in your browser. "New window" is always your browser.
 - A tab that you closed by accident comes back with Ctrl+Shift+T.
 - An extension with a button has it at the top of the app, next to "Shortcuts". You can [move or remove it](start-screen-and-tabs.md#customize-the-bar). A click opens its popup or does something with the page.
-- What an extension adds to the menu, you find with a right-click in the preview, on a tab or on its button. Shift + right-click gives the ordinary menu, for example to copy text.
+- To switch an extension off, right-click its button and choose "Switch off". In "Settings", under "Extensions", you can do that for every extension, also one without a button: untick "In use". There you switch it on again too. It keeps what it remembered.
+- What an extension adds to the menu, you find with a right-click in the preview, on a tab or on its button. Shift + right-click gives the ordinary menu.
 - Its own options are under the button "Settings" next to the extension.
 - A panel beside the page opens and closes with the button of the extension. Drag its edge to change the width. In a narrow window there is no panel.
-- When the panel is a list of your tabs, WikiManitas hides its own tabs, at the top or at the side. They come back when you close the panel, switch the extension off or make the window narrow. "Go to" (Ctrl+P) always finds them.
+- When the panel is a list of your tabs, WikiManitas hides its own tabs, at the top or at the side. They come back when you close the panel, switch the extension off or make the window narrow. "Search" (Ctrl+P) always finds them.
 - Shortcuts of an extension work when WikiManitas does not use the same keys itself.
 - Some extensions let you log in at a website. That happens in a separate window of WikiManitas, on the website itself, because the extension cannot use the login in your browser. Removing the extension also removes that login.
 - There are no bookmarks of a browser and no downloads.
@@ -133,6 +137,14 @@ Many other extensions can work too, if they need nothing that only a browser has
 - *Swift Bookmarks for Diigo*: click its button to log in at Diigo the first time. It does not change the website of Diigo itself, and cannot move bookmarks from your browser. A screenshot only works on Windows. Some small pictures in the library may be missing.
 - *Tab Center Reborn*: the dot for changes that are not published yet is not in its list; pinning and muting tabs, containers and private windows do not exist here.
 - Such an extension sees the page in the preview. It cannot reach the rest of the app. If it may use a website, it can send the text of the page there, so look at the list before you click "Install and allow". It never gets your login at Wikipedia or the cookies of your browser, and can only read from a wiki. The websites of Wikimedia that it reads from are in that list too.
+
+### Updating extensions
+
+The app looks once a day for newer versions of the extensions in the catalog that you installed, and installs them by itself. What an extension remembered stays, and so does your choice where it works. One that is switched off is updated too, but stays off.
+
+If a new version may do more than the one you have, such as use another website, nothing is installed. Under *Extensions* you then see that it waits. Click "Update", read what it may do, and choose "Install and allow", or keep the version you have.
+
+Do you want to decide about each update? Take away the tick at "Update extensions from the catalog by itself". The catalog still says when there is a newer version.
 
 ### Where an extension works
 
@@ -148,7 +160,7 @@ Under *Extensions*, each extension for Firefox and each user script has a list "
 - Good to use on other screens: *Middle Click On Page Closes Tab*, *Double Click On Page Closes Tab*, *Delete Tab* and *ScrollKey*. Good in text fields: extensions that look something up, such as *Translate Now* and *Wikimedia Commons Search*.
 - On other screens an extension cannot see or change what is on the screen, and cannot press a button. So *Wikipedia Peek*, *Who Wrote That?* and *Multi Links Plus*, which show something in the page itself, still only work in previews.
 - It does not hear what you type in a field, or a click on a button. The keys that WikiManitas uses itself do not reach it either.
-- Where an extension adds something to the menu, you no longer get the ordinary menu with "Copy" and "Paste". Hold Shift while you right-click for that one. A field for a password always has the ordinary menu.
+- Where an extension adds something to the menu, the menu still has "Copy" for selected text, but not "Cut" and "Paste". Hold Shift while you right-click for that one. A field for a password always has the ordinary menu.
 - It does not work in IABot, because that is a website in a window of its own.
 - When you update an extension, your choice stays.
 
@@ -179,20 +191,9 @@ Leave this alone unless you know why you are changing it.
 | Setting | Explanation |
 |---|---|
 | "API address" | the address of your default wiki. Choosing one under "General" fills it in. Must start with `https` |
-| "Client ID for logging in through the browser (OAuth)" | for your own OAuth app |
+| "Client ID for logging in through the browser (OAuth)" | only there with the API address of a wiki outside Wikimedia: ask the people who run it |
 | "Address of the risk service (Lift Wing)" | where the score for vandalism comes from |
 | "Address of the Wikidata query service" | for queries on Wikidata |
-
-### Registering your own OAuth app
-
-With your own client ID you can [log in with the browser](getting-started.md#logging-in-with-the-browser).
-
-1. Log in on Meta-Wiki in your browser, with a confirmed email address.
-2. Open "Register your own OAuth app" and click "Open the registration form". The name, the description and the callback address are already filled in.
-3. Leave the project at all projects, and "confidential" off.
-4. Tick the permissions that the app lists.
-5. Send the form and copy the "client application key" to the field. You do not need the secret.
-6. Click "Save" and log in under Accounts. Until Wikimedia approves the app, only you can use it.
 
 ## About WikiManitas
 

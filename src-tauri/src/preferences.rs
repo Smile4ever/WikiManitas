@@ -3,28 +3,14 @@ use crate::db::Settings;
 use crate::state::AppState;
 use crate::wiki::Wiki;
 use crate::Res;
-use crate::{db, templates};
+use crate::{db, keychain, templates};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::State;
-// The store of Android itself, encrypted with a key that never leaves the device. The functions have the same names.
-#[cfg(target_os = "android")]
-use keyring_core as keyring;
 
 /// Account name without the part after the @ of a bot password.
 pub fn account(settings: &Settings) -> String {
     templates::name_from(settings.user.split('@').next().unwrap_or(""))
-}
-
-/// Open tabs, as JSON from the window. Only places, no page texts.
-#[tauri::command]
-pub(crate) fn tabs(state: State<AppState>) -> Res<Option<String>> {
-    state.db().value("tabs")
-}
-
-#[tauri::command]
-pub(crate) fn tabs_save(state: State<AppState>, tabs: String) -> Res<()> {
-    state.db().set_value("tabs", &tabs)
 }
 
 /// Tabs that you keep as favourites, as JSON from the window.
@@ -35,7 +21,9 @@ pub(crate) fn favourites(state: State<AppState>) -> Res<Option<String>> {
 
 #[tauri::command]
 pub(crate) fn favourites_save(state: State<AppState>, favourites: String) -> Res<()> {
-    state.db().set_value("favourites", &favourites)
+    state.db().set_value("favourites", &favourites)?;
+    crate::window::tell("favourites");
+    Ok(())
 }
 
 // Secrets are in the keychain of the operating system, never in the database.
@@ -51,13 +39,8 @@ pub(crate) fn secret(name: &str) -> String {
         .iter()
         .find(|g| g.0 == name)
         .and_then(|g| std::env::var(g.1).ok());
-    env.or_else(|| {
-        keyring::Entry::new("wikimanitas", name)
-            .ok()?
-            .get_password()
-            .ok()
-    })
-    .unwrap_or_default()
+    env.or_else(|| keychain::entry(name).ok()?.get_password().ok())
+        .unwrap_or_default()
 }
 
 #[tauri::command(async)]
@@ -85,11 +68,11 @@ pub(crate) fn forget_archive_keys() {
 
 /// Stores a value in the keychain; an empty value deletes it.
 pub(crate) fn keychain_set(name: &str, value: &str) -> Res<()> {
-    let e = keyring::Entry::new("wikimanitas", name).map_err(|e| format!("Keychain: {e}"))?;
+    let e = keychain::entry(name).map_err(|e| format!("Keychain: {e}"))?;
     let value = value.trim();
     if value.is_empty() {
         return match e.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(keychain::Error::NoEntry) => Ok(()),
             Err(e) => Err(format!("Keychain: {e}")),
         };
     }

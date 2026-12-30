@@ -58,6 +58,8 @@ Does your rule need to work in exactly those places?
 - **In a template:** enter the template under "More". The protection then does not apply inside that template, and the rest of the page stays safe.
 - **In links, web addresses or footnotes:** clear the tick box. This applies to all rules of the task, so check every proposal carefully.
 
+"Leave archive links alone" stands below it and is also on by default. An address such as `https://web.archive.org/web/2009/http://www.example.org/page` holds the old address of the page. If you replace that old address everywhere, the archive link would no longer work. With this box ticked, only the other links change, also with the first box cleared. A hit that touches an archive link is skipped entirely, so clear this box too if you want to change or remove archive links themselves.
+
 Comments, `<nowiki>`, source code and formulas are never touched, even with the box cleared.
 
 ## Regular expressions, step by step

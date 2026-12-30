@@ -3,7 +3,7 @@
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
   import Detail from './Detail.svelte';
-  import { PHONE } from './phone.js';
+  import { PHONE, fromTop } from './phone.js';
   import Dump from './Dump.svelte';
   import Insight from './Insight.svelte';
   import { view } from './Settings.svelte';
@@ -98,7 +98,7 @@
 {#if choosing && choice}<div class="dump"><SentenceChoice wiki={tab.wiki} {choice} ready={async () => { choosing = false; await load(); }} /></div>{/if}
 {#if insight}<div class="insight"><Insight data={insight} heading="Signal" /></div>{/if}
 {#if dump}<div class="dump"><Dump wiki={tab.wiki} ready={async () => { dump = false; filter = 'candidate'; chosen = null; await load(); }} /></div>{/if}
-  <main class="split">
+  <main class="split" {@attach fromTop(chosen)}>
     <nav aria-label="Sentences">
       <label><span class="muted">Show</span>
         <select bind:value={filter} onchange={() => { chosen = null; load(); }}>

@@ -3,7 +3,8 @@
   import { asis, tm } from './i18n.js';
   import Confirm from './Confirm.svelte';
   import ExtensionCatalog from './ExtensionCatalog.svelte';
-  import { installed, refresh } from './extensions.svelte.js';
+  import { extensionsChanged, installed, refresh, switchExtension, updateExtensions } from './extensions.svelte.js';
+  import { loadInst, shared } from './shared.svelte.js';
   import { forget, placesFor, showOptions } from './webext.svelte.js';
   // `call` runs something, and says what comes back or what went wrong.
   // Two pages of the settings: what is installed, and the catalog. `catalog` goes from the first to the second.
@@ -11,18 +12,21 @@
   const fromCatalog = $derived(part === 'catalog');
   /** What you chose, from a file or from the catalog; nothing of it is installed yet. */
   let chosen = $state(null);
-  // The catalog asks Mozilla, so only when you come here.
+  // All those pictures are only drawn once you come here.
   let seen = $state(false);
   $effect(() => { if (open) seen = true; });
   const before = $derived(installed.list.find((x) => x.id === chosen?.id));
   /** The names of the websites that an extension may use, or nothing when that is every one. */
   const sites = (x) => { const all = x.page.net.map((p) => (p === '<all_urls>' ? '*' : p.split('/')[2])); return all.includes('*') ? '' : asis([...new Set(all.map((h) => h.replace(/^\*\./, '')))].join(', ')); };
-  const act = (f) => call(async () => { try { return await f(); } finally { await refresh(); } });
+  const act = (f, again) => call(async () => { try { return await f(); } finally { await refresh(); await extensionsChanged(again); } });
   const choose = () => call(async () => { const x = await invoke('extension_choose'); if (x) chosen = x; return ''; });
   const download = (id) => call(async () => { chosen = await invoke('extension_download', { id }); return ''; });
-  const install = () => act(async () => { const { id } = chosen; chosen = null; await invoke('extension_install', { id }); installed.round++; return 'The extension is installed.'; });
-  const change = (x, on) => act(async () => { await invoke('extension_on', { id: x.id, on }); return ''; });
+  const install = () => act(async () => { const { id } = chosen; chosen = null; await invoke('extension_install', { id }); return 'The extension is installed.'; }, true);
+  const change = (x, on) => call(async () => { await switchExtension(x.id, on); return ''; });
   const place = (x, p, on) => act(async () => { await invoke('extension_places', { id: x.id, places: on ? [...x.places, p] : x.places.filter((q) => q !== p) }); return ''; });
+  const keepUpdated = (on) => call(async () => { await invoke('save_settings', { updated: { extensions_update: on } }); await loadInst(); await updateExtensions(); return 'Settings saved.'; });
+  /** The newer version that waits for you, because it may do more. */
+  const waiting = (x) => installed.waiting.find((w) => w.id === x.id && w.version !== x.version)?.version;
   const remove = (x) => act(async () => { await invoke('extension_remove', { id: x.id }); await refresh(); await forget(x); return 'Deleted.'; });
 </script>
 
@@ -47,11 +51,13 @@
   {#if seen}<ExtensionCatalog choose={download} {chosen} {review} {busy} />{/if}
 {:else}
 <p class="muted">An extension adds buttons and checks to the editor, or works in previews. It cannot publish, log in or open your files. Some extensions for Firefox and some user scripts work too.</p>
+{#if installed.list.length}<label class="checkrow"><input type="checkbox" checked={shared.inst?.extensions_update} disabled={busy} onchange={(e) => keepUpdated(e.currentTarget.checked)} /> <span>Update extensions from the catalog by itself <span class="muted">Once a day. If a new version may do more than the one you have, the app asks you first.</span></span></label>{/if}
 {#each installed.list as x (x.id)}
   <section aria-label={x.name ?? x.id}>
     <p class="top">{#if x.icon}<img src={x.icon} alt="" width="32" height="32" />{/if}<strong translate="no">{x.name ?? x.id}</strong> <span class="muted" translate="no">{x.version ?? ''}</span><span class="space"></span>
       <label class="checkrow"><input type="checkbox" checked={x.on} disabled={busy} onchange={(e) => change(x, e.currentTarget.checked)} aria-label="Use {x.name ?? x.id}" /> In use</label>
       <Confirm label="Remove" yes="Yes, remove it" note="What it remembered is deleted too." disabled={busy} action={() => remove(x)} /></p>
+    {#if waiting(x) && chosen?.id !== x.id}<p class="newer" role="status"><span>Version {waiting(x)} may do more than the one you have. Read what it may do before you update.</span> <button type="button" disabled={busy} aria-label="Update {x.name}" onclick={() => download(x.id)}>Update</button></p>{/if}
     {#if x.problem}<p class="error">{tm(x.problem)}</p>{:else}{@const places = x.page ? placesFor(x) : []}{@render about(x, places)}{#if x.on && x.page?.options}<p><button type="button" onclick={() => showOptions(x)}>Settings</button></p>{/if}
       {#if places.length}<fieldset disabled={busy}><legend>Where it works</legend>
         {#each places as p (p)}<label class="checkrow"><input type="checkbox" checked={x.places.includes(p)} onchange={(e) => place(x, p, e.currentTarget.checked)} /> <span>{#if p === 'previews'}Previews: it sees the page, and what you click and type there{:else if p === 'changes'}Changes on your watchlist{:else if p === 'screens'}Other screens: it notices what you click and press, but does not see the screen or what you type in a field{:else}Text fields, such as the editor: it gets the selected text when you choose something of it in the menu of a right-click{/if}</span></label>{/each}
@@ -74,6 +80,7 @@
   img { object-fit: contain; }
   .space { flex: 1; }
   .checkrow { display: flex; gap: 7px; align-items: center; }
+  .newer { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 11px; border-radius: 6px; background: var(--warning); } .newer span { flex: 1 1 240px; }
   fieldset { margin: 10px 0 0; padding: 0; border: 0; font-size: 14px; }
   fieldset .checkrow { align-items: start; margin-top: 4px; }
   legend { padding: 0; font-weight: 600; }

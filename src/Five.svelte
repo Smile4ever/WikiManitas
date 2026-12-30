@@ -1,11 +1,11 @@
 <script module>
-  /** The round you are in, per wiki. The texts are too large to keep with the tab. */
+  /** The round you are in, per wiki. The texts are too large to keep with the tab, so the core keeps them for the next time the app opens. */
   const rounds = new Map();
 </script>
 
 <script>
   import { invoke } from '@tauri-apps/api/core';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { aiOn, call, say, shared } from './shared.svelte.js';
   import { tm } from './i18n.js';
   import { runLong } from './assess.js';
@@ -42,7 +42,9 @@
     deadlink: 'The footnote leads to the saved copy.', markup: 'The reader sees the text as it was meant.',
   };
   const MOST = 250;
-  const r = $state(rounds.get(wiki) ?? { list: null, nr: 0, done: [], advice: null, ai: false });
+  /** Whether the round of last time was looked up; before that nothing may be written over it. */
+  let fetched = $state(rounds.has(wiki));
+  const r = $state(rounds.get(wiki) ?? { list: null, nr: 0, done: [], advice: null, ai: false, marks: null });
   rounds.set(wiki, r);
   let subject = $state(untrack(() => tab.s.subject ?? ''));
   let choice = $state('');
@@ -63,6 +65,26 @@
   const tried = $derived(r.done.filter((d) => d.how === 'tried'));
 
   onMount(() => { invoke('five_fate', { wiki }).then((f) => (fate = f), () => {}); });
+  onMount(async () => {
+    if (fetched) return;
+    try {
+      const old = JSON.parse((await invoke('five_kept', { wiki })) || 'null');
+      if (old?.list?.length && !r.list) Object.assign(r, old);
+    } catch { /* unreadable: start empty */ }
+    fetched = true;
+  });
+  let waiting = null;
+  function keep(round) {
+    clearTimeout(waiting); waiting = null;
+    invoke('five_keep', { wiki, round: round.list?.length ? JSON.stringify(round) : '' }).catch(() => {});
+  }
+  $effect(() => {
+    const now = $state.snapshot(r);
+    if (!fetched) return;
+    clearTimeout(waiting);
+    waiting = setTimeout(() => keep(now), 300);
+  });
+  onDestroy(() => { if (waiting) keep($state.snapshot(r)); });
   $effect(() => { if (x && !r.advice) untrack(begin); });
   function begin() { choice = x.kind === 'markup' ? x.line : ''; error = html = left = checked = ''; }
   // Whether the mistake is gone, once you stop typing.
@@ -85,11 +107,16 @@
     tab.s.subject = subject.trim();
     const list = await runLong('five_find', { wiki, subject: subject.trim() });
     if (!list) return;
+    // The AI takes a while. What was found is not lost if the app closes meanwhile.
+    if (list.length) keep({ list, nr: 0, done: [], advice: null, ai, marks: null });
     const things = ai && list.length ? list.map(({ old, updated, ...rest }) => rest) : null;
     const advice = things && await runLong('five_ai', { wiki, things });
     // If the AI fails, you can still do them yourself; the reason is on the screen.
-    Object.assign(r, { list, nr: 0, done: [], advice: advice ?? null, ai });
+    Object.assign(r, { list, nr: 0, done: [], advice: advice ?? null, ai, marks: null });
+    // Also if you went to another screen in the meantime.
+    keep($state.snapshot(r));
     if (!list.length) say('Nothing found. Try another subject.');
+    else if (list.length < 5 && !shared.stopped) say(`Found: ${list.length}. A wider subject gives more.`);
     await focus();
   }
   async function focus() { await tick(); heading?.focus(); }
@@ -146,7 +173,7 @@
     } catch (e) { error = String(e); }
     busy = false;
   }
-  function stop() { Object.assign(r, { list: null, nr: 0, done: [], advice: null }); say(''); }
+  function stop() { Object.assign(r, { list: null, nr: 0, done: [], advice: null, marks: null }); say(''); }
   const article = (title) => call('open_wiki', { wiki, title, view: true });
   const wikiOf = (kind) => (kind === 'description' ? 'https://www.wikidata.org' : `https://${hostOf(wiki)}`);
   const talk = (u) => call('open_web', { url: `${wikiOf(u.kind)}/wiki/User_talk:${encodeURIComponent(u.user.replaceAll(' ', '_'))}` });
@@ -174,7 +201,7 @@
     <p class="muted">Leave it empty for any subject. Searching can take two minutes, because the app also visits websites to see whether they still exist. Stop earlier, and you get what was found so far.</p>
   {:else if x && r.advice}
     <h2 tabindex="-1" bind:this={heading}>Five small things</h2>
-    <FiveAi {wiki} {language} list={r.list} advice={r.advice} heads={HEAD} {send} done={together} {stop} />
+    <FiveAi {wiki} {language} list={r.list} advice={r.advice} bind:marks={r.marks} heads={HEAD} {send} done={together} {stop} />
   {:else if x}
     <p class="muted">{r.nr + 1} of {r.list.length}</p>
     <h2 tabindex="-1" bind:this={heading}>{HEAD[x.kind]}</h2>

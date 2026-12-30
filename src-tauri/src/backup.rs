@@ -112,12 +112,7 @@ fn daily(p: &Place, today: &str) -> Res<bool> {
 /// The copy of a day, and not one from before putting a backup back.
 fn dated(p: &Path) -> bool {
     p.file_stem()
-        .and_then(|n| {
-            n.to_str()?
-                .strip_prefix(NAME)?
-                .parse::<chrono::NaiveDate>()
-                .ok()
-        })
+        .and_then(|n| crate::days::read(n.to_str()?.strip_prefix(NAME)?))
         .is_some()
 }
 /// Also for a window that stays open for days.
@@ -126,7 +121,7 @@ pub fn watch(app: AppHandle) {
         std::thread::sleep(std::time::Duration::from_secs(20));
         loop {
             let p = app.state::<Place>();
-            if let Err(e) = daily(&p, &chrono::Local::now().date_naive().to_string()) {
+            if let Err(e) = daily(&p, &crate::days::today().to_string()) {
                 let mut t = p.trouble.lock().unwrap_or_else(|e| e.into_inner());
                 // Told once, not every hour.
                 if t.is_none() {
@@ -194,7 +189,7 @@ pub fn open(folder: &Path) -> (Db, Place) {
     }
     let aside = folder.join(format!(
         "damaged-{}.db",
-        chrono::Local::now().format("%Y-%m-%d-%H%M%S")
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d-%H%M%S")
     ));
     if let Err(e) = std::fs::rename(&db, &aside) {
         return (
@@ -228,11 +223,9 @@ pub fn open(folder: &Path) -> (Db, Place) {
 fn when(p: &Path) -> String {
     p.metadata()
         .and_then(|m| m.modified())
-        .map(|t| {
-            chrono::DateTime::<chrono::Local>::from(t)
-                .format("%Y-%m-%d %H:%M")
-                .to_string()
-        })
+        .ok()
+        .and_then(|t| jiff::ZonedDateTime::try_from(t).ok())
+        .map(|t| t.strftime("%Y-%m-%d %H:%M").to_string())
         .unwrap_or_default()
 }
 
@@ -256,7 +249,10 @@ pub fn backups(p: State<Place>) -> Vec<Copy> {
 pub async fn backup_save(app: AppHandle) -> Res<String> {
     use tauri_plugin_dialog::DialogExt;
     let (send, receive) = tokio::sync::oneshot::channel();
-    let name = format!("{NAME}{}.db", chrono::Local::now().format("%Y-%m-%d-%H%M"));
+    let name = format!(
+        "{NAME}{}.db",
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d-%H%M")
+    );
     app.dialog()
         .file()
         .add_filter("WikiManitas", &["db"])
@@ -308,6 +304,10 @@ pub async fn backup_choose(app: AppHandle) -> Res<Option<String>> {
 /// it can come from somebody else, and the settings say where passwords are sent.
 #[tauri::command]
 pub async fn backup_restore(app: AppHandle, name: String, file: bool) -> Res<String> {
+    // Another window would go on with drafts from before.
+    if crate::window::several() {
+        return Err("WikiManitas is open more than once. Close the other windows first.".into());
+    }
     let s = app.state::<AppState>();
     let _busy = s.start()?;
     let _saving = s.saving.lock().await;
@@ -367,7 +367,7 @@ fn restore(p: &Place, db: &mut Db, from: &Path, file: bool) -> Res<Option<PathBu
                     return Err(e);
                 }
             }
-            new.0.execute_batch("UPDATE task SET config=json_set(config,'$.program','','$.module_on',json('false')) WHERE json_valid(config); UPDATE extension SET enabled=0;").map_err(f)?;
+            new.0.execute_batch("UPDATE task SET config=json_set(config,'$.program','','$.module_on',json('false')) WHERE json_valid(config); UPDATE extension SET enabled=0; UPDATE schedule SET enabled=0,next=NULL;").map_err(f)?;
         }
         new.0
             .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;")
@@ -377,7 +377,7 @@ fn restore(p: &Place, db: &mut Db, from: &Path, file: bool) -> Res<Option<PathBu
         clear();
         return Err(e);
     }
-    let time = chrono::Local::now().format("%Y-%m-%d-%H%M%S");
+    let time = jiff::ZonedDateTime::now().strftime("%Y-%m-%d-%H%M%S");
     let mut aside = None;
     if let Err(e) = write(&p.db(), &p.copies().join(format!("{NAME}{time}.db"))) {
         let to = p.folder.join(format!("damaged-{time}.db"));

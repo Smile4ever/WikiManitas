@@ -65,7 +65,7 @@ pub async fn quarry_write(
     let reader = Wiki::new(&settings.api_url, &settings.user)?;
     let database = format!("{}_p", settings.site());
     let tools = Toolbox::reading(Reading::of(&home, &settings)).limited(&settings);
-    let mut data = json!({"looking_for": wish.trim(), "wiki": settings.real_host(), "database": database, "today": chrono::Utc::now().date_naive().to_string()});
+    let mut data = json!({"looking_for": wish.trim(), "wiki": settings.real_host(), "database": database, "today": crate::days::utc().to_string()});
     if !sql.trim().is_empty() {
         data["current_query"] = json!(sql);
     }

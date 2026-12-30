@@ -4,6 +4,7 @@
 </script>
 
 <script>
+  import { fromTop } from './phone.js';
   import { tick, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { LOCALE, tm } from './i18n.js';
@@ -241,7 +242,7 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="bar">
+<div class="bar swipe">
   <span class="parts">
     <button aria-pressed={part === 'changes'} onclick={() => (tab.s.part = 'changes')}>{rows ? `Changes (${unseen})` : 'Changes'}</button>
     <button aria-pressed={part === 'notices'} onclick={() => (tab.s.part = 'notices')}>{notices ? `Notifications (${unread})` : 'Notifications'}</button>
@@ -287,7 +288,7 @@
     {:else}<p class="muted">Loading</p>{/if}
   </section>
 {:else}
-  <main class="split">
+  <main class="split" {@attach fromTop(part === 'changes' ? chosen : notice)}>
     <nav aria-label={part === 'changes' ? 'Changes' : 'Notifications'}><ul>
       {#if part === 'changes'}
         {#each shown as r (key(r))}<li><button class="row" class:new={r.since} aria-current={key(r) === chosen} onclick={() => (chosen = key(r))}>
@@ -379,5 +380,6 @@
   .tools input { flex: 0 1 300px; }
   .pages li { display: flex; gap: 9px; align-items: baseline; padding: 3px 0; }
   .pages .link { text-align: start; }
+  @media (pointer: coarse) { .pages li { align-items: center; min-height: 44px; } .pages .link { flex: 1; } }
   @container screen (max-width: 900px) { main { grid-template-columns: 210px minmax(0, 1fr); } }
 </style>

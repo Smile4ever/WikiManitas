@@ -1,9 +1,10 @@
 //! The customs of a wiki that are not built in. The app asks the wiki once for its names, and counts in fifty of its
 //! articles how they write footnotes, dates and dashes. What the articles do not agree on is left out.
+use crate::days;
 use crate::{
     customs, db::Db, scan, state::AppState, templates, translate::cites::Style, wiki::Wiki, Res,
 };
-use chrono::{Datelike, NaiveDate};
+use jiff::civil::Date;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -185,7 +186,7 @@ impl Known {
         self.written.as_ref()
     }
     /// A day in words.
-    pub fn day(&self, d: NaiveDate) -> Option<String> {
+    pub fn day(&self, d: Date) -> Option<String> {
         self.habits.day(d)
     }
     pub fn signs(&self) -> Option<(char, char, usize)> {
@@ -215,8 +216,8 @@ impl Known {
 }
 
 impl Habits {
-    fn day(&self, d: NaiveDate) -> Option<String> {
-        let month = self.months.get(d.month0() as usize)?;
+    fn day(&self, d: Date) -> Option<String> {
+        let month = self.months.get(d.month() as usize - 1)?;
         let [a, b] = &self.between;
         Some(format!("{}{a}{month}{b}{}", d.day(), d.year()))
     }
@@ -465,7 +466,7 @@ const MONTHS: [&str; 12] = [
 /// Asks the wiki for its names and fifty articles.
 async fn learn(host: &str, wiki: &Wiki, english: &Wiki) -> Res<Habits> {
     let mut h = Habits {
-        learned: chrono::Local::now().date_naive().to_string(),
+        learned: crate::days::today().to_string(),
         ..Habits::default()
     };
     let with_day = MONTHS.map(|m| format!("{}-gen", m.trim_end_matches("_long")));
@@ -546,7 +547,7 @@ pub struct Shown {
 fn shown(host: &str) -> Shown {
     let known = of(host);
     let h = known.map(|k| k.habits.clone()).unwrap_or_default();
-    let day = NaiveDate::from_ymd_opt(2009, 5, 3).expect("a real day");
+    let day = crate::days::of(2009, 5, 3).expect("a real day");
     Shown {
         built_in: is_built_in(host),
         date: h.day(day).unwrap_or_default(),
@@ -559,9 +560,7 @@ fn shown(host: &str) -> Shown {
     }
 }
 fn is_old(learned: &str) -> bool {
-    learned.parse::<NaiveDate>().map_or(true, |d| {
-        (chrono::Local::now().date_naive() - d).num_days() > DAYS
-    })
+    days::read(learned).is_none_or(|d| days::between(d, days::today()) > DAYS)
 }
 
 /// The customs of a wiki. The app learns them the first time, and `again` when you ask for it.
@@ -617,7 +616,7 @@ mod tests {
         );
         assert_eq!(h.after, ["Aiheesta muualla"]);
         assert!(h.refs_after && h.dashes && h.sort == "DEFAULTSORT");
-        let d = NaiveDate::from_ymd_opt(2009, 5, 3).unwrap();
+        let d = crate::days::of(2009, 5, 3).unwrap();
         assert_eq!(h.day(d).unwrap(), "3. toukokuuta 2009");
         assert!(h.written().unwrap().is_match("3. Toukokuuta 2009"));
     }
@@ -706,7 +705,7 @@ mod tests {
                 })
                 .collect();
             h.count(&texts, &one, &two);
-            let day = h.day(NaiveDate::from_ymd_opt(2009, 5, 3).unwrap());
+            let day = h.day(crate::days::of(2009, 5, 3).unwrap());
             println!(
                 "{} {} | {} == {} | {:?} | after {} dash {} | {day:?} | {} | {}",
                 &code[code.len() - 2..],

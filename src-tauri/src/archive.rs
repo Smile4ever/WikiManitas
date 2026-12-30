@@ -183,7 +183,7 @@ async fn save(
 fn captured(to: &str, asked: &str) -> Result<Archived, String> {
     let found = CAPTURE.captures(to).and_then(|c| {
         let (_, [ts, original]) = c.extract();
-        let date = chrono::NaiveDate::parse_from_str(&ts[..8], "%Y%m%d").ok()?;
+        let date = crate::days::stamp(ts)?;
         let u = Url::parse(original).ok()?;
         matches!(u.scheme(), "http" | "https").then_some((ts, date, original))
     });

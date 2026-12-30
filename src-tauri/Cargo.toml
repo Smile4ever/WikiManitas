@@ -30,13 +30,14 @@ serde_json = "1"
 tokio = { version = "1", features = ["time", "sync", "net", "macros", "process", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "gzip", "rustls-tls", "http2", "charset"] }
 rusqlite = { version = "0.43", features = ["bundled", "functions"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 regex = "1"
 regex-syntax = "0.8"
 fancy-regex = "0.21"
 quick-xml = "0.43"
 bzip2 = "0.6"
 tauri-plugin-dialog = "2"
-chrono = { version = "0.4", features = ["serde"] }
+jiff = "1"
 html-escape = "0.3"
 encoding_rs = "0.8"
 url = "2"
@@ -52,6 +53,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tauri = { version = "2", features = ["unstable"] }
 tauri-plugin-updater = "2"
 tauri-plugin-autostart = "2"
+tauri-plugin-notification = "2"
 rquickjs = "0.15"
 dirs = "7"
 
@@ -66,7 +68,8 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", 
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+keyring-core = "1"
+dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 keyring-core = "1"

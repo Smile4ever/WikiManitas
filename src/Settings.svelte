@@ -1,5 +1,5 @@
 <script module>
-  import { PHONE } from './phone.js';
+  import { PHONE, WINDOWS } from './phone.js';
   export const SECTIONS = [['general', 'General'], ['accounts', 'Accounts'], ['publish', 'Publish'], ['sentences', 'Outdated sentences'], ['ai', 'AI'], ['storage', 'Storage'], ...(PHONE ? [] : [['extensions', 'Extensions'], ['catalog', 'Catalog']]), ['advanced', 'Advanced'], ['about', 'About WikiManitas']];
   // The open section; also set by a link that opens Settings at the right place.
   export const view = $state({ section: 'general' });
@@ -10,24 +10,28 @@
 <script>
   import { asis, LOCALE, LANGUAGES } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
+  import { FIRST } from './window.js';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import logo from '../brand/logo.svg';
   import Accounts from './Accounts.svelte';
   import Confirm from './Confirm.svelte';
+  import { open } from './tabs.svelte.js';
   import Customs from './Customs.svelte';
   import Wording from './Wording.svelte';
   import Report from './Report.svelte';
   import ExtensionSettings from './ExtensionSettings.svelte';
+  import { loadCatalog } from './extensions.svelte.js';
   import Fold from './Fold.svelte';
   import { keyOf, priced } from './models.js';
   import UpdateNotice from './UpdateNotice.svelte';
   import AiChoice from './AiChoice.svelte';
   import Agreements from './Agreements.svelte';
   import ClaudeLimit from './ClaudeLimit.svelte';
-  import { languageOf } from './wiki.js';
+  import { languageOf, isWikimedia } from './wiki.js';
   import { shared, checkUpdate, isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
-  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs', 'versions_daily', 'toolbar', 'toolbar_off'];
+  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs', 'versions_daily', 'extensions_update', 'toolbar', 'toolbar_off'];
   const start = () => ({ i: $state.snapshot(inst), cats: inst.categories.join('\n'), words: inst.words.join('\n'), key: '' });
   // Only what you changed yourself is put back: the rest may have been changed elsewhere.
   const begin = untrack(() => { const b = start(); return kept ? { ...b, ...kept, i: { ...b.i, ...kept.i } } : b; });
@@ -62,7 +66,8 @@
   let foreign = $state('');
   const size = (n) => (n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
   const number = (n) => Number(n).toLocaleString(LOCALE);
-  onMount(() => { fetchBackups().catch((e) => say(e, true)); fetchStorage().catch((e) => say(e, true)); invoke('usage').then((r) => (usage = r)).catch((e) => say(e, true)); refresh().catch((e) => say(e, true)); });
+  // The catalog takes a few seconds, so it starts before you open it.
+  onMount(() => { loadCatalog(); fetchBackups().catch((e) => say(e, true)); fetchStorage().catch((e) => say(e, true)); invoke('usage').then((r) => (usage = r)).catch((e) => say(e, true)); refresh().catch((e) => say(e, true)); });
 
   let form = $state();
   let page = $state();
@@ -83,7 +88,7 @@
 
   async function save() {
     if (key) { await invoke('secret_set', { name: keyOf(i.ai_route), value: key }); key = ''; }
-    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, versions_daily, toolbar, toolbar_off, ...rest } = $state.snapshot(i);
+    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, versions_daily, extensions_update, toolbar, toolbar_off, ...rest } = $state.snapshot(i);
     await invoke('save_settings', { updated: { ...rest, categories: rules(cats), words: rules(words) } });
     if (i.language !== inst.language) return location.reload();
     await Promise.all([refresh(), stored()]);
@@ -112,14 +117,14 @@
 
 <div class="settings">
   <nav aria-label="Settings">
-    {#each SECTIONS.filter(([k]) => k !== 'sentences' || i.ai_route !== 'none') as [k, name]}<button type="button" aria-current={view.section === k ? 'page' : undefined} onclick={() => show(k)}>{name}</button>{/each}
+    {#each SECTIONS.filter(([k]) => k !== 'sentences' || i.ai_route !== 'none') as [k, name]}<button type="button" aria-current={view.section === k ? 'page' : undefined} onclick={() => show(k)} {@attach (el) => { if (view.section === k) el.scrollIntoView({ block: 'nearest', inline: 'center' }); }}>{name}</button>{/each}
   </nav>
   <form novalidate bind:this={form} onsubmit={submit}>
     <div class="page" bind:this={page}>
       <div data-section="general" hidden={view.section !== 'general'}>
         <fieldset>
           <legend>General</legend>
-          <label>Default wiki<select value={new URL(home).hostname} onchange={(e) => (i.api_url = `https://${e.currentTarget.value}/w/api.php`)}>{#each [...new Set([new URL(home).hostname, new URL(inst.api_url).hostname, ...i.wikis.map((w) => w.host)])] as h}<option value={h}>{h}</option>{/each}</select><span class="muted">Every new tab starts on this wiki. Add more wikis on the start screen.</span></label>
+          <label>Default wiki<select value={new URL(home).hostname} onchange={(e) => (i.api_url = `https://${e.currentTarget.value}/w/api.php`)}>{#each [...new Set([new URL(home).hostname, new URL(inst.api_url).hostname, ...i.wikis.map((w) => w.host)])] as h}<option value={h}>{h}</option>{/each}</select><span class="muted">Every new tab starts on this wiki. Wikis that you choose on the start screen are in this list too.</span></label>
           <label>App language
             <select bind:value={i.language}><option value="">System language</option>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select>
           </label>
@@ -127,8 +132,10 @@
           <label class="checkrow"><input type="checkbox" bind:checked={i.colours} /> Colours in wikitext</label>
           <label class="checkrow"><input type="checkbox" checked={inst.vertical_tabs} onchange={(e) => change({ vertical_tabs: e.currentTarget.checked })} /> Show the tabs in a column at the side</label>
           {#if !PHONE}<label class="checkrow"><input type="checkbox" checked={!!atLogin} disabled={busy || atLogin === null} onchange={(e) => { const on = e.currentTarget.checked; call(async () => { try { await invoke('autostart_set', { on }); } finally { atLogin = on; await lookAtLogin(); } return 'Settings saved.'; }); }} /> <span>Open WikiManitas when I log in to my computer{#if atLogin === null}{' '}<span class="muted">This only works in the installed app.</span>{/if}</span></label>{/if}
-          <p><button type="button" onclick={() => (shared.customizing = true)}>Customize toolbar</button></p>
+          {#if FIRST}<p><button type="button" onclick={() => (shared.customizing = true)}>Customize toolbar</button></p>{/if}
+          {#if !PHONE}<label class="checkrow"><input type="checkbox" checked={localStorage.getItem('notify') !== '0'} onchange={(e) => localStorage.setItem('notify', e.currentTarget.checked ? '' : '0')} /> Show a notification when a task has finished</label>{/if}
           <label class="checkrow"><input type="checkbox" checked={localStorage.getItem('sound') === '1'} onchange={(e) => localStorage.setItem('sound', e.currentTarget.checked ? '1' : '')} /> Play a sound when a task has finished</label>
+          {#if WINDOWS}<label class="checkrow"><input type="checkbox" bind:checked={i.awake} /> Keep the computer and the screen on while a task runs</label>{/if}
         </fieldset>
       </div>
       <div data-section="accounts" hidden={view.section !== 'accounts'}>
@@ -214,6 +221,11 @@
             <p class="muted">The log and reverting keep working. You just no longer see the difference in the app.</p>{/if}
         </fieldset>
         <fieldset>
+          <legend>Trash</legend>
+          <p class="muted">Tasks, drafts, translations, schedules and AI conversations that you delete stay in the trash for 30 days.</p>
+          <p><button type="button" onclick={() => open('trash')}>Open the trash</button></p>
+        </fieldset>
+        <fieldset>
           <legend>Backups</legend>
           <p class="muted">WikiManitas makes a backup every day of your tasks, drafts, log and settings, and keeps the last seven. Passwords are not in it.</p>
           {#if backups.length}<label>Backup<select bind:value={which}>{#each backups as b}<option value={b.name}>{asis(`${b.time} (${size(b.size)} MB)`)}</option>{/each}</select></label>
@@ -240,29 +252,10 @@
         <fieldset>
           <legend>Advanced</legend>
           <label>API address<input bind:value={i.api_url} /></label>
-          <label>Client ID for logging in through the browser (OAuth)<input bind:value={i.oauth_client} spellcheck="false" autocomplete="off" /></label>
-          <p class="muted">Only needed for your own OAuth app on Meta-Wiki. With a client ID, a button to log in through the browser appears under Accounts. Leave it empty to use that of WikiManitas.</p>
-          <details>
-            <summary>Register your own OAuth app</summary>
-            <ol>
-              <li>Log in on Meta-Wiki in your browser, with a confirmed email address. <button type="button" class="link" onclick={() => invoke('open_address', { what: 'oauth' }).catch((e) => say(e, true))}>Open the registration form</button></li>
-              <li>The name, the description and the callback address are already filled in. Leave the project at all projects, and "confidential" off.</li>
-              <li>Tick these permissions:
-                <ul>
-                  <li>High-volume (bot) access</li>
-                  <li>Edit existing pages</li>
-                  <li>Edit protected pages</li>
-                  <li>Create, edit, and move pages</li>
-                  <li>Patrol changes to pages</li>
-                  <li>Rollback changes to pages</li>
-                  <li>View and edit your watchlist</li>
-                  <li>Read my notifications</li>
-                </ul>
-              </li>
-              <li>Send the form and copy the client application key to the field above. You do not need the secret.</li>
-              <li>Save, and log in under Accounts. Until Wikimedia approves the app, only you can use it.</li>
-            </ol>
-          </details>
+          {#if i.oauth_client || (URL.canParse(i.api_url) && !isWikimedia(new URL(i.api_url).hostname))}
+            <label>Client ID for logging in through the browser (OAuth)<input bind:value={i.oauth_client} spellcheck="false" autocomplete="off" /></label>
+            <p class="muted">The wiki at this API address needs a client ID of its own for that. Ask the people who run the wiki. Without one, log in with a bot password.</p>
+          {/if}
           <label>Address of the risk service (Lift Wing)<input bind:value={i.risk_url} required /></label>
           <label>Address of the Wikidata query service<input bind:value={i.wikidata_query} required /></label>
         </fieldset>
@@ -270,7 +263,7 @@
       <div data-section="about" hidden={view.section !== 'about'}>
         <fieldset>
           <legend>About WikiManitas</legend>
-          <p>Version {version}</p>
+          <p class="marker"><img src={logo} width="72" height="72" alt="" /><span><strong>WikiManitas</strong><span class="muted">handy tools for Wikipedia editors</span><span>Version {version}</span></span></p>
           <button type="button" disabled={busy} onclick={() => change({ welcomed: false })}>Show the welcome screens again</button>
           <label class="checkrow"><input type="checkbox" bind:checked={i.updates} /> Look on GitHub once a day for a newer version</label>
           {#if !PHONE}<label class="checkrow"><input type="checkbox" bind:checked={i.auto_update} disabled={!i.updates} /> Install a newer version by itself when I close the app</label>
@@ -304,12 +297,13 @@
   form { display: flex; flex-direction: column; min-height: 0; }
   .page { flex: 1; overflow-y: auto; padding: 4px 26px 20px; }
   .page > * { max-width: 640px; }
+  .page > [data-section='catalog'] { max-width: none; }
   footer { display: flex; gap: 14px; align-items: center; padding: 10px 26px; font-size: 14px; border-top: 1px solid var(--edge); }
-  /* A narrow window: the sections in rows above the page. */
+  /* A narrow window: the sections in a row above the page, that you can swipe. */
   @container screen (max-width: 700px) {
     .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-    nav { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 12px; border-inline-end: 0; border-bottom: 1px solid var(--edge); }
-    nav button { width: auto; padding: 4px 10px; }
+    nav { display: flex; overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 6px 12px; border-inline-end: 0; border-bottom: 1px solid var(--edge); }
+    nav button { flex: none; width: auto; padding: 4px 10px; }
     .page, footer { padding-inline: 14px; }
   }
   fieldset { border: 0; padding: 14px 0 20px; margin: 0; min-width: 0; }
@@ -321,6 +315,8 @@
   .checkrow { display: flex; gap: 9px; align-items: center; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   p { margin-top: 6px; font-size: 14px; }
+  .marker { display: flex; gap: 16px; align-items: center; margin-block: 10px 14px; }
+  .marker > span { display: grid; } .marker strong { font-size: 19px; }
   ul { margin: 4px 0; padding-inline-start: 20px; font-size: 14px; }
   fieldset > button { margin-top: 10px; }
 </style>

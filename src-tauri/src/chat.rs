@@ -19,13 +19,27 @@ use tokio::sync::Notify;
 const SYSTEM: &str = "You help an experienced editor of the Dutch Wikipedia with questions about the wiki: articles, talk pages, users, edits, guidelines and what to do next. The editor decides and publishes everything.\n\nGive your answer in answer. Begin with the answer itself. You may use simple Markdown: short paragraphs, headings, lists with every item on its own line, bold and links. Write links to pages of the wiki as [[Title]]. Base what you say about the wiki on what you read there, and say which page or revision it comes from. Say so when you could not find or read something. Never invent facts, users, revisions, sources or URLs. Be fair about other users: describe what they did, with the revision, and do not guess their motives.\n\nwiki is the wiki of the editor. your_editor is the account of the editor: 'my talk page' is the page User talk: of that account. about, if present, is what the editor was looking at when the conversation began. conversation_so_far is your earlier conversation, oldest first; in your_proposals, decision says what the editor did with each proposal. Do not repeat a proposal unless asked.\n\nIf you search the web, use only pages that you found in that search, with their exact address. Only use the tool archive_url when the editor asks for an archive link.";
 
 /// How the AI proposes something, both here and in the editor.
-pub const PROPOSALS: &str = "When the editor asks for something that takes more than an answer, or when it clearly helps, add it to proposals. The editor sees each proposal, can change it, and decides; nothing happens by itself, so never say that you did it. At most ten proposals, and none when an answer is enough. The kinds:\n- message: a new subject on a talk page. Give page (such as Talk:London, User talk:Example or a project page for discussion), heading and text. First read that talk page, and use reply when the subject is already there.\n- reply: an answer below an existing heading. Give page, heading exactly as it is on the page, and text, with the colons at the front that the conversation needs.\n- open_page: another page that needs editing. Give page, and in instruction what should change there, complete enough to carry out without this conversation. Use this instead of writing out new wikitext in your answer. For the page that is open in the editor, give edits instead.\n- wikidata: one change on an item of Wikidata. You can propose this for every item, so never tell the editor to do it by hand because you cannot edit Wikidata. First read the item with wikidata_item. Give item (such as Q84) and action: add, change or remove for a statement, label or description for a name. For a statement give property (such as P856) and value; for change and remove also was, the value that is there now, exactly as the item has it. With change, leave value empty to keep the value and change only rank, qualifiers or sources. A value is the number of an item (Q...), a date as YYYY-MM-DD, a plain number with the item of its unit in unit, an address, or text with its language code in language; somevalue means unknown and novalue means none. Optional are rank (preferred, normal or deprecated), qualifiers (each with property and value) and sources (web addresses that you read and that state the value, never Wikipedia). For a value that was right once, such as the address of a website that is gone, do not propose to remove it: keep it and add for example an end date, an archive link or a reason for a deprecated rank. For label and description give value and language. Use one proposal for each statement or name. Never guess the number of an item or property.\n- move: another title for a page. Give page, new_title with the full title, and text: the reason for the log of the wiki in a few words, in the language of that wiki, or empty. For a page in somebody's own user space, new_title keeps the user page before the /. You can propose this for every page, also for the one that is open in the editor and for a new page that is not on the wiki yet, so never say that you cannot change a title. If the old title should not be seen any more, such as the name of a person, leave it out of text, and tell the editor that the redirect, the page history and the log still show it until an administrator hides that.\n- list: pages for one task with bot edits. Give titles, only of pages that you saw in the results of your tools, and a short name.\nThe text of a message is wikitext, friendly and to the point, in the language of that talk page, about the edits and not the person, with links to the pages and revisions it is about. Do not sign it: the app does that. Only propose messages that the editor asked for or that the question is about. In why, tell the editor in a few words what each proposal is for. Apart from wikidata, all proposals are for the wiki of the editor.";
+const PROPOSALS: &str = "When the editor asks for something that takes more than an answer, or when it clearly helps, add it to proposals. The editor sees each proposal, can change it, and decides; nothing happens by itself, so never say that you did it. At most ten proposals, and none when an answer is enough. The kinds:\n- message: a new subject on a talk page. Give page (such as Talk:London, User talk:Example or a project page for discussion), heading and text. First read that talk page, and use reply when the subject is already there.\n- reply: an answer below an existing heading. Give page, heading exactly as it is on the page, and text, with the colons at the front that the conversation needs.\n- open_page: another page that needs editing. Give page, and in instruction what should change there, complete enough to carry out without this conversation. Use this instead of writing out new wikitext in your answer. For the page that is open in the editor, give edits instead.\n- wikidata: one change on an item of Wikidata. You can propose this for every item, so never tell the editor to do it by hand because you cannot edit Wikidata. First read the item with wikidata_item. Give item (such as Q84) and action: add, change or remove for a statement, label or description for a name. For a statement give property (such as P856) and value; for change and remove also was, the value that is there now, exactly as the item has it. With change, leave value empty to keep the value and change only rank, qualifiers or sources. A value is the number of an item (Q...), a date as YYYY-MM-DD, a plain number with the item of its unit in unit, an address, or text with its language code in language; somevalue means unknown and novalue means none. Optional are rank (preferred, normal or deprecated), qualifiers (each with property and value) and sources (web addresses that you read and that state the value, never Wikipedia). For a value that was right once, such as the address of a website that is gone, do not propose to remove it: keep it and add for example an end date, an archive link or a reason for a deprecated rank. For label and description give value and language. Use one proposal for each statement or name. Never guess the number of an item or property.\n- move: another title for a page. Give page, new_title with the full title, and text: the reason for the log of the wiki in a few words, in the language of that wiki, or empty. For a page in somebody's own user space, new_title keeps the user page before the /. You can propose this for every page, also for the one that is open in the editor and for a new page that is not on the wiki yet, so never say that you cannot change a title. If the old title should not be seen any more, such as the name of a person, leave it out of text, and tell the editor that the redirect, the page history and the log still show it until an administrator hides that.\n- list: pages for one task with bot edits. Give titles, only of pages that you saw in the results of your tools, and a short name.\nThe text of a message is wikitext, friendly and to the point, in the language of that talk page, about the edits and not the person, with links to the pages and revisions it is about. Do not sign it: the app does that. Only propose messages that the editor asked for or that the question is about. In why, tell the editor in a few words what each proposal is for. Apart from wikidata, all proposals are for the wiki of the editor.";
+
+/// Android has no scheduled tasks, and this makes one.
+const REPLACE: &str = "- replace: find and replace on many pages, one time or again and again. This is the way to change a web address, a name or a spelling everywhere, now or at a set time, so never say that you cannot plan work. Give find and replace: the exact text, no pattern; an empty replace takes the text away. http and https are different texts. Say where the pages come from with source and value: external_links with a web address (without a path, the whole site with its subdomains), search with a search such as insource:\"old text\", category, template or whatlinkshere with a title. For a web address use external_links. Say when with every: now (also when the editor names no time), once with date (YYYY-MM-DD) and time (HH:MM), day with time, week with days (1 is Monday) and time, or hours with hours. The time is that of the computer of the editor. Give pages, the most edits in one run, only when the editor asks for a limit, and a short name. The edits wait for the editor; only the editor can choose to have them published by themselves. If the text can also stand where it should stay, say so in why. Work that needs judgement on each page is not for this.";
+/// What the AI hears about proposals.
+pub fn proposals() -> String {
+    if cfg!(mobile) {
+        PROPOSALS.into()
+    } else {
+        format!("{PROPOSALS}\n\nOne more kind:\n{REPLACE}")
+    }
+}
 
 pub fn proposal_schema() -> Value {
     let t = json!({"type": "string"});
     let more = json!({"type": "object", "properties": {"property": t, "value": t, "language": t, "unit": t}, "required": ["property", "value"]});
     json!({"type": "array", "items": {"type": "object", "properties": {
-        "kind": {"type": "string", "enum": ["message", "reply", "open_page", "move", "list", "wikidata"]},
+        "kind": {"type": "string", "enum": ["message", "reply", "open_page", "move", "list", "wikidata", "replace"]},
+        "find": t, "replace": t, "source": {"type": "string", "enum": SOURCES},
+        "every": {"type": "string", "enum": ["now", "once", "day", "week", "hours"]}, "time": t, "date": t,
+        "days": {"type": "array", "items": {"type": "integer"}}, "hours": {"type": "integer"}, "pages": {"type": "integer"},
         "item": t, "action": {"type": "string", "enum": ["add", "change", "remove", "label", "description"]},
         "property": t, "value": t, "was": t, "language": t, "unit": t,
         "rank": {"type": "string", "enum": ["", "preferred", "normal", "deprecated"]},
@@ -193,6 +207,62 @@ fn on_wikidata(p: &Value) -> Option<Value> {
     }))
 }
 
+/// Where the pages for find and replace can come from.
+const SOURCES: [&str; 5] = [
+    "external_links",
+    "search",
+    "category",
+    "template",
+    "whatlinkshere",
+];
+/// Find and replace with a plan that the screen can show, or nothing if it is unclear what should change.
+/// Whether it publishes by itself is not for the AI to say.
+fn replacing(p: &Value) -> Option<Value> {
+    let t = |k: &str| p[k].as_str().unwrap_or("").trim().to_string();
+    // Spaces at the ends can matter here.
+    let (find, replace) = (p["find"].as_str()?, p["replace"].as_str().unwrap_or(""));
+    if find.trim().is_empty()
+        || find == replace
+        || [find, replace].iter().any(|x| x.contains(['\n', '\r']))
+    {
+        return None;
+    }
+    let (mut source, mut value) = (t("source"), t("value"));
+    if !SOURCES.contains(&source.as_str()) || value.is_empty() {
+        let address = find.trim().starts_with("http://") || find.trim().starts_with("https://");
+        (source, value) = if address {
+            ("external_links".into(), find.trim().into())
+        } else {
+            (
+                "search".into(),
+                format!("insource:\"{}\"", find.replace('"', " ").trim()),
+            )
+        };
+    }
+    let mut days: Vec<u64> = p["days"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_u64)
+        .filter(|d| (1..=7).contains(d))
+        .collect();
+    days.sort_unstable();
+    days.dedup();
+    let every = t("every");
+    let every = match every.as_str() {
+        "once" | "day" | "week" | "hours" => every,
+        _ => "now".into(),
+    };
+    let time = jiff::civil::Time::strptime("%H:%M", t("time"))
+        .map_or("03:00".into(), |x| x.strftime("%H:%M").to_string());
+    let date = crate::days::read(&t("date")).map_or(String::new(), |x| x.to_string());
+    let name: String = t("name").chars().take(80).collect();
+    Some(
+        json!({"kind": "replace", "why": t("why"), "name": name, "find": find, "replace": replace, "source": source, "value": value,
+        "every": every, "time": time, "date": date, "days": days, "hours": p["hours"].as_u64().unwrap_or(24).clamp(1, 720), "pages": p["pages"].as_u64().unwrap_or(0)}),
+    )
+}
+
 /// Only proposals that can be carried out, each with its warnings.
 fn checked(v: &Value, archives: &[String], given: &str) -> (Vec<Value>, Vec<String>) {
     let (mut good, mut notes) = (vec![], vec![]);
@@ -222,6 +292,16 @@ fn checked(v: &Value, archives: &[String], given: &str) -> (Vec<Value>, Vec<Stri
                 let warnings: Vec<String> = new_urls(given, &text).into_iter().map(added_note).collect();
                 w["notes"] = json!(warnings);
                 Some(w)
+            }),
+            "replace" if cfg!(not(mobile)) => replacing(p).and_then(|mut r| {
+                let text = r["replace"].as_str().unwrap_or("").to_string();
+                if let Some(url) = made_up(given, &text, archives) {
+                    notes.push(format!("The app could not find this archive link at the Internet Archive. Open it before you use it: {url}"));
+                    return None;
+                }
+                let warnings: Vec<String> = new_urls(given, &text).into_iter().map(added_note).collect();
+                r["notes"] = json!(warnings);
+                Some(r)
             }),
             "open_page" => title(p, "page").ok().map(|page| json!({"kind": kind, "why": why, "page": page, "instruction": t("instruction"), "notes": []})),
             "move" => title(p, "page").ok().zip(title(p, "new_title").ok()).filter(|(page, to)| page != to).map(|(page, to)| {
@@ -296,14 +376,14 @@ pub async fn chat_ask(
     let settings = home.for_wiki(&wiki)?;
     let ai = Assistant::new(&settings, &state.workdir)?;
     let asked = Asked::new(&app, &chat, &home, &settings);
-    let mut data = json!({"question": question, "wiki": settings.real_host(), "today": chrono::Local::now().date_naive().to_string(),
+    let mut data = json!({"question": question, "wiki": settings.real_host(), "today": crate::days::today().to_string(), "time_now": jiff::ZonedDateTime::now().strftime("%H:%M").to_string(),
         "your_editor": crate::preferences::account(&settings.as_main_account()), "conversation_so_far": recent(conversation.clone())});
     if let Some(a) = about.filter(|a| !a.is_null()) {
         data["about"] = a;
     }
     let t = json!({"type": "string"});
     let schema = json!({"type": "object", "properties": {"answer": t, "proposals": proposal_schema()}, "required": ["answer", "proposals"]});
-    let system = format!("{SYSTEM}\n\n{}\n\n{PROPOSALS}", asked.tools.rules());
+    let system = format!("{SYSTEM}\n\n{}\n\n{}", asked.tools.rules(), proposals());
     let text = format!("Answer the question of the editor about the wiki:\n{data:#}");
     let r = stoppable(
         &chat,
@@ -492,6 +572,54 @@ mod tests {
             notes.iter().any(|n| n.contains("archive link"))
                 && notes.iter().any(|n| n.contains("incomplete"))
         );
+    }
+    #[test]
+    fn find_and_replace_has_a_plan() {
+        let of = |v: Value| checked(&json!([v]), &[], "https://b.example/x").0;
+        let r = of(
+            json!({"kind": "replace", "find": "http://a.example/x", "replace": "https://b.example/x", "publish": true, "why": "w"}),
+        );
+        assert_eq!(
+            (&r[0]["source"], &r[0]["value"], &r[0]["every"]),
+            (
+                &json!("external_links"),
+                &json!("http://a.example/x"),
+                &json!("now")
+            )
+        );
+        assert_eq!(
+            (&r[0]["publish"], &r[0]["notes"]),
+            (&Value::Null, &json!([]))
+        );
+        let r = of(
+            json!({"kind": "replace", "find": " ,", "replace": ",", "every": "week", "days": [5, 1, 9, 1], "time": "7:05", "why": ""}),
+        );
+        assert_eq!(
+            (&r[0]["find"], &r[0]["value"], &r[0]["days"], &r[0]["time"]),
+            (
+                &json!(" ,"),
+                &json!("insource:\",\""),
+                &json!([1, 5]),
+                &json!("07:05")
+            )
+        );
+        // An address that the editor did not give comes with a warning.
+        let r = of(
+            json!({"kind": "replace", "find": "http://a.example/x", "replace": "https://c.example/", "why": ""}),
+        );
+        assert_eq!(r[0]["notes"].as_array().unwrap().len(), 1);
+        for (find, replace) in [
+            ("", "x"),
+            ("a", "a"),
+            ("a\nb", "x"),
+            ("a", "https://web.archive.org/web/2020/http://x.org"),
+        ] {
+            assert!(
+                of(json!({"kind": "replace", "find": find, "replace": replace, "why": ""}))
+                    .is_empty(),
+                "{find}"
+            );
+        }
     }
     #[test]
     fn a_change_on_wikidata_is_complete() {

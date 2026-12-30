@@ -16,7 +16,7 @@
   const count = $derived(new Set(text.split('\n').map((t) => t.trim()).filter(Boolean)).size);
   onMount(async () => (tasks = ((await call('tasks', { wiki: tab.wiki })) ?? []).filter((t) => t.counts.waiting)));
   async function copyTitles() {
-    const r = (await call('pages', { id: task, status: 'waiting' })) ?? [];
+    const r = (await call('pages', { id: task, statuses: ['waiting'] })) ?? [];
     text = r.map((x) => x.title).join('\n');
     say(`${r.length} waiting pages copied${r.length === 500 ? ', the maximum' : ''}.`);
   }
@@ -26,7 +26,7 @@
     const id = await call('task_new', { wiki: tab.wiki, name, config });
     if (!id || !(await call('list_paste', { id, text }))) return;
     // Named after its pages. The core has turned addresses and [[links]] into titles by now.
-    const pages = (await call('pages', { id, status: 'waiting' })) ?? [];
+    const pages = (await call('pages', { id, statuses: ['waiting'] })) ?? [];
     if (pages.length) {
       const title = pages[0].title, more = (pages.length < 500 ? pages.length : count) - 1;
       name = more > 0 ? `Dead links: ${title} and ${more} more` : `Dead links: ${title}`;

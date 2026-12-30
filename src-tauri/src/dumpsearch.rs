@@ -64,7 +64,7 @@ pub(crate) async fn dump_search(
         s.db().save_settings(&settings)?;
     }
     report(&app, "Opening dump".into(), 0, 0);
-    let year = chrono::Datelike::year(&chrono::Local::now());
+    let year = crate::days::year();
     // The task as it is saved now, to find only pages that it would change.
     let trial = match task.filter(|_| question.changed) {
         Some(id) => Some(workbench::compute::dry(&s, id)?),

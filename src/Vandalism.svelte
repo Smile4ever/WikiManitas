@@ -1,4 +1,5 @@
 <script>
+  import { fromTop } from './phone.js';
   import { asis, nl, LOCALE, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
@@ -274,7 +275,7 @@
 
 <svelte:window onkeydown={onkey} />
 
-<div class="bar">
+<div class="bar swipe">
   <button class="main" disabled={shared.busy} onclick={fetching}>Get changes</button>
   <select class="source" aria-label="Source" bind:value={tab.s.watchlist} onchange={again}><option value={false}>All articles</option><option value={true}>My watchlist</option></select>
   <label class="minor">Number<input type="number" min="1" max="500" bind:value={tab.s.count} onchange={again} /></label>
@@ -303,7 +304,7 @@
   </div>
 {/if}
 
-<main class="split">
+<main class="split" {@attach fromTop(s.chosen)}>
   <nav aria-label="Recent changes">
     <ul>{#each s.rows as r (r.rev)}
       <li><button class="row" data-page={r.title} aria-current={r.rev === s.chosen} onclick={() => (tab.s.chosen = r.rev)}>

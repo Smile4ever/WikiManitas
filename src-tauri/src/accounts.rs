@@ -1,9 +1,7 @@
 //! The Wikipedia accounts: logging in, switching and logging out. Passwords are only in the keychain.
 use crate::db::{Db, Settings};
 use crate::wiki::Wiki;
-use crate::{oauth, preferences::keychain_set, state::AppState, Res};
-#[cfg(target_os = "android")]
-use keyring_core as keyring;
+use crate::{keychain, oauth, preferences::keychain_set, state::AppState, Res};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -22,8 +20,8 @@ pub struct Account {
 fn entry(login: &str) -> String {
     format!("account:{}", login.trim())
 }
-fn stored(name: &str) -> Result<String, keyring::Error> {
-    keyring::Entry::new("wikimanitas", name)?.get_password()
+fn stored(name: &str) -> Result<String, keychain::Error> {
+    keychain::entry(name)?.get_password()
 }
 /// Screen tests have no keychain.
 fn testing() -> bool {
@@ -45,9 +43,9 @@ pub fn permission(login: &str) -> Res<oauth::Permission> {
             .map(|x| x.1.clone())
             .ok_or(oauth::EXPIRED.into());
     }
-    match keyring::Entry::new("wikimanitas", &entry(login)).and_then(|e| e.get_secret()) {
+    match keychain::entry(&entry(login)).and_then(|e| e.get_secret()) {
         Ok(b) => serde_json::from_slice(&b).map_err(|_| oauth::EXPIRED.into()),
-        Err(keyring::Error::NoEntry) => Err(oauth::EXPIRED.into()),
+        Err(keychain::Error::NoEntry) => Err(oauth::EXPIRED.into()),
         Err(e) => Err(format!("Keychain: {e}")),
     }
 }
@@ -60,7 +58,7 @@ fn permission_set(login: &str, p: &oauth::Permission) -> Res<()> {
         return Ok(());
     }
     let b = serde_json::to_vec(p).map_err(|e| e.to_string())?;
-    keyring::Entry::new("wikimanitas", &entry(login))
+    keychain::entry(&entry(login))
         .and_then(|e| e.set_secret(&b))
         .map_err(|e| format!("Keychain: {e}"))
 }
@@ -114,7 +112,7 @@ pub fn take_over(db: &Db) {
     for (name, login) in old.iter().filter(|x| !x.1.is_empty()) {
         match stored(name) {
             Ok(p) if keychain_set(&entry(login), &p).is_ok() => {}
-            Err(keyring::Error::NoEntry) => {}
+            Err(keychain::Error::NoEntry) => {}
             _ => return,
         }
         if !i.accounts.contains(login) {
@@ -260,7 +258,7 @@ pub(crate) async fn through_browser<T>(
     }
 }
 
-/// Logs in through the browser. `ready`, `failed` and `refused` are what you read there afterwards, in the language of the app.
+/// Logs in through the browser. `ready`, `failed`, `refused` and `logout` are what you read there afterwards, in the language of the app.
 #[tauri::command]
 pub async fn account_oauth(
     app: AppHandle,
@@ -268,6 +266,7 @@ pub async fn account_oauth(
     ready: String,
     failed: String,
     refused: String,
+    logout: String,
 ) -> Res<String> {
     let settings = state.db().settings()?;
     let a =
@@ -277,6 +276,7 @@ pub async fn account_oauth(
         ready: &ready,
         failed: &failed,
         refused: &refused,
+        logout: Some((&logout, oauth::logout(&oauth::base(&settings.api_url)?))),
     };
     let (p, t) = through_browser(&app, &state, &address, a.wait(&texts)).await?;
     // Which account it is becomes clear only now: it is the one that was logged in in the browser.

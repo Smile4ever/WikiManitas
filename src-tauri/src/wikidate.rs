@@ -1,6 +1,6 @@
 //! Dates as each Wikipedia writes them in its articles: names of months, their order and capitals.
 use crate::habits;
-use chrono::{Datelike, NaiveDate};
+use jiff::civil::Date;
 use regex::Regex;
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -36,7 +36,7 @@ pub fn same_as_english(language: &str, month: u32) -> bool {
 }
 
 /// Day, month and year in words, as in an article. In an unknown language YYYY-MM-DD.
-pub fn full(language: &str, d: NaiveDate) -> String {
+pub fn full(language: &str, d: Date) -> String {
     let (day, year) = (d.day(), d.year());
     if ["ja", "zh"].contains(&language) {
         return format!("{year}年{}月{day}日", d.month());
@@ -47,7 +47,7 @@ pub fn full(language: &str, d: NaiveDate) -> String {
     let Some(names) = months(language) else {
         return d.to_string();
     };
-    let month = names[d.month0() as usize];
+    let month = names[d.month() as usize - 1];
     match language {
         "de" => format!("{day}. {month} {year}"),
         "es" | "pt" => format!("{day} de {month} de {year}"),
@@ -58,12 +58,12 @@ pub fn full(language: &str, d: NaiveDate) -> String {
 }
 
 /// July 3, 2023
-pub fn american(d: NaiveDate) -> String {
-    d.format("%B %-d, %Y").to_string()
+pub fn american(d: Date) -> String {
+    d.strftime("%B %-d, %Y").to_string()
 }
 
 /// The date in the notation of another date in the same template. Without an example, or with only digits, YYYY-MM-DD.
-pub fn like(language: &str, example: &str, d: NaiveDate) -> String {
+pub fn like(language: &str, example: &str, d: Date) -> String {
     if !example.chars().any(char::is_alphabetic) {
         return d.to_string();
     }
@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn dates_in_every_language() {
-        let d = NaiveDate::from_ymd_opt(2009, 5, 1).unwrap();
+        let d = crate::days::of(2009, 5, 1).unwrap();
         for (l, s) in [
             ("nl", "1 mei 2009"),
             ("en", "1 May 2009"),
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn follows_the_example() {
-        let d = NaiveDate::from_ymd_opt(2009, 5, 3).unwrap();
+        let d = crate::days::of(2009, 5, 3).unwrap();
         for (l, example, s) in [
             ("nl", "15 July 2013", "3 mei 2009"),
             ("nl", "24-02-2021", "2009-05-03"),

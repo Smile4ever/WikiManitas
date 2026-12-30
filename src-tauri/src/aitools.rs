@@ -2,7 +2,7 @@
 //! Everything here only reads public pages. Nothing logs in, and nothing is published.
 //! Claude Code gets the same tools, through this app started as an MCP server without a window.
 use crate::wiki::Wiki;
-use crate::{ai::Usage, archive, db, source, vandal, wikidata, Res};
+use crate::{ai::Usage, archive, db, help, source, vandal, wikidata, Res};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
@@ -30,6 +30,9 @@ pub struct Reading {
     pub user: String,
     /// May it read web pages too? Not when the user set the number of web searches to zero.
     pub web: bool,
+    /// May it read the manual of the app? Only when the question is about the app.
+    #[serde(default)]
+    pub manual: bool,
 }
 impl Reading {
     /// `home` are the settings as saved, `here` those of the wiki of the tab.
@@ -43,6 +46,7 @@ impl Reading {
             language: here.wikilanguage().into(),
             user: here.user.clone(),
             web: here.searches > 0,
+            manual: false,
         }
     }
 }
@@ -232,18 +236,27 @@ impl Toolbox {
         if self.web() {
             all.push(web_definition());
         }
+        if self.manual() {
+            all.push(help::definition());
+        }
         all
     }
     fn web(&self) -> bool {
         self.reading.as_ref().is_some_and(|r| r.web)
     }
+    fn manual(&self) -> bool {
+        self.reading.as_ref().is_some_and(|r| r.manual)
+    }
     /// What the AI is told about the tools it has.
     pub fn rules(&self) -> String {
+        let mut all = vec![RULES];
         if self.web() {
-            format!("{RULES}\n\n{WEB_RULES}")
-        } else {
-            RULES.into()
+            all.push(WEB_RULES);
         }
+        if self.manual() {
+            all.push(help::RULES);
+        }
+        all.join("\n\n")
     }
     pub fn has(&self, name: &str) -> bool {
         self.definitions().iter().any(|d| d.0 == name)
@@ -312,6 +325,17 @@ impl Toolbox {
                 return Err(ENOUGH.into());
             }
             u.reads += 1;
+        }
+        if name == help::TOOL {
+            let page = text(input, "page");
+            let found = help::page(&page)?;
+            self.look(Seen {
+                kind: name.into(),
+                what: page.trim_end_matches(".md").into(),
+                wiki: String::new(),
+            });
+            self.used().characters += found.chars().count();
+            return Ok(found.into());
         }
         if name == WEB {
             let url = web_address(&text(input, "url"))?;

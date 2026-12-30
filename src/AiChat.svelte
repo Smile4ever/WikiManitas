@@ -4,10 +4,9 @@
   import { call, say } from './shared.svelte.js';
   import { blocks } from './markdown.js';
   import { diff } from './diff.js';
-  import { hasOpen, stopChat } from './chats.svelte.js';
+  import { stopChat } from './chats.svelte.js';
   import { addressOf } from './looked.js';
   import AiNote from './AiNote.svelte';
-  import Confirm from './Confirm.svelte';
   import Note from './Note.svelte';
   import Proposal from './Proposal.svelte';
   import Thinking, { SEEN } from './Thinking.svelte';
@@ -28,7 +27,7 @@
 
 <section class:block={!full && !side} class:full class:side aria-label="AI chat">
   {#if chat.turns.length || side}
-    <header><h3>AI chat</h3>{#if !chat.turns.length}<!-- Nothing to clear yet. -->{:else if !full && hasOpen(chat)}<Confirm label="New conversation" yes="Yes, discard the proposals" disabled={chat.busy} action={fresh} />{:else}<button type="button" disabled={chat.busy} onclick={fresh}>New conversation</button>{/if}{#if !full}<button type="button" onclick={() => (chat.open = false)}>Close</button>{/if}</header>
+    <header><h3>AI chat</h3>{#if !chat.turns.length}<!-- Nothing to clear yet. -->{:else}<button type="button" disabled={chat.busy} onclick={fresh}>New conversation</button>{/if}{#if !full}<button type="button" onclick={() => (chat.open = false)}>Close</button>{/if}</header>
   {/if}
   {#if chat.turns.length}
     <div class="turns" bind:this={box} aria-live="polite">

@@ -215,12 +215,8 @@ pub fn iso(w: &str) -> String {
             .or_else(|| month(a).and_then(|m| Some((j.parse().ok()?, m, b.parse().ok()?)))),
         _ => None,
     };
-    d.and_then(|(j, m, d): (i32, u32, u32)| {
-        (j > 999)
-            .then(|| chrono::NaiveDate::from_ymd_opt(j, m, d))
-            .flatten()
-    })
-    .map_or(w.to_string(), |d| d.to_string())
+    d.and_then(|(j, m, d): (i32, u32, u32)| (j > 999).then(|| crate::days::of(j, m, d)).flatten())
+        .map_or(w.to_string(), |d| d.to_string())
 }
 
 /// The languages of `MONTHS`, in the same order.

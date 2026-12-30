@@ -226,12 +226,12 @@ pub fn time(language: &str, date: (i32, u32, u32), precision: i64, bc: bool) -> 
         // Of a wiki that the app learned about, only a whole day is certain.
         let known = habits::of_language(language).filter(|_| !bc)?;
         return match precision {
-            11 => known.day(chrono::NaiveDate::from_ymd_opt(y, m, d)?),
+            11 => known.day(crate::days::of(y, m, d)?),
             _ => None,
         };
     }
     let (before, after) = if bc { before_era(language)? } else { ("", "") };
-    let valid = |d| chrono::NaiveDate::from_ymd_opt(y, m, d).is_some();
+    let valid = |d| crate::days::of(y, m, d).is_some();
     let text = match precision {
         11 if valid(d) => full(language, date)?,
         10 if valid(1) => month(language, y, m)?,

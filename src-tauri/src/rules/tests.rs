@@ -358,6 +358,37 @@ fn protects_and_replaces() {
     assert_eq!(u.text, "{{x|goed}} <nowiki>fout</nowiki>");
 }
 #[test]
+fn leaves_archive_links_alone() {
+    let old = "http://www.a.be/x.html";
+    let text = "A<ref>[http://www.a.be/x.html B]. [https://web.archive.org/web/2009/http://www.a.be/x.html Gearchiveerd].</ref> {{Citeer web|url=http://www.a.be/x.html|archiefurl=//archive.ph/2012/http://www.a.be/x.html}} http://arquivo.pt/wayback/1/http://www.a.be/x.html";
+    let go = |archives: bool, rule: Rule| {
+        let t = Task {
+            protecting: false,
+            archives,
+            ..t(vec![rule])
+        };
+        apply(&t, "A", text, &[]).text
+    };
+    let updated = go(true, r(old, "https://b.be/nl", false));
+    assert_eq!(updated, "A<ref>[https://b.be/nl B]. [https://web.archive.org/web/2009/http://www.a.be/x.html Gearchiveerd].</ref> {{Citeer web|url=https://b.be/nl|archiefurl=//archive.ph/2012/http://www.a.be/x.html}} http://arquivo.pt/wayback/1/http://www.a.be/x.html");
+    // Switched off, everything changes.
+    assert!(!go(false, r(old, "https://b.be/nl", false)).contains(old));
+    // Within a template, and in a subrule.
+    let inside = Rule {
+        in_template: "Citeer web".into(),
+        ..r(old, "https://b.be/nl", false)
+    };
+    let group = Rule {
+        sub: vec![r(old, "https://b.be/nl", false)],
+        ..r("", "", false)
+    };
+    assert_eq!(go(true, inside).matches(old).count(), 4);
+    assert_eq!(go(true, group), updated);
+    // A task from before this option has it on.
+    let earlier: Task = serde_json::from_str(r#"{"protecting":false}"#).unwrap();
+    assert!(earlier.archives && !earlier.protecting);
+}
+#[test]
 fn dotnet_groups_and_lookbehind() {
     assert_eq!(
         apply(

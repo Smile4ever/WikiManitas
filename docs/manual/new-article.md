@@ -30,7 +30,7 @@ Type the title under "What is it about?" and choose:
 - "Write it myself"
 - "Translate": see [Translating](translating.md)
 
-You are not tied to your choice. Everything comes together in one text, and you can always switch. Under "Your drafts" you find articles you have already started.
+You are not tied to your choice. Everything comes together in one text, and you can always switch. Under "Your drafts" you find articles you have already started. "Remove" puts one in the [trash](start-screen-and-tabs.md#the-trash) for 30 days.
 
 ## Sources
 
@@ -80,6 +80,7 @@ Did you publish the article already? Then its old title is above the text. "Move
    - "Article": the article itself, with the title at the top.
    - "Other page": any page. Enter the full title under "Page title", with the namespace, such as `User:Example/Coffee` for a page under the user page of somebody else. You can also paste the address of the page.
 2. For an article, first tick "Whole text checked against the sources". Anywhere else you can publish without that, and the app turns the categories into ordinary links, because only articles belong in them.
+   A redirect, such as `#REDIRECT [[Coffee]]`, needs no tick, no category and no introduction, so the app does not ask for them. If you leave the summary empty, the wiki fills it in.
 3. Check the summary and click "Publish". If parts of the article are translated, the summary names the source. Leave that in. If you publish again later, the button is called "Update".
 
 ## Afterwards

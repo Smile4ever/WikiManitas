@@ -1,9 +1,10 @@
 // The conversations with the AI: one per page, and one per tab with AI chat. They live outside the screens, so that
-// they stay when you switch tabs or views. The database keeps them, with their proposals, until you delete them.
+// they stay when you switch tabs or views. The database keeps them, with their proposals, until you delete them; after that they are in the trash for 30 days.
 import { invoke } from '@tauri-apps/api/core';
 import { say } from './shared.svelte.js';
 import { hostOf } from './wiki.js';
 import { dealtWith } from './pointed.js';
+import { subject } from './subject.js';
 const chats = $state({});
 /** Per conversation: when what was kept has been read. */
 const read = new Map();
@@ -16,12 +17,15 @@ export function chatOf(wiki, name, own = false, about = null) {
   }
   return chats[key];
 }
+/** The conversation about the app itself, behind "AI, help me!". It goes with you to every tab, and is gone when you close the app. */
+export function helpChat() {
+  chats.help ??= { key: 'help', wiki: '', name: 'help', page: false, about: null, open: false, busy: false, draft: '', turns: [], loaded: true };
+  return chats.help;
+}
 /** The points of a page that were put to the AI, and whether its edits took care of them. */
 export const pointsIn = (wiki, name) => dealtWith(chats[`${hostOf(wiki)}|${name}`]?.turns ?? []);
 const undecided = (chat) => chat.turns.reduce((n, t) => n + [...t.edits, ...t.proposals].filter((x) => x.state === 'open').length, 0);
 export const hasOpen = (chat) => undecided(chat) > 0;
-/** A long question, short enough for a tab or a list. */
-export const shortened = (s) => (s.length > 40 ? `${s.slice(0, 40)}…` : s);
 async function load(chat) {
   let last = '';
   try {
@@ -39,8 +43,8 @@ async function load(chat) {
       const h = setTimeout(() => {
         last = turns;
         const { key, wiki, name, page, about } = chat;
-        const title = page ? name : about?.page ?? shortened(chat.turns[0]?.question ?? '');
-        const r = turns ? invoke('chat_save', { conversation: { key, wiki, name, page, title, about: about ? JSON.stringify(about) : '', turns, open } }) : invoke('chat_delete', { key });
+        const title = page ? name : about?.page ?? subject(chat.turns[0]?.question ?? '');
+        const r = turns ? invoke('chat_save', { conversation: { key, wiki, name, page, title, about: about ? JSON.stringify(about) : '', turns, open } }) : invoke('chat_delete', { key, trash: true });
         r.catch((e) => say(e, true));
       }, 300);
       return () => clearTimeout(h);
@@ -52,12 +56,20 @@ function forKeeping(chat) {
   const turns = chat.turns.filter((t) => !t.waiting);
   return turns.length ? JSON.stringify(turns.map((t) => ({ ...t, edits: t.edits.map(({ before, after, step, ...e }) => e) }))) : '';
 }
-/** Deletes a conversation, also where it is open. */
-export async function forget(key) {
+/** Deletes a conversation, also where it is open. It goes to the trash, unless it lives on elsewhere. */
+export async function forget(key, trash = true) {
   const chat = chats[key];
   if (chat?.busy) await stopChat(chat);
   if (chat) chat.turns = [];
-  await invoke('chat_delete', { key });
+  await invoke('chat_delete', { key, trash });
+}
+/** Takes a conversation out of the trash, also where its place is open. What was there goes into the trash. */
+export async function restore(id) {
+  const key = await invoke('chat_restore', { id }), chat = chats[key];
+  if (!chat) return;
+  if (chat.busy) await stopChat(chat);
+  chat.turns = JSON.parse((await invoke('chat_load', { key })) ?? '[]');
+  if (hasOpen(chat)) chat.open = true;
 }
 /** A page has another title now: its conversation goes along, unless there is one under the new title. */
 export async function chatMoved(wiki, from, to) {
@@ -66,7 +78,7 @@ export async function chatMoved(wiki, from, to) {
   if (!was.turns.length || was.busy || now.turns.length || !now.loaded) return;
   now.turns = $state.snapshot(was.turns);
   now.open = was.open;
-  await forget(was.key);
+  await forget(was.key, false);
 }
 /** Questions about a new article that the AI is still answering, per article. They stay when you go to another tab. */
 export const waiting = $state({});
@@ -83,7 +95,7 @@ export const proposalsOf = (r) => r.proposals.map((p) => ({ ...p, state: 'open' 
 export const said = (chat) => chat.turns.map((t) => ({
   editor: t.question, you: t.answer,
   your_edits: t.edits.map((e) => ({ old: e.old, updated: e.updated, decision: e.state === 'open' ? 'undecided' : e.state })),
-  your_proposals: t.proposals.map(({ kind, page, to, heading, text, instruction, name, state }) => ({ kind, page, new_title: to, heading, text, instruction, name, decision: state === 'open' ? 'undecided' : state })),
+  your_proposals: t.proposals.map(({ kind, page, to, heading, text, instruction, name, find, replace, source, value, every, time, date, days, hours, state }) => ({ kind, page, new_title: to, heading, text, instruction, name, find, replace, source, value, every, time, date, days, hours, decision: state === 'open' ? 'undecided' : state })),
 }));
 /** Asks something. `send` calls the core; what comes back goes to `answered`. A question that fails goes back to the input. */
 export async function askIn(chat, question, send, answered) {

@@ -2,7 +2,10 @@
 //! A desktop app cannot keep a secret, so it is registered as a public ("non-confidential") client: the client ID is all there is.
 use crate::db::Settings;
 use crate::Res;
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use base64::{
+    engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
+    Engine,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -72,19 +75,12 @@ pub fn base(api: &str) -> Res<String> {
         .ok_or("Invalid API address".into())
 }
 
-/// The form on Meta-Wiki to register an app, with everything filled in that an address can fill in.
-/// The permissions are a table, which the wiki only reads from a sent form: Settings lists them.
-pub fn register(api: &str) -> Res<Url> {
-    let mut u = Url::parse(&base(api)?.replace("rest.php", "index.php"))
-        .map_err(|_| "Invalid API address")?;
-    u.query_pairs_mut()
-        .append_pair("title", "Special:OAuthConsumerRegistration/propose/oauth2")
-        .append_pair("wpname", "WikiManitas")
-        .append_pair("wpversion", env!("CARGO_PKG_VERSION"))
-        .append_pair("wpdescription", "Desktop app to edit and check wiki pages. Every edit is made on behalf of the user who is logged in. It is a public client that uses PKCE.")
-        .append_pair("wpcallbackUrl", &format!("http://127.0.0.1{PATH}"))
-        .append_pair("wpoauth2IsConfidential", "0");
-    Ok(u)
+/// Where you log out in the browser. Without that, the wiki keeps asking permission for the same account.
+pub fn logout(base: &str) -> String {
+    format!(
+        "{}?title=Special:UserLogout",
+        base.replace("rest.php", "index.php")
+    )
 }
 
 /// What stays in the keychain. The access token itself only lives in memory.
@@ -120,8 +116,42 @@ pub struct Texts<'a> {
     pub failed: &'a str,
     /// You chose not to give permission, perhaps because it was the wrong account.
     pub refused: &'a str,
+    /// The link below that: its text, and the page where you log out in the browser.
+    pub logout: Option<(&'a str, String)>,
 }
 const REFUSED: &str = "You did not give permission in the browser.";
+
+/// The page that says how it went. Its first sentence is the title. Everything is in the page itself: this door closes right after it.
+fn page(ready: bool, text: &str, link: &str) -> String {
+    let logo = format!(
+        "data:image/svg+xml;base64,{}",
+        STANDARD.encode(include_str!("../../brand/logo.svg"))
+    );
+    let end = text
+        .char_indices()
+        .map(|(i, c)| (i + c.len_utf8(), c))
+        .find(|(i, c)| match c {
+            '。' => true,
+            '.' | '।' | '۔' => text[*i..].starts_with(' '),
+            _ => false,
+        })
+        .map_or(text.len(), |(i, _)| i);
+    let (title, rest) = text.split_at(end);
+    include_str!("oauth.html")
+        .replace("{logo}", &logo)
+        .replace("{kind}", if ready { "ready" } else { "failed" })
+        .replace(
+            "{shape}",
+            if ready {
+                "M5 13l4.5 4.5L19 7.5"
+            } else {
+                "M12 5.5v8M12 18.2v.1"
+            },
+        )
+        .replace("{link}", link)
+        .replace("{title}", &html_escape::encode_text(title))
+        .replace("{text}", &html_escape::encode_text(rest.trim()))
+}
 
 /// Where the browser brings its answer. It listens before the browser opens, so that the answer always arrives.
 pub struct Door {
@@ -216,7 +246,15 @@ impl Door {
                 Some(Err(e)) if e == REFUSED => ("200 OK", texts.refused),
                 Some(Err(_)) => ("200 OK", texts.failed),
             };
-            let html = format!("<!doctype html><meta charset=utf-8><title>WikiManitas</title><body dir=auto style='font:18px system-ui,sans-serif;max-width:32em;margin:15vh auto;padding:0 1em'><h1 style='font-size:24px'>WikiManitas</h1><p>{}", html_escape::encode_text(text));
+            let link = match (&answer, &texts.logout) {
+                (Some(Err(e)), Some((text, to))) if e == REFUSED => format!(
+                    "<a href=\"{}\">{}</a>",
+                    html_escape::encode_double_quoted_attribute(to),
+                    html_escape::encode_text(text)
+                ),
+                _ => String::new(),
+            };
+            let html = page(matches!(answer, Some(Ok(_))), text, &link);
             let _ = c.write_all(format!("HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\ncache-control: no-store\r\nreferrer-policy: no-referrer\r\nconnection: close\r\n\r\n{html}", html.len()).as_bytes()).await;
             let _ = c.shutdown().await;
             if let Some(r) = answer {
@@ -359,23 +397,6 @@ mod tests {
         assert!(random().unwrap().len() == 43 && random().unwrap() != random().unwrap());
     }
     #[test]
-    fn the_registration_form_is_filled_in() {
-        let u = register("https://nl.wikipedia.org/w/api.php").unwrap();
-        let q: std::collections::HashMap<_, _> = u.query_pairs().into_owned().collect();
-        assert!(u
-            .as_str()
-            .starts_with("https://meta.wikimedia.org/w/index.php?title=Special"));
-        assert_eq!(
-            (
-                q["wpcallbackUrl"].as_str(),
-                q["wpoauth2IsConfidential"].as_str()
-            ),
-            ("http://127.0.0.1/wikimanitas", "0")
-        );
-        // This would make the wiki treat opening the form as sending it.
-        assert!(!q.contains_key("wpFormIdentifier") && !q.contains_key("wpEditToken"));
-    }
-    #[test]
     fn wikimedia_wikis_share_meta() {
         for h in [
             "nl.wikipedia.org",
@@ -397,6 +418,34 @@ mod tests {
             "https://notwikipedia.org/w/rest.php"
         );
         assert!(base("https://wiki.example/other").is_err());
+    }
+    #[test]
+    fn the_first_sentence_is_the_title() {
+        let p = page(true, "You are in. Close <this> tab. Bye.", "");
+        assert!(
+            p.contains("<h1>You are in.</h1>") && p.contains("<p>Close &lt;this&gt; tab. Bye.</p>")
+        );
+        assert!(p.contains(r#"<main class="ready">"#) && p.contains(r#"rel="icon""#));
+        assert!(page(false, "ログインしました。閉じて", "").contains("<h1>ログインしました。</h1>"));
+        assert!(page(false, "Version 1.5 only", "").contains("<h1>Version 1.5 only</h1>"));
+        for x in ["{logo}", "{kind}", "{shape}", "{link}", "{title}", "{text}"] {
+            assert!(!p.contains(x), "{x}");
+        }
+    }
+    /// Writes the pages to look at them: PAGES is a folder.
+    #[test]
+    #[ignore = "writes files"]
+    fn write_the_pages() {
+        let to = std::path::PathBuf::from(std::env::var("PAGES").unwrap());
+        let link = r#"<a href="https://meta.wikimedia.org/">Log out of Wikipedia</a>"#;
+        for (name, ready, text, link) in [
+            ("ready", true, "You are logged in. You can close this tab and go back to WikiManitas.", ""),
+            ("failed", false, "Logging in did not work. Go back to WikiManitas to see what went wrong.", ""),
+            ("refused", false, "You did not give permission, so WikiManitas is not logged in. Was it the wrong account? Then log out of Wikipedia first, go back to WikiManitas and try again. You can then log in with the right one.", link),
+            ("arabic", false, "لم تمنح الإذن، لذلك لم يُسجَّل دخول WikiManitas. هل كان الحساب خاطئًا؟", link),
+        ] {
+            std::fs::write(to.join(format!("{name}.html")), page(ready, text, link)).unwrap();
+        }
     }
     #[test]
     fn logins_are_recognised() {
@@ -448,6 +497,7 @@ mod tests {
         ready: "Done <b>",
         failed: "Not",
         refused: "Refused",
+        logout: None,
     };
     async fn visit(u: &str) -> String {
         reqwest::get(u).await.unwrap().text().await.unwrap()
@@ -545,9 +595,16 @@ mod tests {
             .await;
             (code, other, cancel)
         });
-        assert_eq!(a.wait(&TEXTS).await.err().unwrap(), REFUSED);
+        let texts = Texts {
+            logout: Some(("Out <b>", logout("https://meta.wikimedia.org/w/rest.php"))),
+            ..TEXTS
+        };
+        assert_eq!(a.wait(&texts).await.err().unwrap(), REFUSED);
         let (code, other, cancel) = b.await.unwrap();
         assert!(code.contains("Not") && other.contains("Not") && cancel.contains("Refused"));
+        // Only there you can log out, to try again with another account.
+        assert!(cancel.contains(r#"<a href="https://meta.wikimedia.org/w/index.php?title=Special:UserLogout">Out &lt;b&gt;</a>"#));
+        assert!(!code.contains("<a ") && !other.contains("<a "));
         assert!(Attempt::new("https://x/w/rest.php", "").await.is_err());
         let (base, _) = wiki(vec![
             (

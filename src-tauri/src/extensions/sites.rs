@@ -48,7 +48,7 @@ pub struct Change {
 static JARS: Mutex<Option<HashMap<String, Vec<Cookie>>>> = Mutex::new(None);
 
 fn now() -> i64 {
-    chrono::Utc::now().timestamp()
+    crate::days::seconds()
 }
 /// Somebody who is logged in at a wiki could publish in your name. That never goes to an extension.
 fn is_wiki(host: &str) -> bool {
@@ -331,6 +331,7 @@ pub(crate) async fn extension_site(
     let w = WebviewWindowBuilder::new(&app, label(slot), WebviewUrl::External(u))
         .title("WikiManitas")
         .inner_size(1000.0, 760.0)
+        .zoom_hotkeys_enabled(cfg!(windows))
         // A login can go through another site, but a wiki has no place here.
         .on_navigation(|u| {
             matches!(u.scheme(), "https" | "about") && !is_wiki(u.host_str().unwrap_or(""))

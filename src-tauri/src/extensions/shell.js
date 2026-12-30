@@ -257,17 +257,20 @@
       const on = [a && 'link', image && 'image', media?.localName, field && 'editable', text && 'selection'].filter(Boolean);
       // Something of an extension fits here. Otherwise the ordinary menu is more useful, except on a link.
       const offered = menus.includes('all') || (on.length ? on : ['page']).some((c) => menus.includes(c));
-      if (!offered && (!a || text)) return;
+      // Selected text gets the menu of the app, with "Copy".
+      if (!offered && (field ? !a || text : !a && !text)) return;
       e.preventDefault();
       const r = e.target.getBoundingClientRect();
       const [x, y] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [r.left, r.bottom];
       post({ menu: a?.getAttribute('href') ?? '', text, linkText: a?.textContent.trim(), image, media: media && { mediaType: media.localName, srcUrl: media.currentSrc || media.src }, editable: !!field, target: Math.round(e.timeStamp), modifiers: [e.shiftKey && 'Shift', e.altKey && 'Alt', e.ctrlKey && 'Ctrl', e.metaKey && 'Command'].filter(Boolean), on: on.length ? on : ['page'], x, y });
     });
+    // The app does not see a click here, which closes what floats over the screen.
+    addEventListener('pointerdown', (e) => { if (e.isTrusted) post({ press: true }); }, true);
     // The app does not see the keys that are pressed here, so it gets those for tabs and for the shortcuts of extensions.
     addEventListener('keydown', (e) => {
       if (e.defaultPrevented || !(e.ctrlKey || e.altKey || e.metaKey || /^F\d/.test(e.key))) return;
       // The app does something else with these than a browser: F5 would load the whole app again.
-      if (/^F[15]$/.test(e.key) || ((e.ctrlKey || e.metaKey) && !e.altKey && (/^([trwp]|Tab)$/i.test(e.key) || /^Digit/.test(e.code)))) e.preventDefault();
+      if (/^F[15]$/.test(e.key) || ((e.ctrlKey || e.metaKey) && !e.altKey && (/^([ntrwp]|Tab)$/i.test(e.key) || /^Digit[1-9]/.test(e.code)))) e.preventDefault();
       if (!e.repeat) post({ keys: { code: e.code, key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey } });
     });
     document.documentElement.setAttribute('data-links', '');

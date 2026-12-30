@@ -429,7 +429,7 @@ pub(crate) fn day(s: &str) -> Option<(i32, u32, u32)> {
     };
     let n = |i: usize| c.get(i).map_or(Some(0), |x| x.as_str().parse::<u32>().ok());
     let (y, m, d) = (n(1)? as i32, n(2)?, n(3)?);
-    chrono::NaiveDate::from_ymd_opt(y, m.max(1), d.max(1)).map(|_| (y, m, d))
+    crate::days::of(y, m.max(1), d.max(1)).map(|_| (y, m, d))
 }
 fn moment(s: &str, julian: bool) -> Res<Value> {
     let (y, m, d) =

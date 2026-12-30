@@ -1,6 +1,6 @@
 <script module>
   /** What the AI can look at. */
-  export const SEEN = { read_page: 'Page', page_history: 'History', compare_revisions: 'Changes', user_info: 'User', user_contributions: 'Contributions', search_pages: 'Search', page_links: 'Links', category_members: 'Category', wiki_log: 'Log', wikidata_item: 'Wikidata', read_web_page: 'Web page', archive: 'Archive link' };
+  export const SEEN = { read_page: 'Page', page_history: 'History', compare_revisions: 'Changes', user_info: 'User', user_contributions: 'Contributions', search_pages: 'Search', page_links: 'Links', category_members: 'Category', wiki_log: 'Log', wikidata_item: 'Wikidata', read_web_page: 'Web page', read_manual: 'Manual', archive: 'Archive link' };
 </script>
 
 <script>

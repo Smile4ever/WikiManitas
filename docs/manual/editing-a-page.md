@@ -5,6 +5,7 @@
 - [Step by step](#step-by-step)
 - [Draft, difference and preview](#draft-difference-and-preview)
 - [Typing and formatting](#typing-and-formatting)
+- [The visual editor](#the-visual-editor)
 - [Find and replace](#find-and-replace)
 - [Checking the text](#checking-the-text)
 - [Cleaning up markup](#cleaning-up-markup)
@@ -23,7 +24,7 @@
 
 ## Step by step
 
-1. Open a page from the start screen, or choose "Edit a single page". You can give a title or a full address.
+1. On the start screen, fill in the page at "Edit a single page". You can give a title or a full address.
 2. Edit the text.
 3. Check your work with "Difference" and "Preview".
 4. Check the "Edit summary".
@@ -51,6 +52,21 @@ If the page is a redirect, the page it leads to opens, as on Wikipedia. "Redirec
 - **"Go to section"** appears when the text has at least three headings.
 - **Colours:** templates, links, footnotes, headings and comments each have their own colour. You can turn this off in "Settings", under "General". Above 300,000 characters there are no colours, so that typing stays smooth.
 - **Undo:** Ctrl+Z, also after using one of the tools.
+
+## The visual editor
+
+Would you rather edit the page as it looks, for example a table? Click "Visual editor". The visual editor of the wiki itself opens in a separate window, with your text in it, including what you did not publish yet.
+
+1. Make your changes there.
+2. Click "Back to WikiManitas", where "Publish changes" normally is.
+3. Your text now has those changes. Check "Difference" and publish as usual.
+
+- Nothing is published from that window. You don't have to log in there.
+- Close the window without going back, and your changes there are gone. The editor asks first. Do go back before you close the app itself.
+- You can keep working in the app in the meantime. What you change there is put together with what you did in the visual editor. If you changed the same place twice, you choose which text to keep.
+- Ctrl+Z takes back what came from the visual editor.
+- Wikis decide for which pages they offer it. On Wikipedia that is not the case for talk pages and templates, for example.
+- One page at a time can be open in it. It is not there on Android.
 
 ## Find and replace
 
@@ -92,7 +108,12 @@ An introduction that stands right behind the `}}` of an infobox gets a line of i
 
 "Wikify" has the AI propose links to other pages, and turn plain text, HTML or Markdown into wiki markup. If you select a part of the text first, it only looks at that part. The words themselves stay the same. Only on the Dutch Wikipedia, months lose a capital that they should not have: "24 Februari 2014" becomes "24 februari 2014".
 
-The proposals appear in "Ask AI", one per sentence or heading; you choose which ones to apply. The app looks up every page that the AI links to. If a page does not exist or is a disambiguation page, you see a warning with that edit.
+"Wikify" only runs when you click it. What it would work on, the app does look up for every article that you open, without AI. If it finds something, it is beside the text under "Points to improve":
+
+- **Hardly any links** to other pages, or **HTML or Markdown** instead of wiki markup. "Wikify" with that point asks the AI for proposals.
+- On the Dutch Wikipedia, **names of months with a capital**, such as "17 April 2010", also in an infobox. "Write in lower case" corrects all of them at once, without AI. Titles, names, quotes and the beginning of a sentence keep their capital.
+
+The proposals of the AI appear in "Ask AI", one per sentence or heading; you choose which ones to apply. The app looks up every page that the AI links to. If a page does not exist or is a disambiguation page, you see a warning with that edit.
 
 ## Repairing dead links
 
@@ -178,6 +199,8 @@ The "Wikidata" button shows what is known about the subject, with date and sourc
 
 Click "Ask AI" and ask a question or give an instruction. The AI also knows the points to improve beside the text: ask what is left, or have it work on them. A point is ticked when you apply the edit for it, and if you ask, the AI ticks, opens or adds points itself. The conversation opens to the right of your text; in a narrow window it is above the text. Drag its edge to make it wider or narrower; the app remembers that. Double-click the edge for the normal width. Enter sends it, Shift+Enter starts a new line. You can refer to earlier questions, answers and edits. Above the field are some common questions, such as "What is missing from this article?"; one click asks them right away.
 
+**Fact check.** Click "Fact check this article." above the field, and the AI looks up on the web whether the claims in the article are true. That is something else than "Check source", which only looks at what the source in the footnote says. You read what is wrong, what it could not confirm and what it did not check, with links. If a source clearly contradicts the article, it proposes an edit with that source as a footnote. It does not check every sentence and can be wrong, so open the source before you apply an edit. The button is not there if "Searches per sentence" in "Settings" is 0.
+
 The AI never changes your text by itself. You see each edit separately, with the reason:
 
 - "Apply" or "Do not apply", or all of them at once
@@ -200,7 +223,7 @@ The summary only mentions what you applied. You can also ask for another one, su
 
 **Other pages.** The AI can also read the talk page, other articles and guidelines, and propose a message or another page to edit. See [AI chat](using-ai.md#ai-chat).
 
-The conversation and its proposals are kept, also when you close the app, until you click "New conversation". See [Using AI](using-ai.md#ai-chat).
+The conversation and its proposals are kept, also when you close the app, until you click "New conversation". The old one then stays in the trash for 30 days. See [Using AI](using-ai.md#ai-chat).
 
 ## History
 

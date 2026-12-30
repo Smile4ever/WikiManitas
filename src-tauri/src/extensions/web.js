@@ -336,11 +336,13 @@
     };
     addEventListener('click', follow);
     addEventListener('auxclick', follow);
+    // The app does not see a click here, which closes what floats over the screen. Before the scripts of the extension, which can keep a click for themselves.
+    addEventListener('pointerdown', (e) => { if (e.isTrusted) post({ press: true }); }, true);
     // The app does not see the keys that are pressed here. Those of extensions do work.
     addEventListener('keydown', (e) => {
       if (e.defaultPrevented || !(e.ctrlKey || e.altKey || e.metaKey || /^F\d/.test(e.key))) return;
       // The app does something else with these than a browser: F5 would load the whole app again.
-      if (/^F[15]$/.test(e.key) || ((e.ctrlKey || e.metaKey) && !e.altKey && (/^([trwp]|Tab)$/i.test(e.key) || /^Digit/.test(e.code)))) e.preventDefault();
+      if (/^F[15]$/.test(e.key) || ((e.ctrlKey || e.metaKey) && !e.altKey && (/^([ntrwp]|Tab)$/i.test(e.key) || /^Digit[1-9]/.test(e.code)))) e.preventDefault();
       if (!e.repeat) post({ keys: { code: e.code, key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey, metaKey: e.metaKey } });
     });
   }

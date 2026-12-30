@@ -25,6 +25,44 @@ pub fn log(state: State<AppState>, find: String, kind: String) -> Res<Vec<Loglin
     log_lines(&db.0, &db.settings()?.host(), &find, &kind)
 }
 
+/// A page or item that you published last, for the start screen.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Recent {
+    pub(super) title: String,
+    summary: String,
+    /// An item of Wikidata, not a page of the wiki.
+    pub(super) item: bool,
+}
+/// What you published last by hand on this wiki, and on Wikidata: each page and item once, newest first.
+/// At most four of each, so that many pages do not push out Wikidata. Tasks on many pages are not in it, for the same reason.
+#[tauri::command]
+pub fn published_last(state: State<AppState>, wiki: String) -> Res<Vec<Recent>> {
+    let db = state.db();
+    let home = db.settings()?.host();
+    recent_lines(&db.0, &home, if wiki.is_empty() { &home } else { &wiki })
+}
+pub(super) fn recent_lines(c: &rusqlite::Connection, home: &str, wiki: &str) -> Res<Vec<Recent>> {
+    // Without a wiki, a row belongs to the home wiki. Next to max(), SQLite takes the other columns from that same row.
+    let mut q = c.prepare(
+        "SELECT title,summary,item,last FROM (SELECT *,row_number() OVER (PARTITION BY item ORDER BY last DESC) AS n FROM (SELECT title,summary,item,max(time) AS last FROM (
+         SELECT title,summary,0 AS item,changed AS time FROM page WHERE status='published' AND task_id IN (SELECT id FROM task WHERE single=1 AND wiki=?1)
+         UNION ALL SELECT title,summary,0,changed FROM item WHERE status='published' AND wiki=?1
+         UNION ALL SELECT title,summary,translation=-1,time FROM publication WHERE reverted=0 AND (translation=-1 OR wiki=?1 OR (wiki='' AND ?1=?2)))
+         GROUP BY item,title)) WHERE n<=4 ORDER BY last DESC").map_err(db_error)?;
+    let r = q
+        .query_map([wiki, home], |r| {
+            Ok(Recent {
+                title: r.get(0)?,
+                summary: r.get(1)?,
+                item: r.get(2)?,
+            })
+        })
+        .map_err(db_error)?
+        .collect::<Result<_, _>>()
+        .map_err(db_error);
+    r
+}
+
 pub(super) fn log_lines(
     c: &rusqlite::Connection,
     here: &str,
@@ -32,7 +70,7 @@ pub(super) fn log_lines(
     kind: &str,
 ) -> Res<Vec<Logline>> {
     let mut q = c.prepare(
-        "SELECT * FROM (SELECT 'page' AS kind,id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id) FROM page WHERE status IN ('published','reverted')
+        "SELECT * FROM (SELECT 'page' AS kind,id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id) FROM page WHERE status IN ('published','reverted') AND task_id NOT IN (SELECT id FROM task WHERE single=4)
          UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,wiki FROM item WHERE status IN ('published','reverted')
          UNION ALL SELECT 'vandalism',rev,title,summary,time,decision='undone',updated,wiki FROM vandal WHERE decision IN ('reverted','undone')
          UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,reverted,rev,CASE WHEN translation=-1 THEN '' ELSE wiki END FROM publication)

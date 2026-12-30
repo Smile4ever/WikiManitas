@@ -39,7 +39,7 @@ export function followTo(to, wiki, ctrl) {
   else if (to?.title) open('page', { title: to.title }, to.title, wiki);
   else if (to?.url) call('open_web', { url: to.url });
 }
-/** Attach to the iframe of a preview: a click opens a page of the wiki in a tab, and another address in the browser. With Ctrl everything opens in the browser. A right-click gives the menu of a link, because "Open in new window" of the browser itself does nothing here. Scripts in the preview stay off. */
+/** Attach to the iframe of a preview: a click opens a page of the wiki in a tab, and another address in the browser. With Ctrl everything opens in the browser. A right-click gives the menu of a link, because the browser itself does not know tabs and windows of the app. Scripts in the preview stay off. */
 export function followLinks(frame) {
   const loaded = () => {
     const doc = frame.contentDocument;
@@ -48,6 +48,7 @@ export function followLinks(frame) {
       const a = e.target.closest?.('a[href], area[href]'), wiki = tabWiki();
       return a && { to: previewTarget(a.getAttribute('href'), wikiOrigin(wiki)), wiki };
     };
+    const onSelection = (e) => { const s = doc.getSelection(); return !!String(s) && s.containsNode(e.target, true); };
     const click = (e) => {
       const found = e.button > 1 ? null : target(e);
       if (!found) return;
@@ -61,16 +62,18 @@ export function followLinks(frame) {
     };
     doc.addEventListener('click', click);
     doc.addEventListener('auxclick', click);
-    // The window of the app does not see a key that is pressed in here.
+    // The window of the app does not see a click or a key that is pressed in here.
+    doc.addEventListener('pointerdown', () => dispatchEvent(new Event('framepress')), true);
     doc.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.altKey || e.metaKey || /^F\d/.test(e.key)) && !dispatchEvent(new CustomEvent('framekey', { detail: e, cancelable: true }))) e.preventDefault(); });
     doc.addEventListener('contextmenu', (e) => {
-      // With selected text or Shift you get the ordinary menu, as elsewhere in the app.
-      const found = e.shiftKey || String(doc.getSelection()) ? null : target(e);
-      if (!found?.to?.title && !found?.to?.url) return;
+      // With Shift you get the ordinary menu, as elsewhere in the app. Selected text can be copied.
+      if (e.shiftKey) return;
+      const copy = onSelection(e) ? String(doc.getSelection()) : '', found = copy ? null : target(e);
+      if (!copy && !found?.to?.title && !found?.to?.url) return;
       e.preventDefault();
       const r = frame.getBoundingClientRect(), a = e.target.getBoundingClientRect();
       const [x, y] = e.clientX || e.clientY ? [e.clientX, e.clientY] : [a.left, a.bottom];
-      dispatchEvent(new CustomEvent('previewlink', { detail: { link: { ...found.to, wiki: found.wiki }, from: frame, x: r.left + x, y: r.top + y } }));
+      dispatchEvent(new CustomEvent('previewlink', { detail: { link: found && { ...found.to, wiki: found.wiki }, copy, from: frame, x: r.left + x, y: r.top + y } }));
     });
     // Some versions of WebKit deliver no events from a document without scripts. A link would then load inside the preview.
     doc.addEventListener('wm-probe', () => doc.documentElement.setAttribute('data-links', ''), { once: true });

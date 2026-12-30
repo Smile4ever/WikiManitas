@@ -104,6 +104,17 @@ pub fn install(db: &Db, id: &str, package: &[u8]) -> Res<()> {
         .map_err(f)?;
     Ok(())
 }
+/// Puts a newer version in the place of `old`, and leaves the rest as it was: an extension that is switched off stays off.
+/// False when it is gone or was replaced in the meantime.
+pub fn renew(db: &Db, id: &str, old: &[u8], package: &[u8]) -> Res<bool> {
+    let n =
+        db.0.execute(
+            "UPDATE extension SET package=?3,failures=0,log='' WHERE id=?1 AND package=?2",
+            (id, old, package),
+        )
+        .map_err(f)?;
+    Ok(n > 0)
+}
 pub fn switch(db: &Db, id: &str, on: bool) -> Res<()> {
     db.0.execute(
         "UPDATE extension SET enabled=?2,failures=0 WHERE id=?1",
@@ -172,6 +183,24 @@ mod tests {
         assert_eq!(slots(&db).unwrap(), [slot]);
         remove(&db, "a@b").unwrap();
         assert!(all(&db).unwrap().is_empty());
+    }
+    #[test]
+    fn renewing_changes_nothing_else() {
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        install(&db, "a@b", b"old").unwrap();
+        keep(&db, "a@b", &json!({"n": 1})).unwrap();
+        place(&db, "a@b", &["fields".into()]).unwrap();
+        switch(&db, "a@b", false).unwrap();
+        assert!(renew(&db, "a@b", b"old", b"new").unwrap());
+        let x = all(&db).unwrap().remove(0);
+        assert_eq!((x.package.as_slice(), x.on), (&b"new"[..], false));
+        assert_eq!(x.places, ["fields"]);
+        switch(&db, "a@b", true).unwrap();
+        assert_eq!(fetch(&db, "a@b").unwrap().1, json!({"n": 1}));
+        // Another file was installed meanwhile, or it was removed.
+        assert!(!renew(&db, "a@b", b"old", b"other").unwrap());
+        assert!(!renew(&db, "c@d", b"old", b"new").unwrap());
+        assert_eq!(all(&db).unwrap()[0].package, b"new");
     }
     #[test]
     fn it_works_where_you_chose() {

@@ -499,7 +499,7 @@ pub async fn translate_new(
 pub fn translations(state: State<AppState>, wiki: String) -> Res<Vec<Overview>> {
     let db = state.db();
     let host = db.settings()?.for_wiki(&wiki)?.host();
-    let mut q = db.0.prepare("SELECT v.id,language,v.source,title,sum(checked),count(*),v.placed<>'{}',group_concat(checked||d.text,char(10)) FROM translation v JOIN section d ON d.translation=v.id WHERE article IS NULL AND v.wiki=?1 GROUP BY v.id ORDER BY v.id DESC").map_err(db_error)?;
+    let mut q = db.0.prepare("SELECT v.id,language,v.source,title,sum(checked),count(*),v.placed<>'{}',group_concat(checked||d.text,char(10)) FROM translation v JOIN section d ON d.translation=v.id WHERE article IS NULL AND v.wiki=?1 AND v.id NOT IN (SELECT item FROM trash WHERE kind='translation') GROUP BY v.id ORDER BY v.id DESC").map_err(db_error)?;
     let r = q
         .query_map([host], |r| {
             Ok(Overview {
@@ -525,7 +525,7 @@ pub fn translation(state: State<AppState>, id: i64) -> Res<Translation> {
     let db = state.db();
     let to = Target::of(&db, &settings)?;
     let j = |t: String| serde_json::from_str(&t).unwrap_or_default();
-    let mut v = db.0.query_row("SELECT language,source,rev,title,existing,wikidata,losses,placed,article,categories FROM translation WHERE id=?1", [id], |r| Ok(Translation {
+    let mut v = db.0.query_row("SELECT language,source,rev,title,existing,wikidata,losses,placed,article,categories FROM translation WHERE id=?1 AND id NOT IN (SELECT item FROM trash WHERE kind='translation')", [id], |r| Ok(Translation {
         id, language: r.get(0)?, source: r.get(1)?, rev: r.get(2)?, title: r.get(3)?, existing: r.get(4)?, wikidata: r.get(5)?, space: to.words.user, credit: String::new(), talk: String::new(), losses: j(r.get(6)?), history: None,
         categories: serde_json::from_str(&r.get::<_, String>(9)?).unwrap_or_default(),
         placed: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or_default(), account: crate::preferences::account(&settings.as_main_account()), article: r.get(8)?, parts: vec![],
@@ -596,13 +596,7 @@ pub fn translate_categories(
 }
 #[tauri::command]
 pub fn translate_delete(state: State<AppState>, id: i64) -> Res<()> {
-    let db = state.db();
-    importing::forget(&db, id)?;
-    db.0.execute("DELETE FROM section WHERE translation=?1", [id])
-        .map_err(db_error)?;
-    db.0.execute("DELETE FROM translation WHERE id=?1", [id])
-        .map(|_| ())
-        .map_err(db_error)
+    crate::trash::put(&state.db().0, "translation", id)
 }
 #[tauri::command]
 pub fn translate_check(source: String, text: String) -> Vec<String> {
@@ -715,7 +709,7 @@ fn together(state: &AppState, to: &Target, id: i64, sandbox: bool) -> Res<String
         .collect::<Result<_, _>>()
         .map_err(db_error)?;
     let cats: Vec<String> = serde_json::from_str(&cats).unwrap_or_default();
-    let day = chrono::Local::now().format("%Y%m%d").to_string();
+    let day = jiff::ZonedDateTime::now().strftime("%Y%m%d").to_string();
     let credit = to.credit(&language, &source, rev, &day);
     Ok(put_all_together(&parts, &cats, &credit, to, sandbox))
 }

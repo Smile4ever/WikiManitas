@@ -195,6 +195,7 @@ pub(crate) async fn openrouter_connect(
         ready: &ready,
         failed: &failed,
         refused: &failed,
+        logout: None,
     };
     let code = accounts::through_browser(&app, &state, &address, door.wait(&texts)).await?;
     let key = trade(&base(), &code, &door.verifier).await?;
@@ -262,6 +263,7 @@ mod tests {
             ready: "Done",
             failed: "Not",
             refused: "Not",
+            logout: None,
         };
         let code = door.wait(&texts).await.unwrap();
         assert!(browser.await.unwrap().contains("Done"));

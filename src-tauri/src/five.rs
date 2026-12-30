@@ -23,6 +23,10 @@ use tauri::{AppHandle, State};
 const KINDS: [&str; 5] = ["description", "meaning", "orphan", "deadlink", "markup"];
 const GOAL: usize = 5;
 const ROUNDS: usize = 4;
+/// Of one kind, so that the five differ. Only when there would be fewer than five otherwise, there are more.
+const SAME: usize = 2;
+/// Rounds in all, when the first ones did not give five.
+const LONGEST: usize = 10;
 /// Links that are visited in one round. Every one is a request to another website.
 const VISITS: usize = 40;
 /// Days after which an edit is no longer looked up.
@@ -177,6 +181,8 @@ struct Search<'a> {
     choices: tokio::sync::Mutex<HashMap<String, Vec<Choice>>>,
     /// Pages that are left alone: you worked on them, or skipped them.
     done: HashSet<String>,
+    /// How many of one kind are useful.
+    most: usize,
     found: Vec<Small>,
 }
 impl Search<'_> {
@@ -185,14 +191,14 @@ impl Search<'_> {
     }
     /// Whether another one of this kind is useful.
     fn wants(&self, kind: &str) -> bool {
-        !self.stopped() && self.found.iter().filter(|s| s.kind == kind).count() < 2
+        !self.stopped() && self.found.iter().filter(|s| s.kind == kind).count() < self.most
     }
     fn free(&self, title: &str) -> bool {
         !self.done.contains(title) && !self.found.iter().any(|s| s.title == title)
     }
     /// One of each kind, or simply five once it has looked further than the first articles.
     fn enough(&self, round: usize) -> bool {
-        (round > 0 && self.found.len() >= GOAL)
+        (round > 0 && five(&self.found).len() >= GOAL)
             || KINDS
                 .iter()
                 .all(|k| self.found.iter().any(|s| s.kind == *k))
@@ -230,7 +236,7 @@ impl Search<'_> {
         if subject.is_empty() {
             return self
                 .wiki
-                .list("random", "", "0", 50 * ROUNDS, 0, stop)
+                .list("random", "", "0", 50 * LONGEST, 0, stop)
                 .await;
         }
         use std::hash::{BuildHasher, RandomState};
@@ -425,28 +431,57 @@ impl Search<'_> {
             });
         }
     }
-    async fn round(&mut self, titles: &[String], local: bool) -> Res<()> {
+    /// Looks at these articles. `visit`: also at the websites they lead to, which takes the longest.
+    async fn round(&mut self, titles: &[String], visit: bool, local: bool) -> Res<()> {
         let all = self.articles(titles).await?;
         self.descriptions(&all).await?;
         self.meanings(&all).await?;
         self.markups(&all);
         self.orphans(&all).await?;
-        self.dead(&all, local).await;
+        if visit {
+            self.dead(&all, local).await;
+        }
+        Ok(())
+    }
+    /// Goes through the titles until there are five, or nothing is left to look at.
+    async fn all(&mut self, titles: &[String], local: bool, tell: impl Fn(usize)) -> Res<()> {
+        let parts: Vec<&[String]> = titles.chunks(50).take(LONGEST).collect();
+        let first = parts.len().min(ROUNDS);
+        // First five that differ. Then the same articles again and the next ones, now with more of one kind.
+        let plan = (0..first)
+            .map(|n| (n, SAME))
+            .chain((0..parts.len()).map(|n| (n, GOAL)));
+        let mut failed = false;
+        for (step, (n, most)) in plan.enumerate() {
+            if self.stopped() || (most == GOAL && self.found.len() >= GOAL) {
+                break;
+            }
+            tell(step);
+            self.most = most;
+            match self.round(parts[n], most == SAME, local).await {
+                // What was found before the wiki or the connection failed is still useful.
+                Err(e) if self.found.is_empty() => return Err(e),
+                Err(_) if failed => break,
+                r => failed = r.is_err(),
+            }
+            if most == SAME && self.enough(n) {
+                break;
+            }
+        }
         Ok(())
     }
 }
-/// One of each kind, and then second ones until there are five.
-fn five(found: Vec<Small>) -> Vec<Small> {
-    let (mut first, mut second) = (vec![], vec![]);
-    for k in KINDS {
-        let mut of = found.iter().filter(|s| s.kind == k).cloned();
-        first.extend(of.next());
-        second.extend(of);
+/// One of each kind, then second ones, and so on until there are five.
+fn five(found: &[Small]) -> Vec<Small> {
+    let mut turns: Vec<(usize, usize, &Small)> = vec![];
+    for (k, kind) in KINDS.iter().enumerate() {
+        let of = found.iter().filter(|s| s.kind == *kind);
+        turns.extend(of.enumerate().map(|(turn, s)| (turn, k, s)));
     }
-    let room = GOAL.saturating_sub(first.len());
-    first.extend(second.into_iter().take(room));
-    first.sort_by_key(|s| KINDS.iter().position(|k| *k == s.kind));
-    first
+    turns.sort_by_key(|(turn, k, _)| (*turn, *k));
+    turns.truncate(GOAL);
+    turns.sort_by_key(|(turn, k, _)| (*k, *turn));
+    turns.into_iter().map(|(.., s)| s.clone()).collect()
 }
 
 /// Titles that need no second look: what you did or skipped here, and pages with a draft of yours.
@@ -483,23 +518,33 @@ pub async fn five_find(
         stop: &state.stop,
         choices: Default::default(),
         done,
+        most: SAME,
         found: vec![],
     };
-    report(&app, "Looking for small things".into(), 0, ROUNDS);
+    // Most searches end within the first rounds; a longer one gets a longer bar.
+    let tell = |n: usize| {
+        let all = if n < ROUNDS { ROUNDS } else { ROUNDS + LONGEST };
+        report(&app, "Looking for small things".into(), n, all)
+    };
+    tell(0);
     let titles = s.titles(subject.trim()).await?;
-    for (n, part) in titles.chunks(50).take(ROUNDS).enumerate() {
-        report(&app, "Looking for small things".into(), n, ROUNDS);
-        // What was found before the wiki or the connection failed is still useful.
-        match s.round(part, local).await {
-            Err(e) if s.found.is_empty() => return Err(e),
-            Err(_) => break,
-            Ok(()) => {}
-        }
-        if s.enough(n) || s.stopped() {
-            break;
-        }
-    }
-    Ok(five(s.found))
+    s.all(&titles, local, tell).await?;
+    Ok(five(&s.found))
+}
+
+/// The round you are in, as the screen wrote it; empty if there is none.
+fn round_key(db: &Db, wiki: &str) -> Res<String> {
+    Ok(format!("five {}", db.settings()?.for_wiki(wiki)?.host()))
+}
+#[tauri::command]
+pub fn five_keep(state: State<AppState>, wiki: String, round: String) -> Res<()> {
+    let db = state.db();
+    db.set_value(&round_key(&db, &wiki)?, &round)
+}
+#[tauri::command]
+pub fn five_kept(state: State<AppState>, wiki: String) -> Res<Option<String>> {
+    let db = state.db();
+    db.value(&round_key(&db, &wiki)?)
 }
 
 /// Remembers what you did with one: `published` gives the revision to look up later. Without that it was skipped, or only tried.
@@ -657,7 +702,7 @@ mod tests {
             title: title.into(),
             ..Default::default()
         };
-        let v = five(vec![
+        let v = five(&[
             s("markup", "a"),
             s("markup", "b"),
             s("meaning", "c"),
@@ -670,7 +715,35 @@ mod tests {
             v.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(),
             ["e", "f", "c", "g", "a"]
         );
-        assert!(five(vec![]).is_empty());
+        assert!(five(&[]).is_empty());
+        // With only two kinds there are five too.
+        let v = five(&[
+            s("orphan", "a"),
+            s("description", "b"),
+            s("description", "c"),
+            s("orphan", "d"),
+            s("description", "e"),
+            s("description", "f"),
+        ]);
+        assert_eq!(
+            v.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(),
+            ["b", "c", "e", "a", "d"]
+        );
+    }
+    #[test]
+    fn keeps_a_round_per_wiki() {
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        // No name is the wiki of the settings.
+        let key = round_key(&db, "").unwrap();
+        let host = db.settings().unwrap().host();
+        assert_eq!(key, round_key(&db, &host).unwrap());
+        assert!(key.ends_with(&host) && !host.is_empty());
+        assert_eq!(db.value(&key).unwrap(), None);
+        db.set_value(&key, "a").unwrap();
+        db.set_value(&key, "b").unwrap();
+        assert_eq!(db.value(&key).unwrap().as_deref(), Some("b"));
+        // The settings themselves stay readable next to it.
+        assert_eq!(db.settings().unwrap().host(), host);
     }
     #[test]
     fn what_was_done_does_not_come_back() {
@@ -715,17 +788,18 @@ mod tests {
             stop: &stop,
             choices: Default::default(),
             done: HashSet::new(),
+            most: SAME,
             found: vec![],
         };
         let subject = std::env::var("FIVE_ABOUT").unwrap_or_default();
         let titles = s.titles(&subject).await.unwrap();
-        for (n, part) in titles.chunks(50).take(ROUNDS).enumerate() {
-            s.round(part, false).await.unwrap();
-            if s.enough(n) {
-                break;
-            }
-        }
-        for x in five(s.found) {
+        let begin = std::time::Instant::now();
+        s.all(&titles, false, |n| {
+            println!("round {n} after {:?}", begin.elapsed())
+        })
+        .await
+        .unwrap();
+        for x in five(&s.found) {
             println!(
                 "{} | {} | {} | {} {} {} {} | {:?}",
                 x.kind,

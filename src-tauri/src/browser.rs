@@ -2,8 +2,9 @@
 use crate::preferences::account;
 use crate::state::AppState;
 use crate::Res;
-use crate::{oauth, quarry, update};
-use tauri::{AppHandle, State};
+use crate::{quarry, update};
+use tauri::webview::{NewWindowFeatures, NewWindowResponse};
+use tauri::{AppHandle, Emitter, State};
 
 pub const QUARRY: &str = "https://quarry.wmcloud.org";
 
@@ -40,7 +41,6 @@ pub(crate) fn open_address(
             u.query_pairs_mut()
                 .append_pair("title", "Special:BotPasswords");
         }
-        "oauth" => u = oauth::register(&settings.api_url)?,
         "dumps" => {
             u = url::Url::parse(&format!("https://dumps.wikimedia.org/{}/", settings.site()))
                 .map_err(|_| "Unknown address")?
@@ -194,6 +194,31 @@ pub(crate) fn report_problem(app: AppHandle, text: String, wiki: String) -> Res<
     app.opener()
         .open_url(u.as_str(), None::<&str>)
         .map_err(|e| e.to_string())
+}
+
+/// For "Open link in new window" in the ordinary menu of a window of the app, which does nothing by itself. The interface opens the link,
+/// because an address in a preview can be one within the wiki, and only the interface knows which wiki that is.
+pub(crate) fn from_app(
+    app: &AppHandle,
+    label: String,
+) -> impl Fn(url::Url, NewWindowFeatures) -> NewWindowResponse<tauri::Wry> + Send + 'static {
+    let app = app.clone();
+    move |u, _| {
+        let _ = app.emit_to(label.as_str(), "new-window", u.as_str());
+        NewWindowResponse::Deny
+    }
+}
+
+/// The same for a window with a website: the link opens in the browser.
+#[cfg(desktop)]
+pub(crate) fn from_site(
+    app: &AppHandle,
+) -> impl Fn(url::Url, NewWindowFeatures) -> NewWindowResponse<tauri::Wry> + Send + 'static {
+    let app = app.clone();
+    move |u, _| {
+        let _ = open_web(app.clone(), u.into());
+        NewWindowResponse::Deny
+    }
 }
 
 pub(crate) fn stays(u: &url::Url) -> bool {

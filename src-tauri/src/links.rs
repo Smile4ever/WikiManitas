@@ -2,7 +2,7 @@
 //! Which templates and parameters a wiki has for that is in `sources.rs`.
 use crate::sources::{self, fold, Dead, Plain, Spelling, Style};
 use crate::{customs, scan, source, templates, wikidate};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -39,6 +39,37 @@ pub fn is_archive(url: &str) -> bool {
         u.host_str()
             .is_some_and(|h| ARCHIVES.contains(&h.trim_start_matches("www.")))
     })
+}
+
+/// Archives that the app does not use itself, but that articles link to.
+const MORE_ARCHIVES: [&str; 8] = [
+    "wayback.archive.org",
+    "liveweb.archive.org",
+    "wayback.archive-it.org",
+    "archive.wikiwix.com",
+    "arquivo.pt",
+    "webarchive.loc.gov",
+    "webarchive.nationalarchives.gov.uk",
+    "perma.cc",
+];
+/// Where the addresses at a web archive stand, with the original address that is often in them.
+pub fn archive_links(text: &str) -> Vec<Range<usize>> {
+    lazy!(ADDRESS, r"(?i)(?:https?:)?//[^\s\[\]|<>{}]+");
+    ADDRESS
+        .find_iter(text)
+        .filter(|x| {
+            let whole = format!(
+                "https:{}",
+                &x.as_str()[x.as_str().find("//").unwrap_or(0)..]
+            );
+            is_archive(&whole)
+                || Url::parse(&whole).is_ok_and(|u| {
+                    u.host_str()
+                        .is_some_and(|h| MORE_ARCHIVES.contains(&h.trim_start_matches("www.")))
+                })
+        })
+        .map(|x| x.range())
+        .collect()
 }
 
 #[derive(Clone)]
@@ -287,10 +318,9 @@ fn start_like(u: &Url) -> bool {
 
 /// A domain that is for sale has often had other owners since. Only a version from around the access date is
 /// certain enough; the newest one can be a parked page or a completely different site.
-fn from_then(date: NaiveDate, year: Option<&str>) -> bool {
-    use chrono::Datelike;
+fn from_then(date: Date, year: Option<&str>) -> bool {
     let asked = year.and_then(|y| y.parse::<i32>().ok());
-    asked.is_some_and(|y| (date.year() - y).abs() <= 1)
+    asked.is_some_and(|y| (i32::from(date.year()) - y).abs() <= 1)
 }
 
 /// Parameters at the top level of one template.
@@ -436,7 +466,7 @@ fn spelling(text: &str, style: &'static Style) -> &'static Spelling {
 pub fn with_archive(
     template: &str,
     archive: &str,
-    d: NaiveDate,
+    d: Date,
     style: &'static Style,
     (page, host, accessed): (&str, &str, &str),
 ) -> String {
@@ -453,7 +483,7 @@ pub fn with_archive(
         Dead::Word(n, _) if style.careful && uses(page, n) == 0 => None,
         Dead::Word(n, v) => Some((n, v.to_string())),
         Dead::Today(n) => {
-            let today = chrono::Local::now().date_naive();
+            let today = crate::days::today();
             Some((n, wikidate::like(language, accessed, today)))
         }
         Dead::Nothing => None,
@@ -464,6 +494,7 @@ pub fn with_archive(
         .flat_map(|s| [fold(s.archive), fold(s.date), fold(s.dead.name())])
         .collect();
     // An empty archiefurl or a dodeurl=nee that is there already would make them double.
+    let original = template;
     let mut template = template.to_string();
     let own = crate::templates::every(&template)
         .into_iter()
@@ -481,8 +512,25 @@ pub fn with_archive(
     let template = template.as_str();
     // Only its own brackets: the last value can end with a template as well.
     let inside = template.strip_suffix("}}").unwrap_or(template).trim_end();
-    // A multi-line template keeps its layout.
-    let s = if template.contains('\n') { "\n" } else { " " };
+    // A multi-line template keeps its layout, and "|a=b|c=d" gets no spaces. The first one says little:
+    // "{{Cite web |a=b|c=d" is common.
+    let pipes: Vec<bool> = own
+        .iter()
+        .flat_map(|t| &t.params)
+        .map(|p| original[..p.begin - 1].ends_with(char::is_whitespace))
+        .collect();
+    let rest = if pipes.len() > 1 {
+        &pipes[1..]
+    } else {
+        &pipes[..]
+    };
+    let s = if template.contains('\n') {
+        "\n"
+    } else if rest.iter().filter(|x| **x).count() * 2 >= rest.len() {
+        " "
+    } else {
+        ""
+    };
     let slot = if template.contains('\n') { "\n" } else { "" };
     let archive = archive.replace('|', "%7C");
     let dead = dead.map_or(String::new(), |(n, v)| format!("{s}|{n}={v}"));
@@ -495,7 +543,7 @@ pub(crate) async fn archive(
     http: &reqwest::Client,
     url: &str,
     year: Option<&str>,
-) -> Result<Option<(String, NaiveDate)>, ()> {
+) -> Result<Option<(String, Date)>, ()> {
     let base = if cfg!(debug_assertions) {
         std::env::var("WIKIMANITAS_ARCHIVE").ok()
     } else {
@@ -504,6 +552,9 @@ pub(crate) async fn archive(
     .unwrap_or("https://archive.org/wayback/available".into());
     let mut q = vec![("url", url)];
     q.extend(year.map(|j| ("timestamp", j)));
+    // Together for all pages that are being checked.
+    static ROOM: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(6);
+    let _room = ROOM.acquire().await;
     let r = http
         .get(base)
         .query(&q)
@@ -513,21 +564,21 @@ pub(crate) async fn archive(
         .map_err(|_| ())?;
     snapshot(&r.json().await.map_err(|_| ())?)
 }
-fn snapshot(v: &Value) -> Result<Option<(String, NaiveDate)>, ()> {
+fn snapshot(v: &Value) -> Result<Option<(String, Date)>, ()> {
     // During a failure it also answers with an empty list and an error.
     if !v["archived_snapshots"].is_object() || !v["error"].is_null() {
         return Err(());
     }
     Ok(closest(&v["archived_snapshots"]["closest"]))
 }
-fn closest(s: &Value) -> Option<(String, NaiveDate)> {
+fn closest(s: &Value) -> Option<(String, Date)> {
     let ts = s["timestamp"]
         .as_str()
         .filter(|t| t.len() >= 8 && t.is_ascii())?;
     if s["available"] != true || s["status"].as_str() != Some("200") {
         return None;
     }
-    let d = NaiveDate::parse_from_str(&ts[..8], "%Y%m%d").ok()?;
+    let d = crate::days::stamp(ts)?;
     Some((
         s["url"].as_str().map(|u| {
             u.strip_prefix("http://")
@@ -541,6 +592,9 @@ fn closest(s: &Value) -> Option<(String, NaiveDate)> {
 async fn exists(http: &reqwest::Client, url: &str, local: bool) -> bool {
     match source::condition(url, local).await {
         Ok(c) if c.for_sale => false,
+        Ok(c) if c.certificate => {
+            matches!(archive(http, url, None).await, Ok(Some(_)))
+        }
         Ok(c) if (200..300).contains(&c.status) => !silently_gone(url, &c.to),
         // These say something about the visitor or the moment, not about the page.
         Ok(c) if !matches!(c.status, 401 | 403 | 405 | 406 | 408 | 429 | 500..=599) => false,
@@ -572,13 +626,107 @@ pub async fn missing(urls: Vec<String>, local: bool) -> Vec<String> {
     urls.into_iter().filter(|u| !found.contains(u)).collect()
 }
 
+/// The user looked at a link that is marked as dead while its site responds. If it works, the mark goes; if not, an
+/// archived version from the time of the mark comes in its place. Gives the text, and what is left to check.
+pub async fn settle(
+    host: &str,
+    text: &str,
+    url: &str,
+    works: bool,
+) -> crate::Res<(String, Option<String>)> {
+    let mut links = locate(text, host);
+    links.extend(locate_plain(text, host));
+    links.retain(|l| l.url == url && l.whole != (l.begin..l.end));
+    links.sort_by_key(|l| std::cmp::Reverse(l.begin));
+    let Some(first) = links.last() else {
+        return Err("This link is not marked as dead any more.".into());
+    };
+    let mut out = text.to_string();
+    if works {
+        for l in &links {
+            out.replace_range(l.whole.clone(), &text[l.begin..l.end]);
+        }
+        return Ok((out, None));
+    }
+    lazy!(YEAR, r"\b(?:19|20)\d\d");
+    // What the site shows today can be something else, so the latest archived version may be wrong too.
+    let mark = &text[first.end..first.whole.end.max(first.end)];
+    let year = YEAR.find(&first.accessed).or_else(|| YEAR.find(mark));
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(25))
+        .user_agent("WikiManitas link maintenance")
+        .build()
+        .map_err(|_| "The link check could not start.")?;
+    match archive(&http, url, year.map(|y| y.as_str())).await {
+        Err(()) => Err(format!(
+            "The Internet Archive did not respond. Try this link again later: {url}"
+        )),
+        Ok(None) => Err(format!("Dead, without an archived version: {url}")),
+        Ok(Some((a, d))) => {
+            for l in &links {
+                out.replace_range(l.whole.clone(), &archived(l, text, host, &a, d));
+            }
+            let check = format!("Check whether the archived version shows the source: {a}");
+            Ok((out, Some(check)))
+        }
+    }
+}
+/// For the edit summary, in the language of the wiki.
+pub fn unmarked(language: &str) -> &'static str {
+    match language {
+        "nl" => "markering als dode link verwijderd, de link werkt",
+        "de" => "Markierung als defekter Weblink entfernt, der Link funktioniert",
+        "fr" => "marque de lien mort retirée, le lien fonctionne",
+        "es" => "marca de enlace roto retirada, el enlace funciona",
+        "it" => "rimosso l'avviso di collegamento interrotto, il collegamento funziona",
+        "pt" => "marca de ligação inativa removida, a ligação funciona",
+        "sv" => "markering som död länk borttagen, länken fungerar",
+        "pl" => "usunięto oznaczenie martwego linku, link działa",
+        "ru" => "убрана пометка о мёртвой ссылке, ссылка работает",
+        "uk" => "прибрано позначку про мертве посилання, посилання працює",
+        "vi" => "gỡ đánh dấu liên kết hỏng, liên kết hoạt động",
+        "id" => "tanda pranala mati dihapus, pranala berfungsi",
+        "zh" => "移除失效链接标记，链接可用",
+        "ja" => "リンク切れの表示を除去、リンクは有効",
+        "ar" => "إزالة وسم الوصلة المكسورة، الوصلة تعمل",
+        "fa" => "حذف برچسب پیوند مرده، پیوند کار می‌کند",
+        _ => "dead link mark removed, the link works",
+    }
+}
+
+/// What the check of a page looked at, for a page on which nothing had to change.
+#[derive(Default)]
+pub struct Looked {
+    checked: usize,
+    /// Addresses where the site refused, or had an error of its own.
+    refused: Vec<String>,
+}
+impl Looked {
+    pub fn says(&self) -> String {
+        let (n, mut which) = (self.checked, self.refused.clone());
+        which.sort();
+        which.dedup();
+        let which = which.join(", ");
+        match (n, which.is_empty()) {
+            (0, true) => "No links to check on this page.".into(),
+            (0, false) => {
+                format!("Not checked, because the site refused or had an error: {which}")
+            }
+            (_, true) => format!("{n} links checked, no dead links found."),
+            (_, false) => format!("{n} links checked, no dead links found. Not checked, because the site refused or had an error: {which}"),
+        }
+    }
+}
+
 /// What came out of checking one link.
 enum Found {
     Good,
+    /// The site refuses or has an error, which can be temporary.
+    Refused,
     /// The page is there, so a mark for a dead link is out of date.
     Works,
     /// Address and date of the archived version, and whether the link redirects silently.
-    Repaired(String, NaiveDate, bool),
+    Repaired(String, Date, bool),
     NoneArchive,
     NoAnswer,
     ForSale,
@@ -599,13 +747,15 @@ async fn check(
 ) -> Found {
     static YEAR: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d(?:\b|年)").unwrap());
-    // Other errors can be temporary or block bots; we only report those.
+    let certificate = visit.as_ref().is_ok_and(|c| c.certificate);
+    // Other errors can be temporary or block bots, so they say nothing about the page.
     let (quiet, for_sale) = match visit {
         Ok(c) if c.for_sale => (false, true),
         Ok(c) if matches!(c.status, 404 | 410) => (false, false),
         Ok(c) if c.status == 200 && moved(l, &c.to, general) => (true, false),
+        Ok(c) if c.status == 200 && certificate => (false, false),
         Ok(c) if c.status == 200 => return Found::Works,
-        Ok(_) => return Found::Good,
+        Ok(_) => return Found::Refused,
         Err(_) => return Found::Quiet,
     };
     let year = YEAR.find(&l.accessed).map(|m| m.as_str()[..4].to_string());
@@ -618,7 +768,7 @@ async fn check(
         Err(()) => Found::NoAnswer,
         Ok(Some((a, d))) => Found::Repaired(a, d, quiet),
         // Without an archive, a silent redirect is too uncertain to report as dead.
-        Ok(None) if quiet => Found::Good,
+        Ok(None) if quiet && !certificate => Found::Good,
         Ok(None) => Found::NoneArchive,
     }
 }
@@ -628,13 +778,7 @@ fn stamp(archive: &str) -> Option<&str> {
     STAMP.captures(archive).map(|c| c.get(1).unwrap().as_str())
 }
 /// A link outside a template with the archive template of the wiki. None if the wiki replaces the address.
-fn with_template(
-    l: &Sourcelink,
-    page: &str,
-    host: &str,
-    safe: &str,
-    d: NaiveDate,
-) -> Option<String> {
+fn with_template(l: &Sourcelink, page: &str, host: &str, safe: &str, d: Date) -> Option<String> {
     let old = &page[l.begin..l.end];
     let language = customs::language(host);
     match (sources::plain(host), stamp(safe)) {
@@ -670,7 +814,7 @@ fn with_template(
     }
 }
 /// The link `l` in `page` with the archived version `a` of date `d`.
-fn archived(l: &Sourcelink, page: &str, host: &str, a: &str, d: NaiveDate) -> String {
+fn archived(l: &Sourcelink, page: &str, host: &str, a: &str, d: Date) -> String {
     let old = &page[l.begin..l.end];
     let safe = a
         .replace('|', "%7C")
@@ -721,7 +865,8 @@ pub(crate) async fn first_dead(
         tasks.spawn(async move {
             let visit = source::condition(&l.url, local).await;
             // Whoever has no experience needs a clear case: a page that says itself that it is gone.
-            let gone = visit.is_ok_and(|c| !c.for_sale && matches!(c.status, 404 | 410));
+            let gone =
+                visit.is_ok_and(|c| !c.for_sale && !c.certificate && matches!(c.status, 404 | 410));
             gone.then_some(l)
         });
     }
@@ -735,6 +880,7 @@ pub(crate) async fn first_dead(
             status: 404,
             to: l.url.clone(),
             for_sale: false,
+            certificate: false,
         };
         if let Found::Repaired(a, d, _) = check(&http, &l, Ok(gone), &Default::default()).await {
             let mut out = text.to_string();
@@ -757,7 +903,7 @@ pub async fn repair(
     templates: bool,
     plain: bool,
     local: bool,
-) -> (String, usize, Vec<String>) {
+) -> (String, usize, Vec<String>, Looked) {
     const MAX: usize = 60;
     let mut every = if templates {
         locate(text, host)
@@ -784,6 +930,7 @@ pub async fn repair(
             text.into(),
             0,
             vec!["The link check could not start.".into()],
+            Looked::default(),
         );
     };
     let mut tasks = tokio::task::JoinSet::new();
@@ -812,8 +959,9 @@ pub async fn repair(
         let (http, slot, general) = (http.clone(), slot.clone(), general.clone());
         tasks.spawn(async move {
             let _p = slot.acquire_owned().await;
+            let certificate = visit.as_ref().is_ok_and(|c| c.certificate);
             let found = check(&http, &l, visit, &general).await;
-            (l, found)
+            (l, found, certificate)
         });
     }
     let mut ready = vec![];
@@ -821,25 +969,34 @@ pub async fn repair(
         ready.extend(r.ok());
     }
     ready.sort_by_key(|x| std::cmp::Reverse(x.0.begin));
-    let (mut out, mut n) = (text.to_string(), 0);
-    for (l, r) in ready {
+    let (mut out, mut n, mut looked) = (text.to_string(), 0, Looked::default());
+    for (l, r, certificate) in ready {
+        if matches!(r, Found::Refused) {
+            looked.refused.push(l.url);
+            continue;
+        }
+        looked.checked += 1;
         match r {
             Found::Repaired(a, d, quiet) => {
                 out.replace_range(l.whole.clone(), &archived(&l, text, host, &a, d));
                 n += 1;
-                if quiet {
+                // Never published by itself: the site may work without https, or soon again.
+                if certificate {
+                    notes.push(format!("The certificate of this site is not valid; check whether the source is really gone: {}", l.url));
+                } else if quiet {
                     notes.push(format!("Redirects to a general or error page; check whether the source is really gone: {}", l.url));
                 }
             }
+            Found::NoneArchive if certificate => notes.push(format!("The certificate of this site is not valid, and there is no archived version: {}", l.url)),
             Found::NoneArchive => notes.push(format!("Dead, without an archived version: {}", l.url)),
             Found::NoAnswer => notes.push(format!("The Internet Archive did not respond. Try this link again later: {}", l.url)),
             Found::ForSale => notes.push(format!("The domain is for sale. Look for an archived version from before that yourself: {}", l.url)),
             Found::Quiet => notes.push(format!("Not responding, not changed: {}", l.url)),
             Found::Works if l.whole != (l.begin..l.end) => notes.push(format!("Marked as dead, but it responds. Check it, and remove the mark if it works: {}", l.url)),
-            Found::Works | Found::Good => {}
+            Found::Works | Found::Good | Found::Refused => {}
         }
     }
-    (out, n, notes)
+    (out, n, notes, looked)
 }
 
 #[cfg(test)]
@@ -855,13 +1012,13 @@ mod tests {
             ("http://x.be/{{a|b}}", "3 mei 2009")
         );
         let fill = |t: &str| {
-            let d = NaiveDate::from_ymd_opt(2010, 5, 1).unwrap();
+            let d = crate::days::of(2010, 5, 1).unwrap();
             let style = &sources::styles("")[0];
             with_archive(t, "https://w/1", d, style, (t, "", "3 mei 2009"))
         };
         assert_eq!(
             fill("{{Citeer web|url=u|titel={{x|T}}}}"),
-            "{{Citeer web|url=u|titel={{x|T}} |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}"
+            "{{Citeer web|url=u|titel={{x|T}}|archiefurl=https://w/1|archiefdatum=1 mei 2010|dodeurl=ja}}"
         );
         assert_eq!(
             fill("{{Citeer web\n| url = u\n| archiefurl =\n| dodeurl = nee\n| titel = T\n}}"),
@@ -869,13 +1026,22 @@ mod tests {
         );
         assert_eq!(
             fill("{{Citeer web|url=u}}"),
-            "{{Citeer web|url=u |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}"
+            "{{Citeer web|url=u|archiefurl=https://w/1|archiefdatum=1 mei 2010|dodeurl=ja}}"
+        );
+        // Not from the space in front of the first one, unless it is the only one.
+        assert_eq!(
+            fill("{{Citeer web |url=u|titel=T}}"),
+            "{{Citeer web |url=u|titel=T|archiefurl=https://w/1|archiefdatum=1 mei 2010|dodeurl=ja}}"
+        );
+        assert_eq!(
+            fill("{{Citeer web |url=u}}"),
+            "{{Citeer web |url=u |archiefurl=https://w/1 |archiefdatum=1 mei 2010 |dodeurl=ja}}"
         );
     }
     /// The first link of a page repaired, as `repair` does it.
     fn first(host: &str, t: &str) -> String {
         let a = "https://web.archive.org/web/20100503120000/http://a.be/x";
-        let d = NaiveDate::from_ymd_opt(2010, 5, 3).unwrap();
+        let d = crate::days::of(2010, 5, 3).unwrap();
         let mut all = locate(t, host);
         all.extend(locate_plain(t, host));
         let Some(l) = all.first() else {
@@ -894,7 +1060,7 @@ mod tests {
         let all: Vec<(String, String)> =
             serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
         let a = "https://web.archive.org/web/20100503120000/http://a.be/x";
-        let d = NaiveDate::from_ymd_opt(2010, 5, 3).unwrap();
+        let d = crate::days::of(2010, 5, 3).unwrap();
         let (mut n, mut bad) = (0, 0);
         for (title, t) in &all {
             let mut links = locate(t, &host);
@@ -930,12 +1096,12 @@ mod tests {
     /// The templates come from articles of each wiki, made shorter.
     #[test]
     fn citation_templates_of_every_wiki() {
-        let today = wikidate::full("fr", chrono::Local::now().date_naive());
+        let today = wikidate::full("fr", crate::days::today());
         for (w, t, new) in [
             ("en", "{{cite web|url=http://a.be/x|title=T|access-date=July 3, 2023|url-status=live}}",
-                "{{cite web|url=http://a.be/x|title=T|access-date=July 3, 2023 |archive-url=A |archive-date=May 3, 2010 |url-status=dead}}"),
+                "{{cite web|url=http://a.be/x|title=T|access-date=July 3, 2023|archive-url=A|archive-date=May 3, 2010|url-status=dead}}"),
             ("en", "{{Cite news|url=http://a.be/x}} {{cite web|url=http://b.be|archiveurl=http://c.be|archivedate=1 May 2010}}",
-                "{{Cite news|url=http://a.be/x |archiveurl=A |archivedate=2010-05-03 |url-status=dead}} {{cite web|url=http://b.be|archiveurl=http://c.be|archivedate=1 May 2010}}"),
+                "{{Cite news|url=http://a.be/x|archiveurl=A|archivedate=2010-05-03|url-status=dead}} {{cite web|url=http://b.be|archiveurl=http://c.be|archivedate=1 May 2010}}"),
             ("de", "{{Internetquelle |url=http://a.be/x |titel=T |abruf=2011-09-14}}",
                 "{{Internetquelle |url=http://a.be/x |titel=T |abruf=2011-09-14 |archiv-url=A |archiv-datum=2010-05-03 |offline=ja}}"),
             ("fr", "{{Lien web |titre=T |url=http://a.be/x |consulté le=3 mars 2016}}",
@@ -943,29 +1109,29 @@ mod tests {
             ("es", "{{Enlace roto|1={{Cita web|url=http://a.be/x |título=T |fechaacceso=21 de septiembre de 2010}} |2=http://a.be/x |bot=InternetArchiveBot }}.",
                 "{{Cita web|url=http://a.be/x |título=T |fechaacceso=21 de septiembre de 2010 |urlarchivo=A |fechaarchivo=3 de mayo de 2010 |deadurl=yes}}."),
             ("it", "{{Cita web|url=http://a.be/x|titolo=T|accesso=8 dicembre 2012|urlmorto=no}}",
-                "{{Cita web|url=http://a.be/x|titolo=T|accesso=8 dicembre 2012 |urlarchivio=A |dataarchivio=3 maggio 2010 |urlmorto=sì}}"),
+                "{{Cita web|url=http://a.be/x|titolo=T|accesso=8 dicembre 2012|urlarchivio=A|dataarchivio=3 maggio 2010|urlmorto=sì}}"),
             ("pt", "{{citar web|url=http://a.be/x|titulo=T|acessodata=9 de outubro de 2026}}{{Ligação inativa|1={{subst:DATA}} }}",
-                "{{citar web|url=http://a.be/x|titulo=T|acessodata=9 de outubro de 2026 |arquivourl=A |arquivodata=3 de maio de 2010 |urlmorta=sim}}"),
+                "{{citar web|url=http://a.be/x|titulo=T|acessodata=9 de outubro de 2026|arquivourl=A|arquivodata=3 de maio de 2010|urlmorta=sim}}"),
             ("pt", "{{citar web|url=http://a.be/x|titulo=T|wayb=20100101000000}}", "(nothing)"),
             ("pl", "{{Cytuj | url = http://a.be/x | tytuł = T | data dostępu = 11 października 2026}}",
                 "{{Cytuj | url = http://a.be/x | tytuł = T | data dostępu = 11 października 2026 |archiwum=A |zarchiwizowano=3 maja 2010}}"),
             ("sv", "{{webbref |url= http://a.be/x |titel= T |hämtdatum= 24 september 2012 |arkivurl= |arkivdatum= }}",
                 "{{webbref |url= http://a.be/x |titel= T |hämtdatum= 24 september 2012 |arkivurl=A |arkivdatum=3 maj 2010}}"),
             ("ru", "{{cite web|url=http://a.be/x|title=T|access-date=2016-01-29|lang=en}} {{Недоступная ссылка|date=2020-01|bot=InternetArchiveBot }}",
-                "{{cite web|url=http://a.be/x|title=T|access-date=2016-01-29|lang=en |archive-url=A |archive-date=2010-05-03 |url-status=dead}}"),
+                "{{cite web|url=http://a.be/x|title=T|access-date=2016-01-29|lang=en|archive-url=A|archive-date=2010-05-03|url-status=dead}}"),
             ("ru", "{{книга|автор=И|заглавие=Т|ссылка=http://a.be/x}}",
-                "{{книга|автор=И|заглавие=Т|ссылка=http://a.be/x |archive-url=A |archive-date=2010-05-03}}"),
+                "{{книга|автор=И|заглавие=Т|ссылка=http://a.be/x|archive-url=A|archive-date=2010-05-03}}"),
             ("ja", "{{Cite web |url=http://a.be/x |title=T |accessdate=2017年10月2日}}",
                 "{{Cite web |url=http://a.be/x |title=T |accessdate=2017年10月2日 |archive-url=A |archive-date=2010年5月3日 |url-status=dead}}"),
             ("zh", "{{Cite web|title=T|url=http://a.be/x|accessdate=2021-09-15|dead-url=no}}",
-                "{{Cite web|title=T|url=http://a.be/x|accessdate=2021-09-15 |archive-url=A |archive-date=2010-05-03 |dead-url=yes}}"),
+                "{{Cite web|title=T|url=http://a.be/x|accessdate=2021-09-15|archive-url=A|archive-date=2010-05-03|dead-url=yes}}"),
             ("ar", "{{استشهاد ويب|مسار=http://a.be/x|عنوان=ت|تاريخ الوصول=3 سبتمبر 2019}}",
-                "{{استشهاد ويب|مسار=http://a.be/x|عنوان=ت|تاريخ الوصول=3 سبتمبر 2019 |مسار أرشيف=A |تاريخ أرشيف=3 مايو 2010 |حالة المسار=dead}}"),
+                "{{استشهاد ويب|مسار=http://a.be/x|عنوان=ت|تاريخ الوصول=3 سبتمبر 2019|مسار أرشيف=A|تاريخ أرشيف=3 مايو 2010|حالة المسار=dead}}"),
             ("id", "{{cite web|url=http://a.be/x|title=T|accessdate=12 Mei 2025}}",
-                "{{cite web|url=http://a.be/x|title=T|accessdate=12 Mei 2025 |archive-url=A |archive-date=3 Mei 2010 |url-status=dead}}"),
+                "{{cite web|url=http://a.be/x|title=T|accessdate=12 Mei 2025|archive-url=A|archive-date=3 Mei 2010|url-status=dead}}"),
             // A wiki the app does not know: only English names, and no status that the page does not use itself.
             ("fi", "{{Cite web|url=http://a.be/x|title=T}}",
-                "{{Cite web|url=http://a.be/x|title=T |archive-url=A |archive-date=2010-05-03}}"),
+                "{{Cite web|url=http://a.be/x|title=T|archive-url=A|archive-date=2010-05-03}}"),
             ("fi", "{{Verkkoviite|osoite=http://a.be/x}}", "(nothing)"),
             ("en", "{{cite book|url=http://a.be/x|chapter-url=http://b.be|title=T}}", "(nothing)"),
         ] {
@@ -977,9 +1143,9 @@ mod tests {
         for (w, t, new) in [
             ("nl", "[http://a.be/x T] {{dode link}}", "[A T]"),
             ("nl", "<ref>[http://a.be/x T] {{Dode link|datum=mei 2016}}</ref> {{dode link}}", "<ref>[A T]</ref> {{dode link}}"),
-            ("nl", "<ref>{{Citeer web|url=http://a.be/x|titel=T}} {{Dode link}}</ref>", "<ref>{{Citeer web|url=http://a.be/x|titel=T |archiefurl=A |archiefdatum=2010-05-03 |dodeurl=ja}}</ref>"),
+            ("nl", "<ref>{{Citeer web|url=http://a.be/x|titel=T}} {{Dode link}}</ref>", "<ref>{{Citeer web|url=http://a.be/x|titel=T|archiefurl=A|archiefdatum=2010-05-03|dodeurl=ja}}</ref>"),
             ("nl", "{{Appendix|1= Bron|2=\n*Zie [[B]]: [http://a.be/x T, p. 183.]{{dode link|datum=augustus 2017 |bot=InternetArchiveBot }}\n{{References}}\n}}", "{{Appendix|1= Bron|2=\n*Zie [[B]]: [A T, p. 183.]\n{{References}}\n}}"),
-            ("nl", "{{Appendix|2=* {{Citeer web|url=http://a.be/x|titel=T}}}}", "{{Appendix|2=* {{Citeer web|url=http://a.be/x|titel=T |archiefurl=A |archiefdatum=2010-05-03 |dodeurl=ja}}}}"),
+            ("nl", "{{Appendix|2=* {{Citeer web|url=http://a.be/x|titel=T}}}}", "{{Appendix|2=* {{Citeer web|url=http://a.be/x|titel=T|archiefurl=A|archiefdatum=2010-05-03|dodeurl=ja}}}}"),
             ("nl", "{{Infobox X|a=1<ref>[http://a.be/x T]</ref>|b=2}}", "{{Infobox X|a=1<ref>[A T]</ref>|b=2}}"),
             ("nl", "{{Infobox X|site=[http://a.be/x T] {{dode link}}}}", "{{Infobox X|site=[A T]}}"),
             ("nl", "{{Infobox X|site=[http://a.be/x T]}}", "(nothing)"),
@@ -1010,8 +1176,12 @@ mod tests {
     #[ignore = "needs a file with an article, and the internet"]
     async fn real_article() {
         let t = std::fs::read_to_string(std::env::var("ARTICLE").expect("ARTICLE")).unwrap();
-        let (new, n, notes) = repair("nl.wikipedia.org", &t, true, true, false).await;
-        println!("{n} repaired, changed: {}, {notes:#?}", new != t);
+        let (new, n, notes, looked) = repair("nl.wikipedia.org", &t, true, true, false).await;
+        println!(
+            "{n} repaired, changed: {}, {notes:#?}, {}",
+            new != t,
+            looked.says()
+        );
     }
     #[test]
     fn plain_links() {
@@ -1041,7 +1211,7 @@ mod tests {
             snapshot(&v),
             Ok(Some((
                 "https://w/1".into(),
-                NaiveDate::from_ymd_opt(2009, 6, 1).unwrap()
+                crate::days::of(2009, 6, 1).unwrap()
             )))
         );
     }
@@ -1077,6 +1247,45 @@ mod tests {
             [u("/nieuws/verzonnen"), u("/nieuws/weg")]
         );
     }
+    #[tokio::test]
+    async fn says_what_was_checked() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let s = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", s.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut c, _)) = s.accept().await {
+                let mut b = [0; 2048];
+                let n = c.read(&mut b).await.unwrap_or(0);
+                let head = if String::from_utf8_lossy(&b[..n]).contains(" /closed") {
+                    "403 Forbidden"
+                } else {
+                    "200 OK"
+                };
+                let _ = c.write_all(format!("HTTP/1.1 {head}\r\ncontent-type: text/html\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok").as_bytes()).await;
+            }
+        });
+        let link = |p: &str| format!("* [{base}{p} Title]\n");
+        let no = "Not checked, because the site refused or had an error:";
+        for (t, says) in [
+            (
+                "Text [https://web.archive.org/web/2010/http://a.be A]".to_string(),
+                "No links to check on this page.".to_string(),
+            ),
+            (
+                link("/a") + &link("/b"),
+                "2 links checked, no dead links found.".into(),
+            ),
+            (link("/closed"), format!("{no} {base}/closed")),
+            (
+                link("/a") + &link("/closed"),
+                format!("1 links checked, no dead links found. {no} {base}/closed"),
+            ),
+        ] {
+            let (new, n, notes, looked) = repair("", &t, true, true, true).await;
+            assert_eq!((new, n, notes.len()), (t, 0, 0));
+            assert_eq!(looked.says(), says);
+        }
+    }
     #[test]
     fn version_from_then() {
         for (d, y, v) in [
@@ -1101,7 +1310,7 @@ mod tests {
             }
         });
         let t = format!("* [{url} Officiële website]");
-        let (text, n, notes) = repair("", &t, true, true, true).await;
+        let (text, n, notes, _) = repair("", &t, true, true, true).await;
         assert_eq!((text, n), (t, 0));
         assert_eq!(notes, [format!("The domain is for sale. Look for an archived version from before that yourself: {url}")]);
     }
@@ -1141,6 +1350,20 @@ mod tests {
             "https://doi.org/10.1/x",
             "https://www.uitgever.nl/y"
         ));
+    }
+    #[tokio::test]
+    async fn a_mark_goes_when_you_say_that_the_link_works() {
+        let link = "[http://a.be/x Titel]";
+        let page = |mark: &str| {
+            format!("* {link}{mark}\n* [http://b.be/y Ander] {{{{dode link|datum=2020}}}}")
+        };
+        let text = page(" {{dode link|datum=oktober 2017 |bot=InternetArchiveBot }}");
+        let host = "nl.wikipedia.org";
+        let r = settle(host, &text, "http://a.be/x", true).await;
+        assert_eq!(r, Ok((page(""), None)));
+        assert!(settle(host, &page(""), "http://a.be/x", true)
+            .await
+            .is_err());
     }
     #[test]
     fn a_mark_stays_when_the_link_leads_to_something_else() {

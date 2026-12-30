@@ -1,4 +1,4 @@
-//! Keeps the computer awake while a task runs, and can put it to sleep or shut it down afterwards.
+//! Keeps the computer and the screen on while a task runs, and can put it to sleep or shut it down afterwards.
 use crate::{state::AppState, Res};
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
@@ -10,9 +10,9 @@ fn awake(on: bool) {
     extern "system" {
         fn SetThreadExecutionState(flags: u32) -> u32;
     }
-    // ES_CONTINUOUS, with ES_SYSTEM_REQUIRED as long as it runs. Without the first, a laptop with modern standby
-    // sleeps as soon as the screen goes off. The screen itself may go off. This belongs to the thread that asks it.
-    unsafe { SetThreadExecutionState(if on { 0x8000_0001 } else { 0x8000_0000 }) };
+    // ES_CONTINUOUS, with ES_SYSTEM_REQUIRED and ES_DISPLAY_REQUIRED as long as it runs. A laptop with modern standby
+    // can sleep as soon as the screen goes off, so the screen stays on too. This belongs to the thread that asks it.
+    unsafe { SetThreadExecutionState(if on { 0x8000_0003 } else { 0x8000_0000 }) };
 }
 #[cfg(not(windows))]
 fn awake(_: bool) {}
@@ -21,7 +21,11 @@ pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
         let mut before = false;
         loop {
-            let now = app.state::<AppState>().busy.load(SeqCst);
+            let state = app.state::<AppState>();
+            // A task that is paused does nothing, so then the computer may sleep.
+            let now = state.busy.load(SeqCst)
+                && !state.paused.load(SeqCst)
+                && state.db().settings().map_or(true, |s| s.awake);
             if now != before {
                 awake(now);
             }

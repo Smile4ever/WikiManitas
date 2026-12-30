@@ -67,12 +67,16 @@ pub struct Settings {
     pub stopswitch: bool,
     /// Single letters as shortcuts while reviewing.
     pub letters: bool,
+    /// Keep the computer and the screen on while a task runs.
+    pub awake: bool,
     /// Colours for templates, links and footnotes in wikitext.
     pub colours: bool,
     /// Show the tabs in a column at the side instead of in a row at the top.
     pub vertical_tabs: bool,
     /// Look for new versions of software once a day.
     pub versions_daily: bool,
+    /// Install newer versions of extensions from the catalog by itself.
+    pub extensions_update: bool,
     /// What is in the bar at the top, in order; empty is how the app comes. The names are in src/bar.js.
     pub toolbar: Vec<String>,
     /// What the user took out of that bar. Anything else that is missing there is new, and gets its usual place.
@@ -146,9 +150,11 @@ impl Default for Settings {
             pause: 5,
             stopswitch: true,
             letters: true,
+            awake: true,
             colours: true,
             vertical_tabs: false,
             versions_daily: false,
+            extensions_update: true,
             toolbar: vec![],
             toolbar_off: vec![],
             dump_path: String::new(),
@@ -270,7 +276,7 @@ pub const DUTCH: &str = "nl.wikipedia.org";
 
 impl WikiChoice {
     /// What is certain without asking the wiki: every wiki also knows the English names.
-    fn guess(host: &str) -> Self {
+    pub(crate) fn guess(host: &str) -> Self {
         let code = host.split('.').next().unwrap_or("");
         Self {
             host: host.into(),
@@ -605,33 +611,23 @@ fn later_columns(c: &Connection) -> Res<()> {
     }
     Ok(())
 }
-impl Db {
-    pub fn open(path: &std::path::Path) -> Res<Self> {
-        let c = Connection::open(path).map_err(db_error)?;
-        // The one of SQLite only knows a to z, so that searching "école" would not find "École".
-        c.create_scalar_function(
-            "lower",
-            1,
-            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-            |x| Ok(x.get::<Option<String>>(0)?.map(|s| s.to_lowercase())),
-        )
-        .map_err(db_error)?;
-        // A later version may have changed the tables; going on could damage your drafts and log.
-        let v: i64 = c
-            .query_row("PRAGMA user_version", [], |r| r.get(0))
-            .map_err(db_error)?;
-        if v > SCHEMA {
-            return Err("This database was made by a newer version of WikiManitas. Install that version again.".into());
+/// Older versions ended summaries with a mention of the AI; proposals that are still open lose it.
+fn without_mention(c: &Connection) -> Res<()> {
+    for (table, open) in [
+        ("page", "'ready','trial','saving'"),
+        ("item", "'proposal','doubt','trial','conflict'"),
+    ] {
+        for m in [
+            " (AI-voorstel, nagekeken door mens)",
+            " (AI-assisted, reviewed by a human)",
+        ] {
+            c.execute(&format!("UPDATE {table} SET summary=replace(summary,?1,''),draft=replace(draft,?1,'') WHERE status IN ({open}) AND (instr(summary,?1)>0 OR instr(draft,?1)>0)"), [m]).map_err(db_error)?;
         }
-        let used: bool = c
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='item')",
-                [],
-                |r| r.get(0),
-            )
-            .map_err(db_error)?;
-        c.execute_batch(
-            "PRAGMA trusted_schema=OFF; PRAGMA journal_mode=WAL;
+    }
+    Ok(())
+}
+/// Every table as it is now. An older database gets its new columns after this.
+const TABLES: &str = "PRAGMA trusted_schema=OFF; PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS item(
                id INTEGER PRIMARY KEY, page_id INTEGER NOT NULL, title TEXT NOT NULL, category TEXT NOT NULL,
                sentence TEXT NOT NULL, paragraph TEXT NOT NULL, signal TEXT NOT NULL, anchor TEXT NOT NULL, score INTEGER NOT NULL,
@@ -668,10 +664,43 @@ impl Db {
              UPDATE page SET status='ready' WHERE status='saving';
              CREATE TABLE IF NOT EXISTS extension(id TEXT PRIMARY KEY, package BLOB NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, failures INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL DEFAULT '{}', log TEXT NOT NULL DEFAULT '', places TEXT);
              CREATE TABLE IF NOT EXISTS chat(key TEXT PRIMARY KEY, wiki TEXT NOT NULL, name TEXT NOT NULL, page INTEGER NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL DEFAULT '', turns TEXT NOT NULL, open INTEGER NOT NULL DEFAULT 0, changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+             CREATE TABLE IF NOT EXISTS chat_trash(id INTEGER PRIMARY KEY, key TEXT NOT NULL, wiki TEXT NOT NULL, name TEXT NOT NULL, page INTEGER NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL, turns TEXT NOT NULL, open INTEGER NOT NULL, changed TEXT NOT NULL, deleted TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+             CREATE TABLE IF NOT EXISTS trash(kind TEXT NOT NULL, item INTEGER NOT NULL, deleted TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(kind,item));
              CREATE TABLE IF NOT EXISTS claim(key TEXT PRIMARY KEY, verdict TEXT NOT NULL, made TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
              CREATE TABLE IF NOT EXISTS small(id INTEGER PRIMARY KEY, wiki TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, rev INTEGER, made TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-             CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);",
-        ).map_err(db_error).and_then(|()| later_columns(&c))?;
+             CREATE TABLE IF NOT EXISTS schedule(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL UNIQUE, plan TEXT NOT NULL, ai INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1, next INTEGER);
+             CREATE TABLE IF NOT EXISTS run(id INTEGER PRIMARY KEY, schedule_id INTEGER NOT NULL, started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, finished TEXT, state TEXT NOT NULL DEFAULT 'running', account TEXT NOT NULL DEFAULT '', total INTEGER NOT NULL DEFAULT 0,
+               saved INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL DEFAULT '');
+             CREATE INDEX IF NOT EXISTS run_s ON run(schedule_id, id);
+             CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);";
+impl Db {
+    pub fn open(path: &std::path::Path) -> Res<Self> {
+        let c = Connection::open(path).map_err(db_error)?;
+        // The one of SQLite only knows a to z, so that searching "école" would not find "École".
+        c.create_scalar_function(
+            "lower",
+            1,
+            FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+            |x| Ok(x.get::<Option<String>>(0)?.map(|s| s.to_lowercase())),
+        )
+        .map_err(db_error)?;
+        // A later version may have changed the tables; going on could damage your drafts and log.
+        let v: i64 = c
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(db_error)?;
+        if v > SCHEMA {
+            return Err("This database was made by a newer version of WikiManitas. Install that version again.".into());
+        }
+        let used: bool = c
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='item')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(db_error)?;
+        c.execute_batch(TABLES)
+            .map_err(db_error)
+            .and_then(|()| later_columns(&c))?;
         // 2: the values of a Quarry result per page.
         if v == 1 {
             c.execute_batch("ALTER TABLE page ADD COLUMN source_row TEXT NOT NULL DEFAULT ''")
@@ -686,18 +715,7 @@ impl Db {
                 .map_err(db_error)?;
             }
         }
-        // Older versions ended summaries with a mention of the AI; proposals that are still open lose it.
-        for (table, open) in [
-            ("page", "'ready','trial','saving'"),
-            ("item", "'proposal','doubt','trial','conflict'"),
-        ] {
-            for m in [
-                " (AI-voorstel, nagekeken door mens)",
-                " (AI-assisted, reviewed by a human)",
-            ] {
-                c.execute(&format!("UPDATE {table} SET summary=replace(summary,?1,''),draft=replace(draft,?1,'') WHERE status IN ({open}) AND (instr(summary,?1)>0 OR instr(draft,?1)>0)"), [m]).map_err(db_error)?;
-            }
-        }
+        without_mention(&c)?;
         c.pragma_update(None, "user_version", SCHEMA)
             .map_err(db_error)?;
         let db = Self(c);
@@ -712,6 +730,7 @@ impl Db {
             db.0.execute("UPDATE vandal SET wiki=?1 WHERE wiki=''", [&home])
                 .map_err(db_error)?;
         }
+        db.purge(false)?;
         Ok(db)
     }
     /// Whoever used the app without ever saving a setting was on the Dutch Wikipedia, and stays there.
@@ -753,6 +772,7 @@ impl Db {
                 [serde_json::to_string(settings).map_err(db_error)?],
             )
             .map_err(db_error)?;
+        crate::window::tell("settings");
         Ok(())
     }
     /// Recent reviews on this wiki the AI can learn from.

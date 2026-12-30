@@ -1,7 +1,8 @@
 <script>
   import { asis, tm } from './i18n.js';
   import { PHONE } from './phone.js';
-  import { onMount, tick } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
+  import { onMount, tick, untrack } from 'svelte';
   import { aiOn, call, say } from './shared.svelte.js';
   import { fileText } from './filetext.js';
   import { pagediff } from './pagediff.js';
@@ -44,6 +45,20 @@
     fetching = false;
     if (r) { [test.title, test.text] = r; await attempt(); }
   }
+  /** Starts with the first page from your list that has text. It doesn't try the rules yet: a module or program only runs when you ask. */
+  async function getFirst(titles) {
+    test.title = titles[0];
+    fetching = true;
+    for (const t of titles) {
+      const r = await invoke('page_text', { wiki, title: t }).catch(() => null);
+      // You chose another page or typed something yourself in the meantime.
+      if (test.title !== titles[0] || test.text) break;
+      if (r?.[1]) { [test.title, test.text] = r; break; }
+    }
+    fetching = false;
+  }
+  let begun = false;
+  $effect(() => { if (first.length && !begun) { begun = true; untrack(() => { if (test.title === 'Preview' && !test.text) getFirst([...first]); }); } });
   async function attempt() {
     test.out = (await call('trial', { wiki, config: $state.snapshot(config), title: test.title, text: test.text })) ?? null;
   }
@@ -132,6 +147,7 @@
     <p class="muted">Regex knows $1, {'${name}'} and %%title%%. You can import an AWB settings file or a list of &lt;Typo&gt; rules. A minor rule on its own is no reason to edit a page.</p>
     <p class="muted">These words also work in categories, template values and fixed text: %%title%%, %%pagename%%, %%basepagename%%, %%subpagename%%, %%namespace%%, %%server%%, and %%key%% for a sort key such as "Einstein, Albert".</p>
     <label class="checkrow"><input type="checkbox" bind:checked={config.protecting} /> Leave templates, footnotes, link targets, files, quotes and URLs alone</label>
+    <label class="checkrow"><input type="checkbox" bind:checked={config.archives} /> Leave archive links alone</label>
   </Fold>
 
   <Fold heading="Spelling list" used={!!config.typo_page.trim()}>

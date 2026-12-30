@@ -3,6 +3,75 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.21.0 (not released yet)
+
+### Added
+
+- A notification of your system when a task has finished while you are in another program, with the result. You can turn that off in "Settings", under "General". [More about it](docs/manual/settings.md#general).
+- On Windows the screen now stays on too while a task runs, so that a laptop does not go to sleep halfway. You can turn that off in "Settings", under "General": "Keep the computer and the screen on while a task runs". [More about it](docs/manual/settings.md#general).
+- Find and replace from the AI chat: ask to replace a web address or another text everywhere, now or at a set time, such as every night. You check the proposal and click "Start task" or "Schedule". Scheduled tasks can also get their pages from "External link". [More about it](docs/manual/using-ai.md#ai-chat).
+- "Pause" next to "Stop" while a task runs: it waits before the next page, until you click "Go on". [More about it](docs/manual/scheduled-tasks.md#following-the-work).
+- "Publish as" with your own name, next to "Approve and publish" in a task: saves that one page with your account for edits by hand instead of your bot. [More about it](docs/manual/bot-edits.md#reviewing-a-proposal).
+- "Wikify" among the points to improve: when you open an article, the app looks by itself for hardly any links, for HTML or Markdown, and on the Dutch Wikipedia for months with a capital, such as "17 April 2010". It needs no AI for that and changes nothing until you click. [More about it](docs/manual/editing-a-page.md#wikify).
+- "AI, help me!" at the top: ask how something works in WikiManitas. The AI has the manual, and knows which screen you are on and which error you see. The answer stays next to your work, so you can do what it says. [More about it](docs/manual/using-ai.md#ai-help-me).
+- "Scheduled tasks" on the start screen: the AI or a script does work by itself at the time you choose, such as every night, always with your bot account. You see the progress, what happened on each page and how earlier runs went. The edits wait for your review, or are published by themselves if you choose that. Ready to choose: improving articles with AI, where you tick what should be improved, finding dead links, and updating software versions on Wikidata. [More about it](docs/manual/scheduled-tasks.md).
+- Extensions from the catalog update themselves, once a day. If a new version may do more than the one you have, the app asks you first. You can switch it off in "Settings", under "Extensions". [More about it](docs/manual/settings.md#updating-extensions).
+- "Recently published" on the start screen: the last pages you published, and your last edits on Wikidata. Click one to work on it again. [More about it](docs/manual/start-screen-and-tabs.md#the-start-screen).
+- "Visual editor" above the text: edit your text in the visual editor of the wiki itself, also a draft you did not publish yet. What you do there comes back in the app, where you check and publish it. [More about it](docs/manual/editing-a-page.md#the-visual-editor).
+- More than one window. Ctrl+N opens one, and with a right-click you move a tab to a window of its own. Each window has its own tabs. [More about it](docs/manual/start-screen-and-tabs.md#more-windows).
+- "Fact check this article." among the questions in "Ask AI": the AI looks up on the web whether the claims in your article are true, and proposes an edit with a source where one is clearly wrong. [More about it](docs/manual/editing-a-page.md#asking-the-ai).
+- "Open link in new window" in the menu of a link, next to "Open link in new tab" and "Open link in web browser". The first two open the page in WikiManitas.
+- Zoom: Ctrl++ makes everything larger, Ctrl+- smaller, and Ctrl+0 brings back the normal size. Ctrl with the mouse wheel works too. [All shortcuts](docs/manual/shortcuts.md).
+- "Leave archive links alone" below the rules to find and replace, on by default: when you replace a web address on many pages, the links to an archived version of it keep working. [More about it](docs/manual/find-and-replace.md#protected-text).
+- "Start task" in step 1 and 2 of a task: saves your changes and goes on to the proposals right away. Before, you had to find your own way to step 3. [More about it](docs/manual/bot-edits.md#calculating-proposals).
+
+### Changed
+
+- "Find dead links" also looks for an archived version when the certificate of a site is not valid. It used to say only "Not responding". You check these yourself: they are never published by themselves. [More about it](docs/manual/choosing-edits.md#dead-links).
+- While a task runs, you see how far it is as a percentage, also at the start of the title of the window, on the button in the taskbar and, for a scheduled task, on the tab "Scheduled tasks". [More about it](docs/manual/scheduled-tasks.md#following-the-work).
+- "Try out rules" starts with the text of the first page from your list, so you no longer choose a page first. [More about it](docs/manual/choosing-edits.md#trying-out-rules).
+- In step 3 of a task you tick which pages you see, such as "To review" and "Published" together, instead of choosing one from a list. [More about it](docs/manual/bot-edits.md#what-do-you-want-to-see).
+- "Revert everything" is now below the list of pages and in red, and you first type how many pages it is about. So you no longer click it by accident.
+- When a link that is marked as dead responds again, there are two buttons with that message: "It works: remove the mark" and "It does not work: find an archived version". Both make a proposal that you review. The message is no longer shown twice.
+- Right-click a selected address in a difference to open it in your web browser. That only worked without a selection.
+- Tasks with the AI or "Find dead links" are faster: they work on several pages at the same time, three with the AI and four with dead links. A model on your own computer and a script still get one page at a time.
+- A task that is busy now shows that when you open it: a bar at the top with the progress, the page and "Stop", and "Busy" in the list of tasks. Proposals appear while the others are still being made.
+- "Find dead links" now says what it checked on a page without dead links: how many links, that there were none to check, or which site refused. It used to say only "No change needed".
+- "Software versions" looks up the days of release by itself. You no longer have to click for it, and the window of Tweakers only appears when it asks for your privacy choice. [More about it](docs/manual/wikidata.md#new-software-versions).
+- What you delete goes to the "Trash" and stays there for 30 days: tasks, drafts of new articles, translations, schedules and conversations with the AI. So the app no longer asks whether you are sure, and one click puts it back. You find it on the start screen, below the lists and in "Settings" under "Storage". [More about it](docs/manual/start-screen-and-tabs.md#the-trash).
+- You no longer have to add another wiki first: "Wiki for this tab" on the start screen has all Wikipedias, by the name that their language gives itself, and Wikimedia Commons and other projects. The wikis you used before are at the top. [More about it](docs/manual/start-screen-and-tabs.md#other-wikis).
+- "Go to" at the top is now called "Search", and only finds what is already there. "New article", "AI chat" and "Edit a single page" are no longer in it: you begin those on the start screen or with + for a new tab. [More about it](docs/manual/start-screen-and-tabs.md#search).
+- Right-click the bar at the top to put the tabs at the side or back at the top. Right-click the button of an extension to switch that extension off. Everything in that menu has an icon.
+- The page in your browser after logging in now looks like WikiManitas, with its logo, and shows at a glance whether it worked.
+- The start screen now begins with "Edit a single page", where you fill in a title right away. It was there twice. The wiki and the language of the app, which you seldom change, are small at the top right. "Log" is no longer among the parts, because "View or revert what you published" above them already opens it. So the numbers of the parts after "Link maintenance" moved up.
+- "Settings" no longer explains how to register an OAuth app of your own: that is work for whoever develops WikiManitas. The field for a client ID is only there for a wiki outside Wikimedia.
+- "Assess and improve articles" now goes in three steps: choose articles, check, and improve. Each step only shows what you need there. In the editor you see which article of the list you are at, and "Back to the list" brings you back. [More about it](docs/manual/assessing-articles.md).
+- "User page" and "Talk page" in the menu under your name open in your browser, to read, and no longer in the editor.
+- What an extension adds to a menu now has the icon of that extension in front of it.
+- "About WikiManitas" in "Settings" now shows the logo.
+- The catalog of extensions starts loading as soon as you open "Settings", and stays ready until you close the app. If you still have to wait, a bar shows how far it is. It now uses the full width of the window.
+
+- Editing a page on a phone leaves much more room for the text. The links and buttons are on one row each that you can swipe, and the edit summary appears once you change something. "Points to improve" is a bar at the bottom: tap it to see the points on the whole screen. "Show" and the suggestions of the AI bring you back to the text. In "Assess articles" the whole screen now scrolls. [More about it](docs/manual/assessing-articles.md#one-article).
+- The back button of Android goes back in WikiManitas: it closes what is open, and then goes to where you were before. On the start screen it leaves the app. Before, it always left the app. [More about it](docs/manual/android.md#the-back-button).
+- More screens fit on a phone. A difference shows the new line below the old one instead of in two narrow columns, the log shows each edit as a block, and the buttons above "Vandalism", "Watchlist" and "Review" and the sections of "Settings" are on one row that you can swipe. With the phone on its side, there is room for the text. The next change in a list starts at its top.
+
+### Fixed
+
+- On Linux: an update for three known security problems in a library for D-Bus. Another program on the same computer could use up the memory of WikiManitas or cut it off from the rest of the desktop.
+- Bot edits: while a task runs, you can rename every task, and remove or change every task except the one that is running. Before, you had to wait.
+- "Review" and "Open the task" in "Scheduled tasks" go to the right step, also when the task was already open in a tab at another step.
+- "Five small things" lost what it had found, and what the AI had worked out, when you closed the app. You now go on where you were. [More about it](docs/manual/five-small-things.md#going-on-later).
+- A right-click on a button or an empty place no longer opens the menu of a web browser, with "Back", "Save as" and "Print". You still get it with Shift, in a text field and on an image. On selected text, the menu always has "Copy" now, also next to what an extension adds.
+- On the Dutch Wikipedia, "Wikify" now also corrects the capital of a month in an infobox, and is told which dates are wrong, so that it does not overlook any.
+- What "Find dead links" adds to a source now follows the way that source is written: no spaces before the | where the rest has none.
+- If you did not give permission in the browser because it was the wrong account, that page now has a link to log out of Wikipedia. When you try again, you can log in with the right one.
+- A redirect in "New article" no longer gets remarks about a missing introduction or category, and you can publish it without ticking that you checked the sources. The summary stays empty, so that the wiki fills it in.
+- "Five small things" often found only four or fewer, because it took at most two of the same kind. It now looks further, and fills up with more of one kind. If there still are fewer than five, it says so.
+- After a click on "Search" (before: "Go to") you can type right away. Before, you first had to click in the field.
+- "Open link in new window" in the ordinary menu, which you get with Shift or with selected text, did nothing. It now opens a page of the wiki in a new window of the app, and another link in your browser. In the windows of Quarry and of the search on the web it opens your browser.
+- An "AI chat" that starts with the address of a page is now called after that page, and no longer after the first part of the address. Point at the tab to see the whole question.
+- A click in the sidebar of an extension or in a preview now closes "Search" and other open menus, as a click elsewhere does.
+
 ## 0.20.0 (2026-12-28)
 
 ### Added

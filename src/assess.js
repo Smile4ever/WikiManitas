@@ -1,11 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import { call, say, shared } from './shared.svelte.js';
 import { open, tabs } from './tabs.svelte.js';
-/** Runs a long command that gives something back. */
-export async function runLong(cmd, args) {
+/** Runs a long command that gives something back. `quiet`: you did not ask for it, so it says nothing when it fails. */
+export async function runLong(cmd, args, quiet = false) {
   if (shared.busy) return;
-  shared.busy = true; shared.progress = null; say('');
-  try { return await invoke(cmd, args); } catch (e) { say(e, true); } finally { shared.busy = false; shared.progress = null; }
+  shared.busy = true; shared.progress = null; if (!quiet) say('');
+  try { return await invoke(cmd, args); } catch (e) { if (!quiet) say(e, true); } finally { shared.busy = false; shared.progress = null; }
 }
 /** Opens an article from the list in the editor, with its points next to it. True if that worked. */
 export async function improve(row, wiki) {

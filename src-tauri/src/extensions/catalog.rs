@@ -1,13 +1,16 @@
 //! The catalog: extensions on addons.mozilla.org and user scripts on greasyfork.org of which we know that they work here.
 //! The list is fixed; the names, pictures and files come from those sites when you open it.
 use super::manifest::{self, Manifest};
-use super::{language, line, package, userscript, CHOSEN};
-use crate::Res;
+use super::{language, line, package, store, userscript, CHOSEN, RUNNING};
+use crate::{db::Db, state::AppState, Res};
 use base64::Engine;
-use serde::Serialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::Duration;
+use tauri::{AppHandle, Emitter, State};
+use tokio::task::JoinSet;
 use url::Url;
 
 /// Only add one here after trying it: see "Extensions for pages" in `docs/writing-extensions.md`.
@@ -214,32 +217,30 @@ async fn script_entry(
         hash: String::new(),
     })
 }
+/// Everything in the catalog, with pictures. The event `catalog` says how many of them are ready.
 #[tauri::command]
-pub(crate) async fn extension_catalog() -> Res<Vec<Entry>> {
+pub(crate) async fn extension_catalog(app: AppHandle) -> Res<Vec<Entry>> {
     let http = client()?;
-    let scripts: Vec<_> = SCRIPTS
-        .into_iter()
-        .map(|s| {
-            let http = http.clone();
-            tokio::spawn(async move { script_entry(&http, s).await })
-        })
-        .collect();
-    let mut tasks = vec![];
-    for mut e in known(&http).await? {
+    // Each with its place in the list, because they are not ready in that order.
+    let mut tasks = JoinSet::new();
+    for (i, s) in SCRIPTS.into_iter().enumerate() {
         let http = http.clone();
-        tasks.push(tokio::spawn(async move {
+        tasks.spawn(async move { (KNOWN.len() + i, script_entry(&http, s).await) });
+    }
+    for (i, mut e) in known(&http).await?.into_iter().enumerate() {
+        let http = http.clone();
+        tasks.spawn(async move {
             (e.icon, e.picture) = tokio::join!(picture(&http, &e.icon), picture(&http, &e.picture));
-            e
-        }));
+            (i, Some(e))
+        });
     }
-    let mut all = vec![];
-    for t in tasks {
-        all.push(t.await.map_err(|e| e.to_string())?);
+    let (total, mut all) = (tasks.len(), vec![]);
+    while let Some(t) = tasks.join_next().await {
+        all.push(t.map_err(|e| e.to_string())?);
+        let _ = app.emit("catalog", json!({"ready": all.len(), "total": total}));
     }
-    for s in scripts {
-        all.extend(s.await.map_err(|e| e.to_string())?);
-    }
-    Ok(all)
+    all.sort_by_key(|(i, _)| *i);
+    Ok(all.into_iter().filter_map(|(_, e)| e).collect())
 }
 fn damaged() -> String {
     "The download of this extension is not right. Try again.".into()
@@ -272,20 +273,180 @@ pub(crate) async fn extension_download(id: String) -> Res<Manifest> {
     }
     let all = known(&http).await?;
     let e = all
-        .into_iter()
+        .iter()
         .find(|e| e.id == id)
         .ok_or("This extension is not in the catalog any more.")?;
-    let url = there(&e.file, &site()).ok_or("Unreadable answer from addons.mozilla.org.")?;
-    let (bytes, _) = get(&http, url, package::MOST_ZIPPED as usize).await?;
-    let m = checked(&bytes, &e)?;
+    let (bytes, m) = addon(&http, e).await?;
     keep(bytes);
     Ok(m)
+}
+/// The file of an extension at Mozilla, and what it says about itself.
+async fn addon(http: &reqwest::Client, e: &Entry) -> Res<(Vec<u8>, Manifest)> {
+    let url = there(&e.file, &site()).ok_or("Unreadable answer from addons.mozilla.org.")?;
+    let (bytes, _) = get(http, url, package::MOST_ZIPPED as usize).await?;
+    let m = checked(&bytes, e)?;
+    Ok((bytes, m))
+}
+
+/// When the app looked for newer versions, and which of them wait for you.
+const LOOKED: &str = "extensions_looked";
+/// Seconds before it looks again: once a day, also when you start a bit earlier than yesterday.
+const AGAIN: i64 = 20 * 3600;
+/// A newer version that may do more than the one you agreed to.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Waiting {
+    id: String,
+    version: String,
+}
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+struct Looked {
+    at: i64,
+    waiting: Vec<Waiting>,
+}
+#[derive(Serialize)]
+pub struct Updates {
+    /// The names of what was updated just now.
+    updated: Vec<String>,
+    waiting: Vec<Waiting>,
+}
+
+/// Is version `a` newer than `b`? Extensions have any number of parts, such as 1.10 or 2026.1.2.3.
+fn newer(a: &str, b: &str) -> bool {
+    let parts = |v: &str| -> Vec<u64> {
+        let all = v.split(|c: char| !c.is_ascii_digit());
+        let mut all: Vec<u64> = all.filter_map(|n| n.parse().ok()).collect();
+        while all.last() == Some(&0) {
+            all.pop();
+        }
+        all
+    };
+    parts(a) > parts(b)
+}
+/// Whether a newer version may do something that was not in the list you agreed to.
+fn asks_more(old: &Manifest, new: &Manifest) -> bool {
+    let beyond = |old: &[String], new: &[String]| new.iter().any(|x| !old.contains(x));
+    let (Some(o), Some(n)) = (&old.page, &new.page) else {
+        return true;
+    };
+    let everywhere = |p: &String| p == "<all_urls>" || p.split('/').nth(2) == Some("*");
+    beyond(&old.permissions, &new.permissions)
+        || (beyond(&o.net, &n.net) && !o.net.iter().any(everywhere))
+        || beyond(&o.sources, &n.sources)
+        || (n.userscript && !o.userscript)
+}
+type Package = (Vec<u8>, Manifest);
+/// Downloads the newer versions of these extensions: what you have, and what comes in its place.
+async fn newest(mine: Vec<Package>) -> Res<Vec<(Package, Package)>> {
+    let http = client()?;
+    let mut fresh = vec![];
+    let from_mozilla = |id: &str| KNOWN.contains(&id);
+    let list = if mine.iter().any(|(_, m)| from_mozilla(&m.id)) {
+        known(&http).await?
+    } else {
+        vec![]
+    };
+    let mut failed = None;
+    for (old, m) in mine {
+        // Only its own file says which version a user script has.
+        let r = if let Some((id, path, _)) = SCRIPTS.iter().find(|s| s.0 == m.id) {
+            script(&http, id, path).await.map(|(_, b, n)| (b, n))
+        } else if let Some(e) = list
+            .iter()
+            .find(|e| e.id == m.id && newer(&e.version, &m.version))
+        {
+            addon(&http, e).await
+        } else {
+            continue;
+        };
+        match r {
+            Ok(n) if newer(&n.1.version, &m.version) => fresh.push(((old, m), n)),
+            Ok(_) => {}
+            // The others can still be updated.
+            Err(e) => failed = Some(e),
+        }
+    }
+    match failed {
+        Some(e) if fresh.is_empty() => Err(e),
+        _ => Ok(fresh),
+    }
+}
+/// Installs the newer versions that ask for nothing more. The others wait for you.
+fn settle(db: &Db, fresh: Vec<(Package, Package)>) -> Res<Updates> {
+    let mut out = Updates {
+        updated: vec![],
+        waiting: vec![],
+    };
+    for ((old, m), (bytes, n)) in fresh {
+        if asks_more(&m, &n) {
+            out.waiting.push(Waiting {
+                id: n.id,
+                version: n.version,
+            });
+        } else if store::renew(db, &n.id, &old, &bytes)? {
+            out.updated.push(n.name);
+        }
+    }
+    Ok(out)
+}
+/// Updates the extensions of the catalog once a day, if you did not switch that off. What may do more waits for you.
+/// This runs beside your work: it is not a task that you see or stop.
+#[tauri::command]
+pub(crate) async fn extension_updates(state: State<'_, AppState>) -> Res<Updates> {
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    let (on, before, mine) = {
+        let db = state.db();
+        let before = db.value(LOOKED)?.unwrap_or_default();
+        let before: Looked = serde_json::from_str(&before).unwrap_or_default();
+        let l = language();
+        let in_catalog = |id: &str| KNOWN.contains(&id) || SCRIPTS.iter().any(|s| s.0 == id);
+        let mine: Vec<Package> = store::all(&db)?
+            .into_iter()
+            .filter(|i| in_catalog(&i.id))
+            .filter_map(|i| {
+                let m = manifest::read(&package::read(&i.package).ok()?, &l).ok()?;
+                Some((i.package, m))
+            })
+            .collect();
+        (db.settings()?.extensions_update, before, mine)
+    };
+    let now = crate::days::seconds();
+    let due = on && !mine.is_empty() && !(0..AGAIN).contains(&(now - before.at));
+    if !due || BUSY.swap(true, SeqCst) {
+        let mut waiting = before.waiting;
+        let old = |w: &Waiting| {
+            mine.iter()
+                .any(|(_, m)| m.id == w.id && newer(&w.version, &m.version))
+        };
+        waiting.retain(|w| on && old(w));
+        return Ok(Updates {
+            updated: vec![],
+            waiting,
+        });
+    }
+    let r = newest(mine).await;
+    BUSY.store(false, SeqCst);
+    let _one = RUNNING.lock().await;
+    let r = r.and_then(|fresh| settle(&state.db(), fresh));
+    let looked = match &r {
+        Ok(r) => Looked {
+            at: now,
+            waiting: r.waiting.clone(),
+        },
+        // The site or a file has a problem: again in an hour, not every time that the screen asks.
+        Err(_) => Looked {
+            at: now - AGAIN + 3600,
+            waiting: before.waiting,
+        },
+    };
+    let kept = serde_json::to_string(&looked).map_err(|e| e.to_string())?;
+    state.db().set_value(LOOKED, &kept)?;
+    r
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     fn addon(id: &str, file: &str) -> Value {
         json!({"guid": id, "name": {"nl": null, "en-US": "Name", "_default": "en-US"}, "summary": {"nl": "Kort"},
@@ -309,6 +470,109 @@ mod tests {
         );
         assert!(e.picture.is_empty());
         assert!(entries(&json!({}), "nl", SITE).is_empty());
+    }
+    #[test]
+    fn versions_of_extensions() {
+        assert!(newer("1.10", "1.9") && newer("2", "1.9.9") && newer("1.0.1", "1.0"));
+        assert!(!newer("1.0", "1") && !newer("1.9", "1.10") && !newer("", "1.0"));
+    }
+    #[test]
+    fn more_rights_wait_for_you() {
+        let of = |permissions: &[&str], net: &[&str]| {
+            let own = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+            Manifest {
+                permissions: own(permissions),
+                page: Some(manifest::Page {
+                    net: own(net),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }
+        };
+        let old = of(&["tabs", "storage"], &["https://a.org/*"]);
+        assert!(!asks_more(&old, &old));
+        // Less is fine too.
+        assert!(!asks_more(&old, &of(&["tabs"], &[])));
+        assert!(asks_more(&old, &of(&["tabs", "cookies"], &[])));
+        assert!(asks_more(&old, &of(&["tabs"], &["https://b.org/*"])));
+        assert!(asks_more(&old, &of(&["tabs"], &["<all_urls>"])));
+        for all in ["<all_urls>", "*://*/*"] {
+            assert!(!asks_more(&of(&[], &[all]), &of(&[], &["https://b.org/*"])));
+        }
+        let mut other = old.clone();
+        other.page.as_mut().unwrap().sources = vec!["https://c.org/x.js".into()];
+        assert!(asks_more(&old, &other) && !asks_more(&other, &old));
+        // One for the editor has to start first, so that one is never replaced by itself.
+        assert!(asks_more(&Manifest::default(), &Manifest::default()));
+    }
+    #[test]
+    fn installs_what_asks_nothing_more() {
+        let one = |id: &str, version: &str, net: &[&str]| -> Package {
+            let m = Manifest {
+                id: id.into(),
+                name: format!("Name of {id}"),
+                version: version.into(),
+                page: Some(manifest::Page {
+                    net: net.iter().map(|x| x.to_string()).collect(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            };
+            (format!("{id} {version}").into_bytes(), m)
+        };
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        for id in ["a@x", "b@x"] {
+            store::install(&db, id, &one(id, "1", &[]).0).unwrap();
+        }
+        let r = settle(
+            &db,
+            vec![
+                (one("a@x", "1", &[]), one("a@x", "2", &[])),
+                (one("b@x", "1", &[]), one("b@x", "2", &["https://c.org/*"])),
+                // Removed while it was downloaded.
+                (one("c@x", "1", &[]), one("c@x", "2", &[])),
+            ],
+        )
+        .unwrap();
+        assert_eq!(r.updated, ["Name of a@x"]);
+        assert_eq!(r.waiting.len(), 1);
+        assert_eq!(
+            (r.waiting[0].id.as_str(), r.waiting[0].version.as_str()),
+            ("b@x", "2")
+        );
+        let kept = store::all(&db).unwrap();
+        assert_eq!(kept.len(), 2);
+        assert_eq!(
+            (kept[0].package.as_slice(), kept[1].package.as_slice()),
+            (&b"a@x 2"[..], &b"b@x 1"[..])
+        );
+    }
+    /// Downloads real extensions, and pretends that you have an older version: `cargo test --lib updates_live -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore = "reads addons.mozilla.org and greasyfork.org"]
+    async fn updates_live() {
+        let http = client().unwrap();
+        let all = known(&http).await.unwrap();
+        let mut now = vec![];
+        for e in all.iter().take(2) {
+            now.push(super::addon(&http, e).await.unwrap());
+        }
+        let (_, bytes, m) = script(&http, SCRIPTS[0].0, SCRIPTS[0].1).await.unwrap();
+        now.push((bytes, m));
+        assert!(newest(now.clone()).await.unwrap().is_empty());
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        let mut older = now;
+        for (bytes, m) in &mut older {
+            m.version = "0.0.1".into();
+            store::install(&db, &m.id, bytes).unwrap();
+        }
+        // The last one had fewer rights before.
+        let rights = &mut older[2].1;
+        rights.permissions.clear();
+        rights.page.as_mut().unwrap().userscript = false;
+        let r = settle(&db, newest(older).await.unwrap()).unwrap();
+        println!("updated {:?}, waiting {:?}", r.updated, r.waiting);
+        assert_eq!((r.updated.len(), r.waiting.len()), (2, 1));
     }
     #[test]
     fn another_file_is_refused() {

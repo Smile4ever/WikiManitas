@@ -1,7 +1,7 @@
 <script>
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { aiOn, shared, saving, say, call, inField, letter, isApproveKey } from './shared.svelte.js';
   import { alreadyOpen, closetab, open, refreshed, tabs } from './tabs.svelte.js';
   import { allRight, improve, runLong, ticked } from './assess.js';
@@ -32,9 +32,35 @@
     }, () => {}), 600);
     return () => { late = true; clearTimeout(h); };
   });
-  async function run(point, what) { helpBusy = true; await detail?.point(point, what); helpBusy = false; }
+  // What "Wikify" would work on is looked up for every article you open, without AI. Wikify itself only runs if you ask for it.
+  let looked = 0;
+  $effect(() => {
+    const text = current, id = p?.id;
+    if (!open_ || !text || looked === id || p.title.includes(':')) return;
+    // Just after another page opens, this can still be the text of the one before.
+    const h = setTimeout(() => {
+      looked = id;
+      if (tab.s.points) return;
+      invoke('wikify_points', { wiki: tab.wiki, text }).then((r) => { if (r.length && p?.id === id && !tab.s.points) tab.s.points = r; }, () => {});
+    }, 300);
+    return () => clearTimeout(h);
+  });
+  // On a phone the points and the text each get the whole screen, and you begin with the text.
+  let roomWidth = $state(0);
+  let windowHeight = $state(innerHeight);
+  const phone = $derived(roomWidth > 0 && (roomWidth <= 600 || windowHeight <= 500));
+  const folded = $derived(tab.s.folded ?? phone);
+  async function run(point, what) {
+    helpBusy = true;
+    // What happens next is in the text.
+    if (phone && !folded) { tab.s.folded = true; await tick(); }
+    await detail?.point(point, what);
+    helpBusy = false;
+  }
   /** The list in Assess articles this page came from. */
   const assessed = $derived(p ? tabs.list.find((t) => t.kind === 'assessment' && t.wiki === tab.wiki && t.s.rows?.some((r) => r.title === p.title)) : undefined);
+  /** Where you are in that list. */
+  const place = $derived.by(() => { const l = (assessed?.s.rows ?? []).filter((r) => !r.reason); return l.length > 1 ? `Article ${l.findIndex((r) => r.title === p.title) + 1} of ${l.length}` : ''; });
   // An edit of the AI that you apply takes care of its point; undoing it opens the point again. What you tick yourself stays.
   const handled = $derived(p ? JSON.stringify(pointsIn(tab.wiki, p.title)) : '{}');
   $effect(() => {
@@ -161,11 +187,12 @@
   });
 </script>
 
-<svelte:window onkeydown={onkey} />
+<!-- The back button of a phone closes the points first. -->
+<svelte:window bind:innerHeight={windowHeight} onkeydown={onkey} onphoneback={(e) => { if (phone && beside && !folded) { e.preventDefault(); tab.s.folded = true; } }} />
 
 {#if p}
-  <div class="room" class:followed={tab.s.from}>{#if tab.s.from}<p class="from"><span>Redirected from {tab.s.from}</span> <button class="link" disabled={loading} onclick={() => begin(tab.s.from, false, false, false)}>Edit the redirect</button></p>{/if}<main class:along={beside} class:folded={beside && tab.s.folded}>{#key p}<PageDetail bind:this={detail} {p} single bind:points={tab.s.points} differs={(x) => { if (!!tab.s.changed !== x) tab.s.changed = x; }} typed={(t) => (current = t)} {approve} {reverting} againOpen={() => begin(p.title, true, !p.old)} />{/key}
-    {#if beside}<aside aria-label="Points to improve"><h2><button class="fold" aria-expanded={!tab.s.folded} onclick={() => (tab.s.folded = !tab.s.folded)}>Points to improve{#if tab.s.folded} <span class="muted">({todo})</span>{/if}</button></h2>{#if !tab.s.folded}<p class="muted">Still open: {todo}</p>
+  <div class="room" class:followed={tab.s.from} bind:clientWidth={roomWidth}>{#if tab.s.from}<p class="from"><span>Redirected from {tab.s.from}</span> <button class="link" disabled={loading} onclick={() => begin(tab.s.from, false, false, false)}>Edit the redirect</button></p>{/if}<main class:along={beside} class:folded={beside && folded} class:phone>{#key p}<PageDetail bind:this={detail} {p} single bind:points={tab.s.points} differs={(x) => { if (!!tab.s.changed !== x) tab.s.changed = x; }} typed={(t) => (current = t)} {approve} {reverting} againOpen={() => begin(p.title, true, !p.old)} />{/key}
+    {#if beside}<aside aria-label="Points to improve"><h2><button class="fold" aria-expanded={!folded} onclick={() => (tab.s.folded = !folded)}>Points to improve{#if folded} <span class="muted">({todo})</span>{/if}</button>{#if phone && !folded}<button class="close" onclick={() => (tab.s.folded = true)}>Close</button>{/if}</h2>{#if !folded}{#if assessed}<p class="muted">{#if place}<span>{place}</span> · {/if}<button class="link" onclick={() => { assessed.s.step = 'improve'; open('assessment', {}, undefined, tab.wiki); }}>Back to the list</button></p>{/if}<p class="muted">Still open: {todo}</p>
       {#if open_ && (assessed || tab.s.points.some((x) => !x.ai))}<p class="steps">{#if aiOn()}<button class="main" disabled={helpBusy || shared.busy} onclick={checkByAi}>Have the AI check it too</button>{/if}{#if sourced}<button disabled={helpBusy || shared.busy} title="The AI reads the sources and says which sentences they do not support. This takes a while." onclick={checkSources}>Check the sources ({sourced})</button>{/if}{#if assessed}<button disabled={helpBusy || loading} onclick={fine}>All right</button>{/if}</p>{/if}
       {#if !tab.s.points.length}<p class="block">No measurable points found. That does not mean the article is fine: the app does not check facts.</p>{/if}
       <Points language={languageOf(tab.wiki)} bind:points={tab.s.points} busy={helpBusy} run={open_ ? run : undefined} />{/if}</aside>{/if}</main></div>
@@ -214,6 +241,14 @@
     .folded { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; } .folded .fold { padding: 9px 14px; writing-mode: horizontal-tb; } .folded .fold::before { rotate: -45deg; margin: 0 2px; } }
   /* A low window as well: scroll to the points, so that the text field keeps its room. */
   @media (max-height: 640px) { @container (max-width: 860px) { .along:not(.folded) { grid-template-rows: 88% auto; overflow-y: auto; } aside { overflow: visible; } } }
+  /* The text stays where it was below the points. */
+  .along.phone { position: relative; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; }
+  .along.phone:not(.folded) aside { position: absolute; inset: 0; overflow-y: auto; border: 0; background: var(--bg); }
+  .along.phone:not(.folded) aside h2 { display: flex; align-items: center; gap: 8px; }
+  .along.phone:not(.folded) > :global(section) { visibility: hidden; }
+  /* While you type, the keyboard takes the room of the bar. */
+  @media (max-width: 600px) and (max-height: 500px), (max-height: 250px) { .phone.folded aside { display: none; } }
+  .close { flex: none; font-size: 14px; font-weight: 400; }
   section { overflow-y: auto; flex: 1; padding: 26px; border-top: 1px solid var(--edge); }
   .block { max-width: 620px; font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   form { max-width: 520px; }

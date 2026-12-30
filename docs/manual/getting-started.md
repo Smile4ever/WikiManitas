@@ -84,7 +84,7 @@ Good to know:
 
 Pick a small improvement, such as a typo. Do it in test mode first.
 
-1. On the start screen, type the first letters of a title at "Open a page to edit it". The app suggests titles. Choose one and click "Open".
+1. On the start screen, type the first letters of a title at "Edit a single page". The app suggests titles. Choose one and click "Open page".
 2. The wikitext appears. Correct the mistake.
 3. Click "Difference". On the left you see what was there, on the right what it becomes.
 4. Look at the "Edit summary" at the bottom. The app suggests one. Change it if you like.
@@ -107,7 +107,7 @@ The example corrects a spelling mistake: `definately` should be `definitely`. On
 1. On the start screen, choose "Bot edits" and click "New task".
 2. In "1. List", choose "Search" as the "Source" and type a mistake between quotation marks, such as `insource:"definately"`. Set "At most" to 10 and click "Get".
 3. Click "Choose edits". Under "Find and replace", click "Add rule". Enter `definately` at "Find" and `definitely` at "Replace with". Click "Save".
-4. Go to "3. Review" and click "Calculate proposals".
+4. Click "Start task". You go to "3. Review", where the proposals appear.
 5. Look at each difference. Click "Approve (test)" or "Reject".
 
 Read more in [Bot edits](bot-edits.md).

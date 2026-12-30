@@ -29,6 +29,8 @@ export function tm(s, depth = 0) {
   const sentences = s.split(/(?<=[.!?:]) (?=\S)/);
   return sentences.length > 1 ? sentences.map((z) => tm(z, depth + 1)).join(' ') : s;
 }
+/** The same for a message of several parts, one per line, that each have their own translation. */
+export const parts = (s) => (s ?? '').split('\n').map((x) => tm(x)).join(' ');
 /** Stores the language and loads the screens again. */
 export async function chooseLanguage(k) {
   await invoke('save_settings', { updated: { language: k } });

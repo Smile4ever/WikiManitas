@@ -134,11 +134,22 @@ The introduction has {0} characters, for an article of {1} characters.
 This paragraph is long: {0} characters.
 This long article has hardly any headings.
 There is no image in it.
+This article has hardly any links to other pages.
+HTML or Markdown instead of wiki markup: {0}.
+Names of months with a capital letter: {0}.
 There is no infobox in it.
 Not every subject needs one.
 Dead links with an archived version: {0}.
 Dead, without an archived version: {0}
 Not responding, not changed: {0}
+The certificate of this site is not valid; check whether the source is really gone: {0}
+The certificate of this site is not valid, and there is no archived version: {0}
+This link is not marked as dead any more.
+Check whether the archived version shows the source: {0}
+No links to check on this page.
+{0} links checked, no dead links found.
+{0} links checked, no dead links found. Not checked, because the site refused or had an error: {1}
+Not checked, because the site refused or had an error: {0}
 Marked as dead, but it responds. Check it, and remove the mark if it works: {0}
 The AI found no points. That does not mean the article is fine.
 The AI gave {0} points. Check them yourself.
@@ -275,6 +286,7 @@ Search first: the window with the results is not open.
 The window with the results does not answer. Search again.
 There are no links to pages on {0} in the window.
 The new version could not be downloaded: {0}
+The window could not open: {0}
 WikiManitas is open more than once. Close the other windows first.
 The new version could not be installed: {0}
 Somebody changed this on Wikidata in the meantime. Nothing was overwritten. Load the item again.
@@ -712,3 +724,29 @@ Your system refused this: {0}
 AI is working out the improvements
 There is already a page with this title: {0}
 The new page is now called {0}. Nothing has been published.
+The visual editor is still open for another page. Finish there first.
+The visual editor could not open: {0}
+The wiki does not offer its visual editor for this page.
+Choose at least one day.
+Choose a time that is still to come.
+Fill in where the pages come from.
+Give the task a name.
+Fill in what should happen on each page.
+This task solves links to disambiguation pages, and there you choose yourself. Have the proposals kept for you.
+This scheduled task no longer exists.
+First log in with your bot account in Settings, under Accounts.
+{0} has no bot flag on {1}. Scheduled tasks only work with an approved bot account.
+The app was closed during this run.
+The app made a mistake during this run.
+Paused, because it failed three times in a row.
+This task uses the AI now. Open the schedule, check it and save it again.
+The account for bot edits was changed during the work.
+{0} versions saved on Wikidata.
+{0} versions approved in test mode, not published.
+{0} new versions are waiting for you.
+No new versions found.
+Saving on Wikidata: {0}
+The app added this version before, and it was removed.
+Check first how Wikidata writes this version.
+The app is not sure that this is the right program.
+Save it yourself once, and the next versions go by themselves.

@@ -194,7 +194,7 @@ fn circumstances(
     if let Some(d) = point {
         w.when = time(d, language);
     }
-    let now = chrono::Local::now().date_naive().to_string();
+    let now = crate::days::today().to_string();
     // An end date without a value means it is unknown, not that the statement still applies.
     w.ended = q["P582"].as_array().is_some_and(|a| !a.is_empty())
         && first(q, "P582").is_none_or(|d| moment(&time_raw(d)) <= moment(&now));
@@ -530,6 +530,41 @@ pub async fn wd_item(
     )
     .await
     .map(Some)
+}
+
+/// The name of an item in the first of these languages that has one, or else in any language.
+fn any_label(e: &Value, languages: &[&str]) -> Option<String> {
+    let mut all = languages.iter().map(|l| named(e, "labels", l));
+    all.find(|t| !t.is_empty()).or_else(|| {
+        let first = e["labels"].as_object()?.values().next()?;
+        first["value"].as_str().map(String::from)
+    })
+}
+/// Names of a few items, in the language of the app or else that of the wiki. An item without a name is left out.
+#[tauri::command]
+pub async fn wd_labels(
+    state: State<'_, AppState>,
+    wiki: String,
+    ids: Vec<String>,
+    language: String,
+) -> Res<HashMap<String, String>> {
+    let ids: Vec<String> = ids.into_iter().filter(|i| is_item(i)).take(50).collect();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let languages = [wdlang::code(&language), wdlang::of(&settings)];
+    let v = client(&settings)?
+        .query(&[
+            ("action", "wbgetentities"),
+            ("ids", &ids.join("|")),
+            ("props", "labels"),
+        ])
+        .await?;
+    let found = v["entities"].as_object().into_iter().flatten();
+    Ok(found
+        .filter_map(|(id, e)| Some((id.clone(), any_label(e, &languages)?)))
+        .collect())
 }
 
 #[derive(Serialize, Clone)]

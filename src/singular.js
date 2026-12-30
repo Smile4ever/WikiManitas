@@ -1,6 +1,6 @@
 // Messages are written for several things at once. This makes "1 pagina's bekeken" into "1 pagina bekeken", and "1 pages" into "1 page".
 const ONE = {
-  "pagina's": 'pagina', "alinea's": 'alinea', secties: 'sectie', regels: 'regel', tekens: 'teken', beschrijvingen: 'beschrijving', titels: 'titel', zinnen: 'zin',
+  "pagina's": 'pagina', "alinea's": 'alinea', secties: 'sectie', versies: 'versie', regels: 'regel', tekens: 'teken', beschrijvingen: 'beschrijving', titels: 'titel', zinnen: 'zin',
   voorstellen: 'voorstel', kandidaten: 'kandidaat', artikelen: 'artikel', wijzigingen: 'wijziging', bewerkingen: 'bewerking', verwijzingen: 'verwijzing', voetnoten: 'voetnoot',
   punten: 'punt', taken: 'taak', dagen: 'dag', rijen: 'rij', talen: 'taal', woorden: 'woord', links: 'link', afbeeldingen: 'afbeelding', 'categorieën': 'categorie', zoekopdrachten: 'zoekopdracht',
 };
@@ -19,8 +19,8 @@ export function singular(s, a) {
   return out.replace(/^Er zijn /, 'Er is ').replace(/^Er wachten /, 'Er wacht ');
 }
 
-const NOUNS = new Set(('articles candidates categories changes characters days descriptions edits footnotes images items languages links minutes pages paragraphs parameters points proposals references results rows rules searches '
-  + 'seconds sections sentences tasks times titles tokens words').split(' '));
+const NOUNS = new Set(('articles candidates categories changes characters days descriptions edits footnotes hours images items languages links minutes pages paragraphs parameters points proposals references results rows rules searches '
+  + 'seconds sections sentences tasks times titles tokens versions words').split(' '));
 const VERBS = { are: 'is', have: 'has', were: 'was', fit: 'fits' };
 const single = (w) => (w === 'searches' ? 'search' : w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.slice(0, -1));
 /** The same for English, also for a message of the core that already has its values in it. */

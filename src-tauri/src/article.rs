@@ -423,8 +423,20 @@ pub fn with_notes(t: &str, rule: &str, to: &Target) -> String {
         + "\n"
 }
 
+/// A text that only leads to another page. Without a link behind the word, the wiki shows it as an ordinary text.
+fn only_leads_on(t: &str) -> bool {
+    let first = t.trim_start().lines().next().unwrap_or("");
+    crate::scan::is_redirect(t)
+        && first
+            .split_once("[[")
+            .is_some_and(|(_, x)| x.find("]]").is_some_and(|n| !x[..n].trim().is_empty()))
+}
 /// Things to watch for whoever publishes.
 pub fn checks_on(t: &str, title: &str, to: &Target) -> Vec<String> {
+    // A redirect has no introduction, footnotes or category.
+    if only_leads_on(t) {
+        return vec![];
+    }
     let mut m = vec![];
     let list = if to.dutch {
         None
@@ -569,7 +581,7 @@ pub fn articles(state: State<AppState>, wiki: String) -> Res<Vec<Short>> {
     let host = db.settings()?.for_wiki(&wiki)?.host();
     let mut q = db
         .0
-        .prepare("SELECT id,title,placed<>'{}',text FROM article WHERE wiki=?1 ORDER BY id DESC")
+        .prepare("SELECT id,title,placed<>'{}',text FROM article WHERE wiki=?1 AND id NOT IN (SELECT item FROM trash WHERE kind='article') ORDER BY id DESC")
         .map_err(db_error)?;
     let r = q
         .query_map([host], |r| {
@@ -599,7 +611,7 @@ pub async fn article_new(state: State<'_, AppState>, wiki: String, title: String
         .db()
         .0
         .query_row(
-            "SELECT id FROM article WHERE title=?1 AND wiki=?2",
+            "SELECT id FROM article WHERE title=?1 AND wiki=?2 AND id NOT IN (SELECT item FROM trash WHERE kind='article')",
             [&t, &host],
             |r| r.get(0),
         )
@@ -640,7 +652,7 @@ pub fn article(state: State<AppState>, id: i64) -> Res<Article> {
     let to = Target::of(&db, &settings)?;
     let mut a =
         db.0.query_row(
-            "SELECT title,text,checked,ai,present,placed FROM article WHERE id=?1",
+            "SELECT title,text,checked,ai,present,placed FROM article WHERE id=?1 AND id NOT IN (SELECT item FROM trash WHERE kind='article')",
             [id],
             |r| {
                 Ok(Article {
@@ -719,29 +731,23 @@ pub fn article_save(
         .map(|_| ())
         .map_err(db_error)
 }
-/// Deletes the draft with its chat and linked translations. Nothing changes on Wikipedia.
+/// Puts the draft in the trash, with its chat and linked translations. Nothing changes on Wikipedia.
 #[tauri::command]
 pub fn article_delete(state: State<AppState>, id: i64) -> Res<()> {
-    let mut db = state.db();
-    let tx = db.0.transaction().map_err(db_error)?;
-    for q in [
-        "DELETE FROM section WHERE translation IN (SELECT id FROM translation WHERE article=?1)",
-        "DELETE FROM translation WHERE article=?1",
-        "DELETE FROM message WHERE article=?1",
-        "DELETE FROM article WHERE id=?1",
-    ] {
-        tx.execute(q, [id]).map_err(db_error)?;
-    }
-    tx.commit().map_err(db_error)
+    crate::trash::put(&state.db().0, "article", id)
+}
+#[derive(Serialize)]
+pub struct Checked {
+    notes: Vec<String>,
+    /// There is nothing to check against sources, and no category is needed.
+    redirect: bool,
 }
 #[tauri::command]
-pub fn article_check(
-    state: State<AppState>,
-    id: i64,
-    title: String,
-    text: String,
-) -> Res<Vec<String>> {
-    Ok(checks_on(&text, &title, &target_of(&state, id)?))
+pub fn article_check(state: State<AppState>, id: i64, title: String, text: String) -> Res<Checked> {
+    Ok(Checked {
+        notes: checks_on(&text, &title, &target_of(&state, id)?),
+        redirect: only_leads_on(&text),
+    })
 }
 /// Puts a category at the end of the text, after those that are there.
 #[tauri::command]
@@ -805,7 +811,7 @@ impl Source {
         Self {
             title: url.into(),
             url: url.into(),
-            day: chrono::Local::now().date_naive().to_string(),
+            day: crate::days::today().to_string(),
             whole: true,
             ..Self::default()
         }
@@ -1278,7 +1284,7 @@ pub async fn article_chat(
     let system = format!("{}\n\n{TITLE}\n\n{}", system(&to), tools.rules());
     let work = async {
         let sources = read_whole(&state, id).await?;
-        let g = json!({"article": title, "published_as": published_as, "today": chrono::Local::now().date_naive().to_string(), "current_text": text, "sources": for_ai(&sources, &text, web, ai.takes()), "conversation_so_far": conversation, "question_from_the_editor": question});
+        let g = json!({"article": title, "published_as": published_as, "today": crate::days::today().to_string(), "current_text": text, "sources": for_ai(&sources, &text, web, ai.takes()), "conversation_so_far": conversation, "question_from_the_editor": question});
         let asked = format!("Help with this new article.\n{g}");
         Ok((
             ai.question_with(&system, &asked, &schema(), &tools).await,
@@ -1430,7 +1436,7 @@ pub fn article_translation(state: State<AppState>, id: i64, translation: i64) ->
             t = t.replace(x, "");
         }
     }
-    let day = chrono::Local::now().format("%Y%m%d").to_string();
+    let day = jiff::ZonedDateTime::now().strftime("%Y%m%d").to_string();
     t = with_notes(&t, &to.credit(&language, &source, rev, &day), &to);
     for c in serde_json::from_str::<Vec<String>>(&cats).unwrap_or_default() {
         let c = to.category(&c);
@@ -1525,7 +1531,7 @@ pub async fn article_publish(
         None => None,
     };
     let is_article = page.as_ref().map_or(!sandbox, |p| p.1);
-    if is_article && !checked {
+    if is_article && !checked && !only_leads_on(&text) {
         return Err("First tick that you checked the whole text against the sources. You can already publish in your sandbox.".into());
     }
     // Only articles belong in the categories.
@@ -1671,6 +1677,28 @@ mod tests {
             ),
             (1, 2, 2)
         );
+    }
+    #[test]
+    fn a_redirect_needs_nothing_else() {
+        for t in [
+            "#REDIRECT[[Rolling release]]",
+            "\n#doorverwijzing [[Koffie#Teelt]]\n",
+            "#WEITERLEITUNG [[Kaffee]]",
+        ] {
+            assert!(only_leads_on(t), "{t}");
+            assert_eq!(checks(t, "X"), Vec::<String>::new(), "{t}");
+        }
+        for t in [
+            "",
+            "#REDIRECT Coffee",
+            "#REDIRECT [[]]",
+            "#REDIRECT\n[[Coffee]]",
+            "# [[Coffee]]",
+            "'''X''' is.\n#REDIRECT [[Coffee]]",
+        ] {
+            assert!(!only_leads_on(t), "{t}");
+        }
+        assert!(!checks("#REDIRECT Coffee", "X").is_empty());
     }
     #[test]
     fn always_a_category() {

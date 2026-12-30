@@ -7,15 +7,17 @@ Press F1 or `?` for the overview in the app. On a Mac, Cmd usually works instead
 | Key | What it does |
 |---|---|
 | Ctrl+T | new tab |
+| Ctrl+N | new window |
 | Ctrl+W | close tab |
 | Alt+←, Alt+→ | back, forward (on a Mac: Cmd+[ and Cmd+]) |
 | Ctrl+Shift+T | reopen closed tab |
 | Ctrl+1 to Ctrl+9 | go to that tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | next, previous tab (with Ctrl on a Mac too) |
 | Ctrl+Shift+Page Up, Page Down | move tab |
-| Ctrl+P, Ctrl+Shift+A | "Go to": a tab, task, setting or page |
+| Ctrl+P, Ctrl+Shift+A | "Search": tabs, tasks, settings and pages |
 | Ctrl+S | save, without publishing |
 | F5, Ctrl+R | refresh tab (in Bot edits, F5 calculates proposals) |
+| Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, normal size (Ctrl with the mouse wheel zooms too) |
 | F1, `?` | overview of the shortcuts |
 | Esc | leave an input field, or close a small window |
 

@@ -11,16 +11,20 @@ pub mod autostart;
 pub mod backup;
 pub mod browser;
 pub mod crash;
+mod days;
 pub mod db;
 pub mod extensions;
 mod family;
+mod keychain;
 pub mod messages;
 pub mod opening;
 pub mod power;
 pub mod preferences;
 pub mod progress;
 pub mod state;
+pub mod trash;
 pub mod update;
+pub mod window;
 
 // Wikipedia, Wikidata and other services
 pub mod accounts;
@@ -77,6 +81,7 @@ pub mod templatepage;
 pub mod templates;
 pub mod tidy;
 pub mod typoscan;
+pub mod visual;
 pub mod websearch;
 pub mod wikidate;
 pub mod wording;
@@ -95,11 +100,13 @@ pub mod disambig;
 pub mod five;
 pub mod fiveai;
 pub mod follow;
+pub mod help;
 pub mod ideas;
 pub mod sentences;
 pub mod translate;
 pub mod vandal;
 pub mod versions;
+pub mod wikify;
 
 // Text: looking through it, comparing and checking
 pub mod merge;
@@ -110,9 +117,6 @@ pub mod scan;
 pub mod signals;
 pub mod source;
 
-// The store of Android itself, encrypted with a key that never leaves the device. The functions have the same names.
-#[cfg(target_os = "android")]
-use keyring_core as keyring;
 use state::AppState;
 use std::sync::Mutex;
 use tauri::Manager;
@@ -120,14 +124,16 @@ use tauri::Manager;
 /// What nearly every function returns: a value, or a message for the user in English. The interface translates it.
 type Res<T> = Result<T, String>;
 
-/// The window of the app. Not with `get_webview_window`: that finds nothing while a website is in a tab.
+/// The window of the app, and with more of them the one you used last. Not with `get_webview_window`: that finds nothing while a website is in a tab.
 #[cfg(desktop)]
 fn main_window(app: &tauri::AppHandle) -> Option<tauri::Window> {
-    app.get_window("main")
+    window::labels().iter().find_map(|l| app.get_window(l))
 }
 #[cfg(mobile)]
 fn main_window(app: &tauri::AppHandle) -> Option<tauri::WebviewWindow> {
-    app.get_webview_window("main")
+    window::labels()
+        .iter()
+        .find_map(|l| app.get_webview_window(l))
 }
 
 /// Starts the app: opens the database, and says which functions the interface may call.
@@ -148,7 +154,8 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_autostart::Builder::new().build());
+        .plugin(tauri_plugin_autostart::Builder::new().build())
+        .plugin(tauri_plugin_notification::init());
     builder
         // Without its script for links: that also runs in the frames of extensions, where it takes a click and then fails.
         .plugin(
@@ -157,10 +164,10 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
-        // The main window only ever shows the app itself; a website opens in the browser. IABot and Quarry have a window of their own.
+        // A window of the app only ever shows the app itself; a website opens in the browser. IABot and Quarry have a window of their own.
         .plugin(
             tauri::plugin::Builder::<_, ()>::new("stay")
-                .on_navigation(|w, u| w.label() != "main" || browser::stays(u))
+                .on_navigation(|w, u| !window::is_app(w.label()) || browser::stays(u))
                 .build(),
         )
         // The documents of extensions for pages. Not on the main thread: the database can be busy.
@@ -173,7 +180,9 @@ pub fn run() {
                 });
             },
         )
+        .on_window_event(window::happened)
         .setup(|app| {
+            window::first(app.handle())?;
             let map = match std::env::var_os("WIKIMANITAS_DATA") {
                 Some(p) => p.into(),
                 None => app.path().app_data_dir()?,
@@ -187,7 +196,7 @@ pub fn run() {
             let workdir = map.join("claude-workdir");
             std::fs::create_dir_all(&workdir)?;
             #[cfg(target_os = "android")]
-            keyring::set_default_store(android_native_keyring_store::Store::new()?);
+            keyring_core::set_default_store(android_native_keyring_store::Store::new()?);
             let (db, place) = backup::open(&map);
             app.manage(place);
             accounts::take_over(&db);
@@ -196,7 +205,9 @@ pub fn run() {
             app.manage(AppState {
                 db: Mutex::new(db),
                 busy: false.into(),
+                working: 0.into(),
                 stop: false.into(),
+                paused: false.into(),
                 saving: Default::default(),
                 workdir,
                 session: Default::default(),
@@ -213,6 +224,8 @@ pub fn run() {
             std::thread::spawn(preferences::forget_archive_keys);
             power::watch(app.handle().clone());
             backup::watch(app.handle().clone());
+            #[cfg(desktop)]
+            workbench::schedule::watch(app.handle().clone());
             #[cfg(desktop)]
             opening::started(app.handle(), &map);
             Ok(())
@@ -242,6 +255,7 @@ pub fn run() {
             extensions::capture::extension_capture,
             extensions::catalog::extension_catalog,
             extensions::catalog::extension_download,
+            extensions::catalog::extension_updates,
             extensions::sites::extension_cookie_set,
             extensions::sites::extension_cookies,
             extensions::sites::extension_site,
@@ -259,8 +273,6 @@ pub fn run() {
             preferences::secret_set,
             preferences::secret_status,
             preferences::settings,
-            preferences::tabs,
-            preferences::tabs_save,
             preferences::favourites,
             preferences::favourites_save,
             preferences::sentence_choice,
@@ -268,11 +280,19 @@ pub fn run() {
             preferences::uilanguage,
             preferences::wiki_add,
             state::stop,
+            state::pause,
+            progress::notify,
             state::stopswitch,
             state::stopswitch_reset,
             update::app_version,
             update::update_check,
             update::update_install,
+            window::tabs,
+            window::window_close,
+            window::tabs_save,
+            window::window_find,
+            window::window_keys,
+            window::window_open,
             // Wikipedia, Wikidata and other services
             accounts::account_browser,
             accounts::account_check,
@@ -320,6 +340,7 @@ pub fn run() {
             wikidata::wd_check,
             wikidata::wd_find,
             wikidata::wd_item,
+            wikidata::wd_labels,
             // AI
             assistant::claude_status,
             claude_limit::claude_limits,
@@ -333,8 +354,13 @@ pub fn run() {
             chat::talk_post,
             conversations::chat_delete,
             conversations::chat_load,
+            conversations::chat_restore,
             conversations::chat_save,
             conversations::chats,
+            trash::trash,
+            trash::trash_delete,
+            trash::trash_empty,
+            trash::trash_restore,
             risk::rule_risk,
             // Bot edits: tasks, rules and lists
             dumpsearch::choose_dump,
@@ -374,9 +400,12 @@ pub fn run() {
             workbench::list::list_talk,
             workbench::list::pages_again,
             workbench::log::log,
+            workbench::log::published_last,
+            workbench::page::link_settle,
             workbench::page::open_page,
             workbench::page::page,
             workbench::page::page_draft,
+            workbench::page::page_link_settle,
             workbench::page::page_notes,
             workbench::page::page_rules,
             workbench::page::page_status,
@@ -391,6 +420,14 @@ pub fn run() {
             workbench::revert::log_undone,
             workbench::revert::page_revert,
             workbench::revert::task_revert,
+            workbench::schedule::schedule_account,
+            workbench::schedule::schedule_now,
+            workbench::schedule::schedule_on,
+            workbench::schedule::schedule_pages,
+            workbench::schedule::schedule_remove,
+            workbench::schedule::schedule_running,
+            workbench::schedule::schedule_save,
+            workbench::schedule::schedules,
             workbench::single::single_help,
             workbench::single::single_open,
             workbench::single::page_move,
@@ -419,6 +456,9 @@ pub fn run() {
             fiveai::five_ai,
             five::five_fate,
             five::five_find,
+            five::five_keep,
+            five::five_kept,
+            help::help_ask,
             abroad::abroad_compare,
             abroad::abroad_facts,
             abroad::abroad_languages,
@@ -444,6 +484,8 @@ pub fn run() {
             assessment::assess_ai,
             assessment::assess_source,
             assessment::points_solved,
+            wikify::wikify_points,
+            wikify::wikify_months,
             tidy::reference_list_for,
             claimcheck::claim_all,
             claimcheck::claim_at,
@@ -515,6 +557,9 @@ pub fn run() {
             vandal::vandal_undo,
             vandal::vandal_user,
             vandal::vandal_view,
+            visual::visual_edit,
+            visual::visual_merge,
+            visual::visual_show,
         ])
         .build(context)
         .expect("WikiManitas could not start")

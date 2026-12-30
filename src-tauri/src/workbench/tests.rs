@@ -211,6 +211,38 @@ fn the_log_shows_one_kind() {
     );
 }
 #[test]
+fn recently_published_has_wikidata_too() {
+    let d = tables();
+    d.0.execute_batch("INSERT INTO task(id,name,config,wiki,single) VALUES(1,'T','{}','en.wikipedia.org',0),(2,'','{}','en.wikipedia.org',1),(3,'','{}','nl.wikipedia.org',1);
+            INSERT INTO page(task_id,title,status,summary,changed) VALUES(1,'Bot','published','x','2026-01-09 10:00:00'),(2,'Coffee','published','x','2026-01-02 10:00:00'),(2,'Tea','ready','x','2026-01-03 10:00:00'),(3,'Koffie','published','x','2026-01-04 10:00:00');
+            INSERT INTO publication(translation,title,summary,time,reverted,wiki) VALUES(-1,'Q1','new','2026-01-06 10:00:00',0,''),(-1,'Q1','old','2026-01-01 10:00:00',0,''),(-1,'Q2','x','2026-01-07 10:00:00',1,''),(3,'Milk','x','2026-01-05 10:00:00',0,'');").unwrap();
+    let on = |wiki: &str| {
+        let r = recent_lines(&d.0, "en.wikipedia.org", wiki).unwrap();
+        r.into_iter().map(|r| (r.title, r.item)).collect::<Vec<_>>()
+    };
+    let row = |t: &str, item: bool| (t.to_string(), item);
+    assert_eq!(
+        on("en.wikipedia.org"),
+        [row("Q1", true), row("Milk", false), row("Coffee", false)]
+    );
+    assert_eq!(
+        on("nl.wikipedia.org"),
+        [row("Q1", true), row("Koffie", false)]
+    );
+    // Many newer pages do not push out Wikidata.
+    d.0.execute_batch("INSERT INTO page(task_id,title,status,summary,changed) VALUES(3,'A','published','x','2026-01-11 10:00:00'),(3,'B','published','x','2026-01-12 10:00:00'),(3,'C','published','x','2026-01-13 10:00:00'),(3,'D','published','x','2026-01-14 10:00:00'),(3,'E','published','x','2026-01-15 10:00:00');").unwrap();
+    assert_eq!(
+        on("nl.wikipedia.org"),
+        [
+            row("E", false),
+            row("D", false),
+            row("C", false),
+            row("B", false),
+            row("Q1", true)
+        ]
+    );
+}
+#[test]
 fn renaming_an_old_task_keeps_what_is_ready() {
     let d = tables();
     // Stored by a version that knew fewer fields.
@@ -225,14 +257,17 @@ fn renaming_an_old_task_keeps_what_is_ready() {
         .unwrap()
     };
     let mut config = task_rows(&d.0, "").unwrap().remove(0).config;
-    store_task(&d.0, 1, " New ", &config).unwrap();
+    // Also while it runs.
+    store_task(&d.0, 1, " New ", &config, true).unwrap();
     assert_eq!(
         (task_rows(&d.0, "").unwrap()[0].name.as_str(), status()),
         ("New", "ready,skipped,ready,published".to_string())
     );
     // A real change calculates again, but not your own text or what is published.
     config.append = "y".into();
-    store_task(&d.0, 1, "", &config).unwrap();
+    assert!(store_task(&d.0, 1, "No", &config, true).is_err());
+    assert_eq!(task_rows(&d.0, "").unwrap()[0].name, "New");
+    store_task(&d.0, 1, "", &config, false).unwrap();
     assert_eq!(
         (task_rows(&d.0, "").unwrap()[0].name.as_str(), status()),
         ("Unnamed", "waiting,waiting,ready,published".to_string())

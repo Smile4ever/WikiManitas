@@ -18,7 +18,7 @@ use self::categories::{
 pub use self::fixes::first_upper;
 use self::fixes::{apply_fix, replace, FIXES};
 use self::pattern::compile;
-use self::replace::{apply_rule, replacing};
+use self::replace::{apply_rule, replacing, Guard};
 use crate::{scan, templates};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -66,6 +66,8 @@ pub struct Task {
     pub rules: Vec<Rule>,
     /// Leave templates, footnotes, link targets, files, quotes and URLs alone.
     pub protecting: bool,
+    /// Leave links to a web archive alone, also if the rest is not protected.
+    pub archives: bool,
     pub fixes: Vec<String>,
     pub category_added: Vec<String>,
     pub category_removed: Vec<String>,
@@ -320,6 +322,7 @@ impl Default for Task {
         Self {
             rules: vec![],
             protecting: true,
+            archives: true,
             fixes: vec![],
             category_added: vec![],
             category_removed: vec![],
@@ -400,10 +403,7 @@ impl Title<'_> {
             _ => ("", self.0),
         };
         let host = host();
-        let today = crate::wikidate::full(
-            crate::customs::language(&host),
-            chrono::Local::now().date_naive(),
-        );
+        let today = crate::wikidate::full(crate::customs::language(&host), crate::days::today());
         let (server, sub) = (
             format!("https://{host}"),
             name.rsplit_once('/').filter(|x| !x.1.is_empty()),
@@ -503,8 +503,12 @@ impl Outcome {
 
 fn spelling(typos: &[Rule], title: &Title, u: &mut Outcome) {
     let mut spelling = vec![];
+    let guard = Guard {
+        strict: true,
+        archives: true,
+    };
     for r in typos {
-        if let Ok((updated, n, first)) = apply_rule(&u.text, r, title, true) {
+        if let Ok((updated, n, first)) = apply_rule(&u.text, r, title, guard) {
             // If the "error" is in the title itself, it is probably a name.
             if n > 0
                 && updated != u.text

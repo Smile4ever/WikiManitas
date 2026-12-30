@@ -217,6 +217,8 @@ pub async fn quarry_run(
         WebviewWindowBuilder::new(&app, "quarry", WebviewUrl::External(u))
             .title("Quarry")
             .inner_size(1100.0, 800.0)
+            .zoom_hotkeys_enabled(cfg!(windows))
+            .on_new_window(crate::browser::from_site(&app))
             .on_navigation(move |u| {
                 if crate::iabot::mag(u, &base) {
                     return true;
@@ -255,8 +257,7 @@ pub async fn quarry_run(
                         .unwrap_or_else(|e| e.into_inner())
                         .take();
                 }
-                let _ = v.app_handle().emit_to(
-                    "main",
+                let _ = v.app_handle().emit(
                     "quarry",
                     Told {
                         what,
@@ -312,12 +313,12 @@ fn info(b: &Source, v: &Value, site: &str) -> Res<Info> {
         None => return Err("Quarry has no result for this query. Run it there first.".into()),
     }
     let text = |x: &Value| x.as_str().unwrap_or("").trim().to_string();
-    let time = chrono::NaiveDateTime::parse_from_str(
-        run["timestamp"].as_str().unwrap_or(""),
+    let time = jiff::civil::DateTime::strptime(
         "%Y-%m-%dT%H:%M:%S%.f",
+        run["timestamp"].as_str().unwrap_or(""),
     )
-    .ok()
-    .map(|t| t.and_utc());
+    .and_then(|t| t.to_zoned_datetime(jiff::tz::TimeZone::UTC))
+    .ok();
     let tables = run["extra"]["resultsets"]
         .as_array()
         .into_iter()
@@ -346,13 +347,14 @@ fn info(b: &Source, v: &Value, site: &str) -> Res<Info> {
         description: text(&v["query"]["description"]),
         elsewhere: !database.is_empty() && database != site,
         database,
-        time: time.map_or(String::new(), |t| {
-            t.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+        time: time.as_ref().map_or(String::new(), |t| {
+            t.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
         }),
         days: time.map_or(0, |t| {
-            chrono::Utc::now()
-                .signed_duration_since(t)
-                .num_days()
+            (jiff::Timestamp::now()
+                .duration_since(t.timestamp())
+                .as_hours()
+                / 24)
                 .max(0)
         }),
         tables,
@@ -576,7 +578,7 @@ pub fn quarry_sql(
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     let mut names: Vec<String> = vec!["categorie".into(), "category".into()];
     names.extend(settings.other.iter().flat_map(|a| a.cat.clone()));
-    let year = chrono::Datelike::year(&chrono::Utc::now());
+    let year = i32::from(crate::days::utc().year());
     Ok((
         format!("{}_p", settings.site()),
         sql(&kind, bare(&category, &names), &value, year)?,

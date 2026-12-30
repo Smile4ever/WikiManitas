@@ -6,14 +6,18 @@ use crate::Res;
 use crate::{accounts, oauth};
 use serde::Serialize;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, MutexGuard};
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 pub struct AppState {
     pub(crate) db: Mutex<Db>,
     pub(crate) busy: AtomicBool,
+    /// The task that the running work is about; 0 is none.
+    pub(crate) working: AtomicI64,
     pub(crate) stop: AtomicBool,
+    /// The running task waits before its next page, until you let it go on or stop it.
+    pub(crate) paused: AtomicBool,
     pub(crate) saving: tokio::sync::Mutex<()>,
     pub(crate) workdir: std::path::PathBuf,
     /// Logged-in session, with the details it applies to. In memory only.
@@ -160,7 +164,21 @@ impl AppState {
             return Err("A task is already running.".into());
         }
         self.stop.store(false, SeqCst);
+        self.paused.store(false, SeqCst);
         Ok(Busy(self))
+    }
+    /// The same, for work on one task: until it is over, that task cannot be removed and its edits cannot change.
+    pub(crate) fn start_on(&self, task: i64) -> Res<Busy<'_>> {
+        let busy = self.start()?;
+        self.working.store(task, SeqCst);
+        Ok(busy)
+    }
+    /// Refuses when there is work going on for this task. Other tasks do not have to wait.
+    pub(crate) fn free(&self, task: i64) -> Res<()> {
+        if self.working.load(SeqCst) == task {
+            return Err("Wait until the running task is finished, or stop it first.".into());
+        }
+        Ok(())
     }
 }
 
@@ -176,6 +194,7 @@ pub struct Busy<'a>(&'a AppState);
 
 impl Drop for Busy<'_> {
     fn drop(&mut self) {
+        self.0.working.store(0, SeqCst);
         self.0.busy.store(false, SeqCst);
     }
 }
@@ -205,4 +224,11 @@ pub(crate) fn stopswitch_reset(state: State<AppState>) -> Res<()> {
 #[tauri::command]
 pub(crate) fn stop(state: State<AppState>) {
     state.stop.store(true, SeqCst);
+}
+/// Lets the running task wait before its next page, or go on. Every window hears of it.
+#[tauri::command]
+pub(crate) fn pause(app: AppHandle, state: State<AppState>, on: bool) {
+    let on = on && state.busy.load(SeqCst);
+    state.paused.store(on, SeqCst);
+    let _ = app.emit("paused", on);
 }

@@ -21,7 +21,7 @@ function fileAt(line, n) {
   return fileIn(line.slice(from, to < 0 ? undefined : n + to));
 }
 /** Punctuation after a bare address belongs to the sentence, except a bracket that was opened in the address. */
-function bare(url) {
+export function bare(url) {
   for (;;) {
     const c = url.at(-1);
     if (/[.,;:!?'’]/.test(c) || (c === ')' && url.split(')').length > url.split('(').length)) url = url.slice(0, -1);
@@ -41,6 +41,15 @@ export function linkAt(text, pos) {
   if (f) return f;
   // [[#Section]] and [[/Subpage]] have no title of their own.
   return !title || title.startsWith('/') ? null : { title, other: OTHER.test(title) };
+}
+
+/** The address that a selection is about: a whole one, or a part of `under`, the link under the mouse. Not a longer piece of text. */
+export function selectedUrl(text, under) {
+  const s = text.trim();
+  if (!s || /\s/.test(s)) return null;
+  if (under?.url?.includes(s)) return { url: under.url };
+  const l = /^https?:\/\//i.test(s) ? linkAt(s, 0) : null;
+  return l?.url ? l : null;
 }
 
 /** The item in "Q84" or in an address of Wikidata, or an empty string. */

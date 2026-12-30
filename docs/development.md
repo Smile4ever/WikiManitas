@@ -76,7 +76,7 @@ cd src-tauri && cargo fmt --check               # layout of the Rust code; witho
 cd src-tauri && cargo test --lib                # backend tests
 cd src-tauri && cargo clippy -- -D warnings     # Rust lints
 npm run i18n                                    # every text translated
-node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js test/templatedata.test.js test/calls.test.js test/marked.test.js test/five.test.js test/bar.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with, what is in the bar at the top, the form for a template, names and calls that do not exist
+node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js test/templatedata.test.js test/calls.test.js test/marked.test.js test/five.test.js test/bar.test.js test/help.test.js test/improve.test.js test/subject.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with, what is in the bar at the top, the form for a template, names and calls that do not exist, names of buttons in the help of the AI, names of conversations
 npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 ```
 
@@ -154,7 +154,7 @@ The app logs in with OAuth 2.0. WikiManitas is registered on Meta-Wiki: its key 
 
 Until an OAuth administrator approves the registration, only its owner can log in this way. So a released version does not offer it: `APPROVED` in the same file is only true in a build for development. Make it `true` once the [registration](https://meta.wikimedia.org/wiki/Special:OAuthListConsumers) is approved. The permissions of a registration cannot change afterwards: for more, register a new version and replace the key.
 
-*Settings > Advanced > Register your own OAuth app* opens the form with the name, description, callback URL and "not confidential" filled in; the permissions you tick yourself. To register a version:
+To register a version:
 
 1. Log in on Meta-Wiki with the account that will own the app, with a confirmed email address, and open <https://meta.wikimedia.org/wiki/Special:OAuthConsumerRegistration/propose>. Choose an **OAuth 2.0** client.
 2. Fill in:
@@ -165,8 +165,7 @@ Until an OAuth administrator approves the registration, only its owner can log i
    - **Applicable project:** all projects.
    - **Permissions:** high-volume (bot) access, edit existing pages, edit protected pages, create/edit/move pages, patrol changes to pages, rollback changes to pages, view and edit your watchlist, and read your notifications. These are the same as for a bot password. Administrators who want to delete or protect pages in the app also need those two permissions.
 3. Copy the **client application key**. The secret is not needed.
-4. Try it: enter the key in *Settings*, under *Advanced*, and log in under *Accounts*.
-5. Works? Put the key in `CLIENT_ID`.
+4. Put the key in `CLIENT_ID`, and log in under *Accounts* in a build for development.
 
 This flow has been tested against a simulated wiki, not yet against Wikimedia itself. On wikis outside Wikimedia it uses `rest.php` next to `api.php`, and needs a client ID from that wiki.
 
@@ -185,8 +184,10 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `preferences.rs`, `messages.rs`, `browser.rs` | settings, keychain, open tabs; messages on your talk page; opening links in the browser |
 | `crash.rs`, `family.rs` | internal errors in a file, for a report; ending a program with everything it started. Start a program that can take long with `family::start`, not with `spawn` |
 | `accounts.rs` | Wikipedia accounts: logging in, switching, passwords in the keychain |
+| `keychain.rs` | the place of a password or key in the keychain of each system |
+| `days.rs` | today, reading a date, and a time on the clock of this computer. Use `days::read` for a date, not `parse`, which also takes a time behind it |
 | `oauth.rs` | logging in through the browser: asking for permission and renewing it |
-| `workbench/` | tasks: `list.rs`, `compute.rs` (one proposal), `queue.rs` (a series, and saving automatically), `approve.rs`, `revert.rs`, `log.rs`, `ai.rs` and more |
+| `workbench/` | tasks: `list.rs`, `compute.rs` (one proposal), `queue.rs` (a series, and saving automatically), `schedule.rs` (starting at a set time, and the runs), `approve.rs`, `revert.rs`, `log.rs`, `ai.rs` and more |
 | `rules/` | text in, text out: `replace.rs`, `pattern.rs` (.NET patterns), `fixes.rs` (corrections), `categories.rs`, `skip.rs`, `importing.rs`, `summary.rs`, `phrases.rs` (summaries in the language of the wiki; those of the screens are in `src/phrases.js`) |
 | `tidy.rs` | more standard corrections, after the general fixes of AutoWikiBrowser |
 | `awb.rs` | reading an AutoWikiBrowser settings file |
@@ -196,6 +197,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `program.rs`, `module.ps1`, `wikifunctions.cs` | the user's own program or script on each page, and modules for AutoWikiBrowser, compiled by PowerShell, with our own version of the functions of AWB they use most. Never take a program from an imported file, and never switch on a module from one |
 | `listtools.rs` | keeping or removing waiting pages, Check Wikipedia, links on a web page |
 | `websearch.rs` | a list from Google, Bing or DuckDuckGo: the user searches in a window, the app reads the links |
+| `visual.rs`, `visual.js` | the visual editor of the wiki in a window of its own, with the text from the app. The script in that window replaces every way to publish by giving the text back. It uses internals of VisualEditor, so if the button stops working, look there first |
 | `pageaction.rs` | move, delete, protect and watch; `page_move` in `workbench/single.rs` also takes along what you have open of a page |
 | `power.rs` | keeping the computer awake, sleep and shutdown, `--task` and `--start` |
 | `opening.rs` | pages that the browser sends with `wikimanitas://open?url=…`, also when the app is open already. Any website can use such an address: it may open a page and do nothing else |
@@ -211,6 +213,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `follow.rs`, `wiki/follow.rs` | watchlist, notifications and patrolling |
 | `links.rs`, `iabot.rs` | dead links and archived versions; InternetArchiveBot's window |
 | `sources.rs`, `wikidate.rs` | citation templates and their parameters per wiki; dates in the language of a wiki |
+| `wikify.rs` | what "Wikify" would work on, found without AI: months with a capital, HTML and Markdown, hardly any links |
 | `check.rs` | looks over a text in the editor: markup, and what its links lead to |
 | `cite.rs` | a footnote from an address or number, with Citoid and the citation maps of the wiki |
 | `images.rs` | images on Wikimedia Commons |
@@ -234,6 +237,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `versions.rs` | new versions of software from the feed of Tweakers, next to Wikidata |
 | `five.rs` | five small things: finding them, and what became of them |
 | `fiveai.rs` | the AI works those out, and the app checks its answers |
+| `help.rs` | "AI, help me!": answers with the manual, which is built in. A new page in `docs/manual/` also goes in its list, and a new screen in `about` |
 | `archive.rs` | the AI's tool for archive links; Claude Code, Codex and GitHub Copilot start the app themselves with `--archive-tool` to use it over MCP |
 | `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there. Extensions for pages: `web.rs` serves their documents, `web.js` is what they get as `browser`, `shell.js` is the frame around a preview, `userscript.rs` makes such an extension from a user script, and `src/webext.svelte.js` does what they ask. `catalog.rs` has the list for the catalog and gets the rest from addons.mozilla.org |
 | `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |

@@ -1,6 +1,8 @@
 import { shared } from './shared.svelte.js';
 /** The server of a tab's wiki; empty means the default wiki. */
 export const hostOf = (wiki) => wiki || (URL.canParse(shared.inst?.api_url ?? '') ? new URL(shared.inst.api_url).hostname : 'en.wikipedia.org');
+/** The wikis of Wikimedia, which all know the registration of WikiManitas. */
+export const isWikimedia = (host) => /(^|\.)(wikipedia|wikimedia|wikidata|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage|wikifunctions|mediawiki)\.org$/.test(host);
 /** Content language of a wiki, such as "de". A test server counts as the Dutch Wikipedia, as in the backend. */
 export function languageOf(wiki) {
   const host = hostOf(wiki);

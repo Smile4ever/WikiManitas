@@ -59,7 +59,7 @@ fn entry(message: &str, place: &str, trace: &str, home: Option<&str>) -> String 
     let message: String = message.chars().take(500).collect();
     let mut t = format!(
         "Internal error in {place}: {message}\n{}, version {}, {}\n",
-        chrono::Local::now().format("%Y-%m-%d %H:%M:%S"),
+        jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H:%M:%S"),
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
     );

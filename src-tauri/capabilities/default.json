@@ -1,1 +1,1 @@
-{ "$schema": "../gen/schemas/desktop-schema.json", "identifier": "default", "webviews": ["main"], "permissions": ["core:default", "core:window:allow-set-title"] }
+{ "$schema": "../gen/schemas/desktop-schema.json", "identifier": "default", "webviews": ["main", "window-*"], "permissions": ["core:default", "core:window:allow-set-title", "core:window:allow-set-progress-bar", "core:webview:allow-set-webview-zoom"] }

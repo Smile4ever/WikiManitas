@@ -2,16 +2,43 @@
 use super::pattern::{compile, escape, extend, pattern};
 use super::summary::{describe, short};
 use super::{Outcome, Rule, Task, Title};
-use crate::{scan, templates};
+use crate::{links, scan, templates};
+
+/// What rules leave alone, besides code and comments.
+#[derive(Clone, Copy)]
+pub(super) struct Guard {
+    /// Templates, footnotes, link targets, files, quotes and URLs.
+    pub strict: bool,
+    /// Links to a web archive.
+    pub archives: bool,
+}
+impl Guard {
+    /// Inside a template or a text that was found, only links to an archive stay protected.
+    fn inside(self) -> Self {
+        Self {
+            strict: false,
+            ..self
+        }
+    }
+    fn mask(self, text: &str) -> Vec<bool> {
+        let mut m = scan::edit_mask(text, self.strict);
+        if self.archives {
+            for x in links::archive_links(text) {
+                m[x].fill(true);
+            }
+        }
+        m
+    }
+}
 
 pub(super) fn apply_rule(
     text: &str,
     r: &Rule,
     t: &Title,
-    strict: bool,
+    guard: Guard,
 ) -> Result<(String, usize, String), String> {
     if r.in_template.trim().is_empty() {
-        return op_range(text, r, t, strict);
+        return op_range(text, r, t, guard);
     }
     let (mut out, mut n, mut first) = (text.to_string(), 0, String::new());
     // Only outermost ones: nested ones are already inside.
@@ -30,7 +57,7 @@ pub(super) fn apply_rule(
         }
     }
     for b in range.into_iter().rev() {
-        let (updated, k, e) = op_range(&text[b.clone()], r, t, false)?;
+        let (updated, k, e) = op_range(&text[b.clone()], r, t, guard.inside())?;
         if k > 0 {
             out.replace_range(b, &updated);
             n += k;
@@ -42,7 +69,11 @@ pub(super) fn apply_rule(
 
 /// Whether this rule changes this word on its own, and not only its capitals: a search finds both.
 pub fn repairs(r: &Rule, word: &str) -> bool {
-    apply_rule(word, r, &Title(""), false).is_ok_and(|x| x.0.to_lowercase() != word.to_lowercase())
+    let guard = Guard {
+        strict: false,
+        archives: false,
+    };
+    apply_rule(word, r, &Title(""), guard).is_ok_and(|x| x.0.to_lowercase() != word.to_lowercase())
 }
 
 pub(super) fn conditions(text: &str, r: &Rule, t: &Title) -> Result<bool, String> {
@@ -59,14 +90,14 @@ pub(super) fn op_range(
     text: &str,
     r: &Rule,
     t: &Title,
-    strict: bool,
+    guard: Guard,
 ) -> Result<(String, usize, String), String> {
     if !conditions(text, r, t)? {
         return Ok((text.into(), 0, String::new()));
     }
     let (mut out, mut n, mut first) = (text.to_string(), 0, String::new());
     for _ in 0..if r.once { 1 } else { r.repeat.clamp(1, 50) } {
-        let (updated, k, e) = een_times(&out, r, t, strict)?;
+        let (updated, k, e) = een_times(&out, r, t, guard)?;
         if k == 0 {
             break;
         }
@@ -80,14 +111,14 @@ pub(super) fn op_range(
 }
 
 /// Applies sub-rules to a piece of found text.
-pub(super) fn subrules(piece: String, r: &Rule, t: &Title, strict: bool) -> Result<String, String> {
+pub(super) fn subrules(piece: String, r: &Rule, t: &Title, guard: Guard) -> Result<String, String> {
     let mut s = piece;
     for sub in r
         .sub
         .iter()
         .filter(|x| x.on && (!x.find.is_empty() || !x.sub.is_empty()))
     {
-        s = apply_rule(&s, sub, t, strict)?.0;
+        s = apply_rule(&s, sub, t, guard)?.0;
     }
     Ok(s)
 }
@@ -96,11 +127,11 @@ pub(super) fn een_times(
     text: &str,
     r: &Rule,
     t: &Title,
-    strict: bool,
+    guard: Guard,
 ) -> Result<(String, usize, String), String> {
     if r.find.is_empty() {
         // A group of rules without a text to find: what is protected stays protected.
-        let updated = subrules(text.into(), r, t, strict)?;
+        let updated = subrules(text.into(), r, t, guard)?;
         let n = (updated != text) as usize;
         return Ok((
             updated,
@@ -130,7 +161,7 @@ pub(super) fn een_times(
         let c = c.map_err(|_| format!("Rule '{}' is too heavy for this page", r.find))?;
         let g = c.get(0).unwrap();
         // The mask is expensive and usually there is no hit.
-        let m = m.get_or_insert_with(|| scan::edit_mask(text, strict));
+        let m = m.get_or_insert_with(|| guard.mask(text));
         if m[g.start()..g.end()].iter().any(|x| *x)
             || (g.start() == g.end() && g.start() < m.len() && m[g.start()])
         {
@@ -143,7 +174,7 @@ pub(super) fn een_times(
         } else {
             door.clone()
         };
-        let updated = subrules(updated, r, t, false)?;
+        let updated = subrules(updated, r, t, guard.inside())?;
         if updated != g.as_str() {
             if n == 0 {
                 first = describe(g.as_str(), &updated);
@@ -162,12 +193,16 @@ pub(super) fn een_times(
 }
 
 pub(super) fn replacing(t: &Task, title: &Title, after: bool, u: &mut Outcome) {
+    let guard = Guard {
+        strict: t.protecting,
+        archives: t.archives,
+    };
     for r in t
         .rules
         .iter()
         .filter(|r| r.on && r.after == after && (!r.find.is_empty() || !r.sub.is_empty()))
     {
-        match apply_rule(&u.text, r, title, t.protecting) {
+        match apply_rule(&u.text, r, title, guard) {
             Ok((updated, n, first)) if n > 0 => {
                 let name = if !r.problem_note.is_empty() {
                     r.problem_note.clone()

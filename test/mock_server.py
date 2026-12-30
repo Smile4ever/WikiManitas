@@ -542,6 +542,7 @@ class H(BaseHTTPRequestHandler):
             read = [x["content"] if isinstance(x["content"], str) else x["content"][0]["text"] for m in b["messages"] if isinstance(m["content"], list) for x in m["content"] if x["type"] == "tool_result"]
             o = about_wiki(t, read)
             if isinstance(o, tuple): name, o = "mcp__wikimanitas__" + o[0], o[1]
+        elif "Answer the question about the app" in t: assert '<manual page="using-ai">' in t, t[:300]; o = {"answer": "Click {{Settings}} first."}
         else: o = instruction(t) or verdict(json.JSONDecoder().raw_decode(t[t.index("{"):])[0]["sentence"])
         ev = [{"type": "message_start", "message": {"id": "m", "type": "message", "role": "assistant", "model": b["model"], "content": [], "stop_reason": None, "usage": {"input_tokens": 100, "output_tokens": 1}}},
               {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": f"toolu_{len(b['messages'])}", "name": name, "input": {}}},

@@ -1,6 +1,6 @@
 //! Builds a footnote and checks a proposed sentence mechanically.
 use crate::ai::Verdict;
-use chrono::{Datelike, NaiveDate};
+use jiff::civil::Date;
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -19,7 +19,7 @@ fn field(s: &str) -> String {
         .replace('<', "&lt;")
 }
 
-pub fn date_nl(d: NaiveDate) -> String {
+pub fn date_nl(d: Date) -> String {
     let m = [
         "januari",
         "februari",
@@ -34,7 +34,7 @@ pub fn date_nl(d: NaiveDate) -> String {
         "november",
         "december",
     ];
-    format!("{} {} {}", d.day(), m[d.month0() as usize], d.year())
+    format!("{} {} {}", d.day(), m[d.month() as usize - 1], d.year())
 }
 
 /// The citation template for a web page, and its parameters for address, title, publisher and date of visit.
@@ -86,7 +86,7 @@ fn language_name(host: &str) -> Option<&'static str> {
 }
 
 /// A footnote for the source of a proposal, as the wiki on this server writes it. `language` is that of the source.
-pub fn footnote(o: &Verdict, today: NaiveDate, host: &str, language: &str) -> String {
+pub fn footnote(o: &Verdict, today: Date, host: &str, language: &str) -> String {
     let url = o
         .source_url
         .trim()
@@ -210,7 +210,7 @@ mod tests {
             source_title: "A | B }} <ref>".into(),
             ..Default::default()
         };
-        let day = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+        let day = crate::days::of(2026, 12, 22).unwrap();
         let n = footnote(&o, day, "nl.wikipedia.org", "nl");
         assert_eq!(n, footnote(&o, day, "127.0.0.1", ""));
         let spanish = footnote(&o, day, "nl.wikipedia.org", "es");
@@ -225,7 +225,7 @@ mod tests {
             source_publisher: "C".into(),
             ..Default::default()
         };
-        let day = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+        let day = crate::days::of(2026, 12, 22).unwrap();
         for (host, expected) in [
             ("de.wikipedia.org", "<ref>{{Internetquelle |url=https://x.be/a |titel=A [b] |hrsg=C |abruf=2026-12-22}}</ref>"),
             ("simple.wikipedia.org", "<ref>{{Cite web |url=https://x.be/a |title=A [b] |publisher=C |access-date=2026-12-22}}</ref>"),

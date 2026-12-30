@@ -2,6 +2,8 @@
 
 **What is it for?** Finding everything you published from the app, and reverting it if necessary.
 
+You open it with "View or revert what you published" on the start screen, or with "Search".
+
 ## Searching
 
 - Type in "Search in title or summary".

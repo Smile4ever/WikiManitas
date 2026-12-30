@@ -5,10 +5,11 @@
   import { movePage } from './moving.js';
   import Confirm from './Confirm.svelte';
   import Note from './Note.svelte';
+  import ReplaceProposal from './ReplaceProposal.svelte';
   import WikidataChange from './WikidataChange.svelte';
   let { p = $bindable(), wiki } = $props();
   let busy = $state(false);
-  const KIND = { message: 'New subject on a talk page', reply: 'Reply on a talk page', open_page: 'Page to edit', list: 'List for bot edits', move: 'New title for a page', wikidata: 'Change on Wikidata' };
+  const KIND = { message: 'New subject on a talk page', reply: 'Reply on a talk page', open_page: 'Page to edit', list: 'List for bot edits', replace: 'Find and replace', move: 'New title for a page', wikidata: 'Change on Wikidata' };
   const DONE = { posted: 'Posted', opened: 'Opened', refused: 'Not used' };
   const talk = $derived(p.kind === 'message' || p.kind === 'reply');
   async function post() {
@@ -66,11 +67,12 @@
     <label class="checkrow"><input type="checkbox" bind:checked={p.talk} disabled={busy || p.state !== 'open'} /> Move the talk page too</label>
     <label class="checkrow"><input type="checkbox" bind:checked={p.no_redirect} disabled={busy || p.state !== 'open'} /> Leave no redirect behind</label>
   {:else if p.kind === 'wikidata'}<WikidataChange bind:p {wiki} />
+  {:else if p.kind === 'replace'}<ReplaceProposal bind:p {wiki} bind:busy />
   {:else}
     <details><summary>{p.titles.length} pages</summary><p dir="auto">{p.titles.join(' · ')}</p></details>
   {/if}
   {#if p.notes.length}<ul class="block caution">{#each p.notes as n}<li><Note text={n} /></li>{/each}</ul>{/if}
-  <p class="row">
+  {#if p.kind !== 'replace'}<p class="row">
     {#if p.state !== 'open'}<span class="muted">{p.kind === 'wikidata' && p.state === 'posted' ? 'Saved on Wikidata' : p.kind === 'move' && p.state === 'posted' ? 'Moved' : DONE[p.state]}</span>{/if}
     {#if talk}{#if p.state !== 'posted'}<button type="button" class:main={p.state === 'open'} disabled={busy || !p.heading.trim() || !p.text.trim()} onclick={post}>{shared.inst?.testmode ? 'Post on talk page (test)' : 'Post on talk page'}</button>{/if}
     {:else if p.kind === 'open_page'}
@@ -79,7 +81,7 @@
     {:else if p.kind === 'move'}{#if p.state !== 'posted'}<Confirm label="Move" yes="Yes, move this page" disabled={busy || !p.to.trim()} action={moveIt} />{/if}
     {:else if p.kind === 'list'}<button type="button" disabled={busy} onclick={makeTask}>Make a task with these pages</button>{/if}
     {#if p.state === 'open'}<button type="button" disabled={busy} onclick={() => (p.state = 'refused')}>Do not use</button>{/if}
-  </p>
+  </p>{/if}
 </li>
 
 <style>

@@ -1,4 +1,5 @@
 <script>
+  import { listen } from '@tauri-apps/api/event';
   import { onMount, untrack } from 'svelte';
   import { call, countVersions, loadInst, say, shared } from './shared.svelte.js';
   import { LOCALE } from './i18n.js';
@@ -12,6 +13,9 @@
   /** The core keeps the list, also for the next time. */
   let rows = $state(null);
   let looked = $state(0);
+  /** In seconds, as in versions.rs: once a day, a little earlier so that it can be at the same hour. */
+  const AGAIN = 20 * 3600;
+  const moment = (s) => new Date(s * 1000).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
   const WHY = {
     there: 'Already on Wikidata', older: 'Wikidata has a newer version', several: 'Several current versions: add it in the item itself',
     trial: 'Not a finished version', unclear: 'More than one version in the title',
@@ -27,9 +31,19 @@
     const r = await runLong('versions_list', { wiki });
     if (r) { rows = r; looked = Date.now() / 1000; countVersions(); }
   }
-  onMount(async () => {
+  async function saved() {
     const s = await call('versions_saved');
-    if (s?.looked && !rows) { rows = s.rows; looked = s.looked; }
+    if (!s?.looked || s.looked <= looked) return;
+    // What you typed stays, unless the version was saved by now.
+    const old = rows ?? [];
+    rows = s.rows.map((r) => old.find((o) => o.article.url === r.article.url && o.state === r.state && o.item?.id === r.item?.id) ?? r);
+    looked = s.looked;
+  }
+  onMount(() => {
+    saved();
+    // A scheduled task looked again.
+    const over = listen('schedule-over', () => { looked = 0; saved(); });
+    return () => over.then((f) => f());
   });
   async function daily(e) {
     const on = e.currentTarget.checked;
@@ -38,16 +52,27 @@
     if (on && !rows) load();
   }
   const undated = $derived(fresh.filter((r) => !r.released && !r.looked));
-  async function days() {
-    const list = undated;
-    const found = await runLong('versions_released', { asks: list.map((r) => ({ article: r.article.url, written: r.article.day, version: r.version.trim(), repo: r.item.repo })) });
-    if (!found) return;
+  // The app looks for each day once by itself, as soon as nothing else is running.
+  const waiting = $derived(undated.filter((r) => !r.tried));
+  $effect(() => { if (waiting.length && !shared.busy) untrack(() => days(waiting, true)); });
+  async function days(list, quiet = false) {
+    for (const r of list) r.tried = true;
+    const found = await runLong('versions_released', { asks: list.map((r) => ({ article: r.article.url, written: r.article.day, version: r.version.trim(), repo: r.item.repo })) }, quiet);
+    if (!found) { if (quiet) setTimeout(() => again(list), 30_000); return; }
     list.forEach((r, i) => {
       // What you typed in the meantime stays.
       if (found[i]) { r.maker = found[i]; r.released ||= found[i].day; }
       r.looked = !!found[i];
     });
-    if (found.every((x) => !x?.day)) say('No day of release found.');
+    if (!quiet && found.every((x) => !x?.day)) say('No day of release found.');
+  }
+  /** Another window was busy, maybe with the same list: take over what it found, and look for the rest. */
+  async function again(list) {
+    const s = await call('versions_saved');
+    for (const r of list) {
+      const o = s?.rows.find((x) => x.article.url === r.article.url);
+      if (o) { r.maker ??= o.maker; r.released ||= o.released; r.tried = o.tried; }
+    }
   }
   async function pick(r, id) {
     busy = r.article.url;
@@ -74,13 +99,13 @@
 <section>
   <h2>Software versions</h2>
   <p class="muted intro">Tweakers, a Dutch website, writes about new versions of software every day. The app compares the latest ones with Wikidata. You check each one and save it, with the article as its source.</p>
-  <p><button class="main" disabled={shared.busy} onclick={load}>{shared.busy ? 'Searching' : rows ? 'Search again' : 'Find new versions'}</button> {#if looked}<span class="muted">Last looked: {new Date(looked * 1000).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' })}</span>{/if}</p>
-  <p><label class="checkrow"><input type="checkbox" checked={shared.inst?.versions_daily} onchange={daily} /> Look every day while the app is open, and show on the start screen what is new</label></p>
+  <p><button class="main" disabled={shared.busy} onclick={load}>{shared.busy ? 'Searching' : rows ? 'Search again' : 'Find new versions'}</button> {#if looked}<span class="muted">Last looked: {moment(looked)}</span>{/if}</p>
+  <p><label class="checkrow"><input type="checkbox" checked={shared.inst?.versions_daily} onchange={daily} /> Look once a day while the app is open, and show on the start screen what is new</label>{#if shared.inst?.versions_daily && looked}<span class="muted">Looks again by itself from {moment(looked + AGAIN)}.</span>{/if}</p>
   {#if rows}
     <h3>Newer than on Wikidata ({fresh.length})</h3>
     {#if !fresh.length}<p>Nothing found.</p>
     {:else}<p class="muted">Is it the right program? The app looks for the day of the release at the source that Tweakers links to, often GitHub. For that it may open the articles in a window. If that window asks for your privacy choice, make it there, and the app goes on by itself.</p>
-      <p><button disabled={shared.busy || !undated.length} onclick={days}>Look up the days of release</button></p>
+      {#if undated.length}<p><button disabled={shared.busy} onclick={() => days(undated)}>Look up the days of release</button></p>{/if}
       <ul>{#each fresh as r (r.article.url)}<li>
         <p class="name"><strong><bdi>{r.name} {r.version}</bdi></strong> {@render source(r)}</p>
         <p>{@render item(r)}</p>

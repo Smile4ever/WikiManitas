@@ -2,7 +2,9 @@
   import { invoke } from '@tauri-apps/api/core';
   import { tick, untrack } from 'svelte';
   import { aiOn, call, say, shared } from './shared.svelte.js';
-  import { asis, tm } from './i18n.js';
+  import { asis, language, tm } from './i18n.js';
+  import { PHONE } from './phone.js';
+  import { editVisually, visual } from './visual.svelte.js';
   import { hostOf } from './wiki.js';
   import { projectOf } from './sourcelanguages.js';
   import { changedPoints, pointKey } from './pointed.js';
@@ -125,7 +127,53 @@
     say('Applied to your text; view the difference. Ctrl+Z undoes it.');
     return true;
   }
+  // What you did in the visual editor of the wiki. Its window can stay open while you look at something else in the app.
+  const mine = $derived(visual.work?.key === `${wiki}|${title}` ? visual.work : null);
+  let clash = $state(false);
+  /** You want to begin here, while the text for another page is still waiting. */
+  let waiting = $state(false);
+  // A new article can get another title in the meantime.
+  let called = untrack(() => title);
+  $effect(() => {
+    const now = title;
+    untrack(() => {
+      if (help && original === undefined && visual.work?.key === `${wiki}|${called}`) Object.assign(visual.work, { key: `${wiki}|${now}`, title: now });
+      called = now;
+    });
+  });
+  async function visually() {
+    if (visual.work) {
+      if (visual.work.text === null) invoke('visual_show');
+      if (!mine && visual.work.text === null) say(`The visual editor is still open for ${visual.work.title}. Finish there first.`, true);
+      else if (!mine) waiting = true;
+      return;
+    }
+    say('');
+    try {
+      if (!(await editVisually(wiki, title, text, language, 'Back to WikiManitas'))) say('Nothing changed in the visual editor.');
+      else if (!field?.isConnected) say(`Your text from the visual editor is ready. Open ${title} in the editor to use it.`);
+    } catch (e) { say(e, true); }
+  }
+  /** Puts the text from the visual editor in yours, with what you typed here in the meantime. */
+  async function takeVisual(over = false) {
+    const work = mine, now = text;
+    const both = over || now === work.before ? work.text : await invoke('visual_merge', { before: work.before, now, visual: work.text });
+    // This runs again after the next change.
+    if (visual.work !== work || text !== now || !field?.isConnected) return;
+    if (both === null) { clash = true; return; }
+    clash = false; visual.work = null;
+    if (both !== now) apply({ text: both, summary: '', substantive: true }, now, 'visual');
+  }
+  $effect(() => { if (mine && mine.text !== null && field && text !== undefined) untrack(() => { if (!clash) takeVisual(); }); });
   const TOO_LATE = 'Your text changed in the meantime, so this proposal was not applied. Try again.';
+  async function settle(url, works, message) {
+    const before = text, r = await call('link_settle', { wiki, text, url, works });
+    if (!r) return;
+    if (text !== before) { say(TOO_LATE, true); return; }
+    text = r.text;
+    if (!summary.includes(r.summary)) summary = [summary, r.summary].filter((x) => x.trim()).join('; ').slice(0, 480);
+    notes = [...notes.filter((n) => n !== message), r.note].filter(Boolean);
+  }
   async function question(what) {
     const before = text;
     busy = what; notes = [];
@@ -258,14 +306,21 @@
     say('Applied to your text; view the difference. Ctrl+Z undoes it.');
     withList();
   }
+  const FACTS = 'Fact check this article.';
+  const FACTCHECK = asis(`Fact check this article: find out on the web whether what it says is true.
+- Take the claims that can be checked, such as names, dates, numbers, places, records, causes and who did what. Begin with the ones that matter most or look doubtful, also when they have a footnote. No opinions and no trivial facts.
+- Search the web for each claim, and look for reliable sources that are independent of the article. Never rely on your memory: it is only a reason to search. Wikipedia and copies of it prove nothing.
+- Only call a claim wrong if a reliable source clearly contradicts it. Not finding a claim does not make it wrong. If something may have changed since, say of which date the source is.
+- Give an edit only for a claim that is clearly wrong: correct just that fact, and add the source that proves it as a footnote. For this instruction you may change the text for that. If good sources disagree, or if you are not sure, give no edit.
+In your answer, begin with what is wrong: what the article says, what the source says, and a link to that source. Then the claims that you could not confirm or on which sources disagree, and then in short which ones you confirmed, each with a link. End with which parts you did not check. If you found nothing wrong, say so, but do not say that the whole article is correct.`);
   /** What you can ask with one click. Without searches on the web, the AI finds no sources. */
   const examples = $derived(!text.trim() ? [] : [
-    ...(shared.inst?.searches === 0 ? [] : ['Find sources for claims without a footnote, and add them.', 'Check whether the sources support the text.', 'Which sentences are outdated? Update them with a source.']),
+    ...(shared.inst?.searches === 0 ? [] : ['Find sources for claims without a footnote, and add them.', 'Check whether the sources support the text.', FACTS, 'Which sentences are outdated? Update them with a source.']),
     'Improve the language and style, without changing the facts.', 'Improve the introduction with what is already in the article.', 'What is missing from this article?',
     ...(todo?.some((p) => !p.ready) ? ['Which points to improve are left, and where do I begin?'] : []),
   ]);
   /** A question or instruction for the AI, together with what was said before. Its edits wait for your decision. */
-  async function ask(instruction, whole = instruction, points = []) {
+  async function ask(instruction, whole = instruction === FACTS ? FACTCHECK : instruction, points = []) {
     if (busy || chat.busy) return;
     // The points beside the text; elsewhere there is no such list.
     const given = help ? $state.snapshot(todo ?? []) : null;
@@ -291,14 +346,27 @@
 - Do not add templates, categories, sources or new text.
 Give a separate edit for each sentence or heading, so that the editor can judge each one. If nothing is left to improve, say so.`);
   // The Dutch Wikipedia writes months without a capital; people who write there often take over the English habit.
-  const MONTHS = asis('\n- Write the names of months in lower case, also in tables and dates: 24 februari 2014, not 24 Februari 2014. Only the first word of a sentence keeps its capital, and so do months in quotes, titles, names, templates and links. This is the one change to words that is allowed.');
+  const MONTHS = asis('\n- Write the names of months in lower case, also in tables and dates: 24 februari 2014, not 24 Februari 2014. Only the first word of a sentence keeps its capital, and so do months in quotes, titles, names and links. In a template, only change a parameter that is a date itself, such as in an infobox. This is the one change to words that is allowed.');
   /** Links and wiki markup, for the whole page or only for what is selected. */
-  async function wikify() {
-    const chosen = text.slice(field.selectionStart, field.selectionEnd).trim();
-    const rules = hostOf(wiki) === 'nl.wikipedia.org' ? WIKIFY + MONTHS : WIKIFY;
+  async function wikify(whole = false) {
+    const chosen = whole ? '' : text.slice(field.selectionStart, field.selectionEnd).trim();
+    let rules = WIKIFY;
+    if (hostOf(wiki) === 'nl.wikipedia.org') {
+      rules += MONTHS;
+      // The app finds these for certain, so the AI cannot overlook them.
+      const { dates } = await invoke('wikify_months', { text: chosen || text }).catch(() => ({ dates: [] }));
+      if (dates.length) rules += asis(`\n- These dates need a month in lower case: ${[...new Set(dates)].join('; ')}.`);
+    }
     chat.open = true;
     if (chosen) await ask('Wikify the selected text.', asis(`${rules}\n\nOnly change this part:\n"""\n${chosen}\n"""`));
     else await ask('Wikify this page.', rules);
+  }
+  /** On the Dutch Wikipedia: every month that should not have a capital, without AI. */
+  async function months() {
+    const before = text, r = await call('wikify_months', { text: before });
+    if (!r) return;
+    if (r.text === before) say('No change needed.');
+    else if (!apply(r, before, 'cleanup')) say(TOO_LATE, true);
   }
   /** A point from the assessment: show the place, or open the tool that fits. With 'all', `x` is a list of points to propose edits for. */
   export async function point(x, what) {
@@ -318,6 +386,8 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
       if (x.quote && !text.includes(x.quote)) { say(GONE, true); return; }
       await ask(x.quote ? asis(`Find reliable sources on the web for the paragraph that begins with "${x.quote}", and add them there as footnotes.`) : asis('Find reliable sources on the web for the most important claims without a footnote, for at most five sentences, and add them there as footnotes.'), undefined, [x]);
     } else if (what === 'links') await question('links');
+    else if (what === 'months') await months();
+    else if (what === 'wikify') await wikify(true);
     else if (what === 'template') { if (panel !== 'template') await template(); }
     else if (what === 'incoming') await linksTo(wiki, title);
     else if (what === 'claim') {
@@ -378,6 +448,7 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
   </span>
   <button aria-expanded={searching} onclick={() => (searching ? (searching = false) : search())}>Find and replace</button>
   {#if headings.length > 2}<select class="jump" aria-label="Go to section" onchange={jump}><option value="">Go to section</option>{#each headings as h, n}<option value={n}>{h.name}</option>{/each}</select>{/if}
+  {#if !PHONE}<button aria-pressed={!!mine} disabled={!title.trim()} title="Opens the visual editor of the wiki with your text. You publish in the app." onclick={visually}>Visual editor</button>{/if}
   <button aria-expanded={panel === 'template'} onclick={template}>Template</button>
   <button aria-expanded={panel === 'footnote'} title={asis('Ctrl+Shift+K')} onclick={() => (panel = panel === 'footnote' ? '' : 'footnote')}>Footnote</button>
   {#if help}<button aria-expanded={panel === 'claim'} title="Puts the sentence at the cursor next to its source" onclick={() => (panel = panel === 'claim' ? '' : 'claim')}>Check source</button>{/if}
@@ -389,7 +460,7 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
   {#if help}
     <button disabled={!!busy || chat.busy} onclick={() => question('cleanup')}>{busy === 'cleanup' ? 'Busy' : 'Clean up markup'}</button>
     <button disabled={!!busy || chat.busy} onclick={() => question('links')}>{busy === 'links' ? 'Checking links' : 'Repair dead links'}</button>
-    {#if ai && aiOn()}<button disabled={!!busy || chat.busy || !text.trim()} title="The AI proposes links to other pages, and wiki markup for plain text. Select a part to do only that." onclick={wikify}>Wikify</button>{/if}
+    {#if ai && aiOn()}<button disabled={!!busy || chat.busy || !text.trim()} title="The AI proposes links to other pages, and wiki markup for plain text. Select a part to do only that." onclick={() => wikify()}>Wikify</button>{/if}
     {#if ai && aiOn()}<button aria-expanded={chat.open} onclick={() => (chat.open = !chat.open)}>Ask AI</button>{/if}
   {/if}
 </div>
@@ -425,13 +496,17 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
 {:else if panel === 'wikidata'}
   <WikidataPanel {comparing} {title} {text} set={(from, until, updated) => addIn(updated, from, until)} choose={(w) => addIn(w)} close={() => (panel = '')} />
 {/if}
-{#if notes.length}<div class="block caution notes"><ul>{#each notes as n}<li><Note text={n} /></li>{/each}</ul><button onclick={() => (notes = [])}>Close</button></div>{/if}
-{#if help && ai && aiOn() && chat.open}<AiChat {chat} {wiki} disabled={!!busy || chat.busy} {ask} {decide} {insert} {examples} {side} />{/if}
+{#if mine?.text === null}<p class="block">This page is open in the visual editor. <button class="link" onclick={() => invoke('visual_show')}>Show the window</button></p>
+{:else if mine && clash}<p class="block caution">You changed the same place here and in the visual editor. <button onclick={() => takeVisual(true)}>Use the text from the visual editor</button> <button onclick={() => { visual.work = null; clash = false; }}>Keep the text here</button></p>
+{:else if waiting && visual.work && !mine}<p class="block caution">Your text from the visual editor is waiting. Open {visual.work.title} first. <button onclick={() => { visual.work = null; waiting = false; }}>Discard</button></p>{/if}
+{#if notes.length}<div class="block caution notes"><ul>{#each notes as n (n)}<li><Note text={n} {settle} /></li>{/each}</ul><button onclick={() => (notes = [])}>Close</button></div>{/if}
+{#if help && ai && aiOn() && chat.open}<AiChat {chat} {wiki} fresh={() => { chat.turns = []; say('The previous conversation stays in the trash for 30 days.'); }} disabled={!!busy || chat.busy} {ask} {decide} {insert} {examples} {side} />{/if}
 
 <style>
   .help { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 14px; }
   .help input:not([type=checkbox]) { width: 200px; }
   /* One row that you can swipe, so that the text keeps its room. */
+  @media (max-height: 500px) { .tools { flex: none; flex-wrap: nowrap; overflow-x: auto; padding-block: 3px; scrollbar-width: none; } .tools > * { flex: none; } }
   @container screen (max-width: 600px) { .tools { flex: none; flex-wrap: nowrap; overflow-x: auto; padding-block: 3px; } .tools > * { flex: none; } }
   .marks { display: flex; }
   .marks button { border-radius: 0; padding-inline: 11px; margin-inline-start: -1px; }

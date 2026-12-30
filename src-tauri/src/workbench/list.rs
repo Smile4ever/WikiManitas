@@ -121,9 +121,25 @@ pub async fn list_build(
     depth: u32,
     mode: String,
 ) -> Res<String> {
-    let _busy = state.start()?;
-    let settings = settings_for_task(&state, id)?;
-    report(&app, "Get list".into(), 0, 0);
+    let _busy = state.start_on(id)?;
+    build(&app, &state, id, kind, value, spaces, max, depth, mode).await
+}
+
+/// The caller holds the running task.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn build(
+    app: &AppHandle,
+    state: &AppState,
+    id: i64,
+    kind: String,
+    value: String,
+    spaces: String,
+    max: usize,
+    depth: u32,
+    mode: String,
+) -> Res<String> {
+    let settings = settings_for_task(state, id)?;
+    report(app, "Get list".into(), 0, 0);
     let spaces = if !spaces.is_empty() && spaces.bytes().all(|b| b.is_ascii_digit() || b == b'|') {
         spaces
     } else {
@@ -136,7 +152,7 @@ pub async fn list_build(
                 "The source has at least {max} pages. Raise the maximum to compare correctly."
             ));
         }
-        return combine(&state, id, &t, &mode);
+        return combine(state, id, &t, &mode);
     }
     let most = max.clamp(1, 1_000_000);
     if kind == "checkwiki" || kind == "web" {
@@ -153,10 +169,10 @@ pub async fn list_build(
                 "The source has at least {max} pages. Raise the maximum to compare correctly."
             ));
         }
-        return combine(&state, id, &t, &mode);
+        return combine(state, id, &t, &mode);
     }
     if kind == "typos" {
-        let typos = super::queue::spelling_list(&app, &state, &settings, &value).await?;
+        let typos = super::queue::spelling_list(app, state, &settings, &value).await?;
         if typos.is_empty() {
             return Err("Enter a title.".into());
         }
@@ -164,9 +180,9 @@ pub async fn list_build(
         let stop = || state.stop.load(SeqCst);
         // Every time gives other pages, so there is nothing to compare with.
         let t = crate::typoscan::find(&w, &typos, &spaces, most, stop).await?;
-        return combine(&state, id, &t, "add");
+        return combine(state, id, &t, "add");
     }
-    let w = list_wiki(&state, &settings, &kind).await?;
+    let w = list_wiki(state, &settings, &kind).await?;
     let (mut t, mut seen) = (vec![], std::collections::HashSet::new());
     for value in several(&kind, &value) {
         let r = w
@@ -193,7 +209,7 @@ pub async fn list_build(
             "The source has at least {max} pages. Raise the maximum to compare correctly."
         ));
     }
-    combine(&state, id, &t, &mode)
+    combine(state, id, &t, &mode)
 }
 
 /// "A|B" stands for several categories, templates or pages: no title can contain that character. Searching uses it itself.
@@ -270,7 +286,7 @@ pub(super) fn reverse(c: &rusqlite::Connection, id: i64) -> rusqlite::Result<usi
 /// Replaces the waiting pages by their talk pages, or the other way round.
 #[tauri::command]
 pub async fn list_talk(state: State<'_, AppState>, id: i64, talk: bool) -> Res<String> {
-    let _busy = state.start()?;
+    let _busy = state.start_on(id)?;
     let settings = settings_for_task(&state, id)?;
     let rows: Vec<(i64, String)> = {
         let db = state.db();
@@ -320,14 +336,17 @@ pub fn replace_titles(
     Ok(format!("{n} pages replaced in the list."))
 }
 
-/// Puts everything with this status back in the queue, for instance after a change on the wiki. Your own drafts stay.
+/// Puts everything with these statuses back in the queue, for instance after a change on the wiki. Your own drafts stay.
 #[tauri::command(async)]
-pub fn pages_again(state: State<AppState>, id: i64, status: String) -> Res<String> {
+pub fn pages_again(state: State<AppState>, id: i64, statuses: Vec<String>) -> Res<String> {
     clear(&state)?;
-    if !matches!(status.as_str(), "ready" | "skipped" | "error" | "rejected") {
+    if !statuses
+        .iter()
+        .all(|s| matches!(s.as_str(), "ready" | "skipped" | "error" | "rejected"))
+    {
         return Err("Unknown status".into());
     }
-    let n = state.db().0.execute("UPDATE page SET status='waiting',reason='',reject_reason='',changed=CURRENT_TIMESTAMP WHERE task_id=?1 AND status=?2 AND draft='' AND is_list=0", params![id, status]).map_err(db_error)?;
+    let n = state.db().0.execute("UPDATE page SET status='waiting',reason='',reject_reason='',changed=CURRENT_TIMESTAMP WHERE task_id=?1 AND status IN (SELECT value FROM json_each(?2)) AND draft='' AND is_list=0", params![id, serde_json::json!(statuses).to_string()]).map_err(db_error)?;
     Ok(format!("{n} pages will be recalculated in the next round."))
 }
 
@@ -524,9 +543,7 @@ pub fn list_filter(
     pattern: String,
     preserve: bool,
 ) -> Res<String> {
-    if state.busy.load(SeqCst) {
-        return Err("Wait until the running task is finished, or stop it first.".into());
-    }
+    state.free(id)?;
     let re = fancy_regex::Regex::new(&format!("(?i){pattern}"))
         .map_err(|e| format!("Invalid filter: {e}"))?;
     let n = remove_where(&state, id, |t| re.is_match(t).unwrap_or(false) != preserve)?;

@@ -289,6 +289,7 @@ pub fn measure(title: &str, t: &str, local: &Local, year: i32, known: &Known) ->
         v.extend(structure(title, t, &p, &names, &list));
     }
     v.extend(additions(t, &names, known, &list));
+    v.extend(crate::wikify::points(t, p.total, &list));
     v.extend(
         rules::summary::notes("", t)
             .into_iter()
@@ -297,6 +298,14 @@ pub fn measure(title: &str, t: &str, local: &Local, year: i32, known: &Known) ->
     );
     v.sort_by_key(|p| std::cmp::Reverse(p.weight));
     v
+}
+
+/// Only what "Wikify" would work on.
+pub fn wikify(t: &str, local: &Local) -> Vec<Point> {
+    let list = Checklist::new(local);
+    let _names = (!local.is_dutch()).then(|| scan::Media::set(&local.media));
+    let total = paragraphs(t, &scan::mask(t), &list).total;
+    crate::wikify::points(t, total, &list)
 }
 
 /// Which of these points no longer hold for the text in the editor. Only what `measure` finds again by itself: a dead
@@ -323,7 +332,10 @@ fn solved(points: &[Point], found: &[Point]) -> Vec<bool> {
                 && p.help != "incoming"
                 && !found
                     .iter()
-                    .any(|f| same(p, f) && alike(&p.quote, &f.quote))
+                    // Such a point is about every place, and quotes only the first.
+                    .any(|f| {
+                        same(p, f) && (p.kind == crate::wikify::KIND || alike(&p.quote, &f.quote))
+                    })
         })
         .collect()
 }
@@ -335,7 +347,6 @@ pub fn points_solved(
     text: String,
     points: Vec<Point>,
 ) -> Res<Vec<bool>> {
-    use chrono::Datelike;
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     // Only the wiki knows this, so points about it stay open unless the text itself shows it.
     let known = Known {
@@ -343,7 +354,7 @@ pub fn points_solved(
         image: Some(false),
         category: Some(false),
     };
-    let year = chrono::Local::now().year();
+    let year = crate::days::year();
     let found = measure(&title, &text, &settings.local(), year, &known);
     Ok(solved(&points, &found))
 }
@@ -380,7 +391,6 @@ pub async fn assess(
     titles: String,
     dead_links: bool,
 ) -> Res<Vec<Reviewed>> {
-    use chrono::Datelike;
     let _busy = state.start()?;
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     let local = settings.local();
@@ -394,7 +404,7 @@ pub async fn assess(
         return Err("Choose at least one page first.".into());
     }
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
-    let year = chrono::Local::now().year();
+    let year = crate::days::year();
     let mut out = vec![];
     for (k, part) in titles.chunks(50).enumerate() {
         if state.stop.load(SeqCst) {
@@ -600,7 +610,7 @@ pub async fn assess_ai(
         "kind": {"type": "string", "enum": ["neutrality", "structure", "readability", "contradiction", "missing"]}, "quote": t, "explanation": t, "instruction": t}, "required": ["kind", "quote", "explanation", "instruction"]}}}, "required": ["points"]});
     let question = format!(
         "Check this article.\n{}",
-        json!({"title": title, "today": chrono::Local::now().date_naive().to_string(), "wikitext": text})
+        json!({"title": title, "today": crate::days::today().to_string(), "wikitext": text})
     );
     let system = system_for(&settings);
     let r = tokio::select! {

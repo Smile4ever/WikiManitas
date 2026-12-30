@@ -1,7 +1,8 @@
 <script>
   import { tm } from './i18n.js';
   import { fileText } from './filetext.js';
-  import { PHONE } from './phone.js';
+  import { PHONE, fromTop } from './phone.js';
+  import { percent } from './percent.js';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
@@ -13,6 +14,7 @@
   import PageDetail from './PageDetail.svelte';
   import Insight from './Insight.svelte';
   import Confirm from './Confirm.svelte';
+  import TrashLink from './TrashLink.svelte';
   let { tab: given } = $props();
   // The property follows the visible tab; this screen belongs to one tab, also after a wait.
   const tab = untrack(() => given);
@@ -30,7 +32,13 @@
     await runCommand('task_revert', { id: taskId });
     chosen = null; await load();
   }
-  let filter = $state(begin.filter ?? 'ready');
+  // Which statuses are ticked above the list. A tab from an older version remembers one.
+  let shown = $state(begin.shown ?? [begin.filter ?? 'ready']);
+  const statuses = $derived(FILTERS.map(([k]) => k).filter((k) => shown.includes(k)));
+  const nameOf = (status) => FILTERS.find(([k]) => k === status)?.[1] ?? '';
+  function tickStatus(k, on) { shown = on ? [...shown, k] : shown.filter((x) => x !== k); loadRows(); }
+  /** What is ready must be in the list; what else you ticked stays. */
+  const showReady = () => { if (!shown.includes('ready')) shown = ['ready']; };
   let rows = $state([]);
   let chosen = $state(null);
   let page = $state.raw(null);
@@ -43,7 +51,7 @@
   $effect(() => {
     if (!loaded) return;
     const kept = untrack(() => dirty && tab.s.unsaved);
-    tab.s = { task: taskId, step, filter, chosen, ...(kept ? { unsaved: kept } : {}) };
+    tab.s = { task: taskId, step, shown: [...shown], chosen, ...(kept ? { unsaved: kept } : {}) };
     tab.name = taskId ? name || tab.name : NAMES.workbench;
   });
   // Edits you did not save stay with the tab, also when the app closes.
@@ -88,12 +96,16 @@
   async function enter(id) {
     const other = tabs.list.find((t) => t.kind === 'workbench' && t.id !== tab.id && t.s.task === id);
     if (other) { chooseTab(other.id); closetab(tab.id); return; }
-    choose(id); step = tasks.find((t) => t.id === id)?.counts.ready ? 'reviewing' : 'list'; filter = 'ready';
+    choose(id); step = tasks.find((t) => t.id === id)?.counts.ready ? 'reviewing' : 'list'; shown = ['ready'];
     await loadRows();
   }
   async function overview() {
     if (dirty && !(await save()) && dirty) return;
     choose(null); await load();
+  }
+  async function plan() {
+    if (dirty && !(await save()) && dirty) return;
+    open('schedule', { plan: taskId });
   }
   const numbered = (n) => `Task ${n}`;
   /** Changes only the name: edits that are not saved yet stay that way. */
@@ -132,7 +144,7 @@
   const putCursor = (el) => { el.focus(); el.select(); };
   async function remove(id) {
     if ((await call('task_delete', { id })) === undefined && shared.error) return;
-    say('Task deleted.'); await load();
+    say('The task is in the trash for 30 days.'); await load();
   }
   // Goes up when the edits are read again, so that the form starts afresh.
   let round = $state(0);
@@ -175,30 +187,34 @@
     return errors.length === 0;
   }
   async function dropped() {
+    // Also what you did not save yet comes back with it.
+    if (dirty) await save();
     if ((await call('task_delete', { id: taskId })) === undefined && shared.error) return;
-    taskId = null; dirty = false; say('Task deleted.'); await load();
+    taskId = null; dirty = false; say('The task is in the trash for 30 days.'); await load();
   }
   async function exportfile(what) { const r = await call('exportfile', { id: taskId, what }); if (r) say(r); }
 
   async function loadRows() {
     if (!taskId) { rows = []; return; }
-    const [t, f] = [taskId, filter];
-    const r = await call('pages', { id: t, status: f, find: long ? find : '' });
-    if (!r || t !== taskId || f !== filter) return;
+    const [t, f] = [taskId, statuses];
+    const r = await call('pages', { id: t, statuses: f, find: long ? find : '' });
+    if (!r || t !== taskId || f.join() !== statuses.join()) return;
     rows = r;
     const er = r.some((x) => x.id === chosen);
     if (!er || page?.id !== chosen) await show(er ? chosen : r[0]?.id ?? null);
   }
   // The list holds at most 500 pages; in a longer one the core does the searching.
-  const MOST = 500, long = $derived((tally[filter] ?? 0) > MOST);
+  const MOST = 500, inList = $derived(statuses.reduce((n, k) => n + (tally[k] ?? 0), 0)), long = $derived(inList > MOST);
+  // Of what is ticked, only this can be calculated once more.
+  const redo = $derived(statuses.filter((k) => ['ready', 'skipped', 'error', 'rejected'].includes(k) && tally[k]));
   let hunt;
   function search() {
     clearTimeout(hunt);
     if (!long) return;
     hunt = setTimeout(async () => {
-      const [t, f, w] = [taskId, filter, find];
-      const r = await call('pages', { id: t, status: f, find: w });
-      if (r && t === taskId && f === filter && w === find) rows = r;
+      const [t, f, w] = [taskId, statuses, find];
+      const r = await call('pages', { id: t, statuses: f, find: w });
+      if (r && t === taskId && f.join() === statuses.join() && w === find) rows = r;
     }, 250);
   }
   async function show(id) {
@@ -207,12 +223,23 @@
     const p = await call('page', { id });
     if (chosen === id) page = p ?? null;
   }
+  /** Runs a command for this task. Also after you left the tab and came back, it shows that this task is busy. */
+  async function work(cmd, quiet) {
+    if (shared.busy) return false;
+    shared.working = taskId;
+    try { return await runCommand(cmd, { id: taskId, target: target || 25 }, quiet); } finally { shared.working = null; }
+  }
+  const planned = $derived(!!task && shared.scheduled?.task === taskId);
+  // How far this task is, when it is busy: at a set time, or because you started it.
+  const live = $derived(!task ? null : planned ? { text: shared.scheduled.progress?.text, ready: shared.scheduled.done, total: shared.scheduled.total } : shared.busy && shared.working === taskId ? (shared.progress ?? {}) : null);
   async function preparing(quiet = false) {
     if (dirty && !(await save())) return;
-    filter = 'ready'; step = 'reviewing';
+    showReady(); step = 'reviewing';
     calculating = true;
-    await runCommand('preparing', { id: taskId, target: target || 25 }, quiet);
+    await work('preparing', quiet);
     calculating = false;
+    // The new proposals are at the top; a page you had already handled makes way for them.
+    if (page?.status !== 'ready') chosen = null;
     await load();
   }
   const autoNote = $derived(['Pages with a warning stay for you to review.',
@@ -228,10 +255,10 @@
   /** Saves without review what follows from rules alone. Pages with a warning stay. */
   async function autosave() {
     if (dirty && !(await save())) return;
-    filter = 'ready'; chosen = null; auto = true;
+    showReady(); chosen = null; auto = true;
     // The page you were looking at first keeps your changes as a draft.
     await tick();
-    const fine = await runCommand('autosave', { id: taskId, target: target || 25 });
+    const fine = await work('autosave');
     auto = false;
     await load();
     // After an error or Stop it stays on, so that you see what happened.
@@ -242,29 +269,30 @@
     step = edits ? 'reviewing' : 'rules';
     if (canGoOn()) preparing();
   }
-  const canGoOn = () => edits && !tally.ready && tally.waiting && !shared.busy && !ai;
+  const canGoOn = () => edits && !tally.ready && tally.waiting && !shared.busy && !shared.scheduled && !ai;
   /** You handled the last proposal: the next round starts by itself. The message about your last page stays. */
   let gone = false;
-  function goOn() { if (!gone && step === 'reviewing' && filter === 'ready' && !dirty && !find && canGoOn()) preparing(true); }
-  // Which rows of the list you see. A new status starts without a filter.
+  function goOn() { if (!gone && step === 'reviewing' && shown.includes('ready') && !dirty && !find && canGoOn()) preparing(true); }
+  // Which rows of the list you see.
   let find = $state('');
   const seen = $derived(rows.filter((r) => `${r.title} ${r.actions.join(' ')} ${tm(r.reason)}`.toLowerCase().includes(find.trim().toLowerCase())));
   async function again() {
-    const r = await call('pages_again', { id: taskId, status: filter });
-    if (r) { say(r); chosen = null; filter = 'ready'; find = ''; await load(); }
+    const r = await call('pages_again', { id: taskId, statuses: redo });
+    if (r) { say(r); chosen = null; showReady(); find = ''; await load(); }
   }
   async function next() {
     const n = seen.findIndex((r) => r.id === chosen);
-    const v = seen[n + 1] ?? seen[n - 1];
+    // Not on to a page with another status, such as one that is already published.
+    const v = [seen[n + 1], seen[n - 1]].find((r) => r && r.status === seen[n]?.status);
     rows = rows.filter((r) => r.id !== chosen);
     await show(v?.id ?? null);
     await tick();
     document.querySelector('.row[aria-current=true]')?.focus();
   }
   // The user can go on at once; saving runs in the background, with the configured pause.
-  async function approve(p, text, summary, minor, computed) {
+  async function approve(p, text, summary, minor, computed, byHand) {
     const v = next();
-    await saving('page_approve', p, { text, summary, minor, computed });
+    await saving('page_approve', p, { text, summary, minor, computed, byHand });
     await v; await load(); goOn();
   }
   async function reverting(p) {
@@ -277,9 +305,11 @@
     const { id } = rejected;
     rejected = null;
     if ((await call('page_status', { id, status: 'ready', reason: '' })) === undefined && shared.error) return;
-    filter = 'ready'; find = ''; chosen = id; say('');
+    showReady(); find = ''; chosen = id; say('');
     await load();
   }
+  /** A skipped page became a proposal: it stays on the screen, now to review. */
+  async function proposed(id) { showReady(); find = ''; chosen = id; say(''); await load(); }
   async function modify(p, status, reason = '') {
     const v = next();
     const ok = (await call('page_status', { id: p.id, status, reason })) !== undefined;
@@ -296,7 +326,7 @@
     if (e.altKey && !e.ctrlKey && !e.metaKey && n >= 1 && n <= 4) { step = ['list', 'rules', 'reviewing', 'insight'][n - 1]; e.preventDefault(); return; }
     if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); if (dirty && !e.repeat) save(); return; }
     // F5 would otherwise reload the window.
-    if (e.key === 'F5') { e.preventDefault(); if (!shared.busy && tally.waiting && !e.repeat) preparing(); return; }
+    if (e.key === 'F5') { e.preventDefault(); if (!shared.busy && !shared.scheduled && tally.waiting && !e.repeat) preparing(); return; }
     if (step !== 'reviewing') return;
     if (isApproveKey(e)) { e.preventDefault(); detail?.onkey('g'); return; }
     if (ctrl && e.key.toLowerCase() === 'z' && rejected && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); putBack(); return; }
@@ -333,10 +363,11 @@
     <ul>{#each tasks as t (t.id)}
       {@const n = Object.values(t.counts).reduce((a, b) => a + b, 0)}
       <li><button class="open" onclick={() => enter(t.id)}>
-        <span class="what"><strong dir="auto">{t.name}</strong><span class="muted" dir="auto">{t.first.join(', ')}{n > t.first.length ? ', …' : ''}</span></span>
+        <span class="what"><strong dir="auto">{t.name}{#if t.id === shared.scheduled?.task || (shared.busy && t.id === shared.working)} <span class="doing">Busy</span>{/if}</strong><span class="muted" dir="auto">{t.first.join(', ')}{n > t.first.length ? ', …' : ''}</span></span>
         <span class="numbers">{#if t.counts.ready}<strong>{'To review'}: {t.counts.ready}</strong>{/if}<span class="muted">{'Pages'}: {n}</span></span>
-      </button><span class="remove"><Confirm label="Remove" yes={'Yes, delete. What you published stays in the log.'} action={() => remove(t.id)} /></span></li>
+      </button><span class="remove"><button onclick={() => remove(t.id)}>Remove</button></span></li>
     {/each}</ul>
+    <p class="gone"><TrashLink after={tasks} /></p>
   </section>
 {:else if !task}
   <section class="empty">
@@ -344,6 +375,7 @@
     <p>A task is a list of pages with the edits you want to make to them. You see every change before it is saved.</p>
     <p class="first"><button class="main" onclick={() => updated(false)}>New task</button>{@render fileButton()}</p>
     <p class="muted">Coming from AutoWikiBrowser? Import your settings file.</p>
+    <p><TrashLink after={tasks} /></p>
   </section>
 {:else}
   <div class="bar">
@@ -355,61 +387,83 @@
       <button aria-current={step === 'reviewing' ? 'step' : undefined} onclick={() => (step = 'reviewing')}>3. Review ({tally.ready ?? 0})</button>
       <button aria-current={step === 'insight' ? 'step' : undefined} onclick={() => (step = 'insight')}>Insight</button>
     </div>
-    <div class="right"><button onclick={overview}>All tasks</button><button onclick={() => updated(false)}>New task</button></div>
+    <div class="right">{#if !PHONE}<button onclick={plan}>Schedule</button>{/if}<button onclick={overview}>All tasks</button><button onclick={() => updated(false)}>New task</button></div>
   </div>
   {#if left}
     <!-- In every step, because the computer goes off in every step. -->
     <section class="off"><h2 id="off">{after === 'sleep' ? `The computer goes to sleep in ${left} seconds` : `The computer shuts down in ${left} seconds`}</h2><button class="main" aria-describedby="off" onclick={() => { left = 0; after = ''; }} {@attach (el) => el.focus()}>Cancel</button></section>
   {/if}
 
+  {#if live}
+    <!-- In every step: otherwise a task that is busy looks like one that does nothing. -->
+    <section class="live" aria-label="This task is busy">
+      <strong>{shared.paused ? 'Paused' : 'This task is busy'}</strong>
+      <progress max={live.total || undefined} value={live.total ? live.ready : undefined} aria-label="This task is busy"></progress>
+      {#if live.total}<strong>{percent(live.ready, live.total)}</strong><span>{live.ready} of {live.total}</span>{/if}
+      <span class="muted what">{live.text ?? ''}</span>
+      {#if planned}<button onclick={() => open('schedule')}>Scheduled tasks</button>{/if}
+      <button onclick={() => invoke('pause', { on: !shared.paused })}>{shared.paused ? 'Go on' : 'Pause'}</button>
+      <button onclick={() => { shared.stopped = true; invoke('stop'); }}>Stop</button>
+    </section>
+  {/if}
+
   {#if step === 'list'}
-    <div class="role"><List search={task.id === begin.task ? begin.search : ''} {task} {tasks} reload={listed} {edits} next={toReview} stored={async () => { if (dirty) await save(); return !dirty; }} view={(k) => { filter = k; chosen = null; find = ''; step = 'reviewing'; loadRows(); }} /></div>
+    <div class="role"><List search={task.id === begin.task ? begin.search : ''} {task} {tasks} reload={listed} {edits} next={toReview} start={edits && tally.waiting && !tally.ready && !live ? () => preparing() : null} stored={async () => { if (dirty) await save(); return !dirty; }} view={(k) => { shown = [k]; chosen = null; find = ''; step = 'reviewing'; loadRows(); }} /></div>
   {:else if step === 'insight'}
     <div class="role insight"><h2>What works well in this task?</h2><Insight data={insight} /></div>
   {:else if step === 'rules'}
     <div class="bar">
       <label class="name">Name<input bind:value={name} oninput={() => (dirty = true)} /></label>
-      <button class="main" disabled={!dirty} onclick={save}>Save</button>
+      <button class:main={dirty && !edits} disabled={!dirty} onclick={save}>Save</button>
+      <!-- The way on from here; it also saves what you changed. -->
+      {#if edits}
+        {#if !total}<button class="main" onclick={() => (step = 'list')}>Get pages</button>
+        {:else if tally.waiting && !live}<button class="main" title="First you get proposals. Nothing is published until you approve it." disabled={shared.busy || !!shared.scheduled} onclick={() => preparing()}>Start task</button>
+        {:else}<button class="main" onclick={() => (step = 'reviewing')}>Continue to reviewing</button>{/if}
+      {/if}
       {#if dirty}<Confirm label="Discard changes" yes="Yes, discard my changes" action={() => { incoming = null; choose(taskId); round += 1; }} />{/if}
       <button onclick={() => updated(true)}>Copy</button>
       {#if !PHONE}<button onclick={() => exportfile('task')} disabled={dirty}>Export</button>{/if}
-      {#key taskId}<Confirm label="Remove" yes={'Yes, delete. What you published stays in the log.'} action={dropped} />{/key}
+      <button title="It stays in the trash for 30 days. What you published stays in the log." onclick={dropped}>Remove</button>
     </div>
     <div class="role">{#key `${taskId} ${round}`}<Rules id={taskId} {listed} {incoming} taken={() => (incoming = null)} wiki={tab.wiki} first={task.first} summaries={[...new Set(tasks.map((t) => t.config.summary.trim()).filter(Boolean))]} bind:config vies={() => (dirty = true)} />{/key}</div>
   {:else}
-    <div class="bar">
-      <button class:main={edits} disabled={shared.busy || !tally.waiting} onclick={() => preparing()}>Calculate proposals</button>
+    <div class="bar swipe">
+      <button class:main={edits && !live} disabled={shared.busy || !!shared.scheduled || !tally.waiting} onclick={() => preparing()}>Calculate proposals</button>
       <label class="target">{ai ? 'Pages per round' : 'Until this many are ready'}<input type="number" min="1" max="1000" bind:value={target} /></label>
       <span class="muted">Waiting: {tally.waiting ?? 0}</span>
       {#if ai}<ClaudeLimit />{/if}
       {#if edits && !ai && !config.dp}{#key taskId}<Confirm label="Save automatically" yes={shared.inst?.testmode ? `Yes: approve up to ${target} pages in test mode` : `Yes: save up to ${target} pages without review`}
         note={autoNote}
-        disabled={shared.busy || !(tally.waiting || tally.ready)} action={autosave} />{/key}{/if}
+        disabled={shared.busy || !!shared.scheduled || !(tally.waiting || tally.ready)} action={autosave} />{/key}{/if}
       <span class="space"></span>
       <!-- The log lists what happened to the pages; there is nothing in it while they all wait. -->
       {#if !PHONE && total > (tally.waiting ?? 0)}<button onclick={() => exportfile('log')}>Export log</button>{/if}
     </div>
-    <main class="split">
+    <main class="split" {@attach fromTop(page?.id)}>
       <nav aria-label="Pages">
-        <label><span class="muted">Show</span><select bind:value={filter} onchange={() => { chosen = null; find = ''; loadRows(); }}>{#each FILTERS.filter(([k]) => k === 'ready' || k === filter || tally[k]) as [k, n]}<option value={k}>{n} ({tally[k] ?? 0})</option>{/each}</select></label>
-        {#if filter === 'published' && tally.published}<p class="all">{#key taskId}<Confirm label={`Revert everything (${tally.published})`} yes={`Yes: revert all ${tally.published} on Wikipedia`} disabled={shared.busy || shared.inst?.testmode} action={revertAll} />{/key}</p>{/if}
-        {#if ['ready', 'skipped', 'error', 'rejected'].includes(filter) && tally[filter]}<p class="all">{#key filter}<Confirm label={`Recalculate all (${tally[filter]})`} yes={'Yes, put them back in the queue'} disabled={shared.busy} action={again} />{/key}</p>{/if}
+        <div class="show" role="group" aria-label="Show"><span class="muted">Show</span>
+          {#each FILTERS.filter(([k]) => k === 'ready' || shown.includes(k) || tally[k]) as [k, n] (k)}<label class="checkrow"><input type="checkbox" value={k} checked={shown.includes(k)} onchange={(e) => tickStatus(k, e.currentTarget.checked)} /> <span>{n} ({tally[k] ?? 0})</span></label>{/each}
+        </div>
+        {#if redo.length}<p class="all">{#key redo.join()}<Confirm label={`Recalculate all (${redo.reduce((n, k) => n + tally[k], 0)})`} yes={'Yes, put them back in the queue'} disabled={shared.busy || !!shared.scheduled} action={again} />{/key}</p>{/if}
         {#if rows.length > 8 || find}<input class="find" aria-label="Search in these pages" placeholder="Search in these pages" bind:value={find} oninput={search} />{/if}
-        {#if long && !find}<p class="all muted">{rows.length} of {tally[filter]}</p>{/if}
+        {#if long && !find}<p class="all muted">{rows.length} of {inList}</p>{/if}
         <ul>{#each seen as r (r.id)}
-          <li><button class="row" data-page={r.title} aria-current={r.id === chosen} onclick={() => show(r.id)}><strong dir="auto">{r.title}</strong><span class="muted">{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
+          <li><button class="row" data-page={r.title} aria-current={r.id === chosen} onclick={() => show(r.id)}><strong dir="auto">{r.title}</strong><span class="muted">{statuses.length > 1 ? nameOf(r.status) + '. ' : ''}{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
         {/each}</ul>
         {#if rejected}<p class="passed"><button title={rejected.title} onclick={putBack}>Put back: {rejected.title}</button></p>{/if}
+        <!-- Below the list, away from what you click all the time. One page has its own button; a search would hide what else is reverted. -->
+        {#if shown.includes('published') && tally.published > 1 && !find}<div class="all undo">{#key taskId}<Confirm danger label={`Revert everything (${tally.published})`} yes={`Yes: revert all ${tally.published} on Wikipedia`} typed={tally.published} disabled={shared.busy || !!shared.scheduled || shared.inst?.testmode} action={revertAll} />{/key}</div>{/if}
       </nav>
       {#if auto}
         <section class="empty"><h2>Saving automatically</h2><p class="muted">You can stop at any time. What was saved is under Published, where you can also revert it.</p>
           {#if !PHONE}<label>When this is finished<select bind:value={after}><option value="">Do nothing</option><option value="sleep">Put the computer to sleep</option><option value="shutdown">Shut down the computer</option></select></label>{/if}{#if after}<p class="muted">Keep this tab open, otherwise the computer stays on.</p>{/if}</section>
       {:else if page}
-        {#key page}<PageDetail bind:this={detail} p={page} {approve} {modify} {reverting} />{/key}
+        {#key page}<PageDetail bind:this={detail} p={page} {approve} {modify} {reverting} {proposed} />{/key}
       {:else}
         <section class="empty">
-          {#if filter !== 'ready'}<p class="muted">This list is empty.</p>
-          {:else if calculating}<h2>Calculating proposals</h2><p class="muted">The first one appears here as soon as it is ready.</p>
+          {#if !shown.includes('ready')}<p class="muted">This list is empty.</p>
+          {:else if calculating || live}<h2>Calculating proposals</h2><p class="muted">The first one appears here as soon as it is ready.</p>
           {:else if !total}<h2>Nothing to review</h2><p class="muted">Add pages in step 1 and choose in step 2 what should happen.</p>
             <p><button class="main" onclick={() => (step = 'list')}>Get pages</button></p>
           {:else if tally.waiting && !edits}<h2>No edits chosen yet</h2><p class="muted">Choose in step 2 what should happen on these pages.</p>
@@ -420,8 +474,8 @@
           {:else if tally.skipped === total}<h2>No page was changed</h2><p class="muted">All pages were skipped. See why, or change the edits in step 2.</p>
             <p><button class="main" onclick={() => (step = 'rules')}>Choose edits</button></p>
           {:else}<h2>This task is finished</h2><p class="muted">Every page in the list has been handled.</p>{/if}
-          {#if filter === 'ready' && !calculating && total > (tally.waiting ?? 0)}
-            <p class="outcome">{#each FILTERS.filter(([k]) => k !== 'ready' && tally[k]) as [k, n]}<button onclick={() => { filter = k; chosen = null; loadRows(); }}>{n} ({tally[k]})</button>{/each}</p>
+          {#if shown.includes('ready') && !calculating && !live && total > (tally.waiting ?? 0)}
+            <p class="outcome">{#each FILTERS.filter(([k]) => k !== 'ready' && tally[k]) as [k, n]}<button onclick={() => { shown = [k]; chosen = null; loadRows(); }}>{n} ({tally[k]})</button>{/each}</p>
           {/if}
         </section>
       {/if}
@@ -431,6 +485,10 @@
 
 <style>
   .space { flex: 1; }
+  .live { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; border-block: 1px solid var(--accent); background: var(--choose); }
+  .live progress { flex: 1 1 140px; max-width: 320px; height: 12px; accent-color: var(--accent); }
+  .live .what { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .doing { margin-inline-start: 6px; padding: 0 8px; border-radius: 9px; background: var(--choose); font-weight: 600; font-size: 13px; }
   .title { display: flex; max-width: 360px; font-size: 16px; }
   h2.title { margin-inline-start: -9px; }
   .title button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-color: transparent; background: none; padding: 5px 8px; font-weight: 650; cursor: text; }
@@ -445,6 +503,7 @@
   .tasks li + li { border-top: 1px solid var(--edge); }
   .tasks li { background: var(--surface); display: flex; flex-wrap: wrap; align-items: center; }
   .tasks .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 20px; text-align: start; border: 0; border-radius: 0; padding: 10px 16px; }
+  .gone { margin-top: 10px; }
   .remove { display: flex; flex-wrap: wrap; gap: 6px; padding-inline: 4px 12px; font-size: 13px; }
   .tasks .open:hover { background: var(--choose); }
   .tasks .open:focus-visible { outline-offset: -3px; }
@@ -467,7 +526,10 @@
   .passed button { width: 100%; text-align: start; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(200px, 270px) 1fr; border-top: 1px solid var(--edge); }
   nav { display: flex; flex-direction: column; min-height: 0; border-inline-end: 1px solid var(--edge); }
-  nav label { padding: 9px 12px; font-size: 13px; }
+  .show { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 9px 12px; font-size: 13px; }
+  .show > .muted { flex-basis: 100%; }
+  .show label { gap: 6px; }
+  .undo { border-top: 1px solid var(--edge); }
   ul { list-style: none; margin: 0; padding: 0 6px 12px; overflow-y: auto; flex: 1; }
   .row { width: 100%; text-align: start; border-color: transparent; background: none; display: flex; flex-direction: column; padding: 6px 10px; }
   .row span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -476,7 +538,7 @@
   .insight h2 { font-size: 18px; margin-bottom: 10px; }
   /* A narrow window: the name and the task buttons on one line, the steps below. */
   @container screen (max-width: 900px) { .right { order: 1; } .steps { order: 2; } main { grid-template-columns: 200px minmax(0, 1fr); } }
-  @container screen (max-width: 600px) { .steps { width: 100%; } .steps button { flex: 1 1 auto; padding-inline: 6px; } .name input { width: 100%; } .empty, .tasks { padding: 20px 16px; } }
+  @container screen (max-width: 600px) { .steps { width: 100%; gap: 2px; overflow-x: auto; scrollbar-width: none; } .steps button { flex: 1 0 auto; padding-inline: 5px; } .numbers { text-align: start; } .tasks .open { flex-wrap: wrap; gap: 2px 16px; } .what { flex-basis: 170px; } .what > strong { white-space: normal; } .name input { width: 100%; } .empty, .tasks { padding: 20px 16px; } }
   .off { display: flex; gap: 16px; align-items: center; padding: 10px 20px; background: var(--dropped); } .off h2 { font-size: 16px; font-variant-numeric: tabular-nums; }
   .empty { padding: 44px; max-width: 560px; }
   .empty h2 { font-size: 20px; margin-bottom: 6px; }

@@ -1,9 +1,10 @@
 //! How much of the limit of a Claude subscription is used. Claude Code tells it with every answer, and with `/usage`,
 //! which asks the AI nothing and so uses nothing up.
 use crate::claude_code::{instruction, locate, run, NAME};
+use crate::days;
 use crate::state::AppState;
 use crate::Res;
-use chrono::{Datelike, Local, NaiveDateTime, TimeZone};
+use jiff::{civil::DateTime, SignedDuration, ZonedDateTime};
 use serde::Serialize;
 use serde_json::Value;
 use std::path::Path;
@@ -30,7 +31,7 @@ static LAST: Mutex<(i64, Vec<Limit>)> = Mutex::new((0, vec![]));
 
 fn keep(found: Vec<Limit>) {
     if !found.is_empty() {
-        *LAST.lock().unwrap_or_else(|e| e.into_inner()) = (Local::now().timestamp(), found);
+        *LAST.lock().unwrap_or_else(|e| e.into_inner()) = (days::seconds(), found);
     }
 }
 /// A limit that started again in the meantime says nothing any more.
@@ -72,7 +73,7 @@ lazy!(
     r"(?m)^Current (session|week \(all models\)): (\d+(?:\.\d+)?)% used(?:.*?\bresets ([^(\n]+))?"
 );
 /// Reads the answer to `/usage`, which is made for people.
-fn from_text(text: &str, now: NaiveDateTime) -> Vec<Limit> {
+fn from_text(text: &str, now: DateTime) -> Vec<Limit> {
     USED.captures_iter(text)
         .filter_map(|c| {
             Some(Limit {
@@ -84,7 +85,7 @@ fn from_text(text: &str, now: NaiveDateTime) -> Vec<Limit> {
         .collect()
 }
 /// "Dec 28, 2:30am" or "Dec 29, 5pm", in the time of this computer and without a year.
-fn moment(s: &str, now: NaiveDateTime) -> Option<i64> {
+fn moment(s: &str, now: DateTime) -> Option<i64> {
     let (day, time) = s.trim().split_once(", ")?;
     let (hour, half) = time.split_at_checked(time.len().checked_sub(2)?)?;
     let hour = if hour.contains(':') {
@@ -92,14 +93,13 @@ fn moment(s: &str, now: NaiveDateTime) -> Option<i64> {
     } else {
         format!("{hour}:00")
     };
-    let at = |year: i32| {
-        NaiveDateTime::parse_from_str(&format!("{year} {day} {hour} {half}"), "%Y %b %d %I:%M %p")
-            .ok()
+    let at = |year: i16| {
+        DateTime::strptime("%Y %b %d %I:%M %p", format!("{year} {day} {hour} {half}")).ok()
     };
     // Around New Year it is the next year.
-    let t = at(now.year()).filter(|t| *t > now - chrono::Duration::days(1));
+    let t = at(now.year()).filter(|t| *t > now - SignedDuration::from_hours(24));
     let t = t.or_else(|| at(now.year() + 1))?;
-    Some(Local.from_local_datetime(&t).earliest()?.timestamp())
+    days::moment(t)
 }
 
 /// Asks Claude Code, and remembers the answer.
@@ -113,7 +113,7 @@ async fn measured(path: &Path, workdir: &Path) -> Res<()> {
         .map_err(|_| format!("{NAME} does not answer"))??;
     let v: Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
     let text = v["result"].as_str().unwrap_or("");
-    keep(from_text(text, Local::now().naive_local()));
+    keep(from_text(text, ZonedDateTime::now().datetime()));
     Ok(())
 }
 
@@ -125,7 +125,7 @@ pub(crate) async fn claude_limits(state: State<'_, AppState>, measure: bool) -> 
         return Ok(vec![]);
     }
     let last = || LAST.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let now = Local::now().timestamp();
+    let now = days::seconds();
     if measure && now - last().0 > FRESH {
         measured(&locate(&settings.claude_path)?, &state.workdir).await?;
     }
@@ -137,11 +137,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn at(s: &str) -> NaiveDateTime {
-        NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap()
+    fn at(s: &str) -> DateTime {
+        DateTime::strptime("%Y-%m-%d %H:%M", s).unwrap()
     }
     fn local(s: &str) -> Option<i64> {
-        Some(Local.from_local_datetime(&at(s)).earliest()?.timestamp())
+        days::moment(at(s))
     }
     #[test]
     fn reads_the_event() {

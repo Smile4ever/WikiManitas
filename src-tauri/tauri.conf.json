@@ -12,12 +12,14 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "WikiManitas",
         "width": 1280,
         "height": 840,
         "minWidth": 760,
         "minHeight": 520,
-        "dragDropEnabled": false
+        "dragDropEnabled": false,
+        "zoomHotkeysEnabled": true
       }
     ],
     "security": {

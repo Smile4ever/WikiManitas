@@ -1,6 +1,6 @@
 // What is in the bar at the top, and in which order. An item is a name, such as 'settings', 'part:log', 'ext:<extension>' or
 // 'space:1' for the room between buttons. Of the last kind there can be several.
-export const START = ['back', 'forward', 'tabs', 'goto', 'space:1', 'shortcuts', 'settings', 'message', 'account', 'mode'];
+export const START = ['back', 'forward', 'tabs', 'goto', 'space:1', 'aihelp', 'shortcuts', 'settings', 'message', 'account', 'mode'];
 export const isSpace = (id) => id.startsWith('space:');
 const isExtension = (id) => id.startsWith('ext:');
 

@@ -1,5 +1,7 @@
 //! New versions of software on Wikidata, from the feed of Tweakers Downloads (the "Meuktracker").
-//! The app only proposes. What it cannot be sure about, such as an item with several current versions, it leaves to you.
+//! The app only proposes, unless you schedule it to publish (`workbench/software.rs`). What it cannot be sure about,
+//! such as an item with several current versions, it leaves to you.
+use crate::days;
 use crate::{
     db::{Db, Settings},
     progress::report,
@@ -11,7 +13,7 @@ use crate::{
     wiki::Wiki,
     wikidata, Res,
 };
-use chrono::{DateTime, Datelike, Local, NaiveDate};
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -69,11 +71,17 @@ pub struct Row {
     /// The day of the release, or empty, and the page where the app looked for it.
     released: String,
     maker: Option<Release>,
+    /// The app has looked for that day by itself. After that it only looks again when you ask for it.
+    #[serde(default)]
+    tried: bool,
 }
 impl Row {
     pub(crate) fn found(&mut self, r: Release) {
         self.released.clone_from(&r.day);
         self.maker = Some(r);
+    }
+    pub(crate) fn tried(&mut self) {
+        self.tried = true;
     }
 }
 /// The list as it was the last time the app looked.
@@ -148,8 +156,8 @@ fn feed(xml: &str) -> Vec<Row> {
             continue;
         };
         let day = tag(&c[1], "pubDate")
-            .and_then(|d| DateTime::parse_from_rfc2822(&d).ok())
-            .map_or(String::new(), |d| d.date_naive().to_string());
+            .and_then(|d| jiff::fmt::rfc2822::parse(&d).ok())
+            .map_or(String::new(), |d| d.date().to_string());
         let state = if !single(&version) {
             Standing::Unclear
         } else if TRIAL.is_match(&version) {
@@ -165,6 +173,7 @@ fn feed(xml: &str) -> Vec<Row> {
             state,
             released: String::new(),
             maker: None,
+            tried: false,
         };
         let same = out
             .iter_mut()
@@ -298,6 +307,10 @@ fn found(id: &str, e: &Value, language: &str) -> Found {
 /// Which item a program was found to be, or which one you chose.
 fn key(name: &str) -> String {
     format!("software:{}", name.to_lowercase())
+}
+/// The item that you chose or saved yourself for a program: from then on the app no longer guesses.
+fn sure_key(name: &str) -> String {
+    format!("software-sure:{}", name.to_lowercase())
 }
 /// Tweakers writes an apostrophe as ’, and Wikidata often as '.
 fn plain(name: &str) -> String {
@@ -460,10 +473,11 @@ fn address() -> String {
         .unwrap_or_else(|| FEED.into())
 }
 
+pub(crate) const UNREACHABLE: &str = "Tweakers cannot be reached.";
 const LIST: &str = "versions";
 /// What nobody saved within this many days leaves the list.
 const KEPT: i64 = 30;
-/// Not quite a day, so that it can be at the same hour every day.
+/// Not quite a day, so that it can be at the same hour every day. Also in Versions.svelte.
 const AGAIN: i64 = 20 * 3600;
 
 fn saved(db: &Db) -> Res<Saved> {
@@ -488,11 +502,9 @@ fn count(s: &Saved) -> usize {
     s.rows.iter().filter(|r| r.state == Standing::New).count()
 }
 /// What is no longer in the feed and was not saved yet, to look at again.
-fn waiting(old: &[Row], fresh: &[Row], today: NaiveDate) -> Vec<Row> {
-    let recent = |r: &Row| {
-        let day = r.article.day.parse::<NaiveDate>();
-        day.is_ok_and(|d| (today - d).num_days() <= KEPT)
-    };
+fn waiting(old: &[Row], fresh: &[Row], today: Date) -> Vec<Row> {
+    let recent =
+        |r: &Row| days::read(&r.article.day).is_some_and(|d| days::between(d, today) <= KEPT);
     old.iter()
         .filter(|r| r.state == Standing::New && recent(r))
         .filter(|r| !fresh.iter().any(|f| f.name == r.name))
@@ -509,6 +521,7 @@ fn keep(rows: &mut [Row], before: &[Row], now: &[Row]) {
     let find = |all: &[Row], r: &Row| all.iter().find(|o| o.article.url == r.article.url).cloned();
     for r in rows {
         let Some(o) = find(now, r) else { continue };
+        r.tried |= o.tried;
         if r.maker.is_none() {
             (r.maker, r.released) = (o.maker, o.released);
         }
@@ -544,7 +557,7 @@ pub async fn versions_daily(state: State<'_, AppState>, look: bool) -> Res<usize
         let db = state.db();
         (db.settings()?, saved(&db)?)
     };
-    let since = Local::now().timestamp() - old.looked;
+    let since = days::seconds() - old.looked;
     let due = settings.versions_daily && !(0..AGAIN).contains(&since);
     if !look || !due || BUSY.swap(true, SeqCst) {
         return Ok(count(&old));
@@ -557,14 +570,14 @@ pub async fn versions_daily(state: State<'_, AppState>, look: bool) -> Res<usize
 async fn look_again(app: Option<&AppHandle>, state: &AppState, settings: &Settings) -> Res<Saved> {
     let xml = source::fetch(&address(), local())
         .await
-        .map_err(|_| "Tweakers cannot be reached.")?;
+        .map_err(|_| UNREACHABLE)?;
     let mut rows = feed(&xml);
     if rows.is_empty() {
         return Err("Unreadable answer from Tweakers.".into());
     }
     let before = saved(&state.db())?.rows;
     let fresh = rows.len();
-    let today = Local::now().date_naive();
+    let today = days::today();
     rows.extend(waiting(&before, &rows, today));
     let names: Vec<String> = rows
         .iter()
@@ -600,7 +613,7 @@ async fn look_again(app: Option<&AppHandle>, state: &AppState, settings: &Settin
         }
     }
     let out = Saved {
-        looked: Local::now().timestamp(),
+        looked: days::seconds(),
         rows,
     };
     save(&state.db(), &out)?;
@@ -629,6 +642,7 @@ pub async fn versions_item(
     }
     let e = wdwrite::read(&settings, &id, "labels|descriptions|claims").await?;
     state.db().set_value(&key(&name), &id)?;
+    state.db().set_value(&sure_key(&name), &id)?;
     let l = Look {
         version: styled(&version, &e["claims"]),
         item: found(&id, &e, wdlang::of(&settings)),
@@ -638,12 +652,12 @@ pub async fn versions_item(
         r.version.clone_from(&l.version);
         r.item = Some(l.item.clone());
         r.state = l.state;
-        (r.maker, r.released) = (None, String::new());
+        (r.maker, r.released, r.tried) = (None, String::new(), false);
     })?;
     Ok(l)
 }
 
-fn day(d: NaiveDate) -> Value {
+fn day(d: Date) -> Value {
     json!({"type": "time", "value": {"time": format!("+{:04}-{:02}-{:02}T00:00:00Z", d.year(), d.month(), d.day()), "timezone": 0, "before": 0, "after": 0, "precision": 11, "calendarmodel": "http://www.wikidata.org/entity/Q1985727"}})
 }
 /// A source: address, title, the language of the title, and the day it was written.
@@ -651,14 +665,14 @@ struct Page<'a> {
     url: &'a str,
     title: &'a str,
     language: &'a str,
-    written: Option<NaiveDate>,
+    written: Option<Date>,
 }
 /// The new version with its sources. It gets priority, and the version it replaces becomes a normal one; its sources stay.
 fn statements(
     version: &str,
-    released: Option<NaiveDate>,
+    released: Option<Date>,
     sources: &[Page],
-    today: NaiveDate,
+    today: Date,
     replaced: &[&Value],
 ) -> Vec<Value> {
     let snak = |p: &str, w: &Value| json!([wdwrite::snak(p, w)]);
@@ -693,15 +707,13 @@ fn statements(
         .chain([c])
         .collect()
 }
-fn date(s: &str) -> Res<Option<NaiveDate>> {
+fn date(s: &str) -> Res<Option<Date>> {
     if s.trim().is_empty() {
         return Ok(None);
     }
-    NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
+    days::read(s.trim())
         .map(Some)
-        .map_err(|_| {
-            "This date is unreadable. Write for example 1950-05-03, 1950-05 or 1950.".into()
-        })
+        .ok_or("This date is unreadable. Write for example 1950-05-03, 1950-05 or 1950.".into())
 }
 /// What is wrong with this version next to what the item has now.
 fn refusal(state: Standing) -> Option<&'static str> {
@@ -730,8 +742,42 @@ pub async fn versions_add(
     maker_title: String,
 ) -> Res<String> {
     let settings: Settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
-    let version = version.trim();
-    if !wikidata::is_item(&id) {
+    let a = Addition {
+        id: &id,
+        version: version.trim(),
+        released: &released,
+        url: &url,
+        title: &title,
+        written: &written,
+        maker: &maker,
+        maker_title: &maker_title,
+    };
+    add(&state, &settings, &a).await?;
+    if settings.testmode {
+        return Ok(format!("Test mode: {id} was not changed."));
+    }
+    let db = state.db();
+    if let Some(r) = saved(&db)?.rows.iter().find(|r| r.article.url == url) {
+        db.set_value(&sure_key(&r.name), &id)?;
+    }
+    Ok(format!("{id}: saved on Wikidata."))
+}
+
+/// One version to add, with its sources.
+struct Addition<'a> {
+    id: &'a str,
+    version: &'a str,
+    released: &'a str,
+    url: &'a str,
+    title: &'a str,
+    written: &'a str,
+    maker: &'a str,
+    maker_title: &'a str,
+}
+/// In test mode this checks everything and changes nothing.
+async fn add(state: &AppState, settings: &Settings, a: &Addition<'_>) -> Res<()> {
+    let (id, version, url) = (a.id, a.version, a.url);
+    if !wikidata::is_item(id) {
         return Err("First choose an item.".into());
     }
     if !single(version) || TRIAL.is_match(version) {
@@ -740,33 +786,33 @@ pub async fn versions_add(
     if !url.starts_with(SITE) {
         return Err("The source is not a web address.".into());
     }
-    wdwrite::check_source(&maker)?;
-    let today = Local::now().date_naive();
-    let released = date(&released)?;
+    wdwrite::check_source(a.maker)?;
+    let today = days::today();
+    let released = date(a.released)?;
     if released.is_some_and(|d| d > today) {
         return Err("The day of the release is in the future.".into());
     }
     let _slot = state.saving.lock().await;
     // Somebody else may have been first since the list was made.
-    let item = wdwrite::read(&settings, &id, "info|claims").await?;
+    let item = wdwrite::read(settings, id, "info|claims").await?;
     let (standing, replaced) = compare(&item["claims"], version);
     if let Some(e) = refusal(standing) {
         return Err(e.into());
     }
     if settings.testmode {
-        return Ok(format!("Test mode: {id} was not changed."));
+        return Ok(());
     }
     let mut sources = vec![Page {
-        url: &url,
-        title: &title,
+        url,
+        title: a.title,
         language: "nl",
-        written: date(&written).unwrap_or(None),
+        written: date(a.written).unwrap_or(None),
     }];
-    if !maker.is_empty() {
+    if !a.maker.is_empty() {
         // The maker goes first. In which language that page is, is unknown.
         let page = Page {
-            url: &maker,
-            title: &maker_title,
+            url: a.maker,
+            title: a.maker_title,
             language: "und",
             written: None,
         };
@@ -774,23 +820,101 @@ pub async fn versions_add(
     }
     let claims = statements(version, released, &sources, today, &replaced);
     wdwrite::edit(
-        &state,
-        &settings,
-        &id,
+        state,
+        settings,
+        id,
         item["lastrevid"].as_i64().unwrap_or(0),
         &json!({"claims": claims}),
-        &format!("software version identifier ({VERSION}): {version}"),
+        &logged(version),
         "via WikiManitas",
     )
     .await?;
-    change(&state.db(), &url, |r| {
+    change(&state.db(), url, |r| {
         r.version = version.into();
         r.state = Standing::There;
         if let Some(i) = &mut r.item {
             i.now = vec![version.into()];
         }
-    })?;
-    Ok(format!("{id}: saved on Wikidata."))
+    })
+}
+/// What the log says about this edit.
+fn logged(version: &str) -> String {
+    format!("software version identifier ({VERSION}): {version}")
+}
+
+/// A version that Wikidata does not have yet, for a scheduled task.
+pub(crate) struct New {
+    row: Row,
+    item: Found,
+}
+impl New {
+    pub(crate) fn title(&self) -> String {
+        format!("{} {}", self.row.name, self.row.version)
+    }
+    pub(crate) fn item(&self) -> &str {
+        &self.item.id
+    }
+}
+/// How many versions wait for you.
+pub(crate) fn waiting_for_you(db: &Db) -> Res<usize> {
+    Ok(count(&saved(db)?))
+}
+/// Looks at Tweakers and Wikidata again, and gives what is new.
+pub(crate) async fn look(app: &AppHandle, state: &AppState, settings: &Settings) -> Res<Vec<New>> {
+    let rows = look_again(Some(app), state, settings).await?.rows;
+    let new = rows.into_iter().filter(|r| r.state == Standing::New);
+    Ok(new
+        .filter_map(|row| {
+            let item = row.item.clone()?;
+            Some(New { row, item })
+        })
+        .collect())
+}
+/// Why this version waits for you and is not published by itself. The item was found by its name, and that can be wrong.
+pub(crate) fn doubt(db: &Db, v: &New) -> Res<Option<&'static str>> {
+    let New { row, item } = v;
+    // Somebody took it away again: a bot that puts it back starts an edit war.
+    let before: bool = db
+        .0
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM publication WHERE translation=-1 AND title=?1 AND summary=?2)",
+            [&item.id, &logged(&row.version)],
+            |r| r.get(0),
+        )
+        .map_err(|e| format!("Database: {e}"))?;
+    if before {
+        return Ok(Some(
+            "The app added this version before, and it was removed.",
+        ));
+    }
+    if row.version.contains(' ') {
+        return Ok(Some("Check first how Wikidata writes this version."));
+    }
+    // The item itself names the repository that has this release, so it is about the same program.
+    let of = |u: &str| release::repo(&u.to_lowercase());
+    let same = row
+        .maker
+        .as_ref()
+        .is_some_and(|m| !m.day.is_empty() && of(&m.url).is_some() && of(&m.url) == of(&item.repo));
+    if same || db.value(&sure_key(&row.name))?.as_ref() == Some(&item.id) {
+        return Ok(None);
+    }
+    Ok(Some("The app is not sure that this is the right program. Save it yourself once, and the next versions go by themselves."))
+}
+pub(crate) async fn publish(state: &AppState, settings: &Settings, v: &New) -> Res<()> {
+    let New { row, item } = v;
+    let maker = row.maker.as_ref().filter(|m| !m.day.is_empty());
+    let a = Addition {
+        id: &item.id,
+        version: &row.version,
+        released: &row.released,
+        url: &row.article.url,
+        title: &row.article.title,
+        written: &row.article.day,
+        maker: maker.map_or("", |m| &m.url),
+        maker_title: maker.map_or("", |m| &m.title),
+    };
+    add(state, settings, &a).await
 }
 
 #[cfg(test)]
@@ -996,6 +1120,7 @@ mod tests {
             state,
             released: String::new(),
             maker: None,
+            tried: false,
         };
         let (new, there) = (Standing::New, Standing::There);
         let old = [
@@ -1014,10 +1139,12 @@ mod tests {
         let before = [row("a", "", new), row("b", "", there)];
         let mut now = [row("a", "", there), row("b", "", there)];
         now[1].released = "2026-12-24".into();
+        now[1].tried = true;
         let mut rows = [row("a", "", new), row("b", "", new)];
         keep(&mut rows, &before, &now);
         assert_eq!((rows[0].state, rows[1].state), (there, new));
         assert_eq!(rows[1].released, "2026-12-24");
+        assert!(rows[1].tried && !rows[0].tried);
         // The list survives a restart, and a newer app that knows more.
         let db = Db::open(std::path::Path::new(":memory:")).unwrap();
         assert_eq!(count(&saved(&db).unwrap()), 0);
@@ -1031,6 +1158,63 @@ mod tests {
         assert_eq!((s.looked, count(&s)), (5, 0));
         db.set_value(LIST, "[]").unwrap();
         assert_eq!(saved(&db).unwrap().rows.len(), 0);
+    }
+    #[test]
+    fn publishes_only_what_is_certain() {
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        let new = |version: &str, repo: &str, maker: &str| New {
+            row: Row {
+                name: "Tool".into(),
+                version: version.into(),
+                article: Article {
+                    url: format!("{SITE}1"),
+                    title: String::new(),
+                    day: String::new(),
+                },
+                item: None,
+                state: Standing::New,
+                released: String::new(),
+                maker: Some(Release {
+                    day: "2026-12-24".into(),
+                    url: maker.into(),
+                    title: String::new(),
+                }),
+                tried: false,
+            },
+            item: Found {
+                id: "Q1".into(),
+                label: String::new(),
+                description: String::new(),
+                now: vec![],
+                repo: repo.into(),
+            },
+        };
+        let (repo, page) = (
+            "https://github.com/a/Tool",
+            "https://github.com/A/tool/releases/tag/v2",
+        );
+        let sure = |v: &New| doubt(&db, v).unwrap().is_none();
+        assert!(sure(&new("2.0", repo, page)));
+        // The page of Tweakers led to another program than the item is about.
+        assert!(!sure(&new(
+            "2.0",
+            repo,
+            "https://github.com/b/tool/releases"
+        )));
+        assert!(!sure(&new("2.0", "", "https://tool.example/news")));
+        assert!(!sure(&new("2.0 build 7", repo, page)));
+        // You chose this item yourself, and not another one.
+        db.set_value(&sure_key("tool"), "Q2").unwrap();
+        assert!(!sure(&new("2.0", "", page)));
+        db.set_value(&sure_key("tool"), "Q1").unwrap();
+        assert!(sure(&new("2.0", "", page)));
+        // It was there before, so somebody removed it.
+        db.0.execute(
+            "INSERT INTO publication(translation,title,summary) VALUES(-1,'Q1',?1)",
+            [logged("2.0")],
+        )
+        .unwrap();
+        assert!(!sure(&new("2.0", repo, page)) && sure(&new("2.1", repo, page)));
     }
     /// Reads the real feed and the real Wikidata, and changes nothing: `cargo test --lib versions_live -- --ignored --nocapture`
     #[tokio::test]

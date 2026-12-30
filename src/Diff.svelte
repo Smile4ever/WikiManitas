@@ -16,7 +16,7 @@
   {#each rows as r}
     {#if r.kind === '…'}<tr class="hole"><td colspan={undo ? 4 : 3}>Unchanged lines</td></tr>
     {:else if r.kind === '='}<tr class="same"><td class="nr">{r.nr}</td><td>{r.t}</td><td>{r.t}</td>{#if undo}<td class="do"></td>{/if}</tr>
-    {:else}<tr><td class="nr">{@render line(r)}</td><td class="old" class:empty={empty(r, 'old')}>{#if empty(r, 'old')}<span>Empty line</span>{:else}{@render parts(r, r.old, 'del')}{/if}</td><td class="updated" class:empty={empty(r, 'updated')}>{#if empty(r, 'updated')}<span>Empty line</span>{:else}{@render parts(r, r.updated, 'ins')}{/if}</td>{#if undo}<td class="do"><button title="Undo all changes in this line" aria-label="Undo the change in line {r.nr ?? r.at + 1}" onclick={() => undo(r)}>↶</button></td>{/if}</tr>{/if}
+    {:else}<tr><td class="nr">{@render line(r)}</td><td class="old" class:nothing={r.kind === '+'} class:empty={empty(r, 'old')}>{#if empty(r, 'old')}<span>Empty line</span>{:else}{@render parts(r, r.old, 'del')}{/if}</td><td class="updated" class:nothing={r.kind === '-'} class:empty={empty(r, 'updated')}>{#if empty(r, 'updated')}<span>Empty line</span>{:else}{@render parts(r, r.updated, 'ins')}{/if}</td>{#if undo}<td class="do"><button title="Undo all changes in this line" aria-label="Undo the change in line {r.nr ?? r.at + 1}" onclick={() => undo(r)}>↶</button></td>{/if}</tr>{/if}
   {/each}
 </tbody></table>
 
@@ -39,5 +39,21 @@
   .do button:is(:hover, :focus-visible) { border-color: var(--edge); background: var(--calm); }
   .one { cursor: pointer; }
   .one:hover :is(del, ins) { outline: 1px solid var(--accent); }
+  /* No room for two columns: the new line below the old one. */
+  @container screen (max-width: 600px) {
+    table, tbody { display: block; }
+    table { border: 1px solid var(--edge); border-bottom: 0; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr { display: grid; grid-template-columns: 38px minmax(0, 1fr); }
+    .tools tr { grid-template-columns: 38px minmax(0, 1fr) 44px; }
+    td { border: 0; padding: 3px 6px; }
+    .nr { grid-row: 1 / span 2; width: auto; }
+    .old, .updated { grid-column: 2; border-inline-start: 4px solid var(--dropped); }
+    .updated { border-color: var(--at); }
+    .do { grid-area: 1 / 3 / span 2; width: auto; }
+    .hole td { grid-column: 1 / -1; }
+    .same td:nth-child(3), .nothing { display: none; }
+    tr:not(.same, .hole) { padding-block: 3px; }
+  }
   .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>

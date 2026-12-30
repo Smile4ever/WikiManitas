@@ -1,7 +1,7 @@
 //! Approving a proposal: the only place where an edit of a task is saved to the wiki.
 use super::page::fetch;
 use super::tasks::is_single;
-use super::{set_status, settings_for_task};
+use super::{set_status, settings_for_task, unattended};
 use crate::db::db_error;
 use crate::wiki::{Page, Storage, Wiki, SESSION_EXPIRED};
 use crate::{state::AppState, Res};
@@ -9,8 +9,9 @@ use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, State};
 
-/// Saves one page the user has looked at.
+/// Saves one page the user has looked at. `by_hand`: with the account for edits by hand, also in a task.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn page_approve(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -19,10 +20,26 @@ pub async fn page_approve(
     summary: String,
     minor: bool,
     computed: String,
+    by_hand: Option<bool>,
 ) -> Res<String> {
-    approve(&app, &state, id, text, summary, minor, computed).await
+    let by = if by_hand == Some(true) {
+        By::Hand
+    } else {
+        By::Task
+    };
+    approve(&app, &state, id, text, summary, minor, computed, by).await
 }
 
+/// Who saves a proposal of a task.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum By {
+    Task,
+    Hand,
+    /// At a set time, with nobody there.
+    Planned,
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn approve(
     app: &AppHandle,
     state: &AppState,
@@ -31,13 +48,16 @@ pub(super) async fn approve(
     summary: String,
     minor: bool,
     computed: String,
+    by: By,
 ) -> Res<String> {
     let p = fetch(state, id)?;
     let title = p.row.title.clone();
     let single = is_single(state, p.row.task_id)?;
     let settings = settings_for_task(state, p.row.task_id)?;
-    let settings = if single {
+    let settings = if single || by == By::Hand {
         settings.as_main_account()
+    } else if by == By::Planned {
+        unattended(settings)
     } else {
         settings
     };

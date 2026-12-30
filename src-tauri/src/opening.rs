@@ -143,8 +143,8 @@ mod desktop {
             list.extend(links);
             list.truncate(MOST);
         }
-        let _ = app.emit("asked", ());
         if let Some(w) = crate::main_window(app) {
+            let _ = app.emit_to(w.label(), "asked", ());
             let _ = w.unminimize();
             let _ = w.set_focus();
         }

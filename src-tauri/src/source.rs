@@ -70,16 +70,20 @@ impl reqwest::dns::Resolve for Public {
     }
 }
 fn client(local: bool, seconds: u64, name: &str) -> Result<reqwest::Client, String> {
+    builder(local, seconds, name)
+        .build()
+        .map_err(|e| e.to_string())
+}
+fn builder(local: bool, seconds: u64, name: &str) -> reqwest::ClientBuilder {
     let b = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(seconds))
         .user_agent(name);
-    let b = if local {
+    if local {
         b
     } else {
         b.dns_resolver(std::sync::Arc::new(Public))
-    };
-    b.build().map_err(|e| e.to_string())
+    }
 }
 
 /// The AI chooses the URL, so addresses in the local network are forbidden.
@@ -160,6 +164,31 @@ pub struct Condition {
     /// Address after redirects
     pub to: String,
     pub for_sale: bool,
+    /// The certificate is of another site or has expired: a browser warns visitors, and most do not get to see the page.
+    pub certificate: bool,
+}
+
+/// What is wrong with a certificate.
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum Flaw {
+    /// Of another site, or expired: every browser refuses it.
+    Invalid,
+    /// By an unknown issuer. The site may only have forgotten a part that browsers find themselves.
+    Issuer,
+}
+/// From the error of a request, written out with `{:?}`: only there is the error of the certificate itself.
+fn flaw(error: &str) -> Option<Flaw> {
+    let (_, what) = error.split_once("InvalidCertificate(")?;
+    if ["NotValidForName", "Expired"]
+        .iter()
+        .any(|x| what.starts_with(x))
+    {
+        Some(Flaw::Invalid)
+    } else if what.starts_with("UnknownIssuer") {
+        Some(Flaw::Issuer)
+    } else {
+        None
+    }
 }
 
 /// HTTP status and final address after redirects, and whether the domain is for sale. Reads only the start of the page.
@@ -169,6 +198,7 @@ pub async fn condition(url: &str, local: bool) -> Result<Condition, String> {
     // Some hosts drop the connection when the name contains "(compatible; ...)".
     let http = client(local, 20, "Mozilla/5.0 WikiManitas link check")?;
     let from = u.clone();
+    let mut worst: Option<Flaw> = None;
     for _ in 0..8 {
         // These sites often block bots, so the address is enough.
         if sold_at(&from, &u) {
@@ -176,16 +206,30 @@ pub async fn condition(url: &str, local: bool) -> Result<Condition, String> {
                 status: 200,
                 to: u.to_string(),
                 for_sale: true,
+                certificate: worst == Some(Flaw::Invalid),
             });
         }
         if !allowed(&u, local).await {
             return Err("Cannot be reached at a public address".into());
         }
-        let mut r = http
-            .get(u.clone())
-            .send()
-            .await
-            .map_err(|_| "Does not load".to_string())?;
+        let mut r = match http.get(u.clone()).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                let found = flaw(&format!("{e:?}")).ok_or("Does not load")?;
+                if worst != Some(Flaw::Invalid) {
+                    worst = Some(found);
+                }
+                // Only to see whether the page is still there. Nothing is sent along, and the text is not used.
+                builder(local, 20, "Mozilla/5.0 WikiManitas link check")
+                    .danger_accept_invalid_certs(true)
+                    .build()
+                    .map_err(|e| e.to_string())?
+                    .get(u.clone())
+                    .send()
+                    .await
+                    .map_err(|_| "Does not load".to_string())?
+            }
+        };
         if !r.status().is_redirection() {
             let mut b = vec![];
             if r.status().is_success()
@@ -199,10 +243,16 @@ pub async fn condition(url: &str, local: bool) -> Result<Condition, String> {
                     b.extend_from_slice(&c);
                 }
             }
+            let status = r.status().as_u16();
+            // The page may work in a browser, so this says nothing about it. That it is gone, does.
+            if worst == Some(Flaw::Issuer) && !matches!(status, 404 | 410) {
+                return Err("Does not load".into());
+            }
             return Ok(Condition {
-                status: r.status().as_u16(),
+                status,
                 to: u.to_string(),
                 for_sale: parked(&String::from_utf8_lossy(&b)),
+                certificate: worst.is_some(),
             });
         }
         let l = r
@@ -492,6 +542,34 @@ async fn download(url: &str, local: bool, pdf: bool) -> Result<(Vec<u8>, String)
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tells_a_bad_certificate_from_silence() {
+        for (e, is) in [
+            ("source: Custom { kind: Other, error: InvalidCertificate(NotValidForNameContext { expected: x }) }", Some(Flaw::Invalid)),
+            ("InvalidCertificate(NotValidForName)", Some(Flaw::Invalid)),
+            ("InvalidCertificate(ExpiredContext { time: 1 })", Some(Flaw::Invalid)),
+            ("InvalidCertificate(UnknownIssuer)", Some(Flaw::Issuer)),
+            ("InvalidCertificate(NotValidYet)", None),
+            ("ConnectError(\"tcp connect error\")", None),
+        ] {
+            assert_eq!(flaw(e), is, "{e}");
+        }
+    }
+    /// The sites are made for this.
+    #[tokio::test]
+    #[ignore = "uses the network"]
+    async fn certificates_live() {
+        for (url, bad) in [
+            ("https://wrong.host.badssl.com/", Some(true)),
+            ("https://expired.badssl.com/", Some(true)),
+            ("https://untrusted-root.badssl.com/", None),
+            ("https://nl.wikipedia.org/", Some(false)),
+        ] {
+            let c = condition(url, false).await;
+            println!("{url} {c:?}");
+            assert_eq!(c.ok().map(|c| c.certificate), bad, "{url}");
+        }
+    }
     #[tokio::test]
     async fn a_request_of_an_extension() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};

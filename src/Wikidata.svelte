@@ -22,7 +22,7 @@
   let busy = $state('');
   let item = $state(null);
   onMount(async () => (tasks = ((await call('tasks', { wiki })) ?? []).filter((t) => t.counts.waiting)));
-  async function copyTitles() { const r = ((await call('pages', { id: task, status: 'waiting' })) ?? []).map((x) => x.title); tab.s.text = [...new Set([...s.text.split('\n').map((x) => x.trim()).filter(Boolean), ...r])].join('\n'); }
+  async function copyTitles() { const r = ((await call('pages', { id: task, statuses: ['waiting'] })) ?? []).map((x) => x.title); tab.s.text = [...new Set([...s.text.split('\n').map((x) => x.trim()).filter(Boolean), ...r])].join('\n'); }
   async function runLong(cmd, args) {
     if (shared.busy) return;
     shared.busy = true; shared.progress = null;

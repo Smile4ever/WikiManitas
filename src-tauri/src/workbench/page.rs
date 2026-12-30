@@ -2,7 +2,8 @@
 use super::compute::{along_program, dry};
 use super::COLS;
 use super::{row, settings_for_task, ListRow};
-use crate::db::db_error;
+use crate::db::{db_error, Settings};
+use crate::links;
 use crate::rules::{self};
 use crate::{quarry, state::AppState, wiki::Wiki, wikidata, Res};
 use rusqlite::{params, OptionalExtension};
@@ -28,6 +29,67 @@ pub struct Full {
     reject_reason: String,
 }
 
+/// What you decided about a link that is marked as dead while its site responds.
+#[derive(Serialize)]
+pub struct Settled {
+    text: String,
+    summary: String,
+    note: Option<String>,
+}
+async fn settle(settings: &Settings, text: &str, url: &str, works: bool) -> Res<Settled> {
+    let (text, note) = links::settle(&settings.real_host(), text, url, works).await?;
+    let language = settings.wikilanguage();
+    let summary = if works {
+        links::unmarked(language).into()
+    } else {
+        rules::phrases::translate("archive link for 1 dead link", language)
+    };
+    Ok(Settled {
+        text,
+        summary,
+        note,
+    })
+}
+/// The same for a text that is open.
+#[tauri::command]
+pub async fn link_settle(
+    state: State<'_, AppState>,
+    wiki: String,
+    text: String,
+    url: String,
+    works: bool,
+) -> Res<Settled> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    settle(&settings, &text, &url, works).await
+}
+/// For a page that was skipped: it becomes a proposal, which you review like the others.
+#[tauri::command]
+pub async fn page_link_settle(
+    state: State<'_, AppState>,
+    id: i64,
+    url: String,
+    works: bool,
+) -> Res<()> {
+    let p = fetch(&state, id)?;
+    let settings = settings_for_task(&state, p.row.task_id)?;
+    let w = Wiki::new(&settings.api_url, &settings.user)?;
+    let found = w.pages(std::slice::from_ref(&p.row.title)).await?;
+    let now = found.into_iter().next().ok_or("Page does not exist")?.1;
+    let new = settle(&settings, &now.text, &url, works).await?;
+    // The message that this answers ends with the address.
+    let mut notes = p.notes;
+    notes.retain(|n| !n.ends_with(&format!(": {url}")));
+    notes.extend(new.note);
+    let n = state.db().0.execute(
+        "UPDATE page SET status='ready',reason='',page_id=?2,revision=?3,old=?4,updated=?5,actions=?6,notes=?7,summary=?8,causes=?9,dp='[]',draft='',computed='',adjusted=0,reject_reason='',changed=CURRENT_TIMESTAMP WHERE id=?1 AND status='skipped'",
+        params![id, now.id, now.revision, now.text, new.text, json!([new.summary]).to_string(), json!(notes).to_string(), new.summary, json!(["Dead links"]).to_string()],
+    ).map_err(db_error)?;
+    if n == 0 {
+        return Err("This page is no longer in the list.".into());
+    }
+    Ok(())
+}
+
 /// Stores an unfinished edit; an empty text clears it.
 #[tauri::command]
 pub fn page_draft(state: State<AppState>, id: i64, draft: String) -> Res<()> {
@@ -42,34 +104,40 @@ pub fn page_draft(state: State<AppState>, id: i64, draft: String) -> Res<()> {
         .map_err(db_error)
 }
 
-/// At most 500 pages; `find` looks through all of them.
+/// At most 500 pages, one status after the other; `find` looks through all of them.
 #[tauri::command]
 pub fn pages(
     state: State<AppState>,
     id: i64,
-    status: String,
+    statuses: Vec<String>,
     find: Option<String>,
 ) -> Res<Vec<ListRow>> {
     let db = state.db();
-    let order = if matches!(
-        status.as_str(),
-        "published" | "trial" | "rejected" | "reverted"
-    ) {
-        "changed DESC,id DESC"
-    } else {
-        "sequence,id"
-    };
-    let mut q =
+    let find = find.unwrap_or_default();
+    let mut all = vec![];
+    for status in statuses {
+        let order = if matches!(
+            status.as_str(),
+            "published" | "trial" | "rejected" | "reverted"
+        ) {
+            "changed DESC,id DESC"
+        } else {
+            "sequence,id"
+        };
+        let mut q =
         db.0.prepare(&format!(
-            "SELECT {COLS} FROM page WHERE task_id=?1 AND status=?2 AND instr(lower(title||' '||actions||' '||reason),lower(?3))>0 ORDER BY {order} LIMIT 500"
+            "SELECT {COLS} FROM page WHERE task_id=?1 AND status=?2 AND instr(lower(title||' '||actions||' '||reason),lower(?3))>0 ORDER BY {order} LIMIT ?4"
         ))
         .map_err(db_error)?;
-    let r = q
-        .query_map(params![id, status, find.unwrap_or_default().trim()], row)
-        .map_err(db_error)?
-        .collect::<Result<_, _>>()
-        .map_err(db_error);
-    r
+        let left = 500 - all.len() as i64;
+        let r: Vec<ListRow> = q
+            .query_map(params![id, status, find.trim(), left], row)
+            .map_err(db_error)?
+            .collect::<Result<_, _>>()
+            .map_err(db_error)?;
+        all.extend(r);
+    }
+    Ok(all)
 }
 
 pub(super) fn fetch(state: &AppState, id: i64) -> Res<Full> {

@@ -14,7 +14,7 @@ This chapter also covers backups.
 
 **Against mistakes**
 
-- Nothing is saved without a click, one page at a time. The only exception is "Save automatically", which you start yourself.
+- Nothing is saved without a click, one page at a time. There are two exceptions: "Save automatically", which you start yourself, and a [scheduled task](scheduled-tasks.md) for which you chose "Publish by itself".
 - There is a pause between two edits, five seconds by default. You set it under "Publish".
 - If a page has changed in the meantime, nothing is saved and the proposal is calculated again. For a single page, the app combines both edits if they are in different places; you check the result and publish again.
 - Bot edits skip pages with `{{nobots}}` or `{{in use}}`, and also disambiguation pages. You can turn off the latter. For a single page, `{{in use}}` only gives you a warning.
@@ -22,7 +22,7 @@ This chapter also covers backups.
 
 **Against the AI**
 
-- The AI cannot publish, read your files or start programs. In a conversation it can read public pages of Wikimedia wikis and web pages through the app, without your login and never in your local network. Otherwise Claude Code, Codex and GitHub Copilot only get web search and a tool of the app for archive links.
+- The AI cannot publish, unless you schedule a task with the AI and choose that it publishes by itself. That only works with an approved bot account. It cannot read your files or start programs. In a conversation it can read public pages of Wikimedia wikis and web pages through the app, without your login and never in your local network. Otherwise Claude Code, Codex and GitHub Copilot only get web search and a tool of the app for archive links.
 - What the AI proposes in a conversation, such as a message, only happens when you click. You see the full text first.
 - An edit by the AI only counts if the old text occurs exactly once.
 
@@ -30,7 +30,7 @@ This chapter also covers backups.
 
 - Passwords and keys are in the keychain of your system.
 - Programs and modules from somebody else's file are left out or turned off, until you turn them on yourself.
-- Previews of pages contain no scripts. Websites open in your browser, not in the app. The exceptions are Quarry, which has its own window, and IABot, which has a tab. These websites cannot use anything of the app.
+- Previews of pages contain no scripts. Websites open in your browser, not in the app. The exceptions are Quarry and the visual editor of the wiki, which have their own window, and IABot, which has a tab. These websites cannot use anything of the app.
 - The app only fetches addresses from an article or from the AI if they are on the public internet, not in your own network.
 
 > A program or module that you turn on runs with your permissions. Only use something you trust.
@@ -48,11 +48,11 @@ The emergency stop does not apply to your edits by hand. You can turn it off und
 | tasks, lists, drafts, log, settings, AI usage | the file `wikimanitas.db` in the app's folder |
 | backups | the folder `backups` next to it |
 | bot passwords, permission through the browser, API key, logins at a website that you gave through an extension | the keychain: Windows Credential Manager, Keychain on macOS, or the secret service of your Linux system |
-| your own pieces of text, recent reasons, sound, width of the column | the storage of the window. They are not in a backup |
+| your own pieces of text, recent reasons, sound, notifications, width of the column | the storage of the window. They are not in a backup |
 | what you export | your downloads folder |
 | internal errors of the app, which can have a piece of a page in them | `crash.log` in the app's folder, until you delete them in "Settings" |
-| the conversation with the AI in the editor and in AI chat | in the database, until you delete the conversation |
-| the conversation for a new article | in the database, until you delete the article |
+| the conversation with the AI in the editor and in AI chat | in the database, until you delete the conversation, and then 30 days in the trash, unless you empty that first |
+| the conversation for a new article | in the database, until you delete the article, and then 30 days in the trash, unless you empty that first |
 
 The app's folder is called `org.itsafeature.WikiManitas`:
 
@@ -70,14 +70,15 @@ The app has no server of its own and collects no statistics. It talks to these s
 |---|---|---|
 | Wikipedia and other Wikimedia wikis | always | what you request and publish. Every request contains the name and version of the app and, if you have an account, your username. Wikimedia asks for this |
 | Wikidata, Wikimedia Commons, Citoid, Lift Wing | for Wikidata, images, footnotes, the risk score and the class of an article | your search, the address of the source, or the number of an edit |
+| The visual editor of the wiki | when you click "Visual editor" | the title and your text, also what you did not publish yet. The wiki turns it into a page to edit and does not publish it |
 | Quarry, IABot | when you open them | what you do there yourself |
 | Check Wikipedia, a web page as a source for a list | when you choose that source | the address you request |
 | websites used as sources | for dead links (also in Five small things), reading sources, "Check source", checking quotations, and when the AI reads a web page in a conversation | the app visits the page, as a browser would |
-| Tweakers | when you look for new software versions, or every day if you ask for that | nothing about you; the app reads its public list. To look up a day of release it can open articles in a window, as in a browser, with the cookies you allow there |
-| GitHub and the websites of makers | when you look up the days of release of software | the name of the program |
+| Tweakers | when you look for new software versions, or every day if you ask for that | nothing about you; the app reads its public list. To look up a day of release it opens articles in a hidden window, as in a browser, with the cookies you allow there |
+| GitHub and the websites of makers | when "Software versions" looks up the days of release | the name of the program |
 | Internet Archive | for dead links and archive links | the address of the source |
 | GitHub | once a day, if turned on | nothing about you. The app reads the number of the newest version, and downloads it if that is turned on |
-| addons.mozilla.org, greasyfork.org | when you open "Catalog" in the settings, and when you install one from there | nothing about you. The app asks for the extensions in its catalog, in your language |
+| addons.mozilla.org, greasyfork.org | when you open the settings (for "Catalog"), when you install one from there, and once a day if you have one from the catalog and did not switch off updating | nothing about you. The app asks for the extensions in its catalog, in your language |
 | websites of an extension | when you installed one that uses the internet | what the extension sends, possibly with the text of the page, and your login at that website if you logged in there through the extension. You see the websites before you install it |
 | Google, Bing or DuckDuckGo | when you make a list with it | what you search for. The search opens in a window of the app, with the terms of that search engine |
 | Anthropic or OpenAI, whichever you chose | only if you use AI | see below |
@@ -89,7 +90,8 @@ As with all internet traffic, every service sees your IP address.
 | Part | What is sent |
 |---|---|
 | every question about a wiki | your agreements with the AI for that wiki |
-| AI instruction in a task | your instruction, the title and wikitext of the page, the problem from a problem list, and your latest rejections and changes with the reasons, if that is turned on |
+| AI instruction in a task, also a scheduled one | your instruction, the title and wikitext of the page, the problem from a problem list, and your latest rejections and changes with the reasons, if that is turned on |
+| "AI, help me!" | your question, the conversation so far, the part of the app you are in, the name of the tab (often the title of a page), the error at the bottom of the window, the wiki, whether test mode is on and whether you have an account, your system and the version of the app, and what the AI looks up on the wiki and on web pages |
 | AI chat | your question, the conversation so far, the name of your account, the wiki, and what the AI looks up there: pages, talk pages, usernames, contributions, logs and web pages. From Fighting vandalism also the page, the edit and the username |
 | Ask AI in the editor | your question, the text, the conversation so far, the latest edits to the page with the usernames, times, summaries and changed lines, and what the AI looks up on the wiki and on web pages |
 | Query for Quarry | your description, the wiki, the query so far and the error from Quarry, and what the AI looks up on the wiki and on web pages |

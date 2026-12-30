@@ -10,6 +10,7 @@
 - [Reverting](#reverting)
 - [Insight](#insight)
 - [Moving, deleting and protecting](#moving-deleting-and-protecting)
+- [Starting a task at a set time](#starting-a-task-at-a-set-time)
 - [Starting a task from a shortcut](#starting-a-task-from-a-shortcut)
 - [Tips](#tips)
 - [What can go wrong?](#what-can-go-wrong)
@@ -30,9 +31,9 @@ There is also **"Insight"**, which shows what worked well. Press Alt+1 to Alt+4 
 
 This part of the app opens with "Tasks": for each task you see the first pages, the number of pages and how many are waiting for your review. Click a task to open it.
 
-- **New:** click "New task". The task is named after its first source, such as "Category: Bridges". Click the title to rename it. A name you typed yourself stays.
+- **New:** click "New task". The task is named after its first source, such as "Category: Bridges". Click the title to rename it, also while a task runs. A name you typed yourself stays.
 - **Import:** takes over a task from somebody else (`.json`), an AutoWikiBrowser settings file (`.xml`) or a text file (`.txt`).
-- **Remove:** what you published with the task stays in the log.
+- **Remove:** the task goes to the [trash](start-screen-and-tabs.md#the-trash) for 30 days, with its pages and proposals. What you published with it stays in the log. Only a task that is running cannot be removed: stop it first.
 - **Back to the list:** click "All tasks".
 
 Each tab holds one task. A new task or a copy gets its own tab if a task is already open.
@@ -45,7 +46,11 @@ Step 2 also has buttons for the whole task: "Save", "Discard changes", "Copy", "
 2. Under "Until this many are ready", choose how many proposals you want in one round. The default is 25, the maximum 1000.
 3. Click "Calculate proposals", or press F5.
 
-For each page, the app fetches the current text, applies your edits and sets the page ready if something changed. Pages where there is nothing to do go to "Skipped". The first proposal appears as soon as it is ready, so you don't have to wait for the rest. Click "Stop" to stop.
+In step 1 and 2, "Start task" does this right away: it saves your changes, goes to step 3 and calculates the proposals. Nothing is published until you approve it.
+
+For each page, the app fetches the current text, applies your edits and sets the page ready if something changed. Pages where there is nothing to do go to "Skipped". The first proposal appears as soon as it is ready, so you don't have to wait for the rest. While the task is busy, a bar at the top shows how far it is, also if you leave the task and come back. Click "Stop" to stop.
+
+With the AI the app works on three pages at the same time, and with dead links on four. So with a limit on your AI usage, the pages that are busy when you reach it are still finished. A model on your own computer and a program of your own get one page at a time.
 
 If the task has an [AI instruction](choosing-edits.md#ai-instruction), the field is called "Pages per round". It then counts every page the AI looks at, including those without a change, because each page adds to your usage.
 
@@ -58,6 +63,7 @@ The pages are on the left, the difference is on the right. Above the difference 
 | What do you want? | Do this |
 |---|---|
 | It is right | "Approve and publish" (G or Ctrl+Enter). In test mode the button is called "Approve (test)". |
+| It is right, but you want it under your own name | "Publish as" with your name. That one page is saved with your account for edits by hand, without a bot flag. You see this button when that is another account than your bot, and not in test mode. |
 | It is wrong | "Reject" (A). If you like, fill in "Reason for rejecting (optional)". |
 | One change is wrong | Click that change in the difference to undo only that one, or click ↶ for the whole line. |
 | You want to improve something else | "Edit" (B), or click a line number to go to that line. All the [editor's tools](editing-a-page.md) that make sense here work here too. |
@@ -83,7 +89,7 @@ If you rejected something by mistake, click "Put back" below the list, or press 
 
 ### What do you want to see?
 
-Under "Show" you choose which pages are in the list. Only the choices that occur are offered:
+Under "Show" you tick which pages are in the list. You can tick several at once; each page then says which status it has. Only the choices that occur are offered:
 
 | Choice | Meaning |
 |---|---|
@@ -97,7 +103,7 @@ Under "Show" you choose which pages are in the list. Only the choices that occur
 
 - With more than eight pages you get a search field. A list shows at most 500 pages.
 - Is there no proposal to review, such as with "Skipped"? "Edit" opens the page in the editor in a tab of its own, so you can solve it yourself. The page stays in this list.
-- "Recalculate all" puts all pages in that list back in the queue. Useful after you change your rules.
+- "Recalculate all" puts all pages that you ticked back in the queue, except what is approved, published or reverted. Useful after you change your rules.
 - "Export log" puts a table (`.csv`) with all the pages you handled in your downloads folder.
 
 ## Saving automatically
@@ -115,6 +121,7 @@ This is how it works:
 - The app does not save pages with a warning, a draft or a choice you still have to make. They stay under "To review".
 - It does not work with an AI instruction or for links to disambiguation pages. The button is not shown then.
 - The pause between two edits and the emergency stop apply here too.
+- "Pause" waits before the next page, until you click "Go on".
 - "Stop" stops at once, even during the pause.
 - After three errors in a row the app stops by itself.
 - If Wikipedia cannot be reached for a while, the app tries again every minute for half an hour.
@@ -124,13 +131,13 @@ This is how it works:
 
 While it is running, choose under "When this is finished": "Do nothing", "Put the computer to sleep" or "Shut down the computer". At the end you have sixty seconds to cancel. If you stopped it yourself, or something went wrong, the computer stays on. Keep the tab open, otherwise nothing happens.
 
-On Windows the computer does not go to sleep by itself while a task is running. The screen may switch off. On macOS and Linux you arrange this yourself.
+On Windows the computer and the screen stay on while a task is running. You can turn that off in "Settings", under "General". On macOS and Linux you arrange this yourself.
 
 ## Reverting
 
-**One page:** choose "Published" under "Show", open the page and click "Revert". Confirm with "Yes, revert on Wikipedia".
+**One page:** tick "Published" under "Show", open the page and click "Revert". Confirm with "Yes, revert on Wikipedia".
 
-**The whole task:** choose "Published" and click "Revert everything". There is the same pause between edits.
+**The whole task:** tick "Published" and click "Revert everything", below the list. To prevent accidents, you first type how many pages it is about. The button is there from two published pages on, and not while you search in the list. There is the same pause between edits.
 
 Reverting only works if later edits are not in the way. It also works while the emergency stop is on, but not in test mode.
 
@@ -152,6 +159,10 @@ Above each page there are links: "Page", "Logs", "What links here" and "Watch". 
 
 This happens on the wiki right away, with your account for edits by hand. In test mode nothing happens. Only administrators can delete and protect, and your bot password or your permission through the browser must include that right.
 
+## Starting a task at a set time
+
+Click "Schedule" at the top of a task. The app then does the work by itself, for example every night. See [Scheduled tasks](scheduled-tasks.md).
+
 ## Starting a task from a shortcut
 
 Give the app the name of a task when it starts:
@@ -170,7 +181,7 @@ In Windows, right-click the shortcut, choose Properties and add this at the end 
 
 ## What can go wrong?
 
-- **"No page was changed".** All pages were skipped. Choose "Skipped" under "Show" and read the reason. Often the text is in a template or footnote: see protected text in [Find and replace](find-and-replace.md).
+- **"No page was changed".** All pages were skipped. Tick "Skipped" under "Show" and read the reason. Often the text is in a template or footnote: see protected text in [Find and replace](find-and-replace.md).
 - **The approve button is grey.** Nothing has changed, or you already approved the page in test mode. The reason is next to the buttons.
 - **The page is back in the queue.** Somebody edited it in the meantime. Nothing was saved; have the proposal calculated again.
 - **Saving stops after a message on your talk page.** That is the emergency stop. Read the message and click "Read, continue".

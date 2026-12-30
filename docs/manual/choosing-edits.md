@@ -22,6 +22,8 @@
 
 You can open and close each part. The parts you use are marked. When you change something, step 2 says "(not saved)". Click "Save" or press Ctrl+S.
 
+Ready? Click "Start task". That saves your changes and [calculates the proposals](bot-edits.md#calculating-proposals) in step 3, where you review them.
+
 Find and replace has a [chapter of its own](find-and-replace.md).
 
 ## Spelling list
@@ -116,7 +118,9 @@ What counts as dead?
 | the site says that the page does not exist (HTTP 404 or 410) | looks for an archive link and fills it in |
 | a deep address redirects to a home page or error page, several links redirect to the same general page, or a link that is marked as dead redirects to a page about something else | fills in an archive link, with a warning to check it |
 | the domain is for sale | only uses an archived version from around the access date; otherwise a message |
+| the certificate of the site is of another site or has expired, so that a browser warns visitors | fills in an archive link, with a warning to check it |
 | the site does not answer | a message, no change |
+| the site refuses the app, or has an error of its own | no change. If nothing else changes on the page, the reason names the link |
 | there is no archived version | a message, no change |
 
 The app is strict about a domain that is for sale, because it may have belonged to somebody else in the meantime. It checks the first sixty links on each page. The archived versions come from the Wayback Machine.
@@ -288,7 +292,7 @@ Under "Edit summary" you write what will be shown with the edit on Wikipedia. `%
 
 At the bottom you can try the task without saving anything.
 
-1. Fill in a "Page title" and click "Get the text of this page". Or click one of the titles after "From your list:". You can also type some text yourself under "Example text".
+1. The first page from your list is already filled in. For another page, click one of the titles after "From your list:", or fill in a "Page title" and click "Get the text of this page". You can also type some text yourself under "Example text".
 2. Click "Try out".
 3. You see the difference, the edit summary and any warnings, or the reason why the page would be skipped.
 

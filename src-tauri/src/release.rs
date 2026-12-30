@@ -1,8 +1,10 @@
 //! The day a version came out, from the page of its maker. An item on Wikidata often names the repository on GitHub.
 //! Otherwise the article on Tweakers links to the source. Tweakers first asks visitors for a privacy choice, and that is
-//! up to the user: the app opens the article in a window, and only reads the links once the user is let in.
+//! up to the user: the app opens the article in a hidden window, only shows that when there is a choice to make, and only
+//! reads the links once the user is let in.
+use crate::days;
 use crate::{progress::report, source, state::AppState, versions, Res};
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::atomic::Ordering::SeqCst;
@@ -47,8 +49,8 @@ pub struct Ask {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Release {
     pub(crate) day: String,
-    url: String,
-    title: String,
+    pub(crate) url: String,
+    pub(crate) title: String,
 }
 #[derive(Deserialize, Clone, Debug)]
 struct Link {
@@ -122,7 +124,7 @@ fn month(s: &str) -> Option<u32> {
     u32::try_from(n + 1).ok()
 }
 /// The dates in a text, with their places. 12/05/2026 can mean two days, so that is not one.
-fn dates(text: &str) -> Vec<(usize, NaiveDate)> {
+fn dates(text: &str) -> Vec<(usize, Date)> {
     DATE.captures_iter(text)
         .filter_map(|c| {
             let n = |i: usize| c.get(i).and_then(|m| m.as_str().parse::<u32>().ok());
@@ -133,7 +135,7 @@ fn dates(text: &str) -> Vec<(usize, NaiveDate)> {
             } else {
                 (n(9)?, month(&c[7])?, n(8)?)
             };
-            let day = NaiveDate::from_ymd_opt(i32::try_from(y).ok()?, m, d)?;
+            let day = crate::days::of(i32::try_from(y).ok()?, m, d)?;
             Some((c.get(0)?.start(), day))
         })
         .collect()
@@ -152,9 +154,9 @@ fn places(text: &str, version: &str) -> Vec<usize> {
         .collect()
 }
 /// The day that belongs to a version on the page of the maker. Only a day shortly before the article counts.
-fn on_page(html: &str, version: &str, written: NaiveDate) -> Option<NaiveDate> {
+fn on_page(html: &str, version: &str, written: Date) -> Option<Date> {
     const NEAR: usize = 250;
-    let fits = |d: &NaiveDate| (0..=DAYS).contains(&(written - *d).num_days());
+    let fits = |d: &Date| (0..=DAYS).contains(&days::between(*d, written));
     let (title, text) = source::readable(html);
     let near = places(&text, version);
     let all: Vec<_> = dates(&text).into_iter().filter(|(_, d)| fits(d)).collect();
@@ -171,7 +173,7 @@ fn on_page(html: &str, version: &str, written: NaiveDate) -> Option<NaiveDate> {
         }
         PUBLISHED
             .captures_iter(html)
-            .filter_map(|c| c[1].parse().ok())
+            .filter_map(|c| days::read(&c[1]))
             .find(fits)
     })
 }
@@ -206,7 +208,7 @@ fn candidates(links: &[Link], version: &str) -> Vec<Link> {
     out.sort_by_key(|(rank, _)| *rank);
     out.into_iter().map(|(_, l)| l).collect()
 }
-async fn from_links(links: &[Link], version: &str, written: NaiveDate) -> Option<Release> {
+async fn from_links(links: &[Link], version: &str, written: Date) -> Option<Release> {
     let all = candidates(links, version);
     let mut best = None;
     for l in all.iter().take(PAGES) {
@@ -244,6 +246,10 @@ mod window {
     use url::Url;
 
     const WINDOW: &str = "article";
+    /// An article that is not there after this time may be waiting for something you have to do.
+    const HIDDEN: Duration = Duration::from_secs(15);
+    /// On its way to an article, Tweakers may pass the site for the privacy choice without asking anything.
+    const PASSING: Duration = Duration::from_secs(3);
 
     /// Tweakers, and the site of its publisher where you make your privacy choice.
     pub(super) fn is_ours(u: &Url) -> bool {
@@ -260,10 +266,12 @@ mod window {
         }
     }
     /// The links in one article, once it is open. `None`: it did not open in time, or you closed the window.
+    /// With `ask`, the window appears when the article does not open without you.
     pub(super) async fn links(
         app: &AppHandle,
         article: &str,
         patience: Duration,
+        ask: bool,
         stopped: impl Fn() -> bool,
     ) -> Res<Option<Vec<Link>>> {
         let u = Url::parse(article).map_err(|_| "This is not a web address.")?;
@@ -288,6 +296,8 @@ mod window {
             WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::External(u))
                 .title("tweakers.net")
                 .inner_size(1000.0, 760.0)
+                .zoom_hotkeys_enabled(cfg!(windows))
+                .visible(false)
                 .on_navigation(is_ours)
                 .build()
                 .map_err(|e| e.to_string())?;
@@ -302,7 +312,19 @@ mod window {
             let answer = websearch::ask(&w, &read, Duration::from_secs(5)).await;
             let list = answer.and_then(|j| serde_json::from_str::<Option<Vec<Link>>>(&j).ok());
             if let Some(l) = list.flatten() {
+                let _ = w.hide();
                 return Ok(Some(l));
+            }
+            let choice = w
+                .url()
+                .is_ok_and(|u| u.host_str().is_some_and(|h| h != "tweakers.net"));
+            let since = begin.elapsed();
+            if ask
+                && (since > HIDDEN || (choice && since > PASSING))
+                && !w.is_visible().unwrap_or(true)
+            {
+                let _ = w.show();
+                let _ = w.set_focus();
             }
         }
         Ok(None)
@@ -327,14 +349,18 @@ pub async fn versions_released(
     for (i, a) in asks.iter().enumerate() {
         tell(i);
         if state.stop.load(SeqCst) {
-            return Ok(out);
+            break;
         }
         out[i] = on_github(&a.repo, &a.version).await;
     }
     #[cfg(desktop)]
-    {
+    let mut wrong = None;
+    // The screen tests have no Tweakers.
+    #[cfg(desktop)]
+    if !versions::local() {
         use std::time::Duration;
-        let stopped = || state.stop.load(SeqCst);
+        // A hidden window must not keep the app open after you closed it.
+        let stopped = || state.stop.load(SeqCst) || crate::window::labels().is_empty();
         // The first time you may have to make a choice.
         let mut patience = Duration::from_secs(180);
         for (i, a) in asks.iter().enumerate() {
@@ -342,23 +368,41 @@ pub async fn versions_released(
                 continue;
             }
             tell(i);
-            let Ok(written) = a.written.parse::<NaiveDate>() else {
+            let Some(written) = days::read(&a.written) else {
                 continue;
             };
-            let links = window::links(&app, &a.article, patience, stopped).await?;
+            let first = patience.as_secs() > 30;
+            let links = match window::links(&app, &a.article, patience, first, stopped).await {
+                Ok(l) => l,
+                Err(e) => {
+                    wrong = Some(e);
+                    break;
+                }
+            };
             if let Some(l) = links {
                 patience = Duration::from_secs(30);
                 out[i] = from_links(&l, &a.version, written).await;
-            } else if stopped() || !window::is_open(&app) || patience.as_secs() > 30 {
+            } else if stopped() || !window::is_open(&app) || first {
                 break;
             }
         }
         window::close(&app);
-    }
-    for (a, r) in asks.iter().zip(&out) {
-        if let Some(r) = r {
-            versions::change(&state.db(), &a.article, |row| row.found(r.clone()))?;
+        if crate::window::labels().is_empty() {
+            return Ok(out);
         }
+    }
+    // Also after "Stop" or a closed window: then the app does not begin again by itself.
+    for (a, r) in asks.iter().zip(&out) {
+        versions::change(&state.db(), &a.article, |row| {
+            row.tried();
+            if let Some(r) = r {
+                row.found(r.clone());
+            }
+        })?;
+    }
+    #[cfg(desktop)]
+    if let Some(e) = wrong {
+        return Err(e);
     }
     Ok(out)
 }
@@ -368,7 +412,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn d(s: &str) -> NaiveDate {
+    fn d(s: &str) -> Date {
         s.parse().unwrap()
     }
     fn page(title: &str, body: &str) -> String {

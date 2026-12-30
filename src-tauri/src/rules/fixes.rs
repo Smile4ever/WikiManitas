@@ -274,27 +274,6 @@ fn appendix_capital(t: &str) -> String {
     })
 }
 
-/// Months without a capital, as the Dutch Wikipedia writes them: "24 Februari 2014", and "in Februari 2014" behind a word
-/// in lower case. Elsewhere the capital can be right, such as at the beginning of a sentence. Also in tables.
-fn small_months(t: &str) -> String {
-    lazy!(
-        MONTH,
-        r"(\b(?:[12]?\d|3[01]|\p{Ll}+,?) )(Januari|Februari|Maart|April|Mei|Juni|Juli|Augustus|September|Oktober|November|December)( \d{4}\b)"
-    );
-    lazy!(TABLE, r"(?m)^[ \t:]*(?:\{\||\|\}(?:[^}]|$))");
-    // The mask leaves tables alone, so it gets a text of the same length without their marks.
-    let open = TABLE.replace_all(t, |c: &Captures| c[0].replace(['{', '|', '}'], " "));
-    let m = scan::edit_mask(&open, true);
-    MONTH
-        .replace_all(t, |c: &Captures| {
-            if m[c.get(0).unwrap().start()] {
-                c[0].to_string()
-            } else {
-                format!("{}{}{}", &c[1], c[2].to_lowercase(), &c[3])
-            }
-        })
-        .into_owned()
-}
 /// The language of the wiki this thread works for.
 fn language() -> String {
     customs::language(&super::host()).into()
@@ -492,7 +471,7 @@ fn one_fix(id: &str, t: &str, title: &str) -> String {
                 replace(t, re, true, |c| wikidate::tidied(&l, c))
             });
             if ["", crate::db::DUTCH].contains(&super::host().as_str()) {
-                small_months(&t)
+                crate::wikify::small_months(&t)
             } else {
                 t
             }
@@ -906,7 +885,7 @@ pub(super) fn citationdates(t: &str, language: &str) -> String {
                 });
             // Where the month has the same name, the date is right as it is.
             let d = d.filter(|x| language == "nl" || !wikidate::same_as_english(language, x.1));
-            if let Some(d) = d.and_then(|(j, m, d)| chrono::NaiveDate::from_ymd_opt(j, m, d)) {
+            if let Some(d) = d.and_then(|(j, m, d)| crate::days::of(j, m, d)) {
                 let v = b + raw.len() - raw.trim_start().len();
                 spots.push((v..v + w.len(), d.to_string()));
             }

@@ -38,7 +38,7 @@ pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>, wiki: Strin
         return Err("Enter a category first.".into());
     }
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
-    let year = chrono::Datelike::year(&chrono::Local::now());
+    let year = crate::days::year();
     let (mut seen, mut updated, mut errors) = (HashSet::new(), 0, vec![]);
     let n = choice.categories.len();
     // Each start category gets its own share, so that the first does not use up everything.
@@ -112,7 +112,7 @@ pub(crate) async fn make_proposal(
     mut it: Item,
     earlier: &[serde_json::Value],
 ) -> Res<Item> {
-    let today = chrono::Local::now().date_naive();
+    let today = crate::days::today();
     let language = settings.wikilanguage();
     // Already filled in for when you write a new sentence yourself.
     if it.summary.is_empty() && settings.other.is_some() {

@@ -1,24 +1,20 @@
 <script>
   import { invoke } from '@tauri-apps/api/core';
   import { asis, LOCALE, tm } from './i18n.js';
-  import { installed } from './extensions.svelte.js';
+  import { catalog, installed, loadCatalog } from './extensions.svelte.js';
   // Extensions and user scripts on other sites that work here. `choose` downloads one; `review` shows what the chosen one may do.
   let { choose, chosen, review, busy } = $props();
-  let list = $state.raw(null), error = $state('');
-  async function load() {
-    list = null; error = '';
-    try { list = await invoke('extension_catalog'); } catch (e) { error = String(e); }
-  }
-  load();
+  // Settings already began with this when it opened; after an error or an hour this tries again.
+  loadCatalog();
   const mine = (x) => installed.list.find((y) => y.id === x.id);
   const facts = (x) => asis([x.author, x.version, x.rating ? `★ ${x.rating.toLocaleString(LOCALE, { maximumFractionDigits: 1 })}` : ''].filter(Boolean).join(' · '));
 </script>
 
 <p class="muted">These extensions are on addons.mozilla.org or greasyfork.org, and were tried in WikiManitas.</p>
-{#if error}<p class="error">{tm(error)}</p><button type="button" onclick={load}>Try again</button>
-{:else if !list}<p class="muted">Loading catalog</p>
+{#if !catalog.list && catalog.error}<p class="error">{tm(catalog.error)}</p><button type="button" onclick={loadCatalog}>Try again</button>
+{:else if !catalog.list}<p class="muted" id="catalog-loading">Loading catalog</p><progress aria-labelledby="catalog-loading" max={catalog.total || 1} value={catalog.total ? catalog.ready : undefined}></progress>
 {:else}<ul>
-  {#each list as x (x.id)}
+  {#each catalog.list as x (x.id)}
     {@const own = mine(x)}
     <li class:open={chosen?.id === x.id}>
       {#if x.picture}<img class="picture" src={x.picture} alt="" />{:else}<div class="picture">{#if x.icon}<img src={x.icon} alt="" />{/if}</div>{/if}
@@ -37,6 +33,7 @@
 
 <style>
   ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin: 12px 0 0; padding: 0; list-style: none; }
+  progress { display: block; width: 100%; margin-top: 8px; accent-color: var(--accent); }
   li { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: 9px; padding: 0 13px 12px; overflow: hidden; font-size: 14px; }
   li.open { background: var(--calm); }
   .picture { display: grid; place-items: center; width: calc(100% + 26px); height: 130px; margin: 0 -13px; object-fit: cover; object-position: top; background: var(--choose); border-bottom: 1px solid var(--edge); }

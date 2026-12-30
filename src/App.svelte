@@ -1,10 +1,11 @@
 <script>
-  import { asis, tm } from './i18n.js';
+  import { asis, tm, parts } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
-  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { getCurrentWindow, ProgressBarStatus } from '@tauri-apps/api/window';
+  import { onBackButtonPress } from '@tauri-apps/api/app';
   import { onMount, tick, untrack } from 'svelte';
-  import { shared, say, call, loadInst, loadAccounts, checkAccount, checkUpdate, countVersions } from './shared.svelte.js';
+  import { aiOn, shared, say, call, loadInst, notify, loadAccounts, checkAccount, checkUpdate, countVersions } from './shared.svelte.js';
   import Workbench from './Workbench.svelte';
   import Sentences from './Sentences.svelte';
   import Settings from './Settings.svelte';
@@ -24,33 +25,53 @@
   import Item from './Item.svelte';
   import Translation from './Translation.svelte';
   import Log from './Log.svelte';
+  import Trash from './Trash.svelte';
+  import Schedule from './Schedule.svelte';
   import Iabot from './Iabot.svelte';
   import { actions, buttonMenu, menuClosed, press, screenMenu, shortcut, shown, showOptions, tabMenu, tabsInPanel } from './webext.svelte.js';
   import Chat from './Chat.svelte';
   import { looksAt } from './chats.svelte.js';
   import TabList from './TabList.svelte';
   import SinglePage from './SinglePage.svelte';
-  import { fileIn, linkUnder } from './linkat.js';
+  import { fileIn, linkUnder, selectedUrl } from './linkat.js';
   import { digit } from './shared.svelte.js';
-  import { tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short, homeMoved, isFavourite, toggleFavourite, visited, canGo, go } from './tabs.svelte.js';
+  import { previewTarget, wikiOrigin } from './preview.js';
+  import { FIRST } from './window.js';
+  import CloseQuestion from './CloseQuestion.svelte';
+  import { NAMES, taskName, tabs, active, choose, open, closetab, closeOthers, move, shift, tabWiki, reopen, canReopen, duplicate, refresh, loadTabs, snapshot, short, homeMoved, isFavourite, toggleFavourite, visited, canGo, go, keysOf, showKey, onlyHere, newWindow, canMoveOut, moveOut, openInWindow } from './tabs.svelte.js';
   import { hostOf, languageOf } from './wiki.js';
   import { useWording } from './phrases.js';
   import Report from './Report.svelte';
+  import Help from './Help.svelte';
+  import { switchExtension, updateExtensions } from './extensions.svelte.js';
   import ClaudeLimit from './ClaudeLimit.svelte';
   import ExtensionFrames from './ExtensionFrames.svelte';
   import ExtensionPage from './ExtensionPage.svelte';
   import ExtensionScreen from './ExtensionScreen.svelte';
   import ExtensionSidebar from './ExtensionSidebar.svelte';
   import { PHONE } from './phone.js';
+  import { percent } from './percent.js';
   import { isSpace, layout } from './bar.js';
+  import MenuIcon from './MenuIcon.svelte';
   import Customize, { partName } from './Customize.svelte';
 
   const tab = $derived(active());
   // The window is called after the visible tab, so you also recognize it in the taskbar and with Alt+Tab.
   const windowTitle = $derived(tab && shared.inst?.welcomed ? `${tab.name}${tab.wiki ? ` (${short(tab.wiki)})` : ''} – WikiManitas` : 'WikiManitas');
+  // While a task runs, the title starts with how far it is, and the button in the taskbar fills up.
+  const running = $derived(shared.scheduled ?? (shared.busy && shared.working ? { done: shared.progress?.ready, total: shared.progress?.total } : null));
+  const far = $derived(running && shared.paused ? 'Paused' : running ? percent(running.done, running.total) || 'Busy' : '');
+  const fullTitle = $derived(far ? `${far} – ${windowTitle}` : windowTitle);
+  // The tab of the scheduled tasks does the same. Only what you see changes: the name itself is kept, and is in the title of the window.
+  const label = (t) => (t.kind === 'schedule' && shared.scheduled && far ? `${far} – ${t.name}` : t.name);
   $effect(() => {
-    document.title = windowTitle;
-    if (!PHONE) getCurrentWindow().setTitle(windowTitle).catch((e) => console.error(e));
+    document.title = fullTitle;
+    if (!PHONE) getCurrentWindow().setTitle(fullTitle).catch((e) => console.error(e));
+  });
+  const filled = $derived(!running ? -1 : running.total > 0 ? Math.floor(Math.min(running.done / running.total, 1) * 100) : 0);
+  $effect(() => {
+    if (PHONE) return;
+    getCurrentWindow().setProgressBar(filled < 0 ? { status: ProgressBarStatus.None } : filled ? { status: shared.paused ? ProgressBarStatus.Paused : ProgressBarStatus.Normal, progress: filled } : { status: ProgressBarStatus.Indeterminate }).catch((e) => console.error(e));
   });
   // For Back and Forward.
   $effect(() => { if (tabs.ready) { const t = active(); t?.id; t?.s.id; t?.s.task; t?.s.step; untrack(visited); } });
@@ -62,6 +83,18 @@
     const h = setTimeout(() => invoke('tabs_save', { tabs: b }).catch((e) => say(e, true)), 300);
     return () => clearTimeout(h);
   });
+  // The other windows must know what is open here, right away.
+  const keys = $derived(JSON.stringify(tabs.list.flatMap(keysOf)));
+  $effect(() => { if (tabs.ready) invoke('window_keys', { keys: JSON.parse(keys) }).catch((e) => console.error(e)); });
+  const key = $derived(tab ? keysOf(tab)[0] : '');
+  $effect(() => { if (tabs.ready && key) untrack(() => onlyHere(tab.id, key)); });
+  /** Another window changed the settings, such as test mode, or logged in with another account. */
+  async function settingsElsewhere() {
+    const who = () => JSON.stringify([shared.inst?.user, shared.inst?.mainuser, shared.inst?.accounts]), was = who();
+    await stored();
+    if (who() !== was) await loadAccounts();
+  }
+  async function favouritesElsewhere() { tabs.favourites = JSON.parse((await invoke('favourites')) ?? '[]').filter((f) => NAMES[f.kind]); }
   /** Pages that the browser sent here, with an address such as wikimanitas://open?url=… */
   async function openAsked() {
     if (!tabs.ready || !shared.inst?.welcomed) return;
@@ -87,8 +120,12 @@
     invoke('habits', { wiki, again: false }).catch(() => learned.delete(wiki));
     invoke('wording', { wiki }).then((w) => useWording(languageOf(wiki), w), () => {});
   });
+  /** A scheduled task started or ended. */
+  const scheduled = () => invoke('schedule_running').then((r) => { if (r) shared.paused = r[5]; else if (!shared.busy) shared.paused = false; shared.scheduled = r && { id: r[0], name: taskName(r[1]), task: r[2], done: r[3], total: r[4], progress: shared.scheduled?.id === r[0] ? shared.scheduled.progress : null }; }, () => {});
+  // While it runs, the numbers go along.
+  $effect(() => { if (!shared.scheduled?.id) return; const h = setInterval(scheduled, 3000); return () => clearInterval(h); });
   let help = $state(false);
-  // What is open under the header: 'account' or 'mode'.
+  // What is open under the header, such as 'account' or 'mode'.
   let panel = $state('');
   // Tasks use the bot account, everything else is done by hand.
   const byBot = $derived(['workbench', 'sentences'].includes(tab?.kind));
@@ -118,15 +155,28 @@
   const daily = $derived(!!shared.inst?.welcomed && shared.inst.versions_daily);
   $effect(() => {
     countVersions();
-    if (!daily) return;
+    if (!daily || !FIRST) return;
     countVersions(true);
     const h = setInterval(() => countVersions(true), 600_000);
+    return () => clearInterval(h);
+  });
+  // Extensions update themselves. The app looks once a day at most, and asks itself every ten minutes whether it is time.
+  async function newerExtensions() {
+    const names = await updateExtensions();
+    if (names.length && !shared.busy && !shared.text) say(`Updated: ${names.join(', ')}`);
+  }
+  const extending = $derived(!PHONE && FIRST && !!shared.inst?.welcomed);
+  $effect(() => {
+    if (!extending) return;
+    untrack(newerExtensions);
+    const h = setInterval(newerExtensions, 600_000);
     return () => clearInterval(h);
   });
   // Right after you log in to your computer there may be no internet yet.
   function online() {
     for (const a of shared.accounts) if ((a.hand || a.bot) && !['ok', 'busy'].includes(shared.logins[a.login])) checkAccount(a.login);
-    if (daily) countVersions(true);
+    if (daily && FIRST) countVersions(true);
+    if (extending) newerExtensions();
   }
   async function readMessage() { try { await invoke('message_read', { wiki: message.wiki }); message = null; panel = ''; } catch (e) { say(e, true); } }
   async function setMode(testmode) {
@@ -137,7 +187,10 @@
   // The panel of an extension shows the tabs already: then the app has none itself, at the top or at the side.
   const inPanel = $derived(wide && tabsInPanel());
   const vertical = $derived(wide && !inPanel && shared.inst.vertical_tabs);
-  async function stored() { const was = hostOf(''); await loadInst(); if (hostOf('') !== was) homeMoved(was, hostOf('')); }
+  // Nothing in between when the settings arrive: two of these at the same time must not both move the tabs.
+  async function stored() { const inst = await invoke('settings'), was = hostOf(''); shared.inst = inst; if (hostOf('') !== was) homeMoved(was, hostOf('')); }
+  /** Whether the tabs can go to the other place. */
+  const canTurn = $derived(wide && !inPanel);
   async function turn() { menu = null; await call('save_settings', { updated: { vertical_tabs: !shared.inst.vertical_tabs } }); await loadInst(); }
   // Width of the column with tabs. A matter of this window only, so it stays with the window.
   const [NARROW, WIDE] = [180, 420];
@@ -179,15 +232,21 @@
   const FIXED = ['tabs', ...(PHONE ? ['settings'] : [])];
   const buttons = $derived(Object.fromEntries(actions().map((a) => [`ext:${a.x.id}`, a])));
   const bar = $derived(shared.inst?.welcomed ? layout(shared.inst.toolbar, shared.inst.toolbar_off, Object.keys(buttons), FIXED) : []);
-  // The tabs are elsewhere and "Go to" is in front: then its list opens over the button.
+  // The tabs are elsewhere and "Search" is in front: then its list opens over the button.
   const over = $derived((vertical || inPanel) && bar.find((id) => !['back', 'forward', 'tabs'].includes(id)) === 'goto');
   function customize() { menu = null; panel = ''; shared.customizing = true; }
   /** Right-click on the bar or on one of its buttons. */
   function barMenu(e) {
-    if (e.defaultPrevented || e.shiftKey) return;
+    if (e.defaultPrevented || e.shiftKey || !(FIRST || canTurn)) return;
     e.preventDefault();
     const el = e.target.closest('[data-item]'), r = (el ?? e.currentTarget).getBoundingClientRect();
     menu = { bar: el?.dataset.item ?? 'bar', from: el, label: 'Toolbar', x: e.clientX || r.left, y: e.clientY || r.bottom };
+  }
+  /** The extension of the button that you right-clicked. */
+  const clicked = $derived(menu?.bar?.startsWith('ext:') ? buttons[menu.bar]?.x : null);
+  async function switchOff({ id, name }) {
+    menu = null;
+    try { await switchExtension(id, false); say(`${name} is switched off. You can switch it on again in Settings, under Extensions.`); } catch (e) { say(e, true); }
   }
   function takeOut() {
     const toolbar = bar.filter((id) => id !== menu.bar), toolbar_off = isSpace(menu.bar) ? shared.inst.toolbar_off : [...shared.inst.toolbar_off.filter((id) => id !== menu.bar), menu.bar];
@@ -216,13 +275,17 @@
     if (m) { e.preventDefault(); menu = { ...m, bar: `ext:${x.id}` }; }
   }
   // With selected text, the ordinary menu (copy, paste) is more useful. Some systems select a word on a right click, so look before that.
-  // A selected file name is the exception: then you can open the file as well.
+  // A selected file name or address is the exception: then you can open it as well.
   let selected = '';
+  /** A panel floats over the screen: a click next to it closes it. The buttons that open one do that themselves. */
+  function closePanel() {
+    // Not while logging in: you may be fetching a password from elsewhere.
+    // The help of the AI stays too, so that you can do what it says.
+    if (panel !== 'aihelp' && !(panel === 'account' && loggingIn)) panel = '';
+  }
   function pointer(e) {
     if (menu && !e.target.closest?.('.menu')) menu = null;
-    // A panel floats over the screen: a click next to it closes it. The buttons that open one do that themselves.
-    // Not while logging in: you may be fetching a password from elsewhere.
-    if (panel && !(panel === 'account' && loggingIn) && !e.target.closest?.('.panel, [aria-expanded], .mode')) panel = '';
+    if (!e.target.closest?.('.panel, [aria-expanded], .mode')) closePanel();
     // A selection in a field only counts in that field.
     const f = e.target;
     selected = /^(TEXTAREA|INPUT)$/.test(f.tagName) ? f.value.slice(f.selectionStart ?? 0, f.selectionEnd ?? 0) : String(getSelection());
@@ -230,22 +293,46 @@
   /** Right-click on a link in the text or on a page in a list, or where extensions have something. With Shift you get the ordinary menu. */
   function linkMenu(e) {
     if (e.defaultPrevented || e.shiftKey) return;
-    const text = e.button === 2 ? selected : '', file = text && fileIn(text), link = file ? { ...file, copy: text } : text ? null : linkUnder(e);
-    const r = e.target.getBoundingClientRect(), at = { link, from: e.target, ...(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.top }) };
+    const text = e.button === 2 ? selected : '', file = text && fileIn(text), link = file ? { ...file, copy: text } : text ? selectedUrl(text, linkUnder(e)) : linkUnder(e);
+    const r = e.target.getBoundingClientRect(), at = { link, copy: '', from: e.target, ...(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.top }) };
     // What is in a field for a password is for nobody.
     const field = !!e.target.closest?.('textarea, input'), image = e.target.closest?.('img')?.src;
+    // A right-click next to the selection takes it away in some systems; then there is nothing to copy.
+    const chosen = String(getSelection());
+    at.copy = e.target.type === 'password' ? '' : field ? text : e.button === 2 && !text ? '' : chosen;
     const more = shared.inst?.welcomed && e.target.closest?.('.screen') && e.target.type !== 'password' ? screenMenu({ link, text, field, image: /^https:/.test(image ?? '') ? image : '' }, at) : at;
-    if (!link && !more.items?.length) { menuClosed(); return; }
+    // In a field you may want to cut the address or paste over it.
+    if (!more.items?.length && (field ? !link || (text && link.url) : !link && (PHONE || !at.copy))) {
+      menuClosed();
+      // The menu of the browser (back, save as, print) only helps where you can copy or paste.
+      const typing = e.target.closest?.('textarea, input:not([type=button], [type=submit], [type=checkbox], [type=radio]), [contenteditable]');
+      if (!typing && !image && !at.copy) e.preventDefault();
+      return;
+    }
     e.preventDefault();
     menu = more;
+  }
+  function copyText() {
+    const { copy } = menu;
+    menu = null;
+    navigator.clipboard.writeText(copy).catch((e) => say(e, true));
   }
   function follow(what) {
     const { link } = menu, wiki = link.wiki ?? tabWiki();
     menu = null;
     if (what === 'copy') navigator.clipboard.writeText(link.copy ?? link.file ?? link.url ?? `[[${link.title}]]`).then(() => say(link.file ? 'File name copied.' : 'Link copied.'), (e) => say(e, true));
     else if (what === 'page') open('page', { title: link.title }, link.title, wiki);
+    else if (what === 'window') openInWindow(link.title, wiki);
     else if (link.url) call('open_web', { url: link.url });
     else call('open_wiki', { wiki, title: link.title, view: true });
+  }
+  /** "Open link in new window" in the ordinary menu, which you get with Shift or on selected text. A page of the wiki opens in the app, the rest in the browser. */
+  function askedWindow(address) {
+    const u = new URL(address), wiki = tabWiki();
+    // A link within the wiki has the address of the app in a preview without scripts.
+    const to = u.origin === location.origin ? previewTarget(u.pathname + u.search + u.hash, wikiOrigin(wiki)) : u.hostname.endsWith('.localhost') ? null : previewTarget(u.href, wikiOrigin(wiki));
+    if (to?.title && !PHONE) openInWindow(to.title, wiki);
+    else if (to?.url) call('open_web', { url: to.url });
   }
   /** Keeps the menu inside the window and puts the keyboard in it. */
   function place(el) {
@@ -277,6 +364,7 @@
     const side = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !MAC ? { arrowleft: -1, arrowright: 1 }[k] : e.metaKey && !e.altKey && !e.shiftKey && MAC ? { '[': -1, ']': 1 }[k] : 0;
     if (side) go(rtl() && !MAC ? -side : side);
     else if (ctrl && n) { if (tabs.list[n - 1]) choose(tabs.list[n - 1].id); }
+    else if (ctrl && !e.shiftKey && k === 'n' && !PHONE) { if (!e.repeat) newWindow(); }
     else if (ctrl && k === 't') e.shiftKey ? reopen() : open('start');
     // Not the whole window but this tab. In Bot edits, F5 calculates proposals.
     else if (k === 'f5' || (ctrl && k === 'r')) { if (!e.repeat && !(k === 'f5' && tab?.kind === 'workbench')) refresh(tabs.active); }
@@ -307,11 +395,29 @@
     else return;
     e.preventDefault();
   }
+  // The back button of a phone: closes what is open over the screen, then goes to where you were. From the start screen Android leaves the app, as it does by itself when nobody listens.
+  function phoneBack() {
+    if (menu) menu = null;
+    else if (panel || help) { panel = ''; help = false; }
+    else if (shared.customizing) shared.customizing = false;
+    // The screen can have something open itself.
+    else if (!dispatchEvent(new CustomEvent('phoneback', { cancelable: true }))) { /* closed */ }
+    else if (canGo(-1)) go(-1);
+    else open('start');
+  }
+  const canBack = $derived(PHONE && !!shared.inst?.welcomed && !!(menu || panel || help || shared.customizing || (tab && tab.kind !== 'start')));
+  $effect(() => {
+    if (!canBack) return;
+    const l = onBackButtonPress(phoneBack);
+    l.catch((e) => console.error(e));
+    return () => l.then((x) => x.unregister()).catch((e) => console.error(e));
+  });
   // With many tabs, keep the active one in view.
   let windowWidth = $state(innerWidth);
   $effect(() => { tabs.active; tabs.list.length; vertical; windowWidth; tick().then(() => document.querySelector('.tab[data-active=true]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })); });
   onMount(() => {
     invoke('trouble').then((r) => (trouble = sessionStorage.getItem('trouble') ? null : r), () => {});
+    scheduled();
     const said = sessionStorage.getItem('said');
     if (said) { sessionStorage.removeItem('said'); say(said); }
     const settings = loadInst().catch((e) => say(e, true));
@@ -326,9 +432,17 @@
     }).catch((e) => say(e, true));
     const u = [
       listen('asked', openAsked),
+      listen('new-window', (e) => askedWindow(e.payload)),
+      listen('show-tab', (e) => showKey(e.payload)),
+      listen('settings', () => settingsElsewhere().catch((e) => say(e, true))),
+      listen('favourites', () => favouritesElsewhere().catch((e) => say(e, true))),
       listen('ai-looks', (e) => looksAt(e.payload)),
       listen('trouble', (e) => (trouble = e.payload)),
-      listen('progress', (e) => (shared.progress = { ...e.payload, text: tm(e.payload.text) })),
+      // The task can be one of another window.
+      listen('progress', (e) => { const p = { ...e.payload, text: tm(e.payload.text) }; if (shared.busy) shared.progress = p; else if (shared.scheduled) shared.scheduled.progress = p; }),
+      listen('schedule', scheduled),
+      listen('paused', (e) => (shared.paused = e.payload)),
+      listen('schedule-over', ({ payload: x }) => { countVersions(); if (FIRST) notify(taskName(x.name), parts(x.text)); if (!shared.busy && FIRST) say(`${taskName(x.name)}: ${parts(x.text)}`, x.failed); }),
       // Also arrives when the tab with vandalism is not active.
       listen('quarry', (e) => { if (shared.quarry) shared.quarry = { ...shared.quarry, ...e.payload }; }),
       listen('watch-sorted', (e) => { for (const v of tabs.list) if (v.kind === 'watchlist' && v.wiki === e.payload.wiki) v.s.sorted = { ...v.s.sorted, ...Object.fromEntries(e.payload.rows.map((x) => [x.rev, x])) }; }),
@@ -339,15 +453,16 @@
 </script>
 
 <ExtensionFrames />
+<CloseQuestion />
 {#if shared.inst?.welcomed && tab}<ExtensionScreen {tab} />{/if}
-<svelte:window bind:innerWidth={windowWidth} ononline={online} onkeydown={onkey} onmousedown={sideButton} onmouseup={sideButton} onframekey={frameKey} onpointerdown={pointer} onpointermove={dragging} onpointerup={drop} oncontextmenu={linkMenu} onpreviewlink={(e) => (menu = e.detail)} onblur={() => (menu = null, drag = null)} onresize={() => (menu = null)} />
+<svelte:window bind:innerWidth={windowWidth} ononline={online} onkeydown={onkey} onmousedown={sideButton} onmouseup={sideButton} onframekey={frameKey} onframepress={() => { menu = null; closePanel(); }} onpointerdown={pointer} onpointermove={dragging} onpointerup={drop} oncontextmenu={linkMenu} onpreviewlink={(e) => (menu = e.detail)} onblur={() => (menu = null, drag = null)} onresize={() => (menu = null)} />
 
 {#snippet tablist()}
   <nav aria-label="Tabs" onwheel={sideways}>
     {#each tabs.list as t (t.id)}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <span class="tab" data-id={t.id} data-active={t.id === tabs.active} class:home={t.kind === 'start'} class:dragged={drag?.on && drag.id === t.id} onpointerdown={(e) => { if (t.kind !== 'start') grab(e, t.id); }} oncontextmenu={(e) => openMenu(e, t)}>
-        <button class="name" dir="auto" aria-current={t.id === tabs.active ? 'page' : undefined} title={t.wiki ? `${t.name} (${t.wiki})` : t.name} onclick={() => choose(t.id)} onauxclick={(e) => { if (e.button === 1) closetab(t.id); }}><span>{t.name}</span></button>{#if t.s?.changed}<span class="changed" role="img" aria-label="Not published yet" title="Not published yet">●</span>{/if}{#if t.wiki}<span class="wiki" aria-hidden="true">{short(t.wiki)}</span>{/if}
+        <button class="name" dir="auto" aria-current={t.id === tabs.active ? 'page' : undefined} title={t.wiki ? `${t.s?.question ?? t.name} (${t.wiki})` : t.s?.question ?? label(t)} onclick={() => choose(t.id)} onauxclick={(e) => { if (e.button === 1) closetab(t.id); }}><span>{label(t)}</span></button>{#if t.s?.changed}<span class="changed" role="img" aria-label="Not published yet" title="Not published yet">●</span>{/if}{#if t.wiki}<span class="wiki" aria-hidden="true">{short(t.wiki)}</span>{/if}
         {#if t.kind !== 'start'}<button class="close" aria-label="Close {t.name}" onclick={() => closetab(t.id)}>×</button>{/if}
       </span>
     {/each}
@@ -362,9 +477,10 @@
   {#if id === 'tabs'}{#if !vertical && !inPanel}{@render tablist()}{/if}
   {:else if id === 'back'}<button data-item={id} class="go" disabled={!canGo(-1)} aria-label="Back" title="Back (Alt+←)" onclick={() => go(-1)}><span translate="no">←</span></button>
   {:else if id === 'forward'}<button data-item={id} class="go" disabled={!canGo(1)} aria-label="Forward" title="Forward (Alt+→)" onclick={() => go(1)}><span translate="no">→</span></button>
-  {:else if id === 'goto'}<button data-item={id} class="goto" class:field={vertical || inPanel} aria-expanded={panel === 'tabs'} title="Go to a tab, a task, a setting or a page (Ctrl+P)" onclick={() => toggle('tabs')}>Go to</button>
+  {:else if id === 'goto'}<button data-item={id} class="goto" class:field={vertical || inPanel} aria-expanded={panel === 'tabs'} title="Search tabs, tasks, settings and pages (Ctrl+P)" onclick={() => toggle('tabs')}>Search</button>
   {:else if isSpace(id)}<span class="space" data-item={id}></span>
   {:else if buttons[id]}{@const a = buttons[id]}<button data-item={id} class="extension" disabled={a.off} title={a.title} aria-label={a.title} translate="no" onclick={() => press(a)} oncontextmenu={(e) => openButtonMenu(e, a.x)}>{#if a.icon}<img src={a.icon} alt="" width="18" height="18" />{:else}{a.title.slice(0, 2)}{/if}{#if a.badge}<span class="badge" style:background={a.color || null}>{a.badge}</span>{/if}</button>
+  {:else if id === 'aihelp'}{#if aiOn()}<button data-item={id} aria-expanded={panel === 'aihelp'} title="Ask the AI how something works in WikiManitas" onclick={() => toggle('aihelp')}>AI, help me!</button>{/if}
   {:else if id === 'shortcuts'}<button data-item={id} class="helpbutton" aria-expanded={help} onclick={() => (help = !help)}>Shortcuts</button>
   {:else if id === 'settings'}<button data-item={id} onclick={() => open('settings')}>Settings</button>
   {:else if id === 'message'}{#if message}<button data-item={id} class="message" aria-expanded={panel === 'message'} aria-label="New message on your talk page" title="New message on your talk page" onclick={() => toggle('message')}><span translate="no">✉</span></button>{/if}
@@ -378,29 +494,36 @@
   {/each}
   <span class="break"></span>
 </header>{/if}
-{#if menu}{#key menu}<div class="menu" role="menu" tabindex="-1" aria-label={menu.link ? (menu.link.file ?? menu.link.url ?? menu.link.title) : (tabs.list.find((t) => t.id === menu.id)?.name ?? menu.label)} onkeydown={menuKey} oncontextmenu={(e) => e.preventDefault()} {@attach place}>
+{#if menu}{#key menu}<div class="menu" role="menu" tabindex="-1" aria-label={menu.link ? (menu.link.file ?? menu.link.url ?? menu.link.title) : (tabs.list.find((t) => t.id === menu.id)?.name ?? menu.label ?? menu.copy?.slice(0, 80))} onkeydown={menuKey} oncontextmenu={(e) => e.preventDefault()} {@attach place}>
   {#if menu.link}
   <span class="target" dir="auto">{menu.link.file ?? menu.link.url ?? menu.link.title}</span>
-  {#if menu.link.title && !menu.link.other && !menu.link.file}<button role="menuitem" tabindex="-1" onclick={() => follow('page')}>Open page</button>{/if}
-  <button role="menuitem" tabindex="-1" onclick={() => follow('browser')}>{menu.link.image ? 'Open image in my browser' : menu.link.file ? 'Open file in my browser' : 'Open in my browser'}</button>
+  {#if menu.link.title && !menu.link.other && !menu.link.file}<button role="menuitem" tabindex="-1" onclick={() => follow('page')}>Open link in new tab</button>
+  {#if !PHONE}<button role="menuitem" tabindex="-1" onclick={() => follow('window')}>Open link in new window</button>{/if}{/if}
+  <button role="menuitem" tabindex="-1" onclick={() => follow('browser')}>{menu.link.image ? 'Open image in my browser' : menu.link.file ? 'Open file in my browser' : 'Open link in web browser'}</button>
   <button role="menuitem" tabindex="-1" onclick={() => follow('copy')}>{menu.link.file ? 'Copy file name' : 'Copy link'}</button>
   {:else if menu.id}
   <button role="menuitem" tabindex="-1" onclick={() => run(refresh)}>Refresh</button>
   {#if menu.id !== tabs.list[0].id}<button role="menuitem" tabindex="-1" onclick={() => run(duplicate)}>Duplicate</button>
+  {#if !PHONE && canMoveOut(tabs.list.find((t) => t.id === menu.id))}<button role="menuitem" tabindex="-1" onclick={() => run(moveOut)}>Move to new window</button>{/if}
   <button role="menuitem" tabindex="-1" onclick={() => run(toggleFavourite)}>{isFavourite(tabs.list.find((t) => t.id === menu.id)) ? 'Remove from favourites' : 'Add to favourites'}</button>
   <button role="menuitem" tabindex="-1" onclick={() => run(closetab)}>Close</button>{/if}
   {#if tabs.list.some((t, n) => n && t.id !== menu.id)}<button role="menuitem" tabindex="-1" onclick={() => run(closeOthers)}>Close other tabs</button>{/if}
   {#if canReopen()}<button role="menuitem" tabindex="-1" onclick={() => run(reopen)}>Reopen closed tab</button>{/if}
-  <button role="menuitem" tabindex="-1" class="apart" onclick={turn}>{vertical ? 'Tabs at the top' : 'Tabs at the side'}</button>
+  {#if wide}<button role="menuitem" tabindex="-1" class="apart" onclick={turn}>{vertical ? 'Tabs at the top' : 'Tabs at the side'}</button>{/if}
   {/if}
-  {#each menu.items ?? [] as item, n (n)}<button role="menuitem" tabindex="-1" class:apart={item.apart || (!n && (menu.link || menu.id))} translate="no" dir="auto" title={item.from} disabled={item.off} onclick={(e) => { menu = null; item.run(e); }}>{item.title}</button>{/each}
-  {#if menu.button?.page.options}<button role="menuitem" tabindex="-1" class:apart={menu.items.length > 0} onclick={() => { const x = menu.button; menu = null; showOptions(x); }}>Settings</button>{/if}
+  {#if menu.copy && !menu.link?.file}<button role="menuitem" tabindex="-1" onclick={copyText}>Copy</button>{/if}
+  {#each menu.items ?? [] as item, n (n)}<button role="menuitem" tabindex="-1" class:apart={item.apart || (!n && (menu.link || menu.id || menu.copy))} translate="no" dir="auto" title={item.from} disabled={item.off} onclick={(e) => { menu = null; item.run(e); }}>{#if item.icon}<img src={item.icon} alt="" width="16" height="16" />{/if}{item.title}</button>{/each}
+  {#if menu.button?.page.options}<button role="menuitem" tabindex="-1" class:apart={menu.items.length > 0} onclick={() => { const x = menu.button; menu = null; showOptions(x); }}><MenuIcon name="settings" />Settings</button>{/if}
   {#if menu.bar}
-  {#if menu.bar !== 'bar' && !FIXED.includes(menu.bar)}<button role="menuitem" tabindex="-1" class:apart={menu.button} onclick={takeOut}>Remove from toolbar</button>{/if}
-  <button role="menuitem" tabindex="-1" onclick={customize}>Customize toolbar</button>
+  {#if clicked}<button role="menuitem" tabindex="-1" onclick={() => switchOff(clicked)}><MenuIcon name="off" />Switch off</button>{/if}
+  {#if FIRST && menu.bar !== 'bar' && !FIXED.includes(menu.bar)}<button role="menuitem" tabindex="-1" class:apart={menu.button} onclick={takeOut}><MenuIcon name="remove" />Remove from toolbar</button>{/if}
+  <!-- Another window does not know the buttons of extensions, and would lose their place. -->
+  {#if FIRST}<button role="menuitem" tabindex="-1" onclick={customize}><MenuIcon name="customize" />Customize toolbar</button>{/if}
+  {#if canTurn}<button role="menuitem" tabindex="-1" class:apart={FIRST} onclick={turn}><MenuIcon name={vertical ? 'top' : 'side'} />{vertical ? 'Tabs at the top' : 'Tabs at the side'}</button>{/if}
   {/if}
 </div>{/key}{/if}
 {#if panel}<div class="anchor">{#if panel === 'tabs'}<div class="panel" class:start={over} {@attach over ? under('goto') : undefined}><TabList side={vertical || inPanel} done={() => (panel = '')} /></div>
+{:else if panel === 'aihelp'}<div class="panel end" {@attach under('aihelp')}><Help {tab} message={shared.failed.length ? shared.failed.map((x) => tm(x.text)).join('\n') : shared.error ? shared.text : ''} done={() => (panel = '')} /></div>
 {:else if panel === 'account' && !loggingIn && account}<div class="panel end mine" {@attach under('account')}><AccountMenu {account} done={() => (panel = '')} /></div>
 {:else}<div class="panel end" {@attach under(panel)}>
   {#if panel === 'account'}<Accounts />
@@ -415,11 +538,17 @@
 <div class="edge" class:sizing role="separator" aria-orientation="vertical" aria-label="Width of the tabs" aria-valuenow={width} aria-valuemin={NARROW} aria-valuemax={WIDE} tabindex="0" onpointerdown={(e) => { if (e.button === 0) { e.preventDefault(); sizing = true; } }} ondblclick={() => setWidth(230)} onkeydown={sizeKey}></div>{/if}
 {#if wide}<ExtensionSidebar />{/if}
 <div class="screen">
-<div class="status" class:empty={!shared.busy && !shared.text && !shared.saving}>
+<div class="status" class:empty={!shared.busy && !shared.text && !shared.saving && !shared.scheduled}>
   {#if shared.busy}
     {#if shared.progress?.total}<progress max={shared.progress.total} value={shared.progress.ready}></progress>{/if}
     <span class="clip">{shared.progress?.text ?? 'Busy'}{!shared.progress?.total ? '' : shared.progress.text.endsWith('%') ? '' : ` (${shared.progress.ready} of ${shared.progress.total})`}</span>
+    {#if shared.working}<button class="minor" onclick={() => invoke('pause', { on: !shared.paused })}>{shared.paused ? 'Go on' : 'Pause'}</button>{/if}
     <button class="minor" onclick={() => { shared.stopped = true; invoke('stop'); }}>Stop</button>
+  {:else if shared.scheduled}
+    <span class="clip"><strong><bdi>{shared.scheduled.name}</bdi></strong> {shared.scheduled.progress?.text ?? 'Busy'}{far && shared.scheduled.total ? ` (${far})` : ''}</span>
+    <button class="minor" onclick={() => open('schedule')}>Scheduled tasks</button>
+    <button class="minor" onclick={() => invoke('pause', { on: !shared.paused })}>{shared.paused ? 'Go on' : 'Pause'}</button>
+    <button class="minor" onclick={() => invoke('stop')}>Stop</button>
   {/if}
   <!-- Only messages: progress changes too often to read out. -->
   <span role="status" class={shared.error && !shared.busy ? 'error' : ''}>{shared.busy ? '' : shared.text}</span>
@@ -471,6 +600,8 @@
   {:else if tab.kind === 'translation'}<Translation {tab} />
   {:else if tab.kind === 'sentences'}<Sentences {tab} />
   {:else if tab.kind === 'log'}<Log />
+  {:else if tab.kind === 'trash'}<Trash />
+  {:else if tab.kind === 'schedule'}<Schedule {tab} />
   {:else if tab.kind === 'iabot'}<Iabot {tab} covered={!!(menu || panel || sizing || drag?.on || shown.page)} />
   {:else if tab.kind === 'chat'}<Chat {tab} />
   {:else if tab.kind === 'extension'}<ExtensionPage {tab} />
@@ -509,16 +640,26 @@
     header { flex-wrap: wrap; gap: 6px; padding: 6px 10px; }
     header > .space, header > .go { display: none; }
     header > .break { display: block; order: 1; flex: 0 0 100%; }
-    header > nav { order: 2; flex: 0 1 auto; max-width: calc(100% - 100px); }
+    header > nav { order: 2; flex: 0 1 auto; min-width: 0; max-width: calc(100% - 100px); }
     header > .plus { order: 3; }
     header > nav .tab { flex: none; }
     header > button { padding-inline: 9px; }
     header > .account { flex: 0 1 auto; min-width: 0; max-width: none; }
+    /* Short, so that the buttons fit on one row. Its name stays for screen readers. */
+    header > [data-item='aihelp'] { min-width: 40px; font-size: 0; }
+    header > [data-item='aihelp']::after { content: '?' / ''; font-size: 15px; font-weight: 600; }
+  }
+  /* While you type, the keyboard leaves little: then only the tabs. */
+  @media (max-width: 600px) and (max-height: 500px) {
+    :global(body:has(.screen :is(input:not([type='checkbox'], [type='radio']), textarea):focus)) header > :is(button:not(.plus), .break) { display: none; }
   }
   nav { display: flex; flex: 0 1 auto; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .tab { display: flex; flex: 0 1 auto; min-width: 116px; max-width: 200px; border: 1px solid var(--edge); border-radius: 6px; }
   /* The start screen stays in view while the other tabs scroll. */
   .home { position: sticky; inset-inline-start: 0; z-index: 1; flex: none; min-width: 0; background: var(--surface); }
+  /* A tab that scrolls below it stops at a gap, instead of running into its name. */
+  header .home { box-shadow: 0 0 0 4px var(--bg); }
+  .home .name { padding-inline-end: 13px; }
   nav { scroll-padding-inline-start: 96px; }
   .tab { user-select: none; } .dragged { opacity: .6; cursor: grabbing; }
   .tab[data-active='true'] { background: var(--choose); border-color: var(--accent); font-weight: 600; }
@@ -545,6 +686,7 @@
   .wiki { align-self: center; font-size: 12px; font-weight: 650; margin-inline-start: 3px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: var(--on-accent); }
   .menu { position: fixed; z-index: 10; display: grid; min-width: 150px; padding: 4px; background: var(--surface); border: 1px solid var(--edge); border-radius: 7px; box-shadow: 0 4px 16px rgb(0 0 0 / .25); font-size: 14px; }
   .menu button { border: 0; background: none; text-align: start; }
+  .menu button:has(> img, > :global(svg)) { display: flex; align-items: center; gap: 8px; } .menu img { flex: none; }
   .menu button:is(:hover, :focus) { background: var(--choose); outline: none; }
   .menu .apart { margin-top: 4px; border-top: 1px solid var(--edge); border-radius: 0; }
   .target { max-width: 340px; padding: 3px 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
@@ -567,6 +709,8 @@
   .status { order: 1; margin-top: auto; border-top: 1px solid var(--edge); min-height: 34px; padding: 4px 16px; display: flex; gap: 10px; align-items: center; font-size: 14px; }
   /* Keeps its room, so that the buttons above it stay in place when a message appears. */
   .status.empty { border-color: transparent; }
+  /* Unless the keyboard of a phone leaves hardly any. */
+  @media (max-width: 600px) and (max-height: 500px) { .status.empty { min-height: 0; padding-block: 0; border: 0; } }
   .status:has(> .error) { background: var(--dropped); }
   /* The header already has a line below it. */
   .screen > :global(.status + *) { border-top: 0; }

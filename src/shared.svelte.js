@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { tm } from './i18n.js';
 // Shared state of the window: one running task, one status line.
-export const shared = $state({ busy: false, stopped: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {}, customizing: false, versions: null });
+export const shared = $state({ busy: false, stopped: false, paused: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {}, customizing: false, versions: null, scheduled: null, working: null });
 export function say(text, error = false) { shared.text = tm(String(text)); shared.error = error; }
 /** False when you chose to work without AI: then nothing that uses it is on the screen. The core refuses it too. */
 export const aiOn = () => shared.inst?.ai_route !== 'none';
@@ -20,13 +20,16 @@ export async function loadAccounts() {
 /** Runs a long command with progress. Returns true if it succeeded. */
 export async function runCommand(cmd, args = {}, quiet = false) {
   if (shared.busy) return false;
-  shared.busy = true; shared.stopped = false; shared.progress = null;
+  shared.busy = true; shared.stopped = false; shared.paused = false; shared.progress = null;
   const since = Date.now();
   if (!quiet) say('');
-  try { const r = await invoke(cmd, args); if (!quiet) say(r); return true; }
-  catch (e) { say(e, true); return false; }
-  finally { shared.busy = false; shared.progress = null; if (Date.now() - since > 5000 && !shared.stopped) ring(); }
+  let result;
+  try { result = await invoke(cmd, args); if (!quiet) say(result); return true; }
+  catch (e) { result = e; say(e, true); return false; }
+  finally { shared.busy = false; shared.paused = false; shared.progress = null; if (Date.now() - since > 5000 && !shared.stopped) { ring(); notify('WikiManitas', tm(String(result ?? ''))); } }
 }
+/** A notification of the system that something is finished, unless you switched that off. The core leaves it out while you are in the app. */
+export function notify(title, text) { if (localStorage.getItem('notify') !== '0') invoke('notify', { title, text }).catch(() => {}); }
 /** Two short tones, if you asked for them in Settings. Not after something quick that you were waiting for. */
 function ring() {
   if (localStorage.getItem('sound') !== '1') return;

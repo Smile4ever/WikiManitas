@@ -16,11 +16,20 @@ The Android app is the same as the one for the computer, with the same parts. It
 | Programs and modules in a task | do not work |
 | Database dump | not available: those files are too large |
 | IABot and Quarry | open in your browser. For a new query, the SQL is on your clipboard: paste it into Quarry |
+| Scheduled tasks | not available: Android stops an app that is not in view |
 | Backups | every day, as on the computer. You cannot save a copy elsewhere or read one from a file |
 | Exporting a task, a list or the log of a task | not possible: Android hides the folder in which an app may put files |
 | Shutting down the computer after saving automatically | does not exist |
 
 Keep the app in view while a long task is running. Android can stop an app in the background. What was already saved stays in the [log](log.md).
+
+## The back button
+
+The back button or gesture of Android first closes what is open over the screen, such as a menu or "Points to improve". After that it goes to the tab, page or step where you were before, and in the end to the start screen. From there it leaves the app. Your tabs and drafts stay.
+
+## Rows that you can swipe
+
+Where a row of buttons ends at the edge of the screen, swipe it sideways to see the rest. This goes for the tabs, the tools and buttons with a text, and the sections of "Settings".
 
 ## Where is your data?
 

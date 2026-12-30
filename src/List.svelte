@@ -10,7 +10,7 @@
   import Fold from './Fold.svelte';
   import TitleInput from './TitleInput.svelte';
   import { tabWiki } from './tabs.svelte.js';
-  let { task, tasks, reload, edits, next, view, stored, search = '' } = $props();
+  let { task, tasks, reload, edits, next, start: startTask, view, stored, search = '' } = $props();
   const SOURCES = [
     ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['wikidata', 'Query on Wikidata', ''], ['random', 'Random articles', ''], ['search', 'Search', 'For example insource:"currently"'],
     ['template', 'Pages with a template', 'Name of the template'], ['whatlinkshere', 'Links to a page', 'Page title'],
@@ -47,7 +47,7 @@
   const source = $derived(SOURCES.find((b) => b[0] === v.kind));
   const total = $derived(Object.values(task.counts).reduce((a, b) => a + b, 0));
 
-  $effect(() => { task.counts; call('pages', { id: task.id, status: 'waiting' }).then((r) => (titles = r ?? [])); });
+  $effect(() => { task.counts; call('pages', { id: task.id, statuses: ['waiting'] }).then((r) => (titles = r ?? [])); });
   // What the last removal took out of this list, until it is put back.
   let removed = $state(0);
   $effect(() => { task.counts; call('list_removed', { id: task.id }).then((r) => (removed = r ?? 0)); });
@@ -174,7 +174,10 @@
     <h2>{total} pages in this task</h2>
     <dl>{#each Object.entries(STATUS) as [k, n]}{#if task.counts[k]}<dt>{#if k === 'waiting'}{n}{:else}<button class="link" onclick={() => view(k)}>{n}</button>{/if}</dt><dd>{task.counts[k]}</dd>{/if}{/each}</dl>
     {#if !total}<p class="muted">The list is still empty. Get pages from a source, or paste titles.</p>{/if}
-    {#if total}<p><button class="main" onclick={next}>{edits ? 'Continue to reviewing' : 'Choose edits'}</button></p>{/if}
+    {#if startTask}
+      <p><button class="main" disabled={shared.busy || !!shared.scheduled} onclick={startTask}>Start task</button></p>
+      <p class="muted">{shared.busy || shared.scheduled ? 'Wait until the running task is finished, or stop it first.' : 'First you get proposals. Nothing is published until you approve it.'}</p>
+    {:else if total}<p><button class="main" onclick={next}>{edits ? 'Continue to reviewing' : 'Choose edits'}</button></p>{/if}
     {#if titles.length}
       <h2>Next in the list</h2>
       {#if titles.length > 12}<input class="find" aria-label="Search in the list" placeholder="Search in the list" bind:value={find} />{/if}

@@ -136,7 +136,7 @@ fn everything(t: &str) {
         links::with_archive(
             t,
             "https://web.archive.org/web/2020/http://a.be",
-            chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+            crate::days::of(2020, 1, 1).unwrap(),
             &crate::sources::styles(host)[0],
             (t, host, "3 May 2009"),
         );

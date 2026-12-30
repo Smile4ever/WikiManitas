@@ -16,14 +16,15 @@
   // Shown in the browser once Wikipedia sends you back.
   const READY = 'You are logged in. You can close this tab and go back to WikiManitas.';
   const FAILED = 'Logging in did not work. Go back to WikiManitas to see what went wrong.';
-  const REFUSED = 'You did not give permission, so WikiManitas is not logged in. Was it the wrong account? Then log in to Wikipedia with the right one first, go back to WikiManitas and try again.';
+  const REFUSED = 'You did not give permission, so WikiManitas is not logged in. Was it the wrong account? Then log out of Wikipedia first, go back to WikiManitas and try again. You can then log in with the right one.';
+  const LOGOUT = 'Log out of Wikipedia';
   $effect(() => { shared.inst?.oauth_client; invoke('account_browser').then((r) => (browser = r), () => {}); });
   onDestroy(() => { if (waiting) stop(); });
   const stop = () => invoke('account_oauth_stop').catch(() => {});
   async function throughBrowser() {
     waiting = true; missed = '';
     try {
-      say(await invoke('account_oauth', { ready: READY, failed: FAILED, refused: REFUSED }));
+      say(await invoke('account_oauth', { ready: READY, failed: FAILED, refused: REFUSED, logout: LOGOUT }));
       adding = false;
       await loadAccounts();
     } catch (e) { if (String(e) !== 'Logging in was stopped.') missed = String(e); }

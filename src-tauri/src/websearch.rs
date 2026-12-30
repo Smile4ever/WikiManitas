@@ -115,6 +115,8 @@ pub async fn websearch_open(
         WebviewWindowBuilder::new(&app, WINDOW, WebviewUrl::External(u))
             .title("WikiManitas")
             .inner_size(1000.0, 760.0)
+            .zoom_hotkeys_enabled(cfg!(windows))
+            .on_new_window(crate::browser::from_site(&app))
             .on_navigation(move |u| {
                 if is_engine(u) {
                     return true;

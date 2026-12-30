@@ -136,7 +136,7 @@ fn status(app: &AppHandle, version: String) -> Res<Status> {
 #[tauri::command]
 pub async fn update_check(app: AppHandle, now: bool) -> Res<Status> {
     let state = app.state::<AppState>();
-    let today = chrono::Local::now().date_naive().to_string();
+    let today = crate::days::today().to_string();
     let settings = state.db().settings()?;
     if !now && !settings.updates {
         return status(&app, String::new());

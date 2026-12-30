@@ -122,8 +122,8 @@ If the new name already exists in the template, the app leaves that page alone, 
 ## 14. Undoing a whole task
 
 1. Open the task and go to "3. Review".
-2. Under "Show", choose "Published".
-3. Click "Revert everything" and confirm.
+2. Under "Show", tick "Published".
+3. Click "Revert everything" below the list, type the number of pages and confirm.
 4. Pages that somebody else has edited since may fail. They stay under "Published"; do those by hand.
 
 ## 15. Creating a series of pages

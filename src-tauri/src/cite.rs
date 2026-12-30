@@ -367,10 +367,7 @@ async fn make(settings: &Settings, what: &str, title: &str) -> Res<Cited> {
     if !title.trim().is_empty() {
         found.insert("title".into(), title.trim().into());
     }
-    found.insert(
-        "accessDate".into(),
-        chrono::Local::now().date_naive().to_string().into(),
-    );
+    found.insert("accessDate".into(), crate::days::today().to_string().into());
     let url = found
         .get("url")
         .and_then(Value::as_str)

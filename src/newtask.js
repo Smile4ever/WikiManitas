@@ -5,6 +5,12 @@ import { t as _t } from './i18n.js';
 /** A rule as the core knows it, with only the differences given. */
 export const rule = (r) => ({ find: '', door: '', regex: false, casesensitive: true, on: true, minor: false, once: false, problem_note: '', asif_contains: '', asif_not_contains: '', in_template: '', repeat: 1, after: false, sub: [], ...r });
 
+/**
+ * A task that replaces exactly this text. Addresses, links and templates are normally protected, so when it is about
+ * those the protection goes off. Links to a web archive stay as they are.
+ */
+export const replaceConfig = (find, door) => ({ rules: [rule({ find, door })], protecting: !/:\/\/|\bwww\.|[\w-]\.[a-z]{2,}(\/|$)|[[\]{}|<>=]/i.test(find) });
+
 /** Makes a task for bot edits with one rule, and opens it with a search for the pages filled in. */
 export async function taskWith(wiki, name, r, search) {
   const id = await call('task_new', { wiki, name, config: null });

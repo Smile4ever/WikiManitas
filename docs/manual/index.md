@@ -21,16 +21,18 @@ The numbers are those on the start screen. The parts without a number are there 
 | | [Find and replace](find-and-replace.md) | rules and regular expressions, with 22 tested examples |
 | 2 | [Fighting vandalism](fighting-vandalism.md) | checking and reverting recent changes |
 | 3 | [Link maintenance](link-maintenance.md) | repairing dead links, yourself or with IABot |
-| 4 | [Editing a single page](editing-a-page.md) | the editor and all its tools |
-| 5 | [Assessing and improving articles](assessing-articles.md) | finding and solving points to improve |
-| 6 | [New article](new-article.md) | finding a subject, writing and publishing |
+| | [Editing a single page](editing-a-page.md) | the editor and all its tools |
+| 4 | [Assessing and improving articles](assessing-articles.md) | finding and solving points to improve |
+| 5 | [New article](new-article.md) | finding a subject, writing and publishing |
 | | [Translating an article](translating.md) | from another language |
-| 7 | [Wikidata](wikidata.md) | linking, labels, descriptions and statements |
-| 8 | [Outdated sentences](outdated-sentences.md) | updating sentences with words such as "currently" or "will in 2009" |
-| 9 | [Log](log.md) | viewing and reverting what you published |
+| 6 | [Wikidata](wikidata.md) | linking, labels, descriptions and statements |
+| 7 | [Outdated sentences](outdated-sentences.md) | updating sentences with words such as "currently" or "will in 2009" |
+| 8 | [Watchlist](watchlist.md) | changes on the pages you follow, and your notifications |
+| 9 | [AI chat](using-ai.md#ai-chat) | questions about pages, talk pages and users, with proposals |
 | | [Five small things](five-small-things.md) | small improvements with an explanation, also if you never edited before |
-| | [Watchlist](watchlist.md) | changes on the pages you follow, and your notifications |
-| | [AI chat](using-ai.md#ai-chat) | questions about pages, talk pages and users, with proposals |
+| | [Scheduled tasks](scheduled-tasks.md) | work that the AI or a script does at a set time, with your bot account |
+| | [Log](log.md) | viewing and reverting what you published |
+| | [The trash](start-screen-and-tabs.md#the-trash) | putting back what you deleted |
 
 ## Reference
 

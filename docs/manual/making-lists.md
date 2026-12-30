@@ -23,7 +23,7 @@
 4. Under "At most", choose how many pages you want. The default is 1000; the maximum is 1,000,000.
 5. Click "Get".
 
-The list appears on the right. Click "Choose edits" or "Continue to reviewing" to go on.
+The list appears on the right. Click "Choose edits" to go on. If the task has edits already, click "Start task": the app then makes proposals, and nothing is published until you approve it. While proposals still wait for you, the button is "Continue to reviewing".
 
 Most sources accept **several names at once**, with `|` between them: `Bridges in London|Bridges in Paris`.
 

@@ -19,8 +19,19 @@ pub async fn problemlist_load(
     heading: String,
     mode: String,
 ) -> Res<String> {
-    let _busy = state.start()?;
-    let settings = settings_for_task(&state, id)?;
+    let _busy = state.start_on(id)?;
+    load(&state, id, title, heading, mode).await
+}
+
+/// The caller holds the running task.
+pub(super) async fn load(
+    state: &AppState,
+    id: i64,
+    title: String,
+    heading: String,
+    mode: String,
+) -> Res<String> {
+    let settings = settings_for_task(state, id)?;
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     if let Some(b) = quarry::Source::parse(&title) {
         // For Quarry the heading is the column with the page.
@@ -32,7 +43,7 @@ pub async fn problemlist_load(
         };
         if mode != "add" {
             return Ok(combine(
-                &state,
+                state,
                 id,
                 &rows.into_iter().map(|r| r.title).collect::<Vec<_>>(),
                 &mode,
@@ -48,7 +59,7 @@ pub async fn problemlist_load(
                 )
             })
             .collect();
-        return Ok(set_points(&state, id, &b.to_string(), heading.trim(), points)? + &lost);
+        return Ok(set_points(state, id, &b.to_string(), heading.trim(), points)? + &lost);
     }
     let title = titles_from(&title)
         .into_iter()
@@ -65,7 +76,7 @@ pub async fn problemlist_load(
         .into_iter()
         .map(|p| (p.title, p.problem, String::new()))
         .collect();
-    set_points(&state, id, &p.title, heading.trim(), points)
+    set_points(state, id, &p.title, heading.trim(), points)
 }
 
 /// Brings the task in line with the list: adds new points, removes vanished points that were not handled yet.

@@ -79,7 +79,7 @@ You choose for each extension where it works. The choice is the column `places` 
 
 - **The package stays one file in the database** and is only read in memory. Nothing is unpacked on the disk, so no name in it can end up elsewhere.
 - **Installing takes exactly what you saw.** The app keeps the package in memory while you read what it may do.
-- **Nothing is updated by itself.** An update shows the whole list of permissions again before it is installed. What the extension stored stays.
+- **Only what asks for nothing more is updated by itself.** Once a day `extension_updates` in `catalog.rs` looks for newer versions of what is in the catalog, and only installs one that `asks_more` finds nothing new in: no other permission, website or downloaded file. Anything else waits, and shows the whole list of permissions again before it is installed. An extension from a file that is not in the catalog is never updated. What the extension stored stays.
 - **The catalog is a fixed list** in `catalog.rs`, with only extensions that were tried here. Names, pictures and files come from addons.mozilla.org and greasyfork.org. For files from Mozilla the hash is checked.
 - **Signatures are not checked.** Signing without somebody who reviews the code would only look safe. The app says that it does not check who made an extension from a file.
 
@@ -96,7 +96,8 @@ What we protect: your account, your texts and drafts, your computer, and the wik
 | reaches your own network | the app only sends requests to public addresses, and checks that again after every redirect |
 | hangs or eats memory in the engine | limits on time, memory and size, and the app ends the process. After three failures in a row, the extension is switched off |
 | a package that is far larger than it seems | the size is counted while unpacking |
-| gets more rights with an update | there is no update without you, and you see all permissions again |
+| gets more rights with an update | such an update is not installed without you, and you see all permissions again |
+| a good extension that was taken over sends an update | it cannot get more rights by itself, but it can misuse those it had. Mozilla reviews what is on its site; you can switch updating off |
 | puts HTML in its name or a message | the app shows it as one line of text, never as HTML |
 | comes along with a task or a backup | an imported task never installs an extension or switches one on. When a backup may come from somebody else, its extensions are switched off |
 

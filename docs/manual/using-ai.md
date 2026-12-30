@@ -3,6 +3,7 @@
 AI is never required. Almost everything in WikiManitas works without it. The AI makes proposals; it cannot publish, read your files or start programs.
 
 - [Where can you use it?](#where-can-you-use-it)
+- [AI, help me!](#ai-help-me)
 - [AI chat](#ai-chat)
 - [Working without AI](#working-without-ai)
 - [Choosing a route](#choosing-a-route)
@@ -17,6 +18,7 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 
 | Part | What the AI does |
 |---|---|
+| "AI, help me!" | explain how something works in WikiManitas |
 | AI chat | answer questions about pages, talk pages and users, and propose messages, edits and lists |
 | Bot edits | carry out an instruction on each page, choose a meaning for links to disambiguation pages, estimate the risks of rules |
 | Making lists | write a query for Quarry from your description |
@@ -29,6 +31,16 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 | Outdated sentences | propose a sentence that is up to date or does not go out of date |
 
 The AI only starts when you click.
+
+## AI, help me!
+
+You do not know how to go on? Click "AI, help me!" at the top of the window. Then click a question, such as "What can I do on this screen?", or type your own. If the app shows an error, you can ask what it means.
+
+The AI has this manual, and knows which part of the app you are in. It does not see what is on the screen, so say what you see if that matters. It explains, but does not click or change anything.
+
+The answer stays open while you work, so you can do what it says. "Close" puts it away; the conversation is still there when you click the button again, until you close the app. Each question counts as usage, as everywhere with AI.
+
+To ask about a page, a user or a guideline, use the AI chat.
 
 ## AI chat
 
@@ -50,8 +62,11 @@ Choose "AI chat" on the start screen, and ask your question. The AI looks things
 | "New subject on a talk page", "Reply on a talk page" | change the text, then click "Post on talk page". The app adds your signature |
 | "Page to edit" | "Open page", or "Open and let the AI propose edits". In the editor you choose each edit yourself |
 | "List for bot edits" | "Make a task with these pages" |
+| "Find and replace" | check what is replaced, on which pages and when: now, once at a set time, or again and again. Then click "Start task" or "Schedule" |
 | "New title for a page" | change the title or the reason, click "Move" and confirm |
 | "Change on Wikidata" | check the statement, label or description, change it if you like, then click "Save". Removing a statement asks you to confirm |
+
+**Find and replace, now or later.** Ask for example "Replace http://old.example/page with https://new.example/page everywhere, now" or "Do that every night at 3". This becomes a [scheduled task](scheduled-tasks.md) with your bot account, so it needs the same bot flag. The edits wait for you in Bot edits, unless you choose "Publish by itself"; the AI cannot choose that for you. The text is replaced exactly as it is written, and links to a web archive stay as they are. This is not there on Android.
 
 "Do not use" puts a proposal aside. The AI remembers what you did with its proposals for the rest of the conversation. In test mode, no message is posted.
 
@@ -62,8 +77,9 @@ You can have several conversations at once, each in its own tab. "Ask AI" in the
 **Going on later.** The app keeps every conversation, with the proposals, your changes to them and what you decided. You can close the app and go on later, without asking the AI again.
 
 - The start screen shows conversations with proposals that still wait for you, under "Continue".
-- A new AI chat shows "Earlier conversations", also those about a page. Click one to go on, or "Delete" to remove it.
-- "New conversation" in AI chat keeps the old one in that list. In the editor there is one conversation per page, and "New conversation" deletes it.
+- A new AI chat shows "Earlier conversations", also those about a page. Click one to go on, or "Delete" to put it in the trash.
+- "New conversation" in AI chat keeps the old one in that list. In the editor there is one conversation per page, and "New conversation" puts the old one in the trash.
+- The [trash](start-screen-and-tabs.md#the-trash) keeps what you deleted for 30 days. "Restore" puts a conversation back, with its proposals.
 
 An answer that is still on its way when you close the app is lost. If the page changed in the meantime, the app says so when an edit no longer fits.
 

@@ -6,6 +6,7 @@ import { installed } from './extensions.svelte.js';
 import { fits, fitsSite, globs } from './pattern.js';
 import { followTo, previewTarget, wikiOrigin } from './preview.js';
 import { PHONE } from './phone.js';
+import { FIRST } from './window.js';
 import { call, say } from './shared.svelte.js';
 import { pressed } from './shortcut.js';
 import { add, choose, closedTabs, closetab, duplicate, move, open as openScreen, refresh, reopen, tabs } from './tabs.svelte.js';
@@ -17,8 +18,8 @@ import { hostOf } from './wiki.js';
 const address = (host, path = '') => (convertFileSrc('', 'wmext').startsWith('http') ? `http://wmext.${host}.localhost/` : `wmext://${host}.localhost/`) + path;
 export const SHELL = address('page');
 export const pageAddress = (x, path) => address(`x${x.page.slot}`, path);
-/** The extensions for pages that are switched on. */
-export const onPages = () => installed.list.filter((x) => x.on && !x.problem && x.page);
+/** The extensions for pages that are switched on. Only in the first window. */
+export const onPages = () => installed.list.filter((x) => FIRST && x.on && !x.problem && x.page);
 /** Did you let this extension work here? The places are in src-tauri/src/extensions/store.rs. */
 const worksIn = (x, place) => x.places.includes(place);
 /** The places that make a difference for this extension. A list of tabs, for example, is only a panel. */
@@ -304,7 +305,7 @@ function itemsAt(all, f, on, info) {
     for (let i = item, n = 0; i && n < 5; n++, i = siblings.find((o) => o.item.id === i.parentId)?.item) names.unshift(String(i.title ?? '').replace(/&(?=\S)/g, '').replaceAll('%s', info.selectionText ?? ''));
     const ticks = item.type === 'checkbox' || item.type === 'radio', line = apart;
     apart = false;
-    return [{ id: item.id, title: `${item.checked ? '✓ ' : ''}${names.filter(Boolean).join(' › ') || x.name}`.trim().slice(0, 120), from: x.name, off: item.enabled === false, apart: line, run: (e) => {
+    return [{ id: item.id, title: `${item.checked ? '✓ ' : ''}${names.filter(Boolean).join(' › ') || x.name}`.trim().slice(0, 120), from: x.name, icon: x.icon || x.page.action?.icon, off: item.enabled === false, apart: line, run: (e) => {
       const was = !!item.checked;
       if (ticks) {
         if (item.type === 'radio') for (const o of siblings) if (o.item.type === 'radio' && o.item.parentId === item.parentId) o.item.checked = false;
@@ -420,7 +421,7 @@ const LOGO = `data:image/svg+xml,${encodeURIComponent(logo)}`;
 const tabIcon = (t) => {
   const own = t.kind === 'extension' && onPages().find((y) => y.id === t.s.id)?.page;
   if (own) return own.action?.icon || own.sidebar?.icon || LOGO;
-  if (['start', 'settings', 'log', 'iabot', 'chat', 'extension'].includes(t.kind)) return LOGO;
+  if (['start', 'settings', 'log', 'trash', 'iabot', 'chat', 'extension'].includes(t.kind)) return LOGO;
   return `https://${['item', 'wikidata', 'versions'].includes(t.kind) ? 'www.wikidata.org' : hostOf(t.wiki)}/favicon.ico`;
 };
 /** When you were last on a tab: id -> time. */
@@ -818,6 +819,7 @@ addEventListener('message', async (e) => {
   if (typeof m?.wikimanitas !== 'number') return;
   const f = frames.get(e.source) ?? inside(e.source, m.wikimanitas);
   if (!f) return;
+  if (m.press) { dispatchEvent(new Event('framepress')); return; }
   // The keys of the app itself come first, as elsewhere.
   if (m.keys) { if (dispatchEvent(new CustomEvent('framekey', { detail: m.keys, cancelable: true }))) shortcut(m.keys); return; }
   // The frame around a page itself.
@@ -837,8 +839,8 @@ addEventListener('message', async (e) => {
     else if (typeof m.menu === 'string') {
       const to = m.menu ? previewTarget(m.menu, wikiOrigin(f.wiki)) : null, r = f.element.getBoundingClientRect(), text = String(m.text ?? '');
       const link = to?.title || to?.url ? new URL(m.menu, f.url).href : '', info = { pageUrl: f.url, frameId: 0, editable: !!m.editable, targetElementId: m.target, ...(link && { linkUrl: link, linkText: m.linkText }), ...(text && { selectionText: text }), ...(m.image ? { srcUrl: m.image, mediaType: 'image' } : m.media) };
-      const detail = menuFor(() => itemsIn(f), f, [].concat(m.on ?? []), info, { link: link ? { ...to, wiki: f.wiki } : null, label: f.element.title, from: f.element, x: r.left + Number(m.x), y: r.top + Number(m.y) });
-      if (link || detail.items.length) dispatchEvent(new CustomEvent('previewlink', { detail })); else menuClosed();
+      const detail = menuFor(() => itemsIn(f), f, [].concat(m.on ?? []), info, { link: link ? { ...to, wiki: f.wiki } : null, copy: text, label: f.element.title, from: f.element, x: r.left + Number(m.x), y: r.top + Number(m.y) });
+      if (link || text || detail.items.length) dispatchEvent(new CustomEvent('previewlink', { detail })); else menuClosed();
     }
     return;
   }

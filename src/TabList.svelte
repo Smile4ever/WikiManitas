@@ -4,7 +4,7 @@
   import { choices } from './Start.svelte';
   import { SECTIONS, view } from './Settings.svelte';
   import { itemIn } from './linkat.js';
-  // Goes anywhere: open tabs, parts of the app, unfinished work, settings and pages of the wiki. `done` closes the list.
+  // Finds what is there: open tabs, parts of the app, unfinished work, settings and pages of the wiki. `done` closes the list.
   // `side`: the tabs are already in view at the side, so they only appear here when you search.
   let { done, side = false } = $props();
   let text = $state('');
@@ -21,8 +21,10 @@
   invoke('overview', { wiki }).then((r) => (work = [...work, ...r.single.map((title) => ({ name: title, what: 'Unfinished', kind: 'page', s: { title } }))]), () => {});
   invoke('articles', { wiki }).then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title, what: NAMES.article, kind: 'article', s: { id: x.id } }))]), () => {});
   invoke('translations', { wiki }).then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title || x.source, what: NAMES.translation, kind: 'translation', s: { id: x.id } }))]), () => {});
+  // These begin something new. That is for the start screen and the button for a new tab.
+  const BEGIN = ['page', 'article', 'chat'];
   const places = [
-    ...choices().map(([kind, name, what]) => ({ name, what, kind })),
+    ...choices().filter(([kind]) => !BEGIN.includes(kind)).map(([kind, name, what]) => ({ name, what, kind })),
     ...SECTIONS.map(([section, name]) => ({ name, what: NAMES.settings, kind: 'settings', section })),
   ];
   // Pages of the wiki, while you type.
@@ -62,8 +64,8 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_autofocus -->
-<input type="search" autofocus aria-label="Go to a tab, a task, a setting or a page" placeholder="Go to a tab, a task, a setting or a page" bind:value={text} oninput={() => (at = 0)} onkeydown={key} />
+<!-- With `autofocus`, Svelte leaves the keyboard with the button you clicked. -->
+<input type="search" {@attach (el) => el.focus()} aria-label="Search tabs, tasks, settings and pages" placeholder="Search tabs, tasks, settings and pages" bind:value={text} oninput={() => (at = 0)} onkeydown={key} />
 <ul bind:this={list}>
   {#each found as t, n (t.id)}
     <li class:now={n === now}><button class="tabname" aria-current={t.id === tabs.active ? 'page' : undefined} onclick={() => pick(n)}><span dir="auto">{t.name}</span>{#if t.name !== NAMES[t.kind]}<span class="muted">{NAMES[t.kind]}</span>{/if}{#if t.wiki}<span class="muted">{short(t.wiki)}</span>{/if}</button>{#if t.kind !== 'start'}<button class="close" aria-label="Close {t.name}" onclick={() => closetab(t.id)}>×</button>{/if}</li>

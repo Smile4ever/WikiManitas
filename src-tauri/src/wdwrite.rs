@@ -49,18 +49,19 @@ pub(crate) async fn edit(
     what: &str,
     summary: &str,
 ) -> Res<()> {
-    let v = saving(
-        state,
-        settings,
-        &[
-            ("action", "wbeditentity"),
-            ("id", id),
-            ("baserevid", &rev.to_string()),
-            ("data", &data.to_string()),
-            ("summary", summary),
-        ],
-    )
-    .await?;
+    let (rev_text, data) = (rev.to_string(), data.to_string());
+    let mut params = vec![
+        ("action", "wbeditentity"),
+        ("id", id),
+        ("baserevid", &rev_text),
+        ("data", &data),
+        ("summary", summary),
+    ];
+    // Edits by hand never have it: see `as_main_account`.
+    if settings.botflag {
+        params.push(("bot", "1"));
+    }
+    let v = saving(state, settings, &params).await?;
     log(
         state,
         id,
@@ -417,7 +418,7 @@ pub(crate) fn date(s: &str) -> Option<(i32, u32, u32)> {
     } else {
         (g(&YEAR.captures(s)?, 1) as i32, 0, 0)
     };
-    chrono::NaiveDate::from_ymd_opt(d.0, d.1.max(1), d.2.max(1)).map(|_| d)
+    crate::days::of(d.0, d.1.max(1), d.2.max(1)).map(|_| d)
 }
 /// 17.11.1988, with the day first in every language that writes it with full stops.
 fn dotted(s: &str) -> Option<(i32, u32, u32)> {
@@ -426,7 +427,7 @@ fn dotted(s: &str) -> Option<(i32, u32, u32)> {
     let c = R.captures(s)?;
     let n = |i: usize| c[i].parse::<u32>().ok();
     let (y, m, d) = (n(3)? as i32, n(2)?, n(1)?);
-    chrono::NaiveDate::from_ymd_opt(y, m, d).map(|_| (y, m, d))
+    crate::days::of(y, m, d).map(|_| (y, m, d))
 }
 /// The first date in a text of this language. Outside Dutch, a date that the app reads only in part counts as unreadable.
 fn date_in(s: &str, language: &str) -> Option<(i32, u32, u32)> {
@@ -460,7 +461,7 @@ fn date_of_template(v: &str, language: &str) -> Option<(i32, u32, u32)> {
             _ => return None,
         };
         let (y, m, d) = (number(y)? as i32, month(m)?, number(d)?);
-        chrono::NaiveDate::from_ymd_opt(y, m, d).map(|_| (y, m, d))
+        crate::days::of(y, m, d).map(|_| (y, m, d))
     })
 }
 fn timevalue(s: &str, language: &str) -> Res<Value> {

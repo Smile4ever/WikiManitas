@@ -1,11 +1,12 @@
 <script module>
+  import { aiOn } from './shared.svelte.js';
   import { choices } from './Start.svelte';
-  const NAMED = { back: 'Back', forward: 'Forward', tabs: 'Tabs', goto: 'Go to', shortcuts: 'Shortcuts', settings: 'Settings', message: 'New message on your talk page', account: 'Accounts', mode: 'Test mode', refresh: 'Refresh', reopen: 'Reopen closed tab' };
+  const NAMED = { back: 'Back', forward: 'Forward', tabs: 'Tabs', goto: 'Search', aihelp: 'AI, help me!', shortcuts: 'Shortcuts', settings: 'Settings', message: 'New message on your talk page', account: 'Accounts', mode: 'Test mode', refresh: 'Refresh', reopen: 'Reopen closed tab' };
   /** Buttons that are not in the bar until you put them there: the parts of the app, and what you otherwise do with keys. */
   export const extras = () => ['refresh', 'reopen', ...choices().map(([kind]) => `part:${kind}`)];
   /** The name of a part of the app, or nothing if it is not there, such as AI chat without AI. */
   export const partName = (id) => choices().find(([kind]) => id === `part:${kind}`)?.[1];
-  const nameOf = (id) => (isSpace(id) || id === 'space' ? 'Flexible space' : NAMED[id] ?? partName(id));
+  const nameOf = (id) => (isSpace(id) || id === 'space' ? 'Flexible space' : id === 'aihelp' && !aiOn() ? undefined : NAMED[id] ?? partName(id));
 </script>
 
 <script>
@@ -20,7 +21,7 @@
   const all = $derived(layout(shared.inst.toolbar, shared.inst.toolbar_off, extensions, fixed));
   // An extension that is switched off, or tabs that are at the side now, keep their place without being in view.
   const seen = $derived(all.filter((id) => (id === 'tabs' ? tabsHere : buttons[id] || nameOf(id))));
-  const spare = $derived(['space', ...[...START, ...extensions, ...extras()].filter((id) => !isSpace(id) && !all.includes(id))]);
+  const spare = $derived(['space', ...[...START, ...extensions, ...extras()].filter((id) => !isSpace(id) && !all.includes(id) && (buttons[id] || nameOf(id)))]);
   const asBefore = $derived(!shared.inst.toolbar.length);
   let bar = $state();
   /** Kept right away, like in a browser. */

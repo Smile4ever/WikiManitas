@@ -10,11 +10,13 @@
   import Diff from './Diff.svelte';
   import OpenUrl from './OpenUrl.svelte';
   // What the AI made of five small things, all on one page. You tick what is right; only that is published.
-  let { wiki, language, list, advice, heads, send, done, stop } = $props();
+  let { wiki, language, list, advice, marks = $bindable(), heads, send, done, stop } = $props();
   const rows = $state(untrack(() => list.map((x, i) => {
     const a = advice[i];
-    return { x, a, choice: a.choice || (x.kind === 'markup' ? x.line : ''), on: a.verdict === 'yes', wrong: '', how: '' };
+    return { x, a, choice: a.choice || (x.kind === 'markup' ? x.line : ''), on: a.verdict === 'yes', wrong: '', how: '', ...marks?.[i] };
   })));
+  // What you changed, ticked and published stays when you leave this screen or close the app.
+  $effect(() => { marks = rows.map(({ choice, on, wrong, how }) => ({ choice, on, wrong, how })); });
   let busy = $state(false);
   const test = $derived(!!shared.inst?.testmode);
   const text = (r) => improved(r.x, r.choice);
@@ -31,7 +33,7 @@
   }
   onMount(async () => {
     for (const r of rows) {
-      if (r.x.kind !== 'markup' || !r.on) continue;
+      if (r.x.kind !== 'markup' || !r.on || r.how) continue;
       try { r.wrong = await mistake(r); } catch (e) { r.wrong = String(e); }
       if (r.wrong) r.on = false;
     }

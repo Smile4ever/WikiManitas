@@ -3,7 +3,8 @@
   import { untrack } from 'svelte';
   import { aiOn, call, say } from './shared.svelte.js';
   import { NAMES, open } from './tabs.svelte.js';
-  import { askIn, chatOf, shortened } from './chats.svelte.js';
+  import { askIn, chatOf } from './chats.svelte.js';
+  import { subject } from './subject.js';
   import AiChat from './AiChat.svelte';
   import ChatList from './ChatList.svelte';
   import { hostOf } from './wiki.js';
@@ -15,15 +16,19 @@
   const current = () => chatOf(tab.wiki, tab.s.chat, true, about ? $state.snapshot(about) : null);
   let chat = $state.raw(untrack(current));
   // The conversation can have been deleted; then the tab has no subject anymore.
-  $effect(() => { if (chat.loaded && !chat.turns.length && !about) untrack(() => (tab.name = NAMES.chat)); });
+  $effect(() => { if (chat.loaded && !chat.turns.length && !about) untrack(() => { tab.name = NAMES.chat; tab.s.question = undefined; }); });
+  // The tab is called after the first question. The whole question is there when you point at the tab.
+  $effect(() => {
+    const first = chat.turns[0]?.question;
+    if (first && !about) untrack(() => { tab.name = subject(first); tab.s.question = first.slice(0, 1000); });
+  });
   /** The old conversation stays in the list. */
-  function fresh() { tab.s = { ...tab.s, chat: crypto.randomUUID() }; chat = current(); }
+  function fresh() { tab.s = { ...tab.s, chat: crypto.randomUUID(), question: undefined }; chat = current(); }
   const examples = $derived(about
     ? [`What does ${about.user} usually edit, and what do others say on the talk page?`, `Is this change to "${about.page}" correct?`, `Write a friendly message to ${about.user} about this change.`]
     : ['Are there new questions on my talk page? Propose answers.', 'What was discussed on the talk page of this article:', 'Which articles link to this page, and do they need an update:', 'What does the guideline say about:']);
   function ask(question) {
     if (chat.busy) return;
-    if (!chat.turns.length && !about) tab.name = shortened(question);
     say('');
     askIn(chat, question, (conversation) => call('chat_ask', { wiki: tab.wiki, chat: chat.key, question, about: about ? $state.snapshot(about) : null, conversation }), (turn, r) => (turn.notes = r.notes));
   }

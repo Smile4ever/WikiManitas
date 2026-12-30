@@ -10,6 +10,7 @@
   import AiNote from './AiNote.svelte';
   import CategoryField from './CategoryField.svelte';
   import Confirm from './Confirm.svelte';
+  import TrashLink from './TrashLink.svelte';
   import { tagged } from './summary.js';
   import TranslatePart from './TranslatePart.svelte';
   import LanguageChoice from './LanguageChoice.svelte';
@@ -60,8 +61,10 @@
     shared.busy = false; shared.progress = null;
     if (id) choose(id);
   }
-  async function dropped(id) {
-    await call('translate_delete', { id }); await load();
+  async function dropped({ id, title, source }) {
+    const done = (await call('translate_delete', { id })) !== undefined;
+    await load();
+    if (done) say(`${title || source} is in the trash for 30 days.`);
   }
   const empty = $derived(v?.parts.filter((d) => !d.text.trim()) ?? []);
   const ready = $derived(v?.parts.filter((d) => d.checked && d.text.trim()).length ?? 0);
@@ -167,8 +170,9 @@
     <p class="muted">The app converts links, categories, images and citation templates. After that you translate yourself, or ask for an AI draft per section.</p>
     {#if list.length}
       <h3>Your translations</h3>
-      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => choose(x.id)}>{x.title}</button> <span class="muted">from {x.language}: {x.source}, {x.ready} of {x.total} checked</span> <Confirm label="Remove" yes={'Yes, delete'} action={() => dropped(x.id)} /></li>{/each}</ul>
+      <ul>{#each list as x (x.id)}<li><button class="link" onclick={() => choose(x.id)}>{x.title}</button> <span class="muted">from {x.language}: {x.source}, {x.ready} of {x.total} checked</span> <button onclick={() => dropped(x)}>Remove</button></li>{/each}</ul>
     {/if}
+    <p><TrashLink after={list} /></p>
   </section>
 {/if}
 

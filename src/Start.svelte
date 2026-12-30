@@ -1,5 +1,6 @@
 <script module>
   import { aiOn } from './shared.svelte.js';
+  import { PHONE } from './phone.js';
   export const CHOICES = [
     ['workbench', 'Bot edits', 'The same edit on many pages'],
     ['vandalism', 'Fighting vandalism', 'Check and revert recent changes'],
@@ -10,9 +11,11 @@
     ['wikidata', 'Wikidata', 'Link articles, add labels and descriptions'],
     ['sentences', 'Outdated sentences', 'Have sentences such as "currently" updated'],
     ['log', 'Log', 'View or revert what you published'],
+    ['trash', 'Trash', 'What you deleted in the last 30 days'],
     ['watchlist', 'Watchlist', 'What changed on the pages you follow, and your notifications'],
     ['chat', 'AI chat', 'Ask about articles, talk pages and users, and get proposals'],
     ['five', 'Five small things', 'Small improvements with an explanation, also if you never edited before'],
+    ...(PHONE ? [] : [['schedule', 'Scheduled tasks', 'Work that the AI or a script does at a set time, with your bot account']]),
   ];
   /** Without AI, the parts that are about AI have no use. */
   export const choices = () => (aiOn() ? CHOICES : CHOICES.filter(([k]) => !['chat', 'sentences'].includes(k))
@@ -23,15 +26,17 @@
     import { invoke } from '@tauri-apps/api/core';
   import { untrack } from 'svelte';
   import logo from '../brand/logo.svg';
-  import { LANGUAGES, language, chooseLanguage } from './i18n.js';
+  import { LANGUAGES, LOCALE, language, chooseLanguage } from './i18n.js';
   import { call, digit, say, shared, loadInst } from './shared.svelte.js';
   import UpdateNotice from './UpdateNotice.svelte';
-  import { active, open, openChat } from './tabs.svelte.js';
+  import { NAMES, active, open, openChat } from './tabs.svelte.js';
   import { hostOf } from './wiki.js';
+  import { wikipedias, projects } from './wikis.js';
   import { view } from './Settings.svelte';
   import { itemIn } from './linkat.js';
   import { isHandled, settle } from './handled.js';
   import TitleInput from './TitleInput.svelte';
+  import TrashLink from './TrashLink.svelte';
   let { tab } = $props();
   let o = $state(null);
   // What you were working on: tasks with something to review, and pages, articles and translations that are not finished.
@@ -42,6 +47,9 @@
   let chats = $state([]);
   /** What is new on your watchlist and in your notifications. */
   let news = $state(null);
+  /** What you published last, on this wiki and on Wikidata, and the names of those items. */
+  let published = $state.raw([]);
+  let labels = $state.raw({});
   /** Which of these were fetched: the first letters of their keys, or the whole key. */
   let fetched = $state([]);
   const HANDLED = 'handled';
@@ -56,6 +64,14 @@
     invoke('follow_news', { wiki }).then((r) => { if (wiki === tab.wiki) { news = r; got('notices', 'watchlist'); } }, () => {});
     call('overview', { wiki }).then((r) => { if (wiki === tab.wiki && r) { o = r; got('p', 'sentences'); } });
     call('tasks', { wiki }).then((r) => { if (wiki === tab.wiki && r) { tasks = r.filter((t) => t.counts.ready); got('t'); } });
+    published = [];
+    invoke('published_last', { wiki }).then((r) => {
+      if (wiki !== tab.wiki) return;
+      published = r;
+      const ids = r.filter((x) => x.item).map((x) => x.title);
+      // Without a connection the number of the item stays.
+      if (ids.length) invoke('wd_labels', { wiki, ids, language }).then((x) => (labels = { ...labels, ...x }), () => {});
+    }, () => {});
     articles = []; translations = []; chats = [];
     if (aiOn()) call('chats', { wiki: hostOf(wiki) }).then((r) => { if (wiki === tab.wiki && r) { chats = r.filter((x) => x.open); got('c'); } });
     call('articles', { wiki }).then((r) => { if (wiki === tab.wiki && r) { articles = r.filter((x) => !x.placed); got('a'); } });
@@ -76,6 +92,9 @@
     ...translations.map((x) => ({ key: `v${x.id}`, mark: x.mark, name: x.title || x.source, what: 'Translation' + `: ${x.ready}/${x.total}`, go: () => open('translation', { id: x.id }, x.title || x.source) })),
     ...(o?.sentences ? [{ key: 'sentences', n: o.sentences, name: 'Outdated sentences', what: 'To review' + `: ${o.sentences}`, go: () => open('sentences', { filter: 'proposal' }) }] : []),
   ]);
+  // A page that you are working on again is already under "Continue".
+  const recent = $derived(published.filter((x) => x.item || !o?.single.includes(x.title)).map((x) => ({ ...x, name: (x.item && labels[x.title]) || x.title })));
+  const again = (x) => (x.item ? open('item', { id: x.title }, x.name) : open('page', { title: x.title }, x.title));
   const host = $derived(hostOf(tab.wiki));
   const work = $derived(everything.filter((w) => !isHandled(handled[host]?.[w.key], w)));
   function keep(list) {
@@ -97,50 +116,79 @@
   let page = $state('');
   const openPage = () => { const title = page.trim(), id = itemIn(title); if (id) open('item', { id }, id); else if (title) open('page', { title }); };
   const fallback = $derived(new URL(shared.inst.api_url).hostname);
-  let updated = $state(null);
+  /** The wikis you used before come first; the others are only stored once you choose them. */
+  const used = $derived(shared.inst.wikis.filter((w) => w.host !== fallback).map((w) => w.host));
+  const everyWikipedia = wikipedias(LOCALE);
+  const names = new Map([...everyWikipedia, ...projects]);
+  const named = (h) => (names.has(h) ? `${names.get(h)} – ${h}` : h);
+  /** What you type yourself: the address of a wiki that is not in the list. */
+  let typed = $state(null);
   let busy = $state(false);
-  function choose(e) { if (e.currentTarget.value === '+') updated = ''; else { updated = null; tab.wiki = e.currentTarget.value; } }
-  async function addNew() {
+  async function choose(e) {
+    const field = e.currentTarget, wiki = field.value;
+    if (wiki === '+') { typed = ''; return; }
+    typed = null;
+    if (!wiki || wiki === fallback) tab.wiki = '';
+    else if (used.includes(wiki)) tab.wiki = wiki;
+    else await take(wiki);
+    // Also when it did not work: the list shows the wiki that this tab is on.
+    field.value = tab.wiki;
+  }
+  async function take(wiki) {
+    const to = tab;
     busy = true;
-    const host = await call('wiki_add', { wiki: updated });
-    if (host) { await loadInst(); updated = null; tab.wiki = host === fallback ? '' : host; say(''); }
+    const host = await call('wiki_add', { wiki });
+    if (host) { await loadInst(); typed = null; to.wiki = host === fallback ? '' : host; say(''); }
     busy = false;
   }
+  /** These have a place of their own above: a field, and links. */
+  const parts = $derived(choices().filter(([k]) => !['page', 'log', 'trash'].includes(k)));
   function onkey(e) {
     const n = digit(e);
-    if (e.ctrlKey || e.metaKey || e.altKey || !n || n > choices().length || /INPUT|SELECT/.test(e.target.tagName)) return;
-    e.preventDefault(); open(choices()[n - 1][0]);
+    if (e.ctrlKey || e.metaKey || e.altKey || !n || n > parts.length || /INPUT|SELECT/.test(e.target.tagName)) return;
+    e.preventDefault(); open(parts[n - 1][0]);
   }
 </script>
 
 <svelte:window onkeydown={onkey} />
 
 <section>
-  <p class="marker"><img src={logo} width="44" height="44" alt="" /><span><strong>WikiManitas</strong><span class="muted">handy tools for Wikipedia editors</span></span></p>
-  <UpdateNotice />
-  <header><h2>What do you want to do?</h2>
-    <select aria-label="App language" value={language} onchange={(e) => chooseLanguage(e.currentTarget.value)}>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select></header>
-  <div class="top">
-  <form class="wiki" onsubmit={(e) => { e.preventDefault(); addNew(); }}>
-    <label>Wiki for this tab<select onchange={choose} value={updated === null ? tab.wiki : '+'}><option value="">{fallback}</option>{#each shared.inst.wikis.filter((w) => w.host !== fallback) as w}<option value={w.host}>{w.host}</option>{/each}<option value="+">Add another wiki</option></select></label>
-    {#if updated !== null}<!-- svelte-ignore a11y_autofocus -->
-      <label>Language code or address<input bind:value={updated} placeholder="fr, commons.wikimedia.org" autofocus autocomplete="off" spellcheck="false" /></label><button disabled={busy || !updated.trim()}>{busy ? 'Busy' : 'Add'}</button>{/if}
-  </form>
-  <form class="wiki" onsubmit={(e) => { e.preventDefault(); openPage(); }}>
-    <label>Open a page to edit it<TitleInput bind:value={page} wiki={tab.wiki} placeholder="Title or address" /></label><button disabled={!page.trim()}>Open</button>
-  </form>
+  <div class="head">
+    <p class="marker"><img src={logo} width="44" height="44" alt="" /><span><strong>WikiManitas</strong><span class="muted">handy tools for Wikipedia editors</span></span></p>
+    <!-- What you seldom change. -->
+    <form class="wiki" onsubmit={(e) => { e.preventDefault(); take(typed); }}>
+      <label>Wiki for this tab<select onchange={choose} value={typed === null ? tab.wiki : '+'} disabled={busy}>
+        <optgroup label="Used before"><option value="">{named(fallback)}</option>{#each used as h (h)}<option value={h}>{named(h)}</option>{/each}</optgroup>
+        <optgroup label="Other projects">{#each projects as [h] (h)}<option value={h}>{named(h)}</option>{/each}<option value="+">Another wiki</option></optgroup>
+        <optgroup label="All Wikipedias">{#each everyWikipedia as [h] (h)}<option value={h}>{named(h)}</option>{/each}</optgroup>
+      </select></label>
+      <label>App language<select value={language} onchange={(e) => chooseLanguage(e.currentTarget.value)}>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select></label>
+      {#if typed !== null}<!-- svelte-ignore a11y_autofocus -->
+        <p class="other"><label>Language code or address<input bind:value={typed} placeholder="fr.wiktionary.org" autofocus autocomplete="off" spellcheck="false" /></label><button disabled={busy || !typed.trim()}>{busy ? 'Busy' : 'Choose'}</button></p>{/if}
+    </form>
   </div>
+  <UpdateNotice />
+  <h2>What do you want to do?</h2>
+  <form class="edit" onsubmit={(e) => { e.preventDefault(); openPage(); }}>
+    <h3>Edit a single page</h3>
+    <p><TitleInput bind:value={page} wiki={tab.wiki} placeholder="Title or address" aria-label="Title or address" /><button class="main" disabled={!page.trim()}>Open page</button></p>
+  </form>
   {#if work.length || gone}
     <h3>Continue</h3>
     {#if gone}<p class="gone"><span>{`${gone.name} is off this list until something changes.`}</span> <button class="link" onclick={putBack} {@attach (e) => e.focus()}>Undo</button></p>{/if}
     {#if work.length}<ul class="work">{#each all ? work : work.slice(0, MOST) as w (w.key)}<li><button onclick={w.go}><strong><bdi>{w.name}</bdi></strong><span class="muted">{w.what}</span></button><button class="away" title="Done with this: take it off the list. Nothing is deleted." aria-label="Take {w.name} off the list" onclick={() => forget(w)}>×</button></li>{/each}</ul>{/if}
     {#if work.length > MOST && !all}<p><button class="link" onclick={() => (all = true)}>Show all ({work.length})</button></p>{/if}
-    <h3>Start something new</h3>
   {/if}
-  <ul class="choices">{#each choices() as [k, n, explanation], i}
-    <li><button onclick={() => open(k)}><span class="nr">{i < 9 ? i + 1 : ''}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span></button></li>
+  {#if recent.length}
+    <h3>Recently published</h3>
+    <ul class="recent">{#each recent as x (x.item + x.title)}<li><button title={x.summary} data-page={x.item ? undefined : x.title} onclick={() => again(x)}><strong><bdi>{x.name}</bdi></strong><span class="muted">{x.item ? 'Wikidata' : NAMES.page}</span></button></li>{/each}</ul>
+  {/if}
+  <p class="links"><button class="link" onclick={() => open('log')}>View or revert what you published</button> <TrashLink /></p>
+  <h3>Start something new</h3>
+  <ul class="choices">{#each parts as [k, n, explanation], i}
+    <li><button onclick={() => open(k)}><span class="nr keys">{i < 9 ? i + 1 : ''}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span></button></li>
   {/each}</ul>
-  <p class="muted">Or press the number.</p>
+  <p class="muted keys">Or press the number.</p>
   {#if !shared.accounts.length}<p class="block">No Wikipedia account has been set up yet. You can try everything, but publish nothing. <button class="link" onclick={() => { view.section = 'accounts'; open('settings'); }}>Set up account</button></p>{/if}
 </section>
 
@@ -149,14 +197,20 @@
   section { --wide: 860px; }
   @container screen (min-width: 1150px) { section { --wide: 1100px; } }
   section > :global(*) { max-width: var(--wide); margin-inline: auto; }
-  .marker { display: flex; gap: 12px; align-items: center; margin-block: 0 12px; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 18px; }
+  .marker { display: flex; gap: 12px; align-items: center; margin: 0; }
   .marker span { display: grid; } .marker strong { font-size: 19px; }
   section { overflow-y: auto; flex: 1; padding: 22px 26px; border-top: 1px solid var(--edge); }
-  header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
-  header select { width: auto; font-size: 14px; }
-  .top { display: flex; flex-wrap: wrap; gap: 0 22px; }
-  .wiki { flex: 1 1 360px; display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 14px; font-size: 14px; }
-  .wiki label { flex: 1 1 200px; }
+  .wiki { flex: 0 1 400px; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; font-size: 13px; color: var(--muted); }
+  .wiki label { flex: 1 1 130px; min-width: 0; }
+  .wiki label:first-child { flex-grow: 2; }
+  .wiki select { padding: 4px 6px; text-overflow: ellipsis; }
+  .other { flex: 1 1 100%; display: flex; align-items: end; gap: 8px; margin: 0; }
+  .edit { margin-top: 14px; padding: 14px 16px 16px; border: 1px solid var(--edge); border-radius: 8px; background: var(--calm); }
+  .edit h3 { margin: 0; }
+  .edit p { display: flex; gap: 10px; margin-top: 8px; }
+  .edit p > :global(input) { flex: 1; min-width: 0; padding: 9px 12px; font-size: 16px; }
+  .edit button { flex: none; }
   h2 { font-size: 24px; }
   ul { list-style: none; margin-block: 16px 10px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   li + li { border-top: 1px solid var(--edge); }
@@ -171,12 +225,14 @@
   .work li { display: flex; }
   .work button { padding: 8px 16px; min-width: 0; }
   .work .away { flex: none; width: auto; padding: 8px 14px; color: var(--muted); font-size: 17px; line-height: 1; }
+  .links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; }
   .gone { margin-top: 6px; font-size: 14px; }
-  .work strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .work li button > span:nth-child(2) { flex: none; font-size: 14px; }
+  .work strong, .recent strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .work li button > span:nth-child(2), .recent li button > span:nth-child(2) { flex: none; font-size: 14px; }
   /* Next to each other when there is room, so that everything fits in the window. */
-  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 8px; border: 0; border-radius: 0; overflow: visible; }
-  .choices li { border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+  .choices, .recent { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 8px; border: 0; border-radius: 0; overflow: visible; }
+  .choices li, .recent li { min-width: 0; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
+  .recent li button { padding: 7px 14px; }
   .choices li button { height: 100%; padding: 9px 14px; }
   .nr { color: var(--accent); font-weight: 650; font-size: 18px; width: 14px; }
 </style>

@@ -13,7 +13,7 @@
 
 Not sure? Click "Skip". Nobody sees that you skipped one. After the last one, "Five more" looks for new ones on the same subject.
 
-You may get fewer than five, if the app cannot find more. "Find five" uses no AI: the explanations are always the same.
+The app looks for improvements of different kinds. If it does not find enough of those, you get more of the same kind. With a narrow subject there can still be fewer than five; the app then says how many it found. "Find five" uses no AI: the explanations are always the same.
 
 ## With AI
 
@@ -24,6 +24,10 @@ Click "Find five with AI" if you want less work. The AI writes the description, 
 3. Click "Publish". The number says how many. The rest is skipped.
 
 Nothing is published before that click, and you are responsible for the edits, as always. The app checks the answers too: a meaning must be on the list, and a repaired line may not change a word. The edit summary ends with `#AI`. It is one question to the AI for all five. If you chose to work without AI, the button is not there.
+
+## Going on later
+
+You can go to another screen or close the app halfway. When you open "Five small things" again, the ones you had are still there, with what the AI worked out and what you ticked. "Stop" clears them. Close the app while it is still searching, and you have to search again; close it while the AI is busy, and you get what was found, one at a time and without the AI.
 
 ## The five kinds
 

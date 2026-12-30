@@ -15,6 +15,22 @@ impl Wiki {
             .ok_or(SESSION_EXPIRED.into())
     }
 
+    /// Does this wiki know the account as a bot? A bot password without that right still belongs to a bot.
+    pub async fn is_bot(&self) -> Res<bool> {
+        let v = self
+            .query(&[
+                ("action", "query"),
+                ("meta", "userinfo"),
+                ("uiprop", "groups|rights"),
+            ])
+            .await?;
+        let has = |k: &str| {
+            let all = v["query"]["userinfo"][k].as_array().into_iter().flatten();
+            all.into_iter().any(|x| x == "bot")
+        };
+        Ok(has("groups") || has("rights"))
+    }
+
     /// Is there a message on your talk page that you did not read yet?
     pub async fn has_message(&self) -> Res<bool> {
         let v = self

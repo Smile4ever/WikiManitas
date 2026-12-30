@@ -95,8 +95,16 @@ pub fn task_new(
     name: String,
     config: Option<Task>,
 ) -> Res<i64> {
-    let db = state.db();
-    let settings = db.settings()?.for_wiki(&wiki)?;
+    make_task(&state.db(), &wiki, &name, config)
+}
+
+pub(super) fn make_task(
+    db: &crate::db::Db,
+    wiki: &str,
+    name: &str,
+    config: Option<Task>,
+) -> Res<i64> {
+    let settings = db.settings()?.for_wiki(wiki)?;
     let config = starting(config.unwrap_or_default(), settings.wikilanguage());
     db.0.execute(
         "INSERT INTO task(name,config,wiki) VALUES(?1,?2,?3)",
@@ -121,11 +129,9 @@ pub(super) fn is_single(state: &AppState, task: i64) -> Res<bool> {
 }
 
 /// Saves the task and puts computed proposals back, because they are no longer right.
+/// While a task runs, its own edits stay as they are. Its name, and every other task, can change.
 #[tauri::command]
 pub fn task_save(state: State<AppState>, id: i64, name: String, config: Task) -> Res<Vec<String>> {
-    if state.busy.load(SeqCst) {
-        return Err("Wait until the running task is finished, or stop it first.".into());
-    }
     let mut errors: Vec<String> = config
         .rules
         .iter()
@@ -134,15 +140,30 @@ pub fn task_save(state: State<AppState>, id: i64, name: String, config: Task) ->
     if let Err(e) = rules::skip::skip(&config, "Preview", "x") {
         errors.push(e);
     }
-    store_task(&state.db().0, id, &name, &config)?;
+    let running = state.working.load(SeqCst) == id;
+    store_task(&state.db().0, id, &name, &config, running)?;
     Ok(errors)
 }
 
-pub(super) fn store_task(c: &rusqlite::Connection, id: i64, name: &str, config: &Task) -> Res<()> {
+pub(super) fn store_task(
+    c: &rusqlite::Connection,
+    id: i64,
+    name: &str,
+    config: &Task,
+    running: bool,
+) -> Res<()> {
     let updated = serde_json::to_string(config).map_err(db_error)?;
     let old: String = c
         .query_row("SELECT config FROM task WHERE id=?1", [id], |r| r.get(0))
         .map_err(db_error)?;
+    // Compared as tasks: a task stored by an older version lacks newer fields, and renaming it must not undo the calculation.
+    let old = serde_json::from_str::<Task>(&old)
+        .ok()
+        .and_then(|t| serde_json::to_value(t).ok());
+    let other = old != serde_json::from_str::<Value>(&updated).ok();
+    if other && running {
+        return Err("Wait until the running task is finished, or stop it first.".into());
+    }
     c.execute(
         "UPDATE task SET name=?2,config=?3 WHERE id=?1",
         params![
@@ -156,38 +177,42 @@ pub(super) fn store_task(c: &rusqlite::Connection, id: i64, name: &str, config: 
         ],
     )
     .map_err(db_error)?;
-    // Compared as tasks: a task stored by an older version lacks newer fields, and renaming it must not undo the calculation.
-    let old = serde_json::from_str::<Task>(&old)
-        .ok()
-        .and_then(|t| serde_json::to_value(t).ok());
-    if old != serde_json::from_str::<Value>(&updated).ok() {
+    if other {
         c.execute("UPDATE page SET status='waiting',reason='' WHERE task_id=?1 AND draft='' AND is_list=0 AND status IN ('ready','skipped','error')", [id]).map_err(db_error)?;
     }
     Ok(())
 }
 
-/// What was published stays in the log and can still be reverted; the task behind it is then only hidden (single=2).
-pub(super) fn remove_task(c: &rusqlite::Connection, id: i64) -> rusqlite::Result<()> {
+/// Deletes a task for good. What was published stays in the log and can still be reverted; the task behind it is then only hidden (single=2).
+pub(crate) fn remove_task(c: &rusqlite::Connection, id: i64) -> rusqlite::Result<()> {
     c.execute(
         "DELETE FROM page WHERE task_id=?1 AND status NOT IN ('published','saving','reverted')",
         [id],
     )?;
-    c.execute("UPDATE task SET single=2 WHERE id=?1 AND single=0", [id])?;
+    c.execute(
+        "UPDATE task SET single=2 WHERE id=?1 AND single IN (0,3)",
+        [id],
+    )?;
     c.execute("DELETE FROM task WHERE id=?1 AND single=2 AND NOT EXISTS (SELECT 1 FROM page WHERE task_id=?1)", [id])?;
     Ok(())
 }
 
+/// The task is hidden (single=3), and its schedule is paused.
+pub(crate) fn to_trash(c: &rusqlite::Connection, id: i64) -> Res<()> {
+    let n = c
+        .execute("UPDATE task SET single=3 WHERE id=?1 AND single=0", [id])
+        .map_err(db_error)?;
+    if n == 0 {
+        return Ok(());
+    }
+    super::schedule::pause(c, id)?;
+    crate::trash::put(c, "task", id)
+}
+
 #[tauri::command(async)]
 pub fn task_delete(state: State<AppState>, id: i64) -> Res<()> {
-    if state.busy.load(SeqCst) {
-        return Err("Wait until the running task is finished, or stop it first.".into());
-    }
-    let db = state.db();
-    remove_task(&db.0, id).map_err(db_error)?;
-    // A new task can get the same number.
-    db.0.execute_batch("DROP TABLE IF EXISTS temp.removed")
-        .map_err(db_error)?;
-    Ok(())
+    state.free(id)?;
+    to_trash(&state.db().0, id)
 }
 
 /// The standard corrections that suit a wiki.
@@ -332,7 +357,7 @@ pub fn overview(state: State<AppState>, wiki: String) -> Res<Value> {
         "single": drafts.iter().map(|d| &d.0).collect::<Vec<_>>(),
         // Changes with the text.
         "marks": drafts.iter().map(|d| &d.1).collect::<Vec<_>>(),
-        "translations": n("SELECT (SELECT count(*) FROM article WHERE placed='{}' AND wiki=?1)+(SELECT count(*) FROM translation WHERE placed='{}' AND article IS NULL AND wiki=?1)")?,
+        "translations": n("SELECT (SELECT count(*) FROM article WHERE placed='{}' AND wiki=?1 AND id NOT IN (SELECT item FROM trash WHERE kind='article'))+(SELECT count(*) FROM translation WHERE placed='{}' AND article IS NULL AND wiki=?1 AND id NOT IN (SELECT item FROM trash WHERE kind='translation'))")?,
         "iabot": db.value("iabot_base")?.is_some(),
     }))
 }

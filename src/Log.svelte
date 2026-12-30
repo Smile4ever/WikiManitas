@@ -71,5 +71,18 @@
   th, td:nth-child(4) { white-space: nowrap; }
   td > .muted { margin-inline-start: 5px; }
   .time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* A phone: every edit is a block instead of a row. */
+  @container screen (max-width: 600px) {
+    section { padding-inline: 16px; }
+    table, tbody { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 12px; padding-block: 12px; border-bottom: 1px solid var(--edge); }
+    td { padding: 0; border: 0; }
+    td:nth-child(2) { order: -1; font-weight: 600; }
+    td:nth-child(3) { order: 1; grid-column: 1 / -1; }
+    td:nth-child(4) { order: 2; color: var(--muted); }
+    .time { justify-self: end; color: var(--muted); }
+    .actions { order: 3; }
+  }
   .actions { text-align: end; } .actions :global(button) { margin-inline-start: 6px; }
 </style>

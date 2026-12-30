@@ -58,9 +58,8 @@ pub(super) struct Round<'a> {
 pub(super) fn too_recent(t: &Task, p: &Page, account: &str) -> bool {
     t.recent_hours > 0
         && p.author != account
-        && chrono::DateTime::parse_from_rfc3339(&p.time).is_ok_and(|d| {
-            chrono::Utc::now().signed_duration_since(d).num_minutes()
-                < i64::from(t.recent_hours) * 60
+        && p.time.parse::<jiff::Timestamp>().is_ok_and(|d| {
+            jiff::Timestamp::now().duration_since(d).as_mins() < i64::from(t.recent_hours) * 60
         })
 }
 
@@ -108,10 +107,13 @@ pub(super) async fn along_program(
     Ok(Ok(u))
 }
 
-/// Puts archived versions behind the dead links.
-async fn repair_links(t: &Task, u: &mut rules::Outcome) {
+/// Puts archived versions behind the dead links if the task asks for it, and says what was checked.
+async fn repair_links(t: &Task, u: &mut rules::Outcome) -> String {
+    if !t.dead_links && !t.dead_links_plain {
+        return String::new();
+    }
     let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
-    let (text, n, m) =
+    let (text, n, m, looked) =
         links::repair(&t.host, &u.text, t.dead_links, t.dead_links_plain, local).await;
     u.text = text;
     u.notes.extend(m);
@@ -124,6 +126,7 @@ async fn repair_links(t: &Task, u: &mut rules::Outcome) {
         u.causes.push("Dead links".into());
         u.substantive = true;
     }
+    looked.says()
 }
 
 /// What the AI did on a page.
@@ -146,7 +149,7 @@ fn in_conversation(
     system = format!(
         "{system}\n\n{NEW_TEXT}\n\n{}\n\n{}",
         chat.tools.rules(),
-        crate::chat::PROPOSALS
+        crate::chat::proposals()
     );
     schema["properties"]["proposals"] = crate::chat::proposal_schema();
     if let Some(summary) = &chat.summary {
@@ -172,7 +175,7 @@ async fn ask_ai(
     u: &mut rules::Outcome,
 ) -> Res<ByAi> {
     let before_ai = u.actions.len();
-    let mut question = json!({"instruction": t.ai_instruction, "page": p.title, "today": chrono::Local::now().date_naive().to_string(), "wikitext": u.text, "summary_language": crate::assistant::language_name(&r.language), "earlier_reviews": r.earlier, "problem_from_list": problem});
+    let mut question = json!({"instruction": t.ai_instruction, "page": p.title, "today": crate::days::today().to_string(), "wikitext": u.text, "summary_language": crate::assistant::language_name(&r.language), "earlier_reviews": r.earlier, "problem_from_list": problem});
     if !r.conversation.is_empty() {
         question["conversation_so_far"] = json!(r.conversation);
     }
@@ -274,12 +277,14 @@ fn skipped(reason: String, u: rules::Outcome) -> Computed {
         ai_edits: vec![],
     }
 }
-/// Why nothing changed: what the AI says about it, or else the first note.
-fn unchanged(comment: &str, notes: &[String]) -> String {
+/// Why nothing changed: what the AI says about it, or else the first note, or else which links were checked.
+fn unchanged(comment: &str, notes: &[String], links: &str) -> String {
     if !comment.is_empty() {
         format!("No change. AI: {comment}")
     } else if let Some(m) = notes.first() {
         format!("No change. {m}")
+    } else if !links.is_empty() {
+        format!("No change. {links}")
     } else {
         "No change needed".into()
     }
@@ -335,9 +340,7 @@ pub(super) async fn compute(
         Ok(u) => u,
         Err(reason) => return over(reason, Default::default()),
     };
-    if t.dead_links || t.dead_links_plain {
-        repair_links(t, &mut u).await;
-    }
+    let links = repair_links(t, &mut u).await;
     let before_ai = u.actions.len();
     let mut by_ai = ByAi::default();
     if let Some(ai) =
@@ -368,7 +371,7 @@ pub(super) async fn compute(
         u.causes.push("Disambiguation pages".into());
     }
     if u.text == p.text && dp.is_empty() {
-        let reason = unchanged(&by_ai.comment, &u.notes);
+        let reason = unchanged(&by_ai.comment, &u.notes, &links);
         return over(reason, u);
     }
     if let Some(reason) =

@@ -19,7 +19,7 @@ pub async fn page_revert(app: AppHandle, state: State<'_, AppState>, id: i64) ->
 /// Reverts everything a task published, newest first, with the configured pause.
 #[tauri::command]
 pub async fn task_revert(app: AppHandle, state: State<'_, AppState>, id: i64) -> Res<String> {
-    let _busy = state.start()?;
+    let _busy = state.start_on(id)?;
     if state.db().settings()?.testmode {
         return Err("First switch off test mode to revert edits.".into());
     }

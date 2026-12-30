@@ -43,7 +43,7 @@ Look for the message you see. Where this chapter has dots, the app shows a name,
 
 ## Why was a page skipped?
 
-At "Show", choose "Skipped". Every page has a reason.
+At "Show", tick "Skipped". Every page has a reason.
 
 | Reason | What do you do? |
 |---|---|
@@ -95,8 +95,13 @@ A page with a warning is never saved automatically.
 |---|---|
 | "Dead, without an archived version: ..." | look for another source yourself |
 | "Redirects to a general or error page; check whether the source is really gone: ..." | open the link and the archived version |
+| "The certificate of this site is not valid; check whether the source is really gone: ..." | a browser warns visitors of this site. Open the link and the archived version |
 | "The domain is for sale. Look for an archived version from before that yourself: ..." | take a version from around the access date |
+| "Marked as dead, but it responds. ..." | open the link and choose a button. "It works: remove the mark" takes the mark away. "It does not work: find an archived version" looks for one from the time of the mark. Both make a proposal that you review first |
 | "Not responding, not changed: ..." | this may be temporary |
+| "No links to check on this page." | nothing. The page has no external links, or only links that already have an archived version |
+| "5 links checked, no dead links found." | nothing: every link that was checked works |
+| "Not checked, because the site refused or had an error: ..." | open the link yourself. Some sites do not let apps in, while the page is there |
 | "The Internet Archive did not respond. Try this link again later: ..." | this is temporary |
 | "Only the first 60 of ... links were checked." | publish first, then do the page once more |
 

@@ -12,7 +12,9 @@ pub mod problems;
 pub mod queue;
 pub mod removed;
 pub mod revert;
+pub mod schedule;
 pub mod single;
+pub mod software;
 pub mod storage;
 pub mod tasks;
 #[cfg(test)]
@@ -59,6 +61,15 @@ pub fn settings_for_task(s: &AppState, task: i64) -> Res<crate::db::Settings> {
             .map_err(db_error)?
             .ok_or("This task no longer exists.")?;
     db.settings()?.for_wiki(&wiki)
+}
+
+/// For work at a set time: it always says that a bot did it, and never goes without the emergency stop.
+fn unattended(s: crate::db::Settings) -> crate::db::Settings {
+    crate::db::Settings {
+        botflag: true,
+        stopswitch: true,
+        ..s
+    }
 }
 
 /// The task with the names of the wiki, and without corrections that do not suit it.

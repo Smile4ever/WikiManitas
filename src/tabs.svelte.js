@@ -1,3 +1,4 @@
+import { tick } from 'svelte';
 import { invoke } from '@tauri-apps/api/core';
 import { say } from './shared.svelte.js';
 import { t as _t } from './i18n.js';
@@ -5,8 +6,10 @@ import { hostOf } from './wiki.js';
 import * as visits from './visits.js';
 // A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
 // the others take next to no memory. Texts and drafts are in the database.
-export const NAMES = { start: _t('Home'), workbench: _t('Bot edits'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), versions: _t('Software versions'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), five: _t('Five small things'), log: _t('Log'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
-const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'wikidata', 'assessment', 'watchlist', 'iabot', 'five', 'versions'];
+export const NAMES = { start: _t('Home'), workbench: _t('Bot edits'), schedule: _t('Scheduled tasks'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), versions: _t('Software versions'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), five: _t('Five small things'), log: _t('Log'), trash: _t('Trash'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
+const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'trash', 'wikidata', 'assessment', 'watchlist', 'iabot', 'five', 'versions', 'schedule'];
+/** The core has one task of its own, with an English name. */
+export const taskName = (name) => (name === 'Software versions' ? NAMES.versions : name);
 const close = [];
 let counter = 1;
 export const tabs = $state({ list: [], favourites: [], active: 0, ready: false, round: 0 });
@@ -17,7 +20,7 @@ export const active = () => tabs.list.find((t) => t.id === tabs.active);
 export const tabWiki = () => active()?.wiki ?? '';
 /** "en" for en.wikipedia.org; other wikis in full. */
 export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
-const HOME_ONLY = ['settings', 'log', 'iabot', 'extension'];
+const HOME_ONLY = ['settings', 'log', 'trash', 'iabot', 'extension', 'schedule'];
 
 const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki, arriving: !!s.title && !s.id });
 /** Another default wiki was chosen: every tab stays on the wiki it was on. */
@@ -39,6 +42,9 @@ export function open(kind, s = {}, name = NAMES[kind], wiki = tabWiki()) {
     if (s.points) er.s = { ...er.s, points: s.points };
     if (s.help) er.s.help = s.help;
     if (s.undo) er.s.undo = s.undo;
+    if (s.plan) er.s.plan = s.plan;
+    // The step you asked for, not the one you left. What you did not save yet stays.
+    if (s.step && er.id !== tabs.active) er.s = { ...er.s, step: s.step, ...(s.step === 'reviewing' && !er.s.shown?.includes('ready') && { shown: ['ready'], chosen: null }) };
     leaveHome();
     if (er.id !== tabs.active) er.from = tabs.active;
     choose(er.id);
@@ -187,4 +193,41 @@ export async function loadTabs() {
   tabs.active = list[old.findIndex((t) => t.active) + 1].id; tabs.ready = true;
 }
 /** The list of recent changes is outdated tomorrow and is not kept. */
-export const snapshot = () => JSON.stringify(tabs.list.filter((t) => t.kind !== 'start').map(({ id, kind, name, s, wiki }) => ({ kind, active: id === tabs.active || undefined, wiki: wiki || undefined, name: name === NAMES[kind] ? undefined : name, s: kind === 'vandalism' ? {} : { ...s, start: undefined, updated: undefined } })));
+const kept = ({ kind, name, s, wiki }, active) => ({ kind, active: active || undefined, wiki: wiki || undefined, name: name === NAMES[kind] ? undefined : name, s: kind === 'vandalism' ? {} : { ...s, start: undefined, updated: undefined } });
+export const snapshot = () => JSON.stringify(tabs.list.filter((t) => t.kind !== 'start').map((t) => kept(t, t.id === tabs.active)));
+
+// More windows. Each has tabs of its own, but a page, task or conversation is open in only one of them: two editors would overwrite each other's draft.
+/** What a tab has open, as every window calls it. The first one says it best. */
+export function keysOf({ kind, name, s, wiki }) {
+  if (kind === 'settings' || kind === 'iabot') return [kind];
+  if (kind === 'workbench') return s.task ? [`${kind} ${s.task}`] : [];
+  if (kind === 'chat') return s.chat ? [`${kind} ${s.chat}`] : [];
+  if (!OPENS.includes(kind)) return [];
+  const title = kind === 'page' && (s.id ? name : s.title);
+  return [s.id && `${kind} ${s.id}`, title && `title ${hostOf(wiki)} ${title}`].filter(Boolean);
+}
+/** Goes to the tab that another window asked for. */
+export function showKey(key) { const t = tabs.list.find((x) => keysOf(x).includes(key)); if (t) choose(t.id); }
+/** Is what this tab has open already in another window? Then that window comes in front, and this tab goes away. */
+export async function onlyHere(id, key) { if (await invoke('window_find', { key }).catch(() => false)) closetab(id); }
+/** Another window, with this tab or with only the start screen. */
+export const newWindow = (t) => invoke('window_open', { tabs: JSON.stringify(t ? [kept(t, true)] : []) }).catch((e) => { say(e, true); return false; });
+/** The website of IABot and the page of an extension belong to the window they are in. */
+export const canMoveOut = (t) => !!t && !['start', 'iabot', 'extension'].includes(t.kind);
+/** Moves a tab to a window of its own. */
+export async function moveOut(id) {
+  const t = $state.snapshot(tabs.list.find((x) => x.id === id));
+  closetab(id);
+  const gone = close.at(-1);
+  // First the screen goes, which saves what you typed, and the core hears that the page is no longer open here.
+  await tick();
+  if ((await newWindow(t)) === false) reopen(gone.session);
+  else if (close.includes(gone)) close.splice(close.indexOf(gone), 1);
+}
+/** Opens a page of the wiki in another window. If it is open already, its tab moves there or its window comes in front. */
+export async function openInWindow(title, wiki) {
+  const t = make('page', { title }, title, wiki), [key] = keysOf(t);
+  const here = tabs.list.find((x) => keysOf(x).includes(key));
+  if (here) await moveOut(here.id);
+  else if (!(await invoke('window_find', { key }).catch(() => false))) await newWindow(t);
+}

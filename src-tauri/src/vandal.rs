@@ -201,6 +201,7 @@ async fn risks(
 #[tauri::command]
 pub async fn vandal_fetch(
     app: AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     wiki: String,
     count: usize,
@@ -262,7 +263,7 @@ pub async fn vandal_fetch(
         }
         // The screen shows them as they come in.
         if !quiet {
-            let _ = app.emit("vandal", &rows[k..total.min(k + 4)]);
+            let _ = app.emit_to(webview.label(), "vandal", &rows[k..total.min(k + 4)]);
         }
         if full {
             break;

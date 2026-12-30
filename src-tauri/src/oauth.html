@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>WikiManitas</title>
+<link rel="icon" type="image/svg+xml" href="{logo}">
+<style>
+  :root {
+    color-scheme: light dark;
+    --text: light-dark(#1d2426, #e8e8e3); --muted: light-dark(#59646a, #a3adb0); --edge: light-dark(#d3dade, #384144);
+    --accent: light-dark(#1f4e5f, #8cc4d6); --on-accent: light-dark(#fff, #10262e);
+    --mark: light-dark(#8a5a00, #f0c674); --calm: light-dark(#fdf0d5, #433417);
+  }
+  .ready { --mark: light-dark(#2c8049, #7fcf98); --calm: light-dark(#d3ecd6, #1f4a2b); }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: light-dark(#f3f6f8, #171b1d); color: var(--text); font: 17px/1.55 system-ui, 'Segoe UI', sans-serif; }
+  main { width: 100%; max-width: 480px; background: light-dark(#fff, #1f2527); border: 1px solid var(--edge); border-radius: 14px; box-shadow: 0 8px 30px rgb(0 0 0 / .08); overflow: hidden; }
+  header { display: flex; align-items: center; gap: 12px; padding: 16px 28px; border-bottom: 1px solid var(--edge); font-weight: 650; }
+  header img { display: block; border-radius: 8px; }
+  section { padding: 28px; }
+  .mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--calm); color: var(--mark); }
+  h1 { margin: 18px 0 0; font-size: 22px; line-height: 1.3; }
+  p { margin: 10px 0 0; color: var(--muted); }
+  p:empty { display: none; }
+  a { display: inline-block; margin-top: 12px; padding: 9px 18px; border-radius: 7px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+</style>
+<main class="{kind}">
+  <header><img src="{logo}" width="36" height="36" alt="">WikiManitas</header>
+  <section dir="auto">
+    <div class="mark"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{shape}"/></svg></div>
+    <h1>{title}</h1>
+    <p>{text}</p>
+    {link}
+  </section>
+</main>

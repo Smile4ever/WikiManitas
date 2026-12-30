@@ -79,7 +79,7 @@ For coordinates, dates before 1583, numbers with another unit and more qualifier
 You can see and change everything about an item: the names in every language, the statements with their qualifiers and sources, and the pages on wikis. There are several ways to open one:
 
 - fill in a name or number at "Open an item" on the Wikidata screen
-- type the number, such as `Q84`, in the start screen or "Go to"
+- type the number, such as `Q84`, in the start screen or "Search"
 - click the name of the item in the list or in the editor
 - [open it from your browser](start-screen-and-tabs.md#opening-a-page-from-your-browser)
 
@@ -108,13 +108,13 @@ Wikidata has the current version of many programs, and Wikipedias show it in the
 
 1. On the Wikidata screen, click "Software versions", and then "Find new versions". The app reads the latest articles of Tweakers, a Dutch website that writes about new versions every day. That is about forty, so the last few days.
 2. Under "Newer than on Wikidata" you see what can be added. Check that the item is the right program: click its name to see it. If it is not, click "Other item".
-3. Click "Look up the days of release". The app looks at GitHub if the item names a repository there. Otherwise it opens the article on Tweakers in a window, and follows the link to the source. The first time, that window asks for your privacy choice. Make it there; the app goes on by itself and closes the window at the end.
+3. The app looks up the days of release by itself. It looks at GitHub if the item names a repository there. Otherwise it opens the article on Tweakers in a hidden window, and follows the link to the source. If Tweakers asks for your privacy choice, that window appears. Make your choice there; the app goes on by itself. It does this once for each version. To try again for those without a day, click "Look up the days of release".
 4. Next to "Day found at" you see on which page the day is. Check it if you are not sure. If no day was found, fill in "Day of the release" yourself, or leave it empty. The day of the article is not used, because Tweakers may write about a version days later.
 5. Click "Save".
 
 The app adds the version as a stable version, with the page of the maker and the article as its sources, and gives it priority. The version that had priority stays, as a normal value.
 
-**Every day by itself.** Tick "Look every day while the app is open", and the start screen shows under "Continue" how many new versions wait for you. To be sure that the app is open, let it [open when you log in to your computer](settings.md#general). The app only looks; you still save each version yourself. The list of Tweakers goes back a few days, so you miss nothing if you skip a weekend. A version you did not save stays in your list for a month. The day of release is filled in already when the item names a repository on GitHub. For the others, the app only opens a window when you click "Look up the days of release".
+**Every day by itself.** Tick "Look once a day while the app is open", and the start screen shows under "Continue" how many new versions wait for you. The app looks when you open it, or as soon as 20 hours have passed since the last time; the screen shows from when. To be sure that the app is open, let it [open when you log in to your computer](settings.md#general). The app only looks; you still save each version yourself. To choose the time, or to have a bot save what is certain, make it a [scheduled task](scheduled-tasks.md#software-versions). The list of Tweakers goes back a few days, so you miss nothing if you skip a weekend. A version you did not save stays in your list for a month. The day of release is filled in already when the item names a repository on GitHub. The app looks up the others when you open "Software versions".
 
 **No item with a version found.** The app only picks an item itself if that item already has a version, because a name such as "fish" is not only a program. Click "Choose item" if you know that there is one. The app remembers your choice.
 

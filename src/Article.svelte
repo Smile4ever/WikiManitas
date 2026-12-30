@@ -17,6 +17,7 @@
   import AiNote from './AiNote.svelte';
   import CategoryField from './CategoryField.svelte';
   import Confirm from './Confirm.svelte';
+  import TrashLink from './TrashLink.svelte';
   import { undoRow } from './diff.js';
   import { tagged } from './summary.js';
   import Ideas from './Ideas.svelte';
@@ -45,6 +46,8 @@
   let offered = $state('');
   let example = $state('');
   let check = $state([]);
+  // The text only leads to another page: no sources to check, no category, and the wiki writes the summary itself.
+  let redirect = $state(false);
   let sourceUrl = $state('');
   let vert = $state(untrack(() => ({ input: '', language: sourceLanguages(tab.wiki)[0][0] })));
   // Where to publish: 'sandbox', 'article', or 'page' for the full title in `page`.
@@ -79,8 +82,10 @@
     if (d === 'translation' && idea?.source && !a?.translations.length) await translation();
     if (d === 'itself') { part = 'sources'; await tick(); field?.focus(); }
   }
-  async function dropped(id) {
-    await call('article_delete', { id }); await load();
+  async function dropped({ id, title }) {
+    const done = (await call('article_delete', { id })) !== undefined;
+    await load();
+    if (done) say(`${title} is in the trash for 30 days.`);
   }
 
   // Saving happens by itself; also when switching tabs.
@@ -103,7 +108,7 @@
     if (!a) return;
     const [t, n] = [a.text, a.title];
     let old = false;
-    const h = setTimeout(() => invoke('article_check', { id: a.id, title: n, text: t }).then((r) => { if (!old) check = r; }, () => {}), 350);
+    const h = setTimeout(() => invoke('article_check', { id: a.id, title: n, text: t }).then((r) => { if (!old) { check = r.notes; redirect = r.redirect; } }, () => {}), 350);
     return () => { old = true; clearTimeout(h); };
   });
   // Every change undoes the check.
@@ -257,7 +262,7 @@
   // Summaries end up on the wiki and therefore stay in its language. Only the Dutch Wikipedia expects a remark about AI in them.
   $effect(() => {
     if (!a || ownSummary) return;
-    const s = (dutch
+    const s = redirect ? '' : (dutch
       ? [a.new, outTranslation ? nl(`deels vertaald vanaf [[:${outTranslation[1]}:${outTranslation[2]}]]`) : '', a.ai ? nl(`met hulp van AI, ${a.checked ? 'volledig nagekeken' : 'nog niet volledig nagekeken'}`) : '']
       : [a.new, ...used.map((v) => v.credit)]).filter(Boolean).join('; ');
     summary = a.ai ? tagged(s) : s;
@@ -371,12 +376,12 @@
     </aside>
   </main>
   <footer>
-    <label class="checkrow"><input type="checkbox" bind:checked={a.checked} disabled={!a.text.trim()} /> Whole text checked against the sources</label>
-    <label>Publish as<select bind:value={where} onchange={chosen}><option value="sandbox">Sandbox</option><option value="article">Article{a.checked ? '' : ' (check everything first)'}</option><option value="page">Other page</option></select></label>
+    {#if !redirect}<label class="checkrow"><input type="checkbox" bind:checked={a.checked} disabled={!a.text.trim()} /> Whole text checked against the sources</label>{/if}
+    <label>Publish as<select bind:value={where} onchange={chosen}><option value="sandbox">Sandbox</option><option value="article">Article{a.checked || redirect ? '' : ' (check everything first)'}</option><option value="page">Other page</option></select></label>
     {#if where === 'page'}<label class="sam">Page title<input dir="auto" bind:value={page} disabled={busy} /></label>{/if}
     <label class="sam">Edit summary<input placeholder="Optional" bind:value={summary} oninput={() => (ownSummary = true)} maxlength="480" /></label>
     {#if where === 'article' && bare && !a.placed[target]}<Confirm label="Publish" yes="Publish without a category" disabled={busy || !target || !a.checked} action={place} />
-    {:else}<button class="main" disabled={busy || !a.text.trim() || !target || (where === 'article' && !a.checked)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>{/if}
+    {:else}<button class="main" disabled={busy || !a.text.trim() || !target || (where === 'article' && !a.checked && !redirect)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>{/if}
     {#if a.placed[target]}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: target, view: true })}>View</button>{/if}
     {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button><button title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo(tab.wiki, a.title)}>Link from other articles</button>{/if}
     <span class="muted">{#if where === 'sandbox' && !a.account}Log in to publish this in your sandbox.{:else if target}Becomes {target}{/if}</span>
@@ -393,10 +398,11 @@
     <p class="muted">You can combine everything afterwards: it comes together in one text.</p>
     {#if list.length}
       <h3>Your drafts</h3>
-      <ul class="drafts">{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button><span class="space"></span>{#if x.placed}<span class="muted">published</span>{/if} <Confirm label="Remove" yes={'Yes, delete'} action={() => dropped(x.id)} /></li>{/each}</ul>
+      <ul class="drafts">{#each list as x (x.id)}<li><button class="link" onclick={() => { if (!alreadyOpen(x.id, tab.id)) { tab.s = { id: x.id }; load(); } }}>{x.title}</button><span class="space"></span>{#if x.placed}<span class="muted">published</span>{/if} <button onclick={() => dropped(x)}>Remove</button></li>{/each}</ul>
     {/if}
     <Ideas wiki={tab.wiki} drafts={list} disabled={loading} start={begin} />
     <p><button class="link" onclick={() => open('translation')}>Separate translations</button></p>
+    <p><TrashLink after={list} /></p>
   </section>
 {/if}
 

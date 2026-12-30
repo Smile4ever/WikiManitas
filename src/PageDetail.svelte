@@ -23,7 +23,7 @@
   import CategoryField from './CategoryField.svelte';
   import Confirm from './Confirm.svelte';
   import PageActions from './PageActions.svelte';
-  let { p, approve, modify, reverting, single = false, againOpen, differs, typed, points = $bindable() } = $props();
+  let { p, approve, modify, reverting, single = false, againOpen, differs, typed, points = $bindable(), proposed } = $props();
   const oldDraft = untrack(() => { try { return p.drafttext ? JSON.parse(p.drafttext) : null; } catch { return null; } });
   let reason = $state('');
   let earlier = $state([]);
@@ -77,6 +77,19 @@
   const URLS = /https?:\/\/[^\s[\]<>"{}|]+/g;
   const addedUrls = () => { const was = new Set(p.old.match(URLS)); return [...new Set(p.updated.match(URLS))].filter((u) => !was.has(u)); };
   let extra = $state([]);
+  // Messages that you dealt with here, and what came in their place.
+  let settled = $state([]), instead = $state([]);
+  const messages = $derived([...new Set([...p.notes, ...instead, ...extra])].filter((m) => !settled.includes(m)));
+  const canSettle = $derived(open || (!!proposed && p.status === 'skipped'));
+  async function settle(url, works, message) {
+    if (!open) { if ((await call('page_link_settle', { id: p.id, url, works })) !== undefined) await proposed(p.id); return; }
+    const before = text, r = await call('link_settle', { wiki: p.wiki, text, url, works });
+    if (!r) return;
+    if (text !== before) { say('Your text changed in the meantime, so this proposal was not applied. Try again.', true); return; }
+    text = r.text; settled.push(message);
+    if (r.note) instead.push(r.note);
+    if (!summary.includes(r.summary)) summary = [summary, r.summary].filter((x) => x.trim()).join('; ').slice(0, 480);
+  }
   let html = $state('');
   let field = $state();
   const open = $derived(p.status === 'ready' || p.status === 'trial');
@@ -184,13 +197,15 @@
   let named = $state(localStorage.getItem('section') === '1');
   let section = $state('');
   $effect(() => { const t = text; if (!single) return; const h = setTimeout(() => (section = sectionOf(p.old, t)), 300); return () => clearTimeout(h); });
-  const ok = () => {
+  // One proposal of a task under your own name instead of the bot's, when those are two accounts.
+  const me = $derived(single || trial ? null : shared.accounts.find((a) => a.hand && !a.bot)?.name);
+  const ok = (byHand) => {
     if (!can || dropped) return;
     // If publishing is refused, the last letters you typed are there as well.
     save(draft());
     dropped = true;
     const k = single && named && !summary.startsWith('/*') ? sectionOf(p.old, text) : '';
-    approve(p, text, k ? asis(`/* ${k} */ ${summary}`).slice(0, 500) : summary, minor, computed);
+    approve(p, text, k ? asis(`/* ${k} */ ${summary}`).slice(0, 500) : summary, minor, computed, byHand === true);
   };
   async function saveKey(e) {
     if (!isSaveKey(e) || !open || dropped) return;
@@ -276,7 +291,7 @@
 <section aria-label={p.title} bind:clientWidth={width} style:--chat="{chatWidth}px">
   <div class="content" class:full={single && view !== 'diff'} inert={dropped}>
     <h2 dir="auto">{p.title}</h2>
-    <p class="muted">
+    <p class="muted" class:links={single}>
       {p.actions.join('; ')}{p.actions.length ? '.' : ''}
       <button class="link" onclick={() => link('page')}>Page</button>
       {#if single && !p.title.includes(':')}<button class="link" onclick={() => openTab('page', { title: asis(`Talk:${p.title}`) }, asis(`Talk:${p.title}`))}>Talk</button>{#if p.old}{' '}<button class="link" title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo(p.wiki, p.title)}>Link from other articles</button>{/if}{/if}
@@ -288,9 +303,9 @@
     {#if p.problem_note}<p class="block problem"><strong>Problem:</strong> {p.problem_note}</p>{/if}
     {#if restored && open}<p class="block">Your earlier edits have been restored. <button class="link" onclick={begin}>Discard</button> <button class="link" onclick={() => (restored = false)}>Close</button></p>{/if}
     {#if p.reject_reason}<p class="block">Rejected: {p.reject_reason}</p>{/if}
-    {#if p.reason}<p class="block">{tm(p.reason)}</p>{/if}
+    {#if p.reason && !p.notes.some((n) => p.reason === asis(`No change. ${n}`))}<p class="block">{tm(p.reason)}</p>{/if}
     {#if open && !single && p.causes?.includes(asis('AI instruction'))}<AiNote />{/if}
-    {#if p.notes.length || extra.length}<ul class="block caution">{#each [...new Set([...p.notes, ...extra])] as m}<li><Note text={m} urls={m === OLD_NOTE ? addedUrls() : []} />{#if open && m.endsWith('no longer balanced.')}<button class="link" onclick={() => point({}, 'check')}>Check text</button>{/if}</li>{/each}</ul>{/if}
+    {#if messages.length}<ul class="block caution">{#each messages as m (m)}<li><Note text={m} settle={canSettle ? settle : null} urls={m === OLD_NOTE ? addedUrls() : []} />{#if open && m.endsWith('no longer balanced.')}<button class="link" onclick={() => point({}, 'check')}>Check text</button>{/if}</li>{/each}</ul>{/if}
 
     {#if p.dp.length && open}
       <Dplinks links={p.dp} bind:choice fixed={manual} />
@@ -318,7 +333,7 @@
     {/if}
   </div>
   {#if bare}<div class="single" inert={dropped}><CategoryField wiki={p.wiki} add={categorise} /></div>{/if}
-  {#if single && open}<div class="single" inert={dropped}>{@render finish()}</div>{/if}
+  {#if single && open}<div class="single" class:untouched={text === p.old} inert={dropped}>{@render finish()}</div>{/if}
   {#if chatWidth}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="edge" class:pulling role="separator" aria-orientation="vertical" aria-label="Width of the AI chat" title="Drag to change the width. Double-click for the normal width." tabindex="0" aria-valuenow={chatWidth} aria-valuemin={NARROW} aria-valuemax={width - TEXT}
@@ -328,6 +343,7 @@
   <footer inert={dropped}>
     {#if open}
       <button class="main" disabled={!can || dropped} onclick={ok}>{dropped && single ? 'Publishing' : single ? (trial ? 'Save (test)' : 'Publish') : trial ? 'Approve (test)' : 'Approve and publish'}</button>
+      {#if me}<button title="Account for edits by hand" disabled={!can || dropped} onclick={() => ok(true)}>Publish as {me}</button>{/if}
       <button aria-pressed={view === 'editing'} onclick={() => { if (!single || view !== 'editing') choose('editing'); }}>Edit</button>
       {#if single}<button aria-pressed={view === 'diff'} disabled={text === p.old} onclick={() => (view = 'diff')}>Difference</button>{/if}
       {#if !single}<button onclick={reject}>Reject</button>{:else if text !== p.old || p.updated !== p.old}<Confirm label="Start over" yes={'Yes, discard my changes'} action={async () => { dropped = true; if (!(await againOpen())) dropped = false; }} />{/if}
@@ -341,7 +357,7 @@
     {#if p.status === 'published' && p.new_revision}
       <Confirm label="Revert" yes={'Yes, revert on Wikipedia'} action={() => reverting(p)} />
     {/if}
-    {#if open}<span class="muted" class:keys={can && text !== p.old}>{text === p.old ? 'Nothing has changed yet.' : can || !text.trim() ? 'F1 shows shortcuts' : 'Already approved in test mode.'}</span>{/if}
+    {#if open}<span class="muted" class:untouched={text === p.old} class:keys={can && text !== p.old}>{text === p.old ? 'Nothing has changed yet.' : can || !text.trim() ? 'F1 shows shortcuts' : 'Already approved in test mode.'}</span>{/if}
   </footer>
 </section>
 
@@ -370,7 +386,28 @@
   /* The keyboard of a phone leaves little room: then everything scrolls together. */
   @container screen (max-width: 600px) {
     .single, .content, footer { padding-inline: 16px; }
+    .content { padding-block: 10px 12px; }
+    /* One row that you can swipe, as with the tools: the room is for the text. */
+    .links, footer { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .links { flex: none; padding-block: 4px; white-space: nowrap; }
+    .links button { margin-inline-end: 12px; }
+    footer { padding-block: 8px; }
+    footer > :global(*) { flex: none; }
+    /* Without a change there is nothing to summarize or publish. */
+    .untouched { display: none; }
+    .single .sam { order: -1; flex-basis: 100%; }
+    .single .checkrow { padding-block: 0; }
     @media (max-height: 640px) { section { overflow-y: auto; } .content { flex: none; overflow: visible; } }
+  }
+  /* A phone on its side. */
+  @media (max-height: 500px) {
+    section { overflow-y: auto; }
+    .content { flex: none; overflow: visible; padding-block: 8px 10px; }
+    .links, footer { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .links { flex: none; padding-block: 4px; white-space: nowrap; }
+    footer { flex: none; position: sticky; bottom: 0; z-index: 1; padding-block: 6px; }
+    footer > :global(*) { flex: none; }
+    .untouched { display: none; }
   }
   button[aria-pressed='true'] { border-color: var(--accent); font-weight: 600; }
 </style>

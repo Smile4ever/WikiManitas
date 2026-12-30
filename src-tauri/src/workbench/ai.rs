@@ -109,7 +109,7 @@ pub(crate) async fn existing_archives(text: &str, known: &str, local: bool) -> V
     for url in urls {
         tasks.spawn(async move {
             let c = crate::source::condition(&url, local).await.ok()?;
-            (c.status < 400 && same_copy(&url, &c.to)).then_some(url)
+            (c.status < 400 && !c.certificate && same_copy(&url, &c.to)).then_some(url)
         });
     }
     let mut found = vec![];
@@ -172,7 +172,7 @@ pub(crate) fn proposed_text(proposals: &Value) -> String {
         let more = list(&p["qualifiers"])
             .into_iter()
             .map(|q| q["value"].clone());
-        [p["text"].clone(), p["value"].clone()]
+        [p["text"].clone(), p["value"].clone(), p["replace"].clone()]
             .into_iter()
             .chain(more)
             .chain(list(&p["sources"]))
