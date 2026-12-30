@@ -63,7 +63,7 @@ class App:
         s.u += "/" + http("POST", s.u, {"capabilities": {"alwaysMatch": {"tauri:options": {"application": APP, "args": list(args)}, "browserName": "wry"}}})["value"]["sessionId"]
     def pick(s, n):
         # On the start screen this is a field, not a button.
-        if n == "Edit a single page": s.wait("!!document.querySelector('form.edit input')", n); return
+        if n in ("Edit a single page", "تعديل صفحة واحدة"): s.wait("!!document.querySelector('form.edit input')", n); return
         # The log has a link there.
         if n == "Log": s.click("View or revert what you published"); time.sleep(.4); return
         s.wait("[...document.querySelectorAll('.choices li button, .tasks li button')].some(b=>b.innerText.includes(%s))" % json.dumps(n), n)
@@ -297,7 +297,8 @@ def further():
     a.wait("!!document.querySelector('input[value=published]')", "published pages"); a.fill("Published", True); a.click("Revert"); a.click("Yes, revert"); a.text("Linkpagina: reverted."); e = a.edits(); print(e[1]); assert e[1]["undo"] == "900" and e[1]["summary"].startswith("Eigen bewerking teruggedraaid: ")
     # reject with a reason, then the AI learns from it; limit per run
     a.db("select 1"); c = sqlite3.connect(DATA + "/wikimanitas.db"); d = json.loads(c.execute("select value from setting where key='all'").fetchone()[0]); d["max_tokens"] = 1; c.execute("update setting set value=? where key='all'", [json.dumps(d)]); c.commit(); c.close()
-    a.click("Calculate proposals"); a.text("1 page processed, 1 with changes. Your limit per round", timeout=60); a.fill("Reason for rejecting", "te kort door de bocht"); a.shot("v3-grens"); a.click("Reject"); a.text("Brugge: rejected.")
+    # The AI works on three pages at once and finishes those, so Damme only waits for the next round with one page per round.
+    a.fill("Pages per round", "1"); a.click("Calculate proposals"); a.text("1 page processed, 1 with changes. Your limit per round", timeout=60); a.fill("Reason for rejecting", "te kort door de bocht"); a.shot("v3-grens"); a.click("Reject"); a.text("Brugge: rejected.")
     a.click("Calculate proposals"); a.text("Damme"); a.text("neutrale formulering", timeout=60); p = http("GET", MOCK + "/prompts"); print(p[-1]); assert "te kort door de bocht" in p[-1] and "te kort" not in p[0] and "Brugge is een stad" in p[-1]
     a.click("Approve and publish"); a.text("Damme: published.")
     a.click("Insight"); a.text("Right at once"); a.text("te kort door de bocht"); r = a.js("return [...document.querySelectorAll('tbody tr')].map(r=>r.innerText)"); print(r); a.shot("v4-inzicht")
@@ -332,7 +333,7 @@ def problemlist():
     a.click("New task"); a.fill("Source", "problemlist"); a.fill("Wiki page with the list", "https://nl.wikipedia.org/wiki/Wikipedia:Werklijst"); a.fill("Only under", "toon"); a.click("Get list"); a.text("2 pages on the problem list, 2 new"); a.text("Brugge: klinkt als reclame"); a.shot("p1-lijst")
     a.fill("Only under", ""); a.click("Update list"); a.text("3 pages on the problem list, 1 new")
     a.click("2. Edits"); a.fill("What should the AI", "Los het probleem op."); a.click("Save"); a.text("Task saved."); a.click("3. Review"); a.click("Calculate proposals"); a.text("3 pages processed, 2 with", timeout=60); a.text("klinkt als reclame"); a.shot("p2-beoordelen")
-    assert "klinkt als reclame" in http("GET", MOCK + "/prompts")[0]
+    assert any("klinkt als reclame" in p for p in http("GET", MOCK + "/prompts"))  # three pages at once, so in any order
     a.click("Approve and publish"); a.text("Brugge: published."); a.click("1. List"); a.click("Remove from the list"); a.text("the proposal is ready"); a.click("3. Review")
     a.js("[...document.querySelectorAll('.row')].find(r=>r.innerText.includes('Werklijst')).click()"); a.text("Discard proposal"); a.shot("p3-afvinken"); a.click("Approve and publish"); a.text("Wikipedia:Werklijst: published.")
     e = a.edits()[-1]; print(e); assert e["text"] == "== Toon ==\n* [[Damme]] idem\n== Spelling ==\n* [[leuven]]: tikfout\n" and "van de lijst gehaald" in e["summary"]
@@ -489,7 +490,7 @@ def chatting():
     a.js("window.__TAURI_INTERNALS__.invoke('talk_post',{wiki:'',page:'Gent',heading:'x',text:'y',reply:false}).then(r=>window.R=r,e=>window.R='refused: '+e)"); a.wait("window.R === 'refused: This is not a talk page.'", "only talk pages"); assert len(edits()) == 2, edits()
     # Without AI: nothing on the screens, and the core refuses as well.
     n = len(http("GET", MOCK + "/routes")); a.click("Settings"); a.js("[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='AI').click()"); a.fill("No AI", True); a.click("Save"); a.text("Settings saved."); a.shot("c4-zonder")
-    a.js("document.querySelector('.plus').click()"); a.text("What do you want to do?"); assert not a.js("return !!document.querySelector('header [data-item=aihelp]')"); body = a.js("return document.querySelector('.choices').innerText"); assert "AI chat" not in body and "Outdated sentences" not in body and "Log" in body, body
+    a.js("document.querySelector('.plus').click()"); a.text("What do you want to do?"); assert not a.js("return !!document.querySelector('header [data-item=aihelp]')"); body = a.js("return document.querySelector('.choices').innerText"); assert "AI chat" not in body and "Outdated sentences" not in body and "Bot edits" in body, body
     a.pick("Edit a single page"); a.fill("Title or address", "Leuven"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); assert "Ask AI" not in a.js("return document.body.innerText")
     a.js("window.__TAURI_INTERNALS__.invoke('chat_ask',{wiki:'',chat:'x',question:'x',about:null,conversation:[]}).then(()=>window.R='ALLOWED',e=>window.R=String(e))"); a.wait("window.R === 'AI is turned off. You can turn it on in Settings.'", "refused"); assert len(http("GET", MOCK + "/routes")) == n; a.close()
 
@@ -734,7 +735,7 @@ def languages():
     a.js("document.querySelector('.plus').click()"); time.sleep(.4)
     # Two from right to left and one from left to right; i18n-keys.mjs checks that every language is complete.
     for k, sentence in [("ar", "ماذا تريد أن تفعل؟"), ("fa", "می‌خواهید چه کاری انجام دهید؟"), ("nl", "Wat wil je doen?")]:
-        a.js("const e=document.querySelector('header select');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))", k)
+        a.js("const e=document.querySelector('form.wiki > label:last-of-type select');e.value=arguments[0];e.dispatchEvent(new Event('change',{bubbles:true}))", k)
         a.text(sentence); assert k == 'en' or 'Bot edits' not in a.tabs(), a.tabs(); a.shot("82-" + k)
         assert a.js("return document.documentElement.dir") == ("rtl" if k in ("ar", "fa") else "ltr"), k
         assert a.js("return document.documentElement.scrollWidth<=innerWidth"), "too wide in " + k
@@ -937,7 +938,7 @@ def backups():
         if os.path.exists(db + x): os.remove(db + x)
     a.start(); a.text("was damaged. WikiManitas put back the backup of"); a.shot("reserve-2"); assert ("Leuven",) in a.db("select title from page"); a.click("Close"); assert "was damaged" not in a.js("return document.body.innerText")
     # a question before something is replaced is in the language of the app
-    a.tab("Home"); a.wait("!!document.querySelector('header select')", "the start screen"); a.js("const e=document.querySelector('header select');e.value='nl';e.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Instellingen"); a.click("Opslag"); a.click("Deze reservekopie terugzetten"); a.text("Ja, vervang wat ik nu heb"); a.text("Wat je nu hebt, wordt ook een reservekopie.")
+    a.tab("Home"); a.wait("!!document.querySelector('form.wiki > label:last-of-type select')", "the start screen"); a.js("const e=document.querySelector('form.wiki > label:last-of-type select');e.value='nl';e.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Instellingen"); a.click("Opslag"); a.click("Deze reservekopie terugzetten"); a.text("Ja, vervang wat ik nu heb"); a.text("Wat je nu hebt, wordt ook een reservekopie.")
     # a newer version made it: the app says so and touches nothing
     time.sleep(.6); http("DELETE", a.u); time.sleep(1); c = sqlite3.connect(db); c.execute("PRAGMA user_version=99"); c.commit(); c.close()
     a.start(); a.wait("!!document.querySelector('.failed.fatal')", "the message, in the language of the system"); assert not a.js("return !!document.querySelector('header, .choices')"); a.shot("reserve-3"); a.close()
