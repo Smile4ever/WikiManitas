@@ -1,6 +1,10 @@
-# To do: a screen test that sometimes fails on a lost selection
+# Solved: a screen test that sometimes failed on a lost selection
 
-Written on 28 December 2026. The cause is not known yet.
+Written on 28 December 2026, solved on 31 December 2026. The app was not wrong.
+
+Two tests ran at once on the same X display. Programs on one display share one primary selection: when one test selected text, WebKitGTK took the selection away in the other. In a measurement of 50 tries the selection was lost 25 times, once in every pair, in 0.20.0 as well as in the code for 0.21.0. With a display for each test it was lost 0 times in 50. `test/e2e.py` now starts each test in a display of its own.
+
+What follows is what was known before that.
 
 ## What happens
 
