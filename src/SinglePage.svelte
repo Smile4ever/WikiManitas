@@ -32,6 +32,12 @@
     }, () => {}), 600);
     return () => { late = true; clearTimeout(h); };
   });
+  // A sentence from Outdated sentences is done once it is gone from the text, and open again if you undo that.
+  $effect(() => {
+    const text = current, was = p?.old;
+    if (!open_ || !text || !was) return;
+    untrack(() => { for (const x of tab.s.points ?? []) if (x.item) { const yes = was.includes(x.quote) && !text.includes(x.quote); if (!!x.placed !== yes) x.placed = x.ready = yes; } });
+  });
   // What "Wikify" would work on is looked up for every article you open, without AI. Wikify itself only runs if you ask for it.
   let looked = 0;
   $effect(() => {
@@ -92,7 +98,7 @@
     const { title } = p, row = assessed?.s.rows.find((r) => r.title === title);
     const r = await runLong('assess_ai', { wiki: tab.wiki, title, text: current || null });
     if (!r) return;
-    const mine = (x) => x.ai && !['judgement', 'chat', 'proof'].includes(x.kind);
+    const mine = (x) => x.ai && !x.item && !['judgement', 'chat', 'proof'].includes(x.kind);
     const old = $state.snapshot(tab.s.points ?? []);
     tab.s.points = [...ticked(r.points, old), ...old.filter((x) => !mine(x))];
     if (row) row.points = [...r.points, ...row.points.filter((x) => !x.ai)];
@@ -121,16 +127,24 @@
     say(r.note);
   }
   // Another screen can ask to open a tool right away.
-  $effect(() => { if (detail && open_ && tab.s.help) { const h = tab.s.help; delete tab.s.help; if (h === 'ai') run(tab.s.points[0], h); else detail.point({}, h); } });
+  $effect(() => { if (detail && open_ && tab.s.help) { const h = tab.s.help; delete tab.s.help; if (h === 'ai' || h === 'show') run(tab.s.points[0], h); else detail.point({}, h); } });
   // Another screen can ask to take one edit out of the text.
   $effect(() => { if (detail && open_ && tab.s.undo) { const r = tab.s.undo; delete tab.s.undo; detail.undoEdit(r); } });
+  // A script in a preview can ask for a template on top. What was already published is opened again for that.
+  $effect(() => {
+    const { top } = tab.s;
+    if (!top || !p || p.status === 'saving' || (open_ && !detail)) return;
+    delete tab.s.top;
+    if (open_) untrack(() => detail.putOnTop(top));
+    else untrack(() => begin(p.title, false, false, false)).then((ok) => { if (ok) tab.s.top = top; });
+  });
   let unfinished = $state([]);
   // The pages you published last, without those that are unfinished.
   let latest = $state([]);
   const recent = $derived([...new Set(latest.filter((r) => r.wiki === tab.wiki && !/^Q\d+$/.test(r.title)).map((r) => r.title))].filter((t) => !unfinished.includes(t)).slice(0, 8));
   async function load() {
     // Opened from a link: only the title is known.
-    if (!tab.s.id && tab.s.title) { title = tab.s.title; delete tab.s.title; await begin(title); if (tab.s.id || !missing) return; }
+    if (!tab.s.id && tab.s.title) { title = tab.s.title; delete tab.s.title; await begin(title, false, false, !tab.s.top); if (tab.s.id || !missing) return; }
     if (!tab.s.id) { unfinished = (await call('overview', { wiki: tab.wiki }))?.single ?? []; latest = await invoke('log', { find: '', kind: '' }).catch(() => []); return; }
     try {
       let r = await invoke('page', { id: tab.s.id });
@@ -158,9 +172,10 @@
     }
     catch (e) { if (String(e).startsWith('This page does not exist: ')) { if (p) say(e, true); else { missing = String(e).slice(26); say(''); } } else say(e, true); }
     loading = false;
-    if (!id) return false;
-    if (tab.s.id !== id && alreadyOpen(id, tab.id)) return true;
-    tab.s = { ...(tab.s.id === id && tab.s), id, ...(from && { from }) };
+    const { top } = tab.s;
+    if (!id) { delete tab.s.top; return false; }
+    if (tab.s.id !== id && alreadyOpen(id, tab.id)) { if (top) tabs.list.find((t) => t.id === tabs.active).s.top = top; return true; }
+    tab.s = { ...(tab.s.id === id && tab.s), id, ...(from && { from }), ...(top && { top }) };
     await load();
     return true;
   }

@@ -2,9 +2,10 @@
   import { invoke } from '@tauri-apps/api/core';
   import { onMount } from 'svelte';
   import list from '../CHANGELOG.md';
-  import { LOCALE, language } from './i18n.js';
+  import { LOCALE, language, tm } from './i18n.js';
   import { blocks } from './markdown.js';
   import { CHANGELOG, unseen } from './news.js';
+  import { SUMMARY } from './newsummary.js';
   import { call } from './shared.svelte.js';
   // What changed in WikiManitas. The versions since the one you used before are open.
   // null: still loading.
@@ -25,6 +26,7 @@
 <section>
   <h2>What is new?</h2>
   {#if before}<p>Before this, you used version {before}.</p>{/if}
+  <p><strong>{SUMMARY.version}</strong> {SUMMARY.lines.map((x) => tm(x)).join(' ')}</p>
   {#if language !== 'en'}<p class="muted">This list is only in English.</p>{/if}
   {#if open}
     {#each list as v (v.version)}<details open={open.includes(v.version)}>
@@ -43,7 +45,7 @@
 </section>
 
 <style>
-  section { max-width: 80ch; padding-bottom: 24px; user-select: text; overflow-wrap: anywhere; }
+  section { box-sizing: border-box; max-width: calc(80ch + 52px); padding: 20px 26px 24px; user-select: text; overflow-wrap: anywhere; }
   p { margin: 10px 0; }
   details { margin: 10px 0; padding: 8px 13px; border: 1px solid var(--edge); border-radius: 7px; }
   summary { cursor: pointer; }

@@ -5,7 +5,7 @@
   // `own`: what you changed; `change` stores it.
   let { own = {}, letters, busy, change } = $props();
   const env = { rtl: document.documentElement.dir === 'rtl' };
-  const GROUPS = [['all', 'Everywhere'], ['work', 'Bot edits'], ['review', 'Review'], ['text', 'In the text'], ['letters', 'Single letters']];
+  const GROUPS = [['all', 'Everywhere'], ['work', 'Tasks'], ['review', 'Review'], ['text', 'In the text'], ['letters', 'Single letters']];
   const WHY = {
     fixed: 'WikiManitas uses this key for something that cannot be changed.',
     system: 'Your system or a text field needs this key.',

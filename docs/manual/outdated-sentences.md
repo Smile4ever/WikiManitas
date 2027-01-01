@@ -16,7 +16,11 @@ The app comes with signal words and such phrases for fourteen languages: Dutch, 
 
 1. Click **"Search articles"**. The app searches without AI and makes a list of "Candidates". You can also search a database dump: see [Making lists](making-lists.md).
 2. Click **"Make proposals"**. The AI looks at a number of sentences per round, normally ten.
-3. Review each proposal: "Approve and publish", "Edit" or "Reject".
+3. Review each proposal: "Approve and publish", "Edit article", "Edit sentence" or "Reject".
+
+**"Edit article"** (or B) opens the whole article in the [editor](editing-a-page.md), at the sentence. The proposal is next to it under "Points to improve": "Apply" puts it in the text, and you can change anything else in the same edit. Nothing is published until you click "Publish". After that, the proposal is under "Published".
+
+**"Edit sentence"** only changes the proposal itself, without opening the article.
 
 For each sentence you see:
 

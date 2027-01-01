@@ -6,8 +6,8 @@ import { hostOf } from './wiki.js';
 import * as visits from './visits.js';
 // A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
 // the others take next to no memory. Texts and drafts are in the database.
-export const NAMES = { start: _t('Home'), workbench: _t('Bot edits'), schedule: _t('Scheduled tasks'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), versions: _t('Software versions'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), talk: _t('Talk page'), five: _t('Five small things'), log: _t('Log'), figures: _t('Edits per week'), trash: _t('Trash'), news: _t('What is new?'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
-const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'figures', 'trash', 'news', 'wikidata', 'assessment', 'watchlist', 'iabot', 'five', 'versions', 'schedule'];
+export const NAMES = { start: _t('Home'), workbench: _t('Tasks'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), versions: _t('Software versions'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), talk: _t('Talk page'), five: _t('Five small things'), log: _t('Log'), figures: _t('Edits per week'), trash: _t('Trash'), news: _t('What is new?'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
+const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'figures', 'trash', 'news', 'wikidata', 'assessment', 'watchlist', 'iabot', 'five', 'versions'];
 /** The core has one task of its own, with an English name. */
 export const taskName = (name) => (name === 'Software versions' ? NAMES.versions : name);
 const close = [];
@@ -20,7 +20,7 @@ export const active = () => tabs.list.find((t) => t.id === tabs.active);
 export const tabWiki = () => active()?.wiki ?? '';
 /** "en" for en.wikipedia.org; other wikis in full. */
 export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
-const HOME_ONLY = ['settings', 'log', 'figures', 'trash', 'news', 'iabot', 'extension', 'schedule'];
+const HOME_ONLY = ['settings', 'log', 'figures', 'trash', 'news', 'iabot', 'extension'];
 
 const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki, arriving: !!s.title && !s.id });
 /** Another default wiki was chosen: every tab stays on the wiki it was on. */
@@ -42,7 +42,6 @@ export function open(kind, s = {}, name = NAMES[kind], wiki = tabWiki()) {
     if (s.points) er.s = { ...er.s, points: s.points };
     if (s.help) er.s.help = s.help;
     if (s.undo) er.s.undo = s.undo;
-    if (s.plan) er.s.plan = s.plan;
     // The step you asked for, not the one you left. What you did not save yet stays.
     if (s.step && er.id !== tabs.active) er.s = { ...er.s, step: s.step, ...(s.step === 'reviewing' && !er.s.shown?.includes('ready') && { shown: ['ready'], chosen: null }) };
     leaveHome();
@@ -186,8 +185,11 @@ export function shift(d) {
 export async function loadTabs() {
   let old = [];
   try { old = JSON.parse((await invoke('tabs')) ?? '[]'); } catch { /* unreadable: start empty */ }
-  try { tabs.favourites = JSON.parse((await invoke('favourites')) ?? '[]').filter((f) => NAMES[f.kind]); } catch { /* unreadable: start empty */ }
-  old = old.filter((t) => NAMES[t.kind] && t.kind !== 'start');
+  // Before 0.23, the tasks that start by themselves had a screen of their own.
+  const now = (t) => (t.kind === 'schedule' ? { ...t, kind: 'workbench', name: undefined, s: {} } : t);
+  const once = (f) => (f.kind === 'schedule' ? { ...now(f), host: '', key: `workbench ${hostOf('')} ` } : f);
+  try { tabs.favourites = JSON.parse((await invoke('favourites')) ?? '[]').map(once).filter((f, n, all) => all.findIndex((x) => x.key === f.key) === n).filter((f) => NAMES[f.kind]); } catch { /* unreadable: start empty */ }
+  old = old.map(now).filter((t) => NAMES[t.kind] && t.kind !== 'start');
   const list = [make('start'), ...old.map((t) => make(t.kind, t.s ?? {}, t.name, t.wiki))];
   tabs.list = list;
   tabs.active = list[old.findIndex((t) => t.active) + 1].id; tabs.ready = true;

@@ -99,6 +99,15 @@ impl OpenAi {
         body
     }
 
+    /// The model that gave the last answer.
+    pub fn answered(&self) -> String {
+        if self.service == Service::OpenAi {
+            return self.model.clone();
+        }
+        let mut models = crate::openrouter::in_turn(&self.model);
+        let at = self.turn.load(SeqCst).min(models.len() - 1);
+        models.swap_remove(at)
+    }
     /// Asks OpenRouter. When a free model is too busy, the next one gets the question.
     async fn ask_router(
         &self,
@@ -356,6 +365,7 @@ mod tests {
         let models: Vec<&str> = bodies.iter().filter_map(|b| b["model"].as_str()).collect();
         let (glm, flint) = ("z-ai/glm-5.3:free", "~recursive/flint-latest:free");
         assert_eq!(models, [glm, glm, flint, flint]);
+        assert_eq!(ai.answered(), flint);
         let thought = |b: &Value| b["input"].as_array().unwrap().contains(&reasoning);
         assert!(thought(&bodies[1]) && !thought(&bodies[2]));
     }

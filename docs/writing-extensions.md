@@ -119,7 +119,7 @@ An extension without the key `wikimanitas` is one for a browser. It works in the
 | `scripting` | `executeScript` with `files` or `func` and `args`, `insertCSS`, `removeCSS`, and `registerContentScripts` with what belongs to it. Wait for `tabs.onUpdated` with `status: "complete"` |
 | `action` | the button at the top of the app: `onClicked` or a popup, `setTitle`, `setIcon`, `setBadgeText`, `setBadgeBackgroundColor`, `setPopup`, `enable`, `disable`, `openPopup` and what reads these |
 | `sidebarAction` | a panel beside the page, from `sidebar_action` in the manifest, or `side_panel` as in Chrome (then `sidePanel` is there too): `open`, `close`, `toggle`, `isOpen`, `setPanel`, `setTitle`, `setIcon`. There is one panel at a time, and none in a narrow window |
-| `contextMenus`, `menus` | `create`, `update`, `remove`, `removeAll`, `refresh`, `overrideContext`, `getTargetElement`, `onClicked`, `onShown`, `onHidden`. In a preview for `page`, `link`, `image`, `video`, `audio`, `editable` and `selection`; also for `tab` and `action`, and `all`. A submenu becomes one line: "Search › Images". The icon of the extension is in front of each item; pictures of items themselves (`icons`) do not show |
+| `contextMenus`, `menus` | `create`, `update`, `remove`, `removeAll`, `refresh`, `overrideContext`, `getTargetElement`, `onClicked`, `onShown`, `onHidden`. In a preview for `page`, `link`, `image`, `video`, `audio`, `editable` and `selection`; also for `tab` and `action`, and `all`. A submenu becomes one line: "Search › Images". The icon of the extension is in front of each item; pictures of items themselves (`icons`) do not show. An item with `enabled: false` is left out, and not shown in grey |
 | `userScripts` | `register`, `getScripts`, `update`, `unregister`, `execute` and `configureWorld`, with `runtime.onUserScriptMessage`. All scripts of an extension share one world, with only `runtime.sendMessage` in it. The permission counts from the installation, also when it is in `optional_permissions` |
 | `alarms` | everything. They stop when the app closes |
 | `windows` | there is one window: `get`, `getCurrent`, `getAll`, `getLastFocused`. `create` opens the browser; `update` does nothing |
@@ -153,7 +153,7 @@ Every function gives a promise, or takes a callback as in Chrome.
 
 ### Outside previews
 
-The user chooses in the settings where an extension works. At first that is only in previews, and for a user script on the changes of the watchlist.
+An extension works in previews, and its items of `contextMenus` also in text fields. A user script works on the changes of the watchlist too. Other screens of the app are off until the user ticks "Also on other screens of the app".
 
 - **On other screens of the app**, the content scripts run in a frame that is not in view, with an empty page. Its address is `https://<wiki>/wiki/Special:BlankPage/WikiManitas`, so `matches` has to fit that. Each tab has a frame of its own, and `tabs.query` and `window.close` work as in a preview.
 - **What arrives there:** `mousedown`, `mouseup`, `click`, `auxclick`, `dblclick`, `keydown` and `keyup`. The target is `body`, or an `a` or `img` with the address of the link or picture that was under the mouse. `isTrusted` is false. Clicks on buttons and in fields do not arrive, nor do keys in a field and keys that the app uses itself.
@@ -185,7 +185,7 @@ A file with `// ==UserScript==` at the top, such as [Firepatrol](https://greasyf
 | `@match`, `@include` | at least one. An address such as `https://*.wikipedia.org/*`; regular expressions do not work |
 | `@exclude`, `@exclude-match` | |
 | `@grant` | `none`, `window.close`, `GM_info`, `GM_notification`, `GM_addStyle`, `GM_openInTab`, `GM_getValue`, `GM_setValue`, `GM_deleteValue`, `GM_listValues`, `GM_setClipboard`, `GM_registerMenuCommand`, `GM_unregisterMenuCommand`, `GM_xmlhttpRequest`, `GM_getResourceText`, `GM_getResourceURL` and `GM_log`, and these with a dot: `GM.notification`. Also `unsafeWindow`, but the scripts of the wiki do not run in a preview. `GM_registerMenuCommand` adds something to the menu of a right-click |
-| `@name`, `@version`, `@description`, `@author`, `@icon` | the icon only in the catalog |
+| `@name`, `@version`, `@description`, `@author`, `@icon` | the icon only as a `data:` address in base64 |
 | `@connect` | the websites for `GM_xmlhttpRequest`. Without it that is every website |
 | `@require`, `@resource` | only `https`. The app fetches these files once, when you install the script, and shows which websites they come from. A hash behind the address, such as `#sha256=...`, is checked |
 | any other `@grant` | stops the installation |

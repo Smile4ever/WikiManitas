@@ -117,7 +117,7 @@ export async function askIn(chat, question, send, answered) {
   const r = await send(conversation);
   chat.busy = turn.waiting = false;
   if (!r) { chat.turns = chat.turns.filter((t) => t !== turn); chat.draft ||= question; return; }
-  Object.assign(turn, { answer: r.answer, proposals: proposalsOf(r), seen: r.seen });
+  Object.assign(turn, { answer: r.answer, proposals: proposalsOf(r), seen: r.seen, by: r.by });
   answered(turn, r);
 }
 /** Ctrl+Z and Ctrl+Y in the text also undo and redo the decision about the edit of the AI. */

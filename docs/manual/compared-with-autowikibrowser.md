@@ -17,7 +17,7 @@
 
 | You want | Better suited |
 |---|---|
-| a program that many editors have used for years | AWB. WikiManitas is young and has mostly been tested with a simulated Wikipedia |
+| a program that many editors have used for years | AWB. WikiManitas is young, and few people have used it yet |
 | all general fixes for the English Wikipedia, with automatic tags | AWB |
 | a wiki that is not from Wikimedia | AWB |
 | macOS, Linux or Android | WikiManitas |
@@ -81,7 +81,7 @@
 | Emergency stop on a message on your talk page | yes | yes |
 | Shutting down when finished | yes | yes |
 | Move, delete, protect, watch | yes | yes |
-| "using AWB" in the summary | yes; can be turned off for bots | no name of the app in the summary |
+| "using AWB" in the summary | yes; can be turned off for bots | "via WikiManitas"; can be turned off |
 | Log | can be saved as a file | kept in the app, with export |
 | Reverting | by hand on the wiki | one page or a whole task |
 
@@ -124,8 +124,8 @@ If you have AWB on your computer, a [module](coming-from-autowikibrowser.md#modu
 
 ## Only in WikiManitas
 
-- [Reverting](bot-edits.md#reverting) everything a task published, and a [log](log.md) of all your edits.
-- [Insight](bot-edits.md#insight): which rules were often right or wrong.
+- [Reverting](tasks.md#reverting) everything a task published, and a [log](log.md) of all your edits.
+- [Insight](tasks.md#insight): which rules were often right or wrong.
 - Data from [Wikidata](wikidata.md) and Quarry in your edits.
 - [Dead links](link-maintenance.md) with an archived version.
 - An [editor for single pages](editing-a-page.md), [fighting vandalism](fighting-vandalism.md), and writing, translating and assessing articles.

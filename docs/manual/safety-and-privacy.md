@@ -15,11 +15,11 @@ This chapter also covers backups.
 **Against mistakes**
 
 - Nothing is saved without a click, one page at a time. There are two exceptions: "Save automatically", which you start yourself, and a [scheduled task](scheduled-tasks.md) for which you chose "Publish by itself".
-- Before you save automatically, you can do [a trial](bot-edits.md#a-trial-first) with some pages chosen at random.
-- A task that saves automatically stops when [others undo three or more of its edits](bot-edits.md#when-others-undo-the-edits), until you have looked at them.
+- Before you save automatically, you can do [a trial](tasks.md#a-trial-first) with some pages chosen at random.
+- A task that saves automatically stops when [others undo three or more of its edits](tasks.md#when-others-undo-the-edits), until you have looked at them.
 - There is a pause between two edits, five seconds by default. You set it under "Publish".
 - If a page has changed in the meantime, nothing is saved and the proposal is calculated again. For a single page, the app combines both edits if they are in different places; you check the result and publish again.
-- Bot edits skip pages with `{{nobots}}` or `{{in use}}`, and also disambiguation pages. You can turn off the latter. For a single page, `{{in use}}` only gives you a warning.
+- Tasks skip pages with `{{nobots}}` or `{{in use}}`, and also disambiguation pages. You can turn off the latter. For a single page, `{{in use}}` only gives you a warning.
 - Without an archived version, a dead link is not changed.
 
 **Against the AI**
@@ -39,7 +39,7 @@ This chapter also covers backups.
 
 ## The emergency stop
 
-If somebody writes on the talk page of your account for bot edits, saving stops. At the top you see who wrote, with "Open talk page" and "Read, continue". This way anyone can stop your bot if something goes wrong. You can still revert in the meantime.
+If somebody writes on the talk page of your account for tasks, saving stops. At the top you see who wrote, with "Open talk page" and "Read, continue". This way anyone can stop your bot if something goes wrong. You can still revert in the meantime.
 
 The emergency stop does not apply to your edits by hand. You can turn it off under "Publish", but many wikis require bots to have such a stop.
 
@@ -84,6 +84,7 @@ The app has no server of its own and collects no statistics. It talks to these s
 | Internet Archive | for dead links and archive links | the address of the source |
 | GitHub | once a day, if turned on | nothing about you. The app reads the number of the newest version, and downloads it if that is turned on |
 | addons.mozilla.org, greasyfork.org | when you open the settings (for "Catalog"), when you install one from there, and once a day if you have one from the catalog and did not switch off updating | nothing about you. The app asks for the extensions in its catalog, in your language |
+| the wikis that you use, and Meta | when you click "Show my scripts" in "Extensions", and if you chose scripts there, when the app starts and once an hour | your user name, in the address of your own pages such as `common.js`; those are public |
 | websites of an extension | when you installed one that uses the internet | what the extension sends, possibly with the text of the page, and your login at that website if you logged in there through the extension. You see the websites before you install it |
 | Google, Bing or DuckDuckGo | when you make a list with it | what you search for. The search opens in a window of the app, with the terms of that search engine |
 | Anthropic or OpenAI, whichever you chose | only if you use AI | see below |
@@ -98,7 +99,7 @@ As with all internet traffic, every service sees your IP address.
 | AI instruction in a task, also a scheduled one | your instruction, the title and wikitext of the page, the problem from a problem list, and your latest rejections and changes with the reasons, if that is turned on |
 | "AI, help me!" | your question, the conversation so far, the part of the app you are in, the name of the tab (often the title of a page), the error at the bottom of the window, the wiki, whether test mode is on and whether you have an account, your system and the version of the app, and what the AI looks up on the wiki and on web pages |
 | AI chat | your question, the conversation so far, the name of your account, the wiki, and what the AI looks up there: pages, talk pages, usernames, contributions, logs and web pages. From Fighting vandalism also the page, the edit and the username |
-| Ask AI in the editor | your question, the text, the conversation so far, the latest edits to the page with the usernames, times, summaries and changed lines, and what the AI looks up on the wiki and on web pages |
+| Ask AI in the editor, also with a proposal of a task | your question, the text, what was changed in it, the warnings that the app shows about it, the conversation so far, the latest edits to the page with the usernames, times, summaries and changed lines, and what the AI looks up on the wiki and on web pages |
 | Write a rule in a task | your description, the wiki, whether the task leaves protected text and archive links alone, and its first rule with what went wrong, if that has to be repaired. Not the pages on which the app tries the rule |
 | Query for Quarry | your description, the wiki, the query so far and the error from Quarry, and what the AI looks up on the wiki and on web pages |
 | Vandalism | title, summary and the changed lines. Not the username, unless it is in the summary or the text |

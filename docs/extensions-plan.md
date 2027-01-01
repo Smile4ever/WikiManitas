@@ -68,12 +68,21 @@ There are two because neither place suits both. An engine without a way out is t
 
 ### Outside previews
 
-You choose for each extension where it works. The choice is the column `places` in the table `extension`; without one, it is previews and the changes of the watchlist.
+Every extension works in previews and in the menu of text fields, and a user script on the changes of the watchlist. Other screens of the app are the only choice; it is in the column `places` of the table `extension`.
 
 - **A screen of the app never has a script of an extension in it**, because such a script could publish. `ExtensionScreen.svelte` has a frame of the same kind as a preview, which is empty and not in view, and tells it about clicks and keys. All an extension can do with those is what it could do already, such as closing a tab, and scrolling.
 - **Nothing of an extension is drawn over the app.** It could put "Cancel" over a button that publishes. So extensions that show something in the page only work in previews.
 - **Fields only have the menu.** What you type does not go to an extension, and it gets the selected text when you choose its item, not when the menu opens.
-- **Off at first**, because what you read before you installed it only spoke of previews.
+- **Other screens are off at first**, because what you read before you installed it only spoke of previews.
+- **One choice and one sentence.** There were four places to tick, and a long list of permissions. People did not read that. So the screen first says where the text of a page can go, and the rest is behind "What else it may do".
+
+### Scripts from a wiki account
+
+- **What you choose becomes one extension**, `wiki-account@wikimanitas`, so it has the limits of every extension for pages: no login, and only reading from a wiki. It does not work on the watchlist.
+- **They are always updated by themselves**, also when they do more than before. That is what happens on the wiki too, and they cannot get more rights here: those are fixed in `wikiscripts.rs`.
+- **The app reads the page to find what it loads** and does not run it for that. So it does not find a name that is put together by code.
+- **A template on top of a page goes through the editor.** When a script follows an address for editing with a template as `preload`, such as `Nuweg|Reason`, the app opens that page with the template as a draft (`templatelink.js`). You see the difference and publish it, so the script itself still cannot edit.
+- **No window with the wiki itself**, where such scripts could edit: that would go around looking at the difference and around test mode.
 
 ## The package and the catalog
 
@@ -117,7 +126,7 @@ Nothing here is promised. Each part needs a real extension that asks for it.
 | What | How |
 |---|---|
 | Internet for the editor | `wikimanitas.net.fetch`, only for the addresses in `host_permissions`, without cookies or a login, with the checks that extensions for pages have. The answer has to come while the extension runs, so this needs messages between the app and the engine, and a longer limit |
-| A step in *Bot edits* | an extension as a part of "Edits", as "Program" is now: it gives a new text, or "skip" with a reason. It does not count for "Save automatically" at first |
+| A step in *Tasks* | an extension as a part of "Edits", as "Program" is now: it gives a new text, or "skip" with a reason. It does not count for "Save automatically" at first |
 | A form for settings | `wikimanitas.settings`: a list of `{ id, title, type, default }`, where `type` is `text`, `number`, `boolean` or `choice`. The app draws it |
 | `runtime.onInstalled` for the editor | a listener can be added already, but the app never calls it |
 | Loading a folder | for whoever writes an extension: read again at every run, without zipping |

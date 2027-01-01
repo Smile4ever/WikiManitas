@@ -571,6 +571,15 @@ fn snapshot(v: &Value) -> Result<Option<(String, Date)>, ()> {
     }
     Ok(closest(&v["archived_snapshots"]["closest"]))
 }
+/// The Wayback Machine often gives the page with its default port: /web/2007/http://a.org:80/x. Without it, the link
+/// leads to the same copy.
+pub(crate) fn without_port(archive: &str) -> String {
+    lazy!(
+        PORT,
+        r"(?i)^(https?://web\.archive\.org(?::80|:443)?/web/\d+(?:[a-z]{2}_)?/)(?:(http://[^/?#:@]+):80|(https://[^/?#:@]+):443)([/?#]|$)"
+    );
+    PORT.replace(archive, "$1$2$3$4").into_owned()
+}
 fn closest(s: &Value) -> Option<(String, Date)> {
     let ts = s["timestamp"]
         .as_str()
@@ -581,8 +590,9 @@ fn closest(s: &Value) -> Option<(String, Date)> {
     let d = crate::days::stamp(ts)?;
     Some((
         s["url"].as_str().map(|u| {
+            let u = without_port(u);
             u.strip_prefix("http://")
-                .map_or(u.to_string(), |rest| format!("https://{rest}"))
+                .map_or(u.clone(), |rest| format!("https://{rest}"))
         })?,
         d,
     ))
@@ -700,9 +710,14 @@ pub struct Looked {
     checked: usize,
     /// Addresses where the site refused, or had an error of its own.
     refused: Vec<String>,
+    /// Only links to this website were looked at.
+    site: Option<String>,
 }
 impl Looked {
     pub fn says(&self) -> String {
+        if let Some(site) = self.site.as_ref().filter(|_| self.checked == 0) {
+            return format!("No link to {site} that the app can repair here.");
+        }
         let (n, mut which) = (self.checked, self.refused.clone());
         which.sort();
         which.dedup();
@@ -731,6 +746,77 @@ enum Found {
     NoAnswer,
     ForSale,
     Quiet,
+    /// There are only archived versions from after this year.
+    TooNew(i16),
+}
+
+/// A website that is gone, or that has another owner now. The user said so, so the app does not visit it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gone {
+    site: String,
+    /// The last year that it was still good.
+    until: Option<i16>,
+}
+impl Gone {
+    pub fn of(site: &str, until: &str) -> Option<Self> {
+        let s = site.trim().to_lowercase();
+        let s = s.split_once("://").map_or(s.as_str(), |x| x.1);
+        let s = s.split(['/', '?', '#', ':']).next().unwrap_or("");
+        let s = s.trim_start_matches("*.");
+        let s = s.strip_prefix("www.").unwrap_or(s).trim_matches('.');
+        (!s.is_empty()).then(|| Self {
+            site: s.into(),
+            until: until.trim().parse().ok(),
+        })
+    }
+    /// Is this address on the website, or on a part of it such as news.example.org?
+    fn has(&self, url: &str) -> bool {
+        Url::parse(url).is_ok_and(|u| {
+            u.host_str().is_some_and(|h| {
+                let rest = h.strip_suffix(self.site.as_str());
+                rest.is_some_and(|x| x.is_empty() || x.ends_with('.'))
+            })
+        })
+    }
+    /// An archived version from the day of the visit if that is known, and never from after the last good year.
+    async fn find(&self, http: &reqwest::Client, l: &Sourcelink) -> Found {
+        lazy!(YEAR, r"\b(?:19|20)\d\d(?:\b|年)");
+        let good = |y: i16| self.until.is_none_or(|u| y <= u);
+        let accessed = YEAR
+            .find(&l.accessed)
+            .and_then(|m| m.as_str()[..4].parse::<i16>().ok())
+            .filter(|y| good(*y));
+        let mut moments: Vec<Option<String>> = vec![];
+        moments.extend(accessed.map(|y| Some(y.to_string())));
+        match self.until {
+            // The archive gives the version that is closest, and that can be a later one. So also ask further back.
+            Some(u) => {
+                // The Wayback Machine begins in 1996; before that it does not answer in time.
+                let years = [0, 2, 5].map(|n| u - n).into_iter();
+                let asked = years.filter(|y| *y == u || *y >= 1996);
+                moments.extend(asked.map(|y| Some(format!("{y}1231"))));
+            }
+            None if accessed.is_none() => moments.push(None),
+            None => {}
+        }
+        let mut any = false;
+        for m in moments {
+            match archive(http, &l.url, m.as_deref()).await {
+                Err(()) => return Found::NoAnswer,
+                Ok(None) => {}
+                Ok(Some((a, d))) if good(d.year()) => {
+                    let sure =
+                        self.until.is_some() || accessed.is_some_and(|y| (d.year() - y).abs() <= 1);
+                    return Found::Repaired(a, d, !sure);
+                }
+                Ok(Some(_)) => any = true,
+            }
+        }
+        match self.until {
+            Some(u) if any => Found::TooNew(u),
+            _ => Found::NoneArchive,
+        }
+    }
 }
 /// Whether the page of this link is gone, while the site sends you to another page. `general` comes from `general_pages`.
 fn moved(l: &Sourcelink, to: &str, general: &std::collections::HashSet<String>) -> bool {
@@ -896,12 +982,40 @@ pub(crate) async fn first_dead(
     None
 }
 
+type Visit = Result<source::Condition, String>;
+/// What is there now at each link. `known`: the website is gone, so what responds there says nothing.
+async fn visit(
+    links: Vec<Sourcelink>,
+    slot: &std::sync::Arc<tokio::sync::Semaphore>,
+    known: bool,
+    local: bool,
+) -> Vec<(Sourcelink, Visit)> {
+    if known {
+        return links.into_iter().map(|l| (l, Err(String::new()))).collect();
+    }
+    let mut tasks = tokio::task::JoinSet::new();
+    for l in links {
+        let slot = slot.clone();
+        tasks.spawn(async move {
+            let _p = slot.acquire_owned().await;
+            let visit = source::condition(&l.url, local).await;
+            (l, visit)
+        });
+    }
+    let mut visits = vec![];
+    while let Some(r) = tasks.join_next().await {
+        visits.extend(r.ok());
+    }
+    visits
+}
+
 /// Returns the new text, the number of repaired links and notes. `host` is the wiki; empty is the Dutch Wikipedia.
 pub async fn repair(
     host: &str,
     text: &str,
     templates: bool,
     plain: bool,
+    gone: Option<&Gone>,
     local: bool,
 ) -> (String, usize, Vec<String>, Looked) {
     const MAX: usize = 60;
@@ -914,6 +1028,9 @@ pub async fn repair(
         every.extend(locate_plain(text, host));
     }
     every.sort_by_key(|l| l.begin);
+    if let Some(g) = gone {
+        every.retain(|l| g.has(&l.url));
+    }
     let mut notes = vec![];
     if every.len() > MAX {
         notes.push(format!(
@@ -933,20 +1050,9 @@ pub async fn repair(
             Looked::default(),
         );
     };
-    let mut tasks = tokio::task::JoinSet::new();
     let slot = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
-    for l in every.into_iter().take(MAX) {
-        let slot = slot.clone();
-        tasks.spawn(async move {
-            let _p = slot.acquire_owned().await;
-            let visit = source::condition(&l.url, local).await;
-            (l, visit)
-        });
-    }
-    let mut visits = vec![];
-    while let Some(r) = tasks.join_next().await {
-        visits.extend(r.ok());
-    }
+    every.truncate(MAX);
+    let visits = visit(every, &slot, gone.is_some(), local).await;
     let ends: Vec<_> = visits
         .iter()
         .filter_map(|(l, v)| Some((l.url.as_str(), v.as_ref().ok()?)))
@@ -957,10 +1063,14 @@ pub async fn repair(
     let mut tasks = tokio::task::JoinSet::new();
     for (l, visit) in visits {
         let (http, slot, general) = (http.clone(), slot.clone(), general.clone());
+        let gone = gone.cloned();
         tasks.spawn(async move {
             let _p = slot.acquire_owned().await;
             let certificate = visit.as_ref().is_ok_and(|c| c.certificate);
-            let found = check(&http, &l, visit, &general).await;
+            let found = match &gone {
+                Some(g) => g.find(&http, &l).await,
+                None => check(&http, &l, visit, &general).await,
+            };
             (l, found, certificate)
         });
     }
@@ -970,6 +1080,7 @@ pub async fn repair(
     }
     ready.sort_by_key(|x| std::cmp::Reverse(x.0.begin));
     let (mut out, mut n, mut looked) = (text.to_string(), 0, Looked::default());
+    looked.site = gone.map(|g| g.site.clone());
     for (l, r, certificate) in ready {
         if matches!(r, Found::Refused) {
             looked.refused.push(l.url);
@@ -981,7 +1092,14 @@ pub async fn repair(
                 out.replace_range(l.whole.clone(), &archived(&l, text, host, &a, d));
                 n += 1;
                 // Never published by itself: the site may work without https, or soon again.
-                if certificate {
+                if gone.is_some() {
+                    // Without a year, this can be a version from after the website was gone.
+                    if quiet {
+                        notes.push(format!(
+                            "Check whether the archived version shows the source: {a}"
+                        ));
+                    }
+                } else if certificate {
                     notes.push(format!("The certificate of this site is not valid; check whether the source is really gone: {}", l.url));
                 } else if quiet {
                     notes.push(format!("Redirects to a general or error page; check whether the source is really gone: {}", l.url));
@@ -989,6 +1107,7 @@ pub async fn repair(
             }
             Found::NoneArchive if certificate => notes.push(format!("The certificate of this site is not valid, and there is no archived version: {}", l.url)),
             Found::NoneArchive => notes.push(format!("Dead, without an archived version: {}", l.url)),
+            Found::TooNew(year) => notes.push(format!("No archived version from {year} or before: {}", l.url)),
             Found::NoAnswer => notes.push(format!("The Internet Archive did not respond. Try this link again later: {}", l.url)),
             Found::ForSale => notes.push(format!("The domain is for sale. Look for an archived version from before that yourself: {}", l.url)),
             Found::Quiet => notes.push(format!("Not responding, not changed: {}", l.url)),
@@ -1176,7 +1295,7 @@ mod tests {
     #[ignore = "needs a file with an article, and the internet"]
     async fn real_article() {
         let t = std::fs::read_to_string(std::env::var("ARTICLE").expect("ARTICLE")).unwrap();
-        let (new, n, notes, looked) = repair("nl.wikipedia.org", &t, true, true, false).await;
+        let (new, n, notes, looked) = repair("nl.wikipedia.org", &t, true, true, None, false).await;
         println!(
             "{n} repaired, changed: {}, {notes:#?}, {}",
             new != t,
@@ -1214,6 +1333,27 @@ mod tests {
                 crate::days::of(2009, 6, 1).unwrap()
             )))
         );
+    }
+    #[test]
+    fn archive_without_default_port() {
+        use serde_json::json;
+        let at = |u: &str| format!("https://web.archive.org/web/20070507122149/{u}");
+        for (given, expected) in [
+            ("http://www.a.nl:80/x?Id=149", "http://www.a.nl/x?Id=149"),
+            ("http://a.nl:80", "http://a.nl"),
+            ("https://a.nl:443/x", "https://a.nl/x"),
+            // Another port is another site, and the rest of the address stays as it is.
+            ("http://a.nl:8080/x", "http://a.nl:8080/x"),
+            ("https://a.nl:80/x", "https://a.nl:80/x"),
+            (
+                "http://a.nl/x?u=http://b.nl:80/",
+                "http://a.nl/x?u=http://b.nl:80/",
+            ),
+        ] {
+            assert_eq!(without_port(&at(given)), at(expected));
+        }
+        let v = json!({"available": true, "status": "200", "timestamp": "20070507122149", "url": "http://web.archive.org/web/20070507122149/http://www.a.nl:80/x"});
+        assert_eq!(closest(&v).unwrap().0, at("http://www.a.nl/x"));
     }
     #[tokio::test]
     async fn finds_addresses_without_a_page() {
@@ -1281,7 +1421,7 @@ mod tests {
                 format!("1 links checked, no dead links found. {no} {base}/closed"),
             ),
         ] {
-            let (new, n, notes, looked) = repair("", &t, true, true, true).await;
+            let (new, n, notes, looked) = repair("", &t, true, true, None, true).await;
             assert_eq!((new, n, notes.len()), (t, 0, 0));
             assert_eq!(looked.says(), says);
         }
@@ -1310,9 +1450,42 @@ mod tests {
             }
         });
         let t = format!("* [{url} Officiële website]");
-        let (text, n, notes, _) = repair("", &t, true, true, true).await;
+        let (text, n, notes, _) = repair("", &t, true, true, None, true).await;
         assert_eq!((text, n), (t, 0));
         assert_eq!(notes, [format!("The domain is for sale. Look for an archived version from before that yourself: {url}")]);
+    }
+    #[test]
+    fn a_website_that_is_gone() {
+        for typed in ["marchdb.net", "http://www.MarchDB.net/", "*.marchdb.net"] {
+            let g = Gone::of(typed, " 2012 ").unwrap();
+            assert_eq!((g.site.as_str(), g.until), ("marchdb.net", Some(2012)));
+            assert!(g.has("http://marchdb.net/x") && g.has("https://www.marchdb.net:80"));
+            assert!(
+                !g.has("http://notmarchdb.net/") && !g.has("http://a.org/?u=http://marchdb.net")
+            );
+        }
+        assert_eq!(Gone::of(" ", "2012"), None);
+        assert_eq!(Gone::of("a.org", "").unwrap().until, None);
+    }
+    /// The archive of this test gives one version for each moment that is asked for.
+    #[tokio::test]
+    #[ignore = "asks the real Internet Archive"]
+    async fn live_gone() {
+        let t = "* [http://marchdb.net/composers/show/23/ Sam Rydberg] [http://example.org/ x]";
+        for until in ["2012", ""] {
+            let g = Gone::of("marchdb.net", until);
+            let (new, n, notes, _) =
+                repair("nl.wikipedia.org", t, true, true, g.as_ref(), false).await;
+            println!("{n} {new} {notes:?}");
+            assert!(n == 1 && new.contains("/web/2006") && new.contains("[http://example.org/ x]"));
+            assert_eq!(notes.is_empty(), !until.is_empty());
+        }
+        let g = Gone::of("marchdb.net", "1999");
+        let (new, _, notes, _) = repair("nl.wikipedia.org", t, true, true, g.as_ref(), false).await;
+        assert!(
+            new == t && notes[0].starts_with("No archived version from 1999"),
+            "{notes:?}"
+        );
     }
     /// Series 30+ on the Dutch Wikipedia: every phone led to the same page about licences.
     #[test]

@@ -14,6 +14,8 @@ use tauri::State;
 pub struct TaskRow {
     id: i64,
     pub(super) name: String,
+    /// Empty on the home wiki.
+    pub(super) wiki: String,
     pub(super) config: Task,
     /// Wiki page the list comes from, and optionally the heading.
     problemlist: String,
@@ -31,14 +33,33 @@ pub fn tasks(state: State<AppState>, wiki: String) -> Res<Vec<TaskRow>> {
     } else {
         wiki
     };
-    task_rows(&db.0, &host)
+    task_rows(&db.0, Some(&host), "")
+}
+/// The tasks of every wiki, for the screen with all of them.
+#[tauri::command]
+pub fn task_list(state: State<AppState>) -> Res<Vec<TaskRow>> {
+    let db = state.db();
+    let home = db.settings()?.host();
+    task_rows(&db.0, None, &home)
 }
 
-pub(super) fn task_rows(c: &rusqlite::Connection, host: &str) -> Res<Vec<TaskRow>> {
-    let mut q = c.prepare("SELECT id,name,config,problemlist,problem_heading FROM task WHERE single=0 AND wiki=?1 ORDER BY name COLLATE NOCASE, id").map_err(db_error)?;
-    let rows: Vec<(i64, String, String, String, String)> = q
+/// The tasks of one wiki, or of all of them. `home` is the wiki that needs no name.
+pub(super) fn task_rows(
+    c: &rusqlite::Connection,
+    host: Option<&str>,
+    home: &str,
+) -> Res<Vec<TaskRow>> {
+    let mut q = c.prepare("SELECT id,name,config,problemlist,problem_heading,wiki FROM task WHERE single=0 AND (?1 IS NULL OR wiki=?1) ORDER BY name COLLATE NOCASE, id").map_err(db_error)?;
+    let rows: Vec<(i64, String, String, String, String, String)> = q
         .query_map([host], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            Ok((
+                r.get(0)?,
+                r.get(1)?,
+                r.get(2)?,
+                r.get(3)?,
+                r.get(4)?,
+                r.get(5)?,
+            ))
         })
         .map_err(db_error)?
         .collect::<Result<_, _>>()
@@ -50,7 +71,7 @@ pub(super) fn task_rows(c: &rusqlite::Connection, host: &str) -> Res<Vec<TaskRow
         .prepare("SELECT title FROM page WHERE task_id=?1 ORDER BY sequence,id LIMIT 3")
         .map_err(db_error)?;
     rows.into_iter()
-        .map(|(id, name, c, problemlist, problem_heading)| {
+        .map(|(id, name, c, problemlist, problem_heading, wiki)| {
             let counts = t
                 .query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))
                 .map_err(db_error)?
@@ -64,6 +85,7 @@ pub(super) fn task_rows(c: &rusqlite::Connection, host: &str) -> Res<Vec<TaskRow
             Ok(TaskRow {
                 id,
                 name,
+                wiki: if wiki == home { String::new() } else { wiki },
                 problemlist,
                 problem_heading,
                 config: serde_json::from_str(&c).unwrap_or_default(),

@@ -71,7 +71,7 @@ pub mod quarryai;
 pub mod risk;
 pub mod rulewrite;
 
-// Bot edits: tasks, rules and lists
+// Tasks: their rules, lists and results
 pub mod awb;
 pub mod bz2;
 pub mod customs;
@@ -280,6 +280,9 @@ pub fn run() {
             extensions::web::extension_fetch,
             extensions::web::extension_store,
             extensions::web::extension_stored,
+            extensions::wikiscripts::wikiscripts,
+            extensions::wikiscripts::wikiscripts_choose,
+            extensions::wikiscripts::wikiscripts_update,
             extensions::extensions,
             messages::message,
             messages::message_read,
@@ -398,7 +401,7 @@ pub fn run() {
             trash::trash_restore,
             risk::rule_risk,
             rulewrite::rule_write,
-            // Bot edits: tasks, rules and lists
+            // Tasks: their rules, lists and results
             dumpsearch::choose_dump,
             dumpsearch::dump_search,
             linkstart::link_starts,
@@ -428,6 +431,7 @@ pub fn run() {
             workbench::export::exportfile,
             workbench::figures::figures,
             workbench::figures::figures_look,
+            workbench::figures::figures_fetch,
             workbench::groups::group_approve,
             workbench::groups::group_pages,
             workbench::groups::group_put_back,
@@ -498,6 +502,7 @@ pub fn run() {
             workbench::tasks::overview,
             workbench::tasks::task_delete,
             workbench::tasks::task_insight,
+            workbench::tasks::task_list,
             workbench::tasks::task_new,
             workbench::tasks::task_save,
             workbench::tasks::tasks,

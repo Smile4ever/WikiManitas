@@ -22,7 +22,7 @@
 
 You can open and close each part. The parts you use are marked. When you change something, step 2 says "(not saved)". Click "Save" or press Ctrl+S.
 
-Ready? Click "Start task". That saves your changes and [calculates the proposals](bot-edits.md#calculating-proposals) in step 3, where you review them.
+Ready? Click "Start task". That saves your changes and [calculates the proposals](tasks.md#calculating-proposals) in step 4, where you review them.
 
 Find and replace has a [chapter of its own](find-and-replace.md).
 
@@ -51,6 +51,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 
 - "Repair double brackets around external links"
 - "Repair web addresses such as http//a.org and http://http://a.org"
+- "Repair archive links: an archive in another archive, a space in the address, or no address": for links to the Wayback Machine. [What it does](recipes.md#20-repairing-broken-archive-links)
 - "Turn full Wikipedia addresses in the text into ordinary links" ¹
 - "Readable links: [[Mercury_(planet)]] becomes [[Mercury (planet)]]" (cosmetic)
 - "Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]" (cosmetic); it also removes the spaces in [[Mercury | planet]]
@@ -123,7 +124,7 @@ What counts as dead?
 | the site refuses the app, or has an error of its own | no change. If nothing else changes on the page, the reason names the link |
 | there is no archived version | a message, no change |
 
-The app is strict about a domain that is for sale, because it may have belonged to somebody else in the meantime. It checks the first sixty links on each page. The archived versions come from the Wayback Machine.
+The app is strict about a domain that is for sale, because it may have belonged to somebody else in the meantime. Do you know that a website is gone? Enter it in "Only links to this website, also if something still responds there". The app then does not visit it, and only looks for archived versions: see [A website that is gone](recipes.md#19-a-website-that-is-gone). It checks the first sixty links on each page. The archived versions come from the Wayback Machine.
 
 ## AI instruction
 

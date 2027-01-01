@@ -33,7 +33,6 @@
   import Remind from './Remind.svelte';
   import { toTell } from './remind.js';
   import News from './News.svelte';
-  import Schedule from './Schedule.svelte';
   import Iabot from './Iabot.svelte';
   import { actions, buttonMenu, menuClosed, press, screenMenu, shortcut, shown, showOptions, tabMenu, tabsInPanel } from './webext.svelte.js';
   import Chat from './Chat.svelte';
@@ -52,7 +51,7 @@
   import { useWording } from './phrases.js';
   import Report from './Report.svelte';
   import Help from './Help.svelte';
-  import { switchExtension, updateExtensions } from './extensions.svelte.js';
+  import { switchExtension, updateExtensions, updateWikiScripts } from './extensions.svelte.js';
   import ClaudeLimit from './ClaudeLimit.svelte';
   import ExtensionFrames from './ExtensionFrames.svelte';
   import ExtensionPage from './ExtensionPage.svelte';
@@ -71,8 +70,8 @@
   const running = $derived(shared.scheduled ?? (shared.busy && shared.working ? { done: shared.progress?.ready, total: shared.progress?.total } : null));
   const far = $derived(running && shared.paused ? 'Paused' : running ? percent(running.done, running.total) || 'Busy' : '');
   const fullTitle = $derived(far ? `${far} – ${windowTitle}` : windowTitle);
-  // The tab of the scheduled tasks does the same. Only what you see changes: the name itself is kept, and is in the title of the window.
-  const label = (t) => (t.kind === 'schedule' && shared.scheduled && far ? `${far} – ${t.name}` : t.name);
+  // The tab with the tasks, and that of the task itself, do the same when it started by itself. Only what you see changes: the name itself is kept, and is in the title of the window.
+  const label = (t) => (t.kind === 'workbench' && shared.scheduled && far && (!t.s.task || t.s.task === shared.scheduled.task) ? `${far} – ${t.name}` : t.name);
   $effect(() => {
     document.title = fullTitle;
     if (!PHONE) getCurrentWindow().setTitle(fullTitle).catch((e) => console.error(e));
@@ -191,6 +190,7 @@
   let remembered = $state.raw(null);
   // Extensions update themselves. The app looks once a day at most, and asks itself every ten minutes whether it is time.
   async function newerExtensions() {
+    updateWikiScripts();
     const names = await updateExtensions();
     if (names.length && !shared.busy && !shared.text) say(`Updated: ${names.join(', ')}`);
   }
@@ -405,7 +405,7 @@
     else if (isKey(e, 'newwindow') && !PHONE) { if (!e.repeat) newWindow(); }
     else if (isKey(e, 'newtab')) open('start');
     else if (isKey(e, 'reopen')) reopen();
-    // Not the whole window but this tab. In Bot edits, F5 calculates proposals.
+    // Not the whole window but this tab. In a task, F5 calculates proposals.
     else if (isKey(e, 'refresh')) { if (!e.repeat && !(isKey(e, 'calculate') && tab?.kind === 'workbench')) refresh(tabs.active); }
     else if (isKey(e, 'search')) { if (!e.repeat) toggle('tabs'); }
     else if (isKey(e, 'closetab')) { if (!e.repeat) closetab(tabs.active); }
@@ -429,6 +429,7 @@
     else if (e.key === 'Escape' && typing) e.target.blur();
     else if (e.key === 'Escape' && (help || panel)) { help = false; panel = ''; }
     else if (e.key === 'Escape' && shared.customizing) shared.customizing = false;
+    else if (e.key === 'Escape' && shared.arranging) shared.arranging = false;
     // The keys of the app itself come first.
     else if (!e.repeat && shortcut(e)) { /* an extension has it */ }
     else if (quiet(e)) { /* the browser would load or print the window */ }
@@ -445,7 +446,7 @@
     else if (canGo(-1)) go(-1);
     else open('start');
   }
-  const canBack = $derived(PHONE && !!shared.inst?.welcomed && !!(menu || panel || help || shared.customizing || (tab && tab.kind !== 'start')));
+  const canBack = $derived(PHONE && !!shared.inst?.welcomed && !!(menu || panel || help || shared.customizing || shared.arranging || (tab && tab.kind !== 'start')));
   $effect(() => {
     if (!canBack) return;
     const l = onBackButtonPress(phoneBack);
@@ -530,7 +531,7 @@
   {:else if id === 'shortcuts'}<button data-item={id} class="helpbutton" aria-expanded={help} onclick={() => (help = !help)}>Shortcuts</button>
   {:else if id === 'settings'}<button data-item={id} onclick={() => open('settings')}>Settings</button>
   {:else if id === 'message'}{#if message}<button data-item={id} class="message" aria-expanded={panel === 'message'} aria-label="New message on your talk page" title="New message on your talk page" onclick={() => toggle('message')}><span translate="no">✉</span></button>{/if}
-  {:else if id === 'account'}<button data-item={id} class="account" aria-expanded={panel === 'account'} title={byBot ? 'Account for bot edits' : 'Account for edits by hand'} onclick={() => toggle('account')}>{#if !account}Log in{:else if login === 'ok'}<span dir="auto">{account.name}</span>{:else if login === 'busy'}Logging in{:else}<span class="error">{account.name}: not logged in</span>{/if}</button>
+  {:else if id === 'account'}<button data-item={id} class="account" aria-expanded={panel === 'account'} title={byBot ? 'Account for tasks' : 'Account for edits by hand'} onclick={() => toggle('account')}>{#if !account}Log in{:else if login === 'ok'}<span dir="auto">{account.name}</span>{:else if login === 'busy'}Logging in{:else}<span class="error">{account.name}: not logged in</span>{/if}</button>
   {:else if id === 'mode'}
   <!-- Switching it on is always safe. Switching it off first says what that means. -->
   <button data-item={id} class="mode" role="switch" aria-checked={shared.inst.testmode} title={shared.inst.testmode ? 'Nothing is published' : tab?.wiki ? `What you approve is published on ${tab.wiki}` : 'Approving publishes to Wikipedia'} onclick={() => (shared.inst.testmode ? toggle('mode') : setMode(true))}>Test mode<span class="switch"></span></button>
@@ -564,7 +565,7 @@
   {#if aiOn()}<button role="menuitem" tabindex="-1" onclick={() => withText('ask')}>Ask the AI about this</button>{/if}
   {#if findIn(menu.copy)}<button role="menuitem" tabindex="-1" onclick={() => withText('replace')}>Replace everywhere…</button>{/if}
   {/if}{/if}
-  {#each menu.items ?? [] as item, n (n)}<button role="menuitem" tabindex="-1" class:apart={item.apart || (!n && (menu.link || menu.id || menu.copy))} translate="no" dir="auto" title={item.from} disabled={item.off} onclick={(e) => { menu = null; item.run(e); }}>{#if item.icon}<img src={item.icon} alt="" width="16" height="16" />{/if}{item.title}</button>{/each}
+  {#each menu.items ?? [] as item, n (n)}<button role="menuitem" tabindex="-1" class:apart={n ? item.apart : menu.link || menu.id || menu.copy} translate="no" dir="auto" title={item.from} onclick={(e) => { menu = null; item.run(e); }}>{#if item.icon}<img src={item.icon} alt="" width="16" height="16" />{/if}{item.title}</button>{/each}
   {#if menu.button?.page.options}<button role="menuitem" tabindex="-1" class:apart={menu.items.length > 0} onclick={() => { const x = menu.button; menu = null; showOptions(x); }}><MenuIcon name="settings" />Settings</button>{/if}
   {#if menu.bar}
   {#if clicked}<button role="menuitem" tabindex="-1" onclick={() => switchOff(clicked)}><MenuIcon name="off" />Switch off</button>{/if}
@@ -599,7 +600,7 @@
     <button class="minor" onclick={() => { shared.stopped = true; invoke('stop'); }}>Stop</button>
   {:else if shared.scheduled}
     <span class="clip"><strong><bdi>{shared.scheduled.name}</bdi></strong> {shared.scheduled.progress?.text ?? 'Busy'}{far && shared.scheduled.total ? ` (${far})` : ''}</span>
-    <button class="minor" onclick={() => open('schedule')}>Scheduled tasks</button>
+    <button class="minor" onclick={() => open('workbench')}>Tasks</button>
     <button class="minor" onclick={() => invoke('pause', { on: !shared.paused })}>{shared.paused ? 'Go on' : 'Pause'}</button>
     <button class="minor" onclick={() => invoke('stop')}>Stop</button>
   {/if}
@@ -657,7 +658,6 @@
   {:else if tab.kind === 'figures'}<Figures />
   {:else if tab.kind === 'trash'}<Trash />
   {:else if tab.kind === 'news'}<News />
-  {:else if tab.kind === 'schedule'}<Schedule {tab} />
   {:else if tab.kind === 'iabot'}<Iabot {tab} covered={!!(menu || panel || shared.login || sizing || drag?.on || shown.page)} />
   {:else if tab.kind === 'chat'}<Chat {tab} />
   {:else if tab.kind === 'extension'}<ExtensionPage {tab} />

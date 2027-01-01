@@ -6,12 +6,13 @@
   import { diff } from './diff.js';
   import { stopChat } from './chats.svelte.js';
   import { addressOf } from './looked.js';
+  import AiModel from './AiModel.svelte';
   import AiNote from './AiNote.svelte';
   import Note from './Note.svelte';
   import Proposal from './Proposal.svelte';
   import Thinking, { SEEN } from './Thinking.svelte';
-  // `insert` puts a text of the AI in the editor; without it you can only copy that. `examples` are questions to begin with; in the editor a click asks them right away. `side`: a column of its own beside the text, as high as the page. `fresh` begins a new conversation; without it, this one is emptied.
-  let { chat, wiki, disabled, ask, decide, insert, full = false, side = false, examples = [], placeholder = 'Ask something, or say what should change', fresh = () => (chat.turns = []), children } = $props();
+  // `insert` puts a text of the AI in the editor; without it you can only copy that. `examples` are questions to begin with; in the editor a click asks them right away. `checks` are the same, for checking facts. `side`: a column of its own beside the text, as high as the page. `fresh` begins a new conversation; without it, this one is emptied.
+  let { chat, wiki, disabled, ask, decide, insert, full = false, side = false, examples = [], checks = [], placeholder = 'Ask something, or say what should change', fresh = () => (chat.turns = []), children } = $props();
   const openIn = (t) => t.edits.filter((e) => e.state === 'open');
   let box = $state();
   let field = $state();
@@ -67,6 +68,7 @@
           {/if}
           {#if t.notes?.length}<ul class="block caution">{#each t.notes as n}<li><Note text={n} /></li>{/each}</ul>{/if}
           {#if t.message}<p class="muted">{t.message}</p>{/if}
+          {#if t.by}<AiModel by={t.by} />{/if}
           {#if t.seen.length}<details><summary class="muted">What the AI looked at: {t.seen.length}</summary>
             <ul>{#each t.seen as s}<li>{SEEN[s.kind] ?? s.kind}: <button type="button" class="link" dir="auto" onclick={() => call('open_web', { url: addressOf(s) })}>{s.what}</button></li>{/each}</ul></details>{/if}
           {#if t.waiting}<Thinking since={chat.since} now={t.now} stop={() => stopChat(chat)} />{/if}
@@ -76,10 +78,12 @@
   {:else if full}<div class="turns begin">
     <p>Ask about articles, talk pages, users, changes or guidelines. The AI reads the wiki itself, and can propose messages, edits and lists. Nothing is published until you click.</p>
     <div class="examples">{#each examples as x}<button type="button" onclick={() => { chat.draft = x.endsWith(':') ? `${x} ` : x; field?.focus(); }}>{x}</button>{/each}</div>
+    {#if checks.length}<div class="examples" role="group" aria-label="Fact check and update"><span class="muted">Fact check and update</span>{#each checks as x}<button type="button" onclick={() => { chat.draft = x.endsWith(':') ? `${x} ` : x; field?.focus(); }}>{x}</button>{/each}<small class="muted">How reliable this is depends on the AI model. Choose one of the most capable models for the best result. Even those make mistakes.</small></div>{/if}
     {#if children}<div>{@render children()}</div>{/if}
   </div>{/if}
   {#if !full && examples.length && !chat.busy && !chat.draft.trim()}<div class="examples">{#each examples as x}<button type="button" {disabled} onclick={() => ask(x)}>{x}</button>{/each}</div>{/if}
-  <div class="note"><AiNote /></div>
+  {#if !full && checks.length && !chat.busy && !chat.draft.trim()}<div class="examples" role="group" aria-label="Fact check and update"><span class="muted">Fact check and update</span>{#each checks as x}<button type="button" {disabled} onclick={() => ask(x)}>{x}</button>{/each}<small class="muted">How reliable this is depends on the AI model. Choose one of the most capable models for the best result. Even those make mistakes.</small></div>{/if}
+  <div class="note"><AiModel /><AiNote /></div>
   <form onsubmit={(e) => { e.preventDefault(); send(); }}>
     <textarea rows={side ? 3 : 2} aria-label="Message to the AI" {placeholder} bind:this={field} bind:value={chat.draft} {@attach begun} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); send(); } }}></textarea>
     <button class="main" disabled={disabled || !chat.draft.trim()}>Send</button>
@@ -102,7 +106,8 @@
   .full .turn { max-width: 860px; margin-inline: auto; }
   .full .begin > * { max-width: 860px; margin-inline: auto; }
   .full form { width: min(900px, 100%); margin-inline: auto; padding: 10px 20px 14px; border: 0; }
-  .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+  .examples small { flex-basis: 100%; font-size: 13px; }
   section:not(.full) > .examples { margin: 0; padding: 10px 13px 0; gap: 6px; }
   section:not(.full) > .examples button { padding: 2px 10px; font-size: 13px; }
   .turn + .turn { margin-top: 16px; }

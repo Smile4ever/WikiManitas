@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::process::Command;
 
@@ -24,6 +25,8 @@ pub struct Copilot {
     /// "auto" lets Copilot choose.
     pub model: String,
     pub searches: u32,
+    /// The model that gave the last answer, as far as Copilot said so.
+    pub answered: Mutex<Option<String>>,
 }
 
 #[derive(Serialize)]
@@ -302,6 +305,12 @@ fn read(stdout: &[u8], stderr: &[u8], usage: &Value) -> Result<(String, Usage), 
         .map(|t| (t, used))
         .ok_or_else(|| Failure::Different(unusable()))
 }
+/// The model that wrote the most, for when Copilot chose it itself.
+fn main_model(usage: &Value) -> Option<String> {
+    let all = usage["modelMetrics"].as_object()?.iter();
+    all.max_by_key(|m| m.1["usage"]["outputTokens"].as_u64())
+        .map(|m| m.0.clone())
+}
 fn unusable() -> String {
     format!("{NAME} gave no usable answer")
 }
@@ -344,7 +353,12 @@ impl Copilot {
             workdir: workdir.into(),
             model: i.model.clone(),
             searches: i.searches,
+            answered: Mutex::default(),
         })
+    }
+    pub fn answered(&self) -> String {
+        let said = self.answered.lock().unwrap_or_else(|e| e.into_inner());
+        said.clone().unwrap_or_else(|| self.model.clone())
     }
     /// With `own` the AI also gets those tools of the app.
     pub async fn question(
@@ -426,6 +440,7 @@ impl Copilot {
             .ok()
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
+        *self.answered.lock().unwrap_or_else(|e| e.into_inner()) = main_model(&usage);
         read(&out.stdout, &out.stderr, &usage)
     }
 }
@@ -470,6 +485,8 @@ mod tests {
             "b": {"usage": {"inputTokens": 1, "outputTokens": 1}}}});
         let (t, u) = read(all.as_bytes(), b"", &usage).unwrap();
         assert_eq!((&*t, u.tokens(), u.find), ("{}", 15, 1));
+        assert_eq!(main_model(&usage).as_deref(), Some("a"));
+        assert_eq!(main_model(&Value::Null), None);
         assert!((u.cost - 0.02).abs() < 1e-9);
         let failed = |e: Value| {
             let all = format!(
@@ -556,6 +573,7 @@ mod tests {
             workdir: std::env::temp_dir(),
             model: "gpt-test".into(),
             searches: 0,
+            answered: Mutex::default(),
         };
         let schema =
             json!({"type": "object", "properties": {"a": {"type": "string"}}, "required": ["a"]});

@@ -2,7 +2,7 @@
 
 What WikiManitas could become if nothing holds us back, and the small steps that lead there. Written on 27 December 2026, at version 0.18.0. Nothing here is promised. What the app can do today is in [features.md](features.md).
 
-**Chosen to build:** dreams 2, 3 and 5, in that order, and perhaps 6. How is in [dream-build-plan.md](dream-build-plan.md).
+**Built since then:** dreams 2, 3 and 5, and the ready-made tasks of dream 6. They still have to prove themselves with people: what is left is in [dream-build-plan.md](dream-build-plan.md#still-open). Under each dream, "We already have" and "First step" are as they were on 27 December 2026.
 
 - [The dream](#the-dream)
 - [What never changes](#what-never-changes)
@@ -89,7 +89,7 @@ This is the dream that suits WikiManitas best. Many tools use AI to produce text
 
 ## The road
 
-No dates, because this is volunteer work. Each stage opens when the one before it has been proven.
+No dates, because this is volunteer work. A stage is done when it has been proven, not when it has been built. The code of stages 2 to 4 is there, but on 1 January 2027 we are still in stage 0: almost 1,000 edits were published, by one person.
 
 | Stage | What we do | Done when |
 |---|---|---|
@@ -97,7 +97,7 @@ No dates, because this is volunteer work. Each stage opens when the one before i
 | **1. Trusted** | log in through the browser, translations read by native speakers, a talk page on Meta-Wiki, a good first hour | 50 people who use it every month, and one community that recommends it |
 | **2. Proof** | dream 2 | in a test with 200 footnotes checked by hand, at most 2 of the app's "yes" answers are wrong |
 | **3. Languages** | dream 3 | in twenty articles you know well, half of the first five suggestions are worth adding |
-| **4. Newcomers** | dream 5, and perhaps the recipes of dream 6 | four out of five people who never edited publish something within ten minutes |
+| **4. Newcomers** | dream 5, and the recipes of dream 6 | four out of five people who never edited publish something within ten minutes |
 | **5. The dream** | dreams 1 and 4, and everything meets: a fact changes, and people in many languages put it right the same day | we no longer remember how it went before |
 
 The numbers are proposals. What matters is that each stage has one, set beforehand.
@@ -128,10 +128,9 @@ One number counts most: **how many edits are still there after thirty days**. No
 
 ## Start here
 
-Three steps, in this order. Only the first one is urgent.
+Two steps, in this order. The login through the browser, which was one of them, is done: Wikimedia approved it on 1 January 2027, and it works on Wikimedia itself.
 
-1. **Publish one real edit, then ten, then a hundred.** Eighteen versions in, the README still says that the app has only been tested against a simulated Wikipedia. Everything above rests on this. Note each surprise, and repair it before the next ten.
-2. **Get the login through the browser approved.** Done: Wikimedia approved it on 1 January 2027. It takes the largest obstacle away from every new user.
-3. **Build *Does the source say this?* for one footnote.** Small enough to finish, and new enough to make people look. Try it on articles you know well, where you can see it make a mistake.
+1. **Have other people publish real edits.** The maker of the app published almost 1,000. Stage 0 asks for at least five people, and everything above rests on that. Note each surprise, and repair it.
+2. **Test what has been built**, with people: judge the 200 footnotes, look at twenty articles you know well, and watch five newcomers. [The list](dream-build-plan.md#still-open).
 
 The question to ask with each new idea: *does this help somebody look after a sentence?* If so, it belongs to the dream. If not, it can wait.

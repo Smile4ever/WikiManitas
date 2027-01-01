@@ -12,8 +12,10 @@
     <strong>{KIND[p.kind] ?? p.kind}</strong>{#if p.ai}<span class="ai">AI</span>{/if}
     <p>{#if p.ai && p.kind !== 'proof'}{p.text}{:else}<Note text={p.text} />{/if}</p>
     {#if p.quote}<blockquote lang={language} dir="auto">{p.quote.length > 180 ? `${p.quote.slice(0, 180)}…` : p.quote}</blockquote>{/if}
+    {#if p.replace}<p><strong>Proposal</strong></p><blockquote class="new" lang={language} dir="auto">{p.replace}</blockquote>{/if}
     {#if run}<div class="buttons">
       {#if p.quote}<button onclick={() => run(p, 'show')}>Show</button>{/if}
+      {#if p.replace}<button class="main" disabled={busy || p.ready} onclick={() => run(p, 'apply')}>Apply</button>{/if}
       {#if p.kind === 'sources' && aiOn()}<button disabled={busy} onclick={() => run(p, 'sources')}>Find sources with AI</button>{/if}
       {#if p.instruction && aiOn()}<button disabled={busy} onclick={() => run(p, 'ai')}>AI suggestion</button>{/if}
       {#if p.help && (p.help !== 'wikify' || aiOn())}<button disabled={busy} onclick={() => run(p, p.help)}>{HELP[p.help]}</button>{/if}
@@ -31,6 +33,7 @@
   p { margin: 1px 0 0; }
   .ai { font-size: 12px; font-weight: 650; margin-inline-start: 7px; padding: 0 5px; border-radius: 4px; background: var(--choose); }
   blockquote { margin: 5px 0 0; padding-inline-start: 10px; border-inline-start: 3px solid var(--edge); color: var(--muted); overflow-wrap: anywhere; }
+  .new { color: inherit; }
   .buttons { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 7px; }
   .buttons button { padding: 3px 9px; font-size: 13px; }
   .buttons .checkrow { font-size: 13px; }

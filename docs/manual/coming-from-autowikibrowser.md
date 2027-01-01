@@ -13,7 +13,7 @@ If you know AutoWikiBrowser (AWB), you will soon feel at home here. You can brin
 ## Importing your settings
 
 1. In AWB, save your settings as a file (`.xml`).
-2. Open "Bot edits" and click "Import". The app makes a new task. You can also import into an existing task: click "Import rules or task" in step 2.
+2. Open "Tasks" and click "Import". The app makes a new task. You can also import into an existing task: click "Import rules or task" in step 2.
 3. Read the messages below the rules. They tell you what came along and what to watch out for.
 4. Click "Save".
 5. Try the rules on a few pages, under "Try out rules".

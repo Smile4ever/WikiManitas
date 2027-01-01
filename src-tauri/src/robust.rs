@@ -5,7 +5,7 @@ use crate::{
 };
 use std::time::Instant;
 
-const FIXES: [&str; 33] = [
+const FIXES: [&str; 34] = [
     "syntax",
     "self_links",
     "bold_title",
@@ -20,6 +20,7 @@ const FIXES: [&str; 33] = [
     "order",
     "cat_space",
     "web_address",
+    "archive_links",
     "wiki_address",
     "isbn",
     "html_marks",

@@ -114,7 +114,7 @@
       </ul>
     </nav>
     {#if item}
-      {#key item.id + item.status}<Detail bind:this={detail} {item} language={languageOf(tab.wiki)} trial={inst?.testmode} {ready} {say} reload={load} />{/key}
+      {#key item.id + item.status}<Detail bind:this={detail} {item} wiki={tab.wiki} language={languageOf(tab.wiki)} trial={inst?.testmode} {ready} {say} reload={load} />{/key}
     {:else}
       <section class="empty">
         {#if filter === 'proposal'}

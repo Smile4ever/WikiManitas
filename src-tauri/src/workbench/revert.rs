@@ -103,6 +103,8 @@ pub(super) async fn revert_page(state: &AppState, id: i64) -> Res<String> {
     {
         Storage::Succeeded(r) => {
             super::figures::reverted(&state.db(), p.row.task_id, rev);
+            let host = settings_for_task(state, p.row.task_id)?.host();
+            let _ = crate::sentences::reverted_with(&state.db(), id, &host);
             state.db().0.execute("UPDATE page SET status='reverted',new_revision=?2,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, r]).map_err(db_error)?;
             Ok(format!("{}: reverted.", p.row.title))
         }

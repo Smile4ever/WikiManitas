@@ -29,6 +29,12 @@ pub const FIXES: &[Fix] = &[
         cosmetic: false,
     },
     Fix {
+        id: "archive_links",
+        name: "Repair archive links: an archive in another archive, a space in the address, or no address",
+        short: "repaired web addresses",
+        cosmetic: false,
+    },
+    Fix {
         id: "wiki_address",
         name: "Turn full Wikipedia addresses in the text into ordinary links",
         short: "Wikipedia address to wikilink",
@@ -405,6 +411,7 @@ fn one_fix(id: &str, t: &str, title: &str) -> String {
         "order" => tidy::order(t, &cat_re()),
         "cat_space" => cat_space(t),
         "web_address" => web_address(t),
+        "archive_links" => super::archives::repair(t, &super::host()),
         "wiki_address" => wiki_address(t),
         "isbn" => replace(t, &ISBN, false, |c| {
             Some(format!("{}ISBN {}", &c[1], &c[2]))

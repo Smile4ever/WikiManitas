@@ -31,7 +31,7 @@ The app has two halves that send messages to each other.
 
 ## Follow one click
 
-You approve a proposal in *Bot edits*. This is what happens, and most other buttons work the same way.
+You approve a proposal in *Tasks*. This is what happens, and most other buttons work the same way.
 
 1. **The button.** In `src/Workbench.svelte` it calls `saving('page_approve', page, { text, summary, ... })`. `saving` is in `src/shared.svelte.js`. It calls the command, and shows the answer or the error in the line at the bottom.
 2. **The command.** `page_approve` is in `src-tauri/src/workbench/approve.rs`. Tauri turns the JavaScript values into Rust arguments. The command itself is one line; the work is in `approve`, so that saving automatically can use it too.
@@ -172,7 +172,7 @@ Then run the screen test of the part you changed, for example `python test/e2e.p
 | `state`, `settings`, `wiki` | what the app shares while it runs; the user's settings; a connection to one wiki |
 | `t` | the text or the task that a function works on |
 | `u` | the outcome (`Outcome`) that the rules fill in, in `rules/` |
-| `task`, `page` | one job in *Bot edits*; one page in it, with its proposal |
+| `task`, `page` | one job in *Tasks*; one page in it, with its proposal |
 | `single` | the hidden task behind *Edit a single page* |
 | `item` | one outdated sentence |
 | `old`, `updated`, `computed` | the text on the wiki; the text of the proposal; the text that the rules made, before you changed it |

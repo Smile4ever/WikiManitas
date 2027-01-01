@@ -1,18 +1,28 @@
 <script>
   import { LOCALE } from './i18n.js';
+  import { invoke } from '@tauri-apps/api/core';
   import { call, runCommand, shared } from './shared.svelte.js';
   import { open, short } from './tabs.svelte.js';
   import { dateOf } from './remind.js';
   import { arrange, ticks, weeksUntil } from './figures.js';
-  // What you did per week, from what the app keeps itself. Only numbers: no goals and no comparison with others.
-  const KIND = { hand: 'Edits by hand', task: 'Bot edits', five: 'Five small things', sentence: 'Outdated sentences', vandalism: 'Vandalism', translation: 'New article', wikidata: 'Wikidata' };
+  // What you did per week, from what the app keeps itself, and what the wikis say if you ask. Only numbers: no goals and no comparison with others.
+  const KIND = { hand: 'Edits by hand', task: 'Tasks', five: 'Five small things', sentence: 'Outdated sentences', vandalism: 'Vandalism', translation: 'New article', wikidata: 'Wikidata', other: 'Other edits' };
   const STATE = { there: 'Still there', others: 'Undone by others', own: 'Undone by you', open: 'Not known' };
-  let f = $state.raw(null), by = $state('kind'), many = $state(12), at = $state(-1);
+  let f = $state.raw(null), by = $state('kind'), many = $state(12), at = $state(-1), others = $state(true);
   const load = async () => { f = (await call('figures')) ?? f; };
-  load();
+  /** Once you asked for your other edits, they are brought up to date here. Without an answer you still see until when they are. */
+  async function begin() {
+    await load();
+    if (!f?.fetched || Date.now() - Date.parse(utc(f.fetched)) < 36e5) return;
+    try { await invoke('figures_fetch', { quiet: true }); await load(); } catch { /* The button says what is wrong. */ }
+  }
+  const utc = (t) => `${t.replace(' ', 'T')}Z`;
+  begin();
+  async function fetchOthers() { await runCommand('figures_fetch', { quiet: false }); await load(); }
   async function look() { await runCommand('figures_look'); await load(); }
-  const view = $derived(f && arrange(f.cells, by, weeksUntil(f.week, many)));
-  const fate = $derived(f && Object.fromEntries(arrange(f.cells, 'state', weeksUntil(f.week, many)).parts.map((p) => [p.key, p.n])));
+  const cells = $derived(f?.cells.filter((c) => others || c.kind !== 'other'));
+  const view = $derived(f && arrange(cells, by, weeksUntil(f.week, many)));
+  const fate = $derived(f && Object.fromEntries(arrange(cells, 'state', weeksUntil(f.week, many)).parts.map((p) => [p.key, p.n])));
   const scale = $derived(view ? ticks(Math.max(...view.rows.map((r) => r.total))) : [0, 1]);
   const top = $derived(scale.at(-1));
   const name = (key) => (by === 'kind' ? KIND[key] : by === 'state' ? STATE[key] : key === 'other' ? 'Other wikis' : short(key));
@@ -20,22 +30,30 @@
   const day = (d, year) => dateOf(d).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) });
   /** Not under every week: they have to fit. */
   const labelled = (i) => (many - 1 - i) % Math.ceil(many / 6) === 0;
+  const moment = (t) => new Date(utc(t)).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' });
   const pointed = $derived(view?.rows[at]);
   const said = $derived(pointed ? [`Week of ${day(pointed.week, true)}: ${number(pointed.total)}`, ...view.parts.map((p, i) => pointed.parts[i] && `${name(p.key)} ${number(pointed.parts[i])}`).filter(Boolean)].join(' · ') : '');
 </script>
 
+{#snippet fetching()}<button disabled={shared.busy} title="Gets the edits you made outside this app, with all your accounts that are in the app, on every Wikimedia wiki. Nothing changes there." onclick={fetchOthers}>Get my other edits</button>{/snippet}
+
 <section>
   <h2>Edits per week</h2>
   {#if !f}<p class="muted">Busy</p>
-  {:else if !f.cells.length}<p>You have not published anything yet.</p>
+  {:else if !f.cells.length}
+    <p>You have not published anything yet.</p>
+    <div class="filter">{@render fetching()}</div>
   {:else}
-    <p class="muted">What you published from this app since {day(f.first, true)}, counted on this computer. Edits in test mode are not included.</p>
-    {#if f.first < f.whole}<p class="muted">Before {day(f.whole, true)} the app kept only the last edit by hand of each page, so those weeks can show too few.</p>{/if}
+    {#if f.first}<p class="muted">What you published from this app since {day(f.first, true)}, counted on this computer. Edits in test mode are not included.</p>{/if}
+    {#if f.fetched}<p class="muted">Your other edits come from the wikis themselves, until {moment(f.fetched)}.</p>{/if}
+    {#if f.first && f.first < f.whole}<p class="muted">Before {day(f.whole, true)} the app kept only the last edit by hand of each page, so those weeks can show too few.</p>{/if}
     <div class="filter">
       <label>Period<select bind:value={many} onchange={() => (at = -1)}>{#each [12, 26, 52] as n}<option value={n}>{`Last ${n} weeks`}</option>{/each}</select></label>
       <label>Show<select bind:value={by}><option value="kind">Kind of edit</option><option value="wiki">Per wiki</option><option value="state">Still there or undone</option></select></label>
       <button disabled={shared.busy} title="Asks the wikis which of your edits were undone. Nothing changes there." onclick={look}>Look up what was undone</button>
+      {@render fetching()}
       <button onclick={() => open('log')}>Log</button>
+      {#if f.cells.some((c) => c.kind === 'other')}<label class="tick"><input type="checkbox" bind:checked={others} onchange={() => (at = -1)} /> Include other edits</label>{/if}
     </div>
     <p>{'Total'}: {number(view.total)}{#each Object.entries(STATE) as [k, n] (k)}{' · '}{n}: {number(fate[k] ?? 0)}{/each}</p>
     {#if view.total}
@@ -70,6 +88,7 @@
   h2 { font-size: 21px; }
   p { margin-top: 6px; }
   .filter { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: end; margin: 12px 0; }
+  .tick { align-self: center; }
   .filter select { width: auto; display: block; }
   figure { margin: 14px 0 0; }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; list-style: none; margin: 0 0 12px; padding: 0; }

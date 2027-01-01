@@ -9,7 +9,7 @@
   import WikidataChange from './WikidataChange.svelte';
   let { p = $bindable(), wiki } = $props();
   let busy = $state(false);
-  const KIND = { message: 'New subject on a talk page', reply: 'Reply on a talk page', open_page: 'Page to edit', list: 'List for bot edits', replace: 'Find and replace', move: 'New title for a page', wikidata: 'Change on Wikidata' };
+  const KIND = { message: 'New subject on a talk page', reply: 'Reply on a talk page', open_page: 'Page to edit', list: 'List for a task', replace: 'Find and replace', move: 'New title for a page', wikidata: 'Change on Wikidata' };
   const DONE = { posted: 'Posted', opened: 'Opened', refused: 'Not used' };
   const talk = $derived(p.kind === 'message' || p.kind === 'reply');
   async function post() {

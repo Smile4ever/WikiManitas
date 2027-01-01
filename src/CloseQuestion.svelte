@@ -6,7 +6,7 @@
   import { taskName } from './tabs.svelte.js';
   // The core does not close a window when something would be lost (window.rs), and asks here first.
   const WHAT = {
-    scheduled: 'A scheduled task', task: 'A task in Bot edits', sentences: 'The search for outdated sentences', five: 'The search for five small things', ai: 'A question to the AI',
+    scheduled: 'A scheduled task', task: 'A task', sentences: 'The search for outdated sentences', five: 'The search for five small things', ai: 'A question to the AI',
     visual: 'The visual editor: what you change there is not in the app yet', saving: 'An edit that is being saved', other: 'Other work',
   };
   /** What stops: `work` with the kinds and names, and whether the app ends with this window. */

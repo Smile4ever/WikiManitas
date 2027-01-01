@@ -102,7 +102,7 @@
   {#if choice}
     <div class="roles">
       {@render role('Account for edits by hand', 'Fighting vandalism, single pages and messages. Always without the bot flag.', false)}
-      {@render role('Account for bot edits', 'Tasks on many pages, and outdated sentences.', true)}
+      {@render role('Account for tasks', 'Tasks on many pages, and outdated sentences.', true)}
     </div>
   {/if}
 {/if}
@@ -138,7 +138,7 @@
       {#if shared.accounts.length}<button type="button" onclick={() => { adding = false; missed = ''; }}>Cancel</button>{/if}</p>
     {/if}
   </div>
-{:else}<p class="add"><button type="button" onclick={() => { login = ''; password = ''; own = false; missed = ''; adding = true; }}>Add another account</button>{#if !choice}<span class="muted">Do you also have a bot account? Add it, and choose what each account does.</span>{/if}</p>{/if}
+{:else}<p class="add"><button type="button" onclick={() => { login = ''; password = ''; own = false; missed = ''; adding = true; }}>Add another account</button>{#if !choice}<span class="muted">{shared.accounts[0].robot ? 'Do you also have a normal account? Add it, and choose what each account does.' : 'Do you also have a bot account? Add it, and choose what each account does.'}</span>{/if}</p>{/if}
 
 <style>
   ul { list-style: none; margin: 0; padding: 10px 0 0; display: grid; gap: 8px; font-size: 14px; }

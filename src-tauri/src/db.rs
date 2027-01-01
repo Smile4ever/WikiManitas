@@ -21,6 +21,7 @@ pub struct Settings {
     /// The same three for the other wikis, by the name of their server. What is missing here follows the language of the wiki.
     pub sentences: BTreeMap<String, SentenceChoice>,
     pub per_round: u32,
+    #[serde(default = "first_model")]
     pub model: String,
     pub searches: u32,
     pub api_url: String,
@@ -63,6 +64,8 @@ pub struct Settings {
     pub pause: u64,
     /// What happens to your watchlist when you save: "preferences", "nochange" or "watch".
     pub watch: String,
+    /// Name WikiManitas in the edit summaries.
+    pub name_app: bool,
     /// Stop saving when there is a new message on the account's talk page.
     pub stopswitch: bool,
     /// Single letters as shortcuts while reviewing.
@@ -83,6 +86,9 @@ pub struct Settings {
     pub toolbar: Vec<String>,
     /// What the user took out of that bar. Anything else that is missing there is new, and gets its usual place.
     pub toolbar_off: Vec<String>,
+    /// What is on the start screen, in order, and what the user hid there. The same way; the names are in src/startparts.js.
+    pub start_parts: Vec<String>,
+    pub start_off: Vec<String>,
     pub dump_path: String,
     /// Dollars per million tokens for the API route; zero is not filled in.
     pub price_in: f64,
@@ -91,7 +97,8 @@ pub struct Settings {
     pub max_tokens: u64,
     pub max_cost: f64,
     pub ai_learn: bool,
-    /// "claude_code", "codex", "copilot", "api" (of Anthropic), "openai", "openrouter", "ollama", or "none": no AI at all
+    /// "copilot", "openrouter", "ollama", "claude_code", "codex", "api" (of Anthropic), "openai", or "none": no AI at all
+    #[serde(default = "first_route")]
     pub ai_route: String,
     pub claude_path: String,
     pub codex_path: String,
@@ -118,6 +125,20 @@ fn starters(dutch: bool) -> (Vec<String>, Vec<String>) {
     )
 }
 
+/// The AI a new user starts with, and its model: one that costs nothing. GitHub Copilot does not exist for Android.
+const FREE_AI: (&str, &str) = if cfg!(mobile) {
+    ("openrouter", "z-ai/glm-5.3:free")
+} else {
+    ("copilot", "auto")
+};
+/// What it was before 0.23. Settings from then that do not name an AI keep it.
+fn first_route() -> String {
+    "claude_code".into()
+}
+fn first_model() -> String {
+    "claude-sonnet-5-6".into()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -128,7 +149,7 @@ impl Default for Settings {
             sentences: BTreeMap::new(),
             agreements: BTreeMap::new(),
             per_round: 10,
-            model: "claude-sonnet-5-6".into(),
+            model: FREE_AI.1.into(),
             searches: 3,
             api_url: "https://en.wikipedia.org/w/api.php".into(),
             user: String::new(),
@@ -137,6 +158,7 @@ impl Default for Settings {
             accounts: vec![],
             oauth_client: String::new(),
             watch: "preferences".into(),
+            name_app: true,
             welcomed: false,
             main: false,
             wikidata_query: "https://query.wikidata.org/sparql".into(),
@@ -160,13 +182,15 @@ impl Default for Settings {
             extensions_update: true,
             toolbar: vec![],
             toolbar_off: vec![],
+            start_parts: vec![],
+            start_off: vec![],
             dump_path: String::new(),
             price_in: 0.0,
             price_out: 0.0,
             max_tokens: 0,
             max_cost: 0.0,
             ai_learn: true,
-            ai_route: "claude_code".into(),
+            ai_route: FREE_AI.0.into(),
             claude_path: String::new(),
             codex_path: String::new(),
             copilot_path: String::new(),
@@ -304,6 +328,8 @@ impl Settings {
             categories,
             words,
             api_url: format!("https://{DUTCH}/w/api.php"),
+            ai_route: first_route(),
+            model: first_model(),
             ..Default::default()
         }
     }
@@ -593,13 +619,14 @@ pub fn mark(text: &str) -> String {
 /// Version of the tables. Raise it when they change, and convert older databases in `open`.
 const SCHEMA: i64 = 3;
 
-/// Columns that came later: where an extension works, the title that the AI proposes, who published something, the trial
+/// Columns that came later: where an extension works, the title that the AI proposes and which model that was, who published something, the trial
 /// of a task (sample.rs) and its edits that others undid (undone.rs). Without a new number for the
 /// tables, because older versions can go on with these.
 fn later_columns(c: &Connection) -> Res<()> {
     for (table, column, kind) in [
         ("extension", "places", "TEXT"),
         ("message", "title", "TEXT NOT NULL DEFAULT ''"),
+        ("message", "model", "TEXT NOT NULL DEFAULT ''"),
         ("page", "account", "TEXT NOT NULL DEFAULT ''"),
         ("item", "account", "TEXT NOT NULL DEFAULT ''"),
         ("vandal", "account", "TEXT NOT NULL DEFAULT ''"),
@@ -688,6 +715,8 @@ const TABLES: &str = "PRAGMA trusted_schema=OFF; PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS reminder(id INTEGER PRIMARY KEY, wiki TEXT NOT NULL, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', due TEXT NOT NULL, done TEXT);
              CREATE TABLE IF NOT EXISTS tally(wiki TEXT NOT NULL, rev INTEGER NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, time TEXT NOT NULL, own INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(wiki,rev));
              CREATE TABLE IF NOT EXISTS fate(wiki TEXT NOT NULL, rev INTEGER NOT NULL, state TEXT NOT NULL, looked TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(wiki,rev));
+             CREATE TABLE IF NOT EXISTS online(wiki TEXT NOT NULL, rev INTEGER NOT NULL, title TEXT NOT NULL, time TEXT NOT NULL, PRIMARY KEY(wiki,rev));
+             CREATE TABLE IF NOT EXISTS online_until(wiki TEXT NOT NULL, account TEXT NOT NULL, time TEXT NOT NULL, PRIMARY KEY(wiki,account));
              CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
@@ -1040,6 +1069,20 @@ mod wikitests {
         // Settings of an older version have no such list.
         assert!(Settings::default().sentences.is_empty());
         assert!(serde_json::from_str::<Settings>("{\"words\":[]}").is_ok());
+    }
+    #[test]
+    fn a_new_user_starts_with_a_free_ai() {
+        let ai = |s: &Settings| (s.ai_route.clone(), s.model.clone());
+        let d = Db::open(std::path::Path::new(":memory:")).unwrap();
+        assert_eq!(
+            ai(&d.settings().unwrap()),
+            ("copilot".into(), "auto".into())
+        );
+        // Whoever already used the app keeps the AI of before.
+        let before = ("claude_code".into(), "claude-sonnet-5-6".into());
+        assert_eq!(ai(&Settings::dutch()), before);
+        d.set_value("all", "{}").unwrap();
+        assert_eq!(ai(&d.settings().unwrap()), before);
     }
     #[test]
     fn lists_belong_to_a_wiki() {

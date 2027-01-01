@@ -37,6 +37,8 @@ struct Plain {
     awake: Option<bool>,
     toolbar: Option<Vec<String>>,
     toolbar_off: Option<Vec<String>>,
+    start_parts: Option<Vec<String>>,
+    start_off: Option<Vec<String>>,
     watch: Option<String>,
     pause: Option<u64>,
     stopswitch: Option<bool>,
@@ -263,6 +265,16 @@ impl Plain {
             s.toolbar_off = few(t.clone());
             s.toolbar_off.truncate(200);
         }
+        if let Some(t) = &self.start_parts {
+            s.start_parts = few(t.clone());
+            // The number of a task means another task on another computer.
+            s.start_parts.retain(|id| !id.starts_with("task:"));
+            s.start_parts.truncate(200);
+        }
+        if let Some(t) = &self.start_off {
+            s.start_off = few(t.clone());
+            s.start_off.truncate(200);
+        }
         if let Some(w) = &self.watch {
             if ["preferences", "nochange", "watch"].contains(&w.as_str()) {
                 s.watch = w.clone();
@@ -412,7 +424,7 @@ mod tests {
         // A name that is added here has to be looked at: may others read it, and may a file of somebody else set it?
         let all: BTreeMap<String, serde_json::Value> = serde_json::from_str(&rows["all"]).unwrap();
         let names: Vec<&str> = all.keys().map(String::as_str).collect();
-        assert_eq!(names.join(" "), "agreements ai_learn api_url awake categories colours depth language letters max_articles pause per_round searches sentences shortcuts stopswitch toolbar toolbar_off vertical_tabs watch wikis words");
+        assert_eq!(names.join(" "), "agreements ai_learn api_url awake categories colours depth language letters max_articles pause per_round searches sentences shortcuts start_off start_parts stopswitch toolbar toolbar_off vertical_tabs watch wikis words");
         // The copy says the same when it is read again.
         let again = Carried::read(&d).unwrap();
         assert_eq!(again.parts(), c.parts());

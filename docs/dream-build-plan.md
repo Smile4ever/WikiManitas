@@ -1,15 +1,16 @@
 # Building the dreams
 
-How we build the dreams we chose from the [dream plan](dream-plan.md): **2, every footnote checked**, then **3, languages learn from each other**, then **5, a first good edit in five minutes**. Dream 6, the workshop, is decided at the end. Dreams 2, 3 and 5 are built; [what people still have to do](#what-people-still-have-to-do) is below.
+How we build the dreams we chose from the [dream plan](dream-plan.md): **2, every footnote checked**, then **3, languages learn from each other**, then **5, a first good edit in five minutes**. Of dream **6, the workshop**, we built the first part: ready-made tasks.
+
+**On 1 January 2027**, dreams 2, 3 and 5 and part 6a are built. What is left is in [Still open](#still-open). The chapters about the dreams are the plan as we made it, with a note where the app became different.
 
 - [In short](#in-short)
-- [Before we start](#before-we-start)
-- [What people still have to do](#what-people-still-have-to-do)
+- [Still open](#still-open)
 - [Dream 2: does the source say this?](#dream-2-does-the-source-say-this)
 - [Dream 3: what do other languages have?](#dream-3-what-do-other-languages-have)
 - [Dream 5: five small things](#dream-5-five-small-things)
-- [Dream 6: recipes, perhaps](#dream-6-recipes-perhaps)
-- [Decisions to make](#decisions-to-make)
+- [Dream 6: recipes](#dream-6-recipes)
+- [Decisions](#decisions)
 
 ## In short
 
@@ -28,34 +29,35 @@ The three dreams build on each other, so the order matters.
               needs: login through the browser
 ```
 
-| Step | Gives | Uses AI |
-|---|---|---|
-| 2a | the sentence and its source side by side | no |
-| 2b | a verdict on one footnote, with the passage | yes |
-| 2c | a test with 200 real footnotes | yes |
-| 2d | a whole article | yes |
-| 3a | subjects and sources that other languages have | no |
-| 3b | facts that other languages have, with their proof | yes |
-| 5a | five small things | no |
-| 5b | what became of your edits | no |
-| 6a | ten recipes | no |
+| Step | Gives | Uses AI | Built |
+|---|---|---|---|
+| 2a | the sentence and its source side by side | no | 0.19.0 |
+| 2b | a verdict on one footnote, with the passage | yes | 0.19.0 |
+| 2c | a test with 200 real footnotes | yes | yes, but [no person judged them](#still-open) |
+| 2d | a whole article | yes | 0.19.0 |
+| 3a | subjects and sources that other languages have | no | 0.19.0 |
+| 3b | facts that other languages have, with their proof | yes | 0.19.0 |
+| 5a | five small things | no; "Find five with AI" came later | 0.19.0, with AI 0.20.0 |
+| 5b | what became of your edits | no | 0.19.0 |
+| 6a | ten recipes | no | eight in 0.22.0, two more in 0.23.0 (not released yet) |
+| 6b | recipes by others | no | no |
 
-Each step can go in a version of its own, and is useful if we stop there.
+## Still open
 
-## Before we start
-
-1. **Publish real edits with the app as it is.** Dreams 2 and 3 only read, so they can be built meanwhile. Dream 5 sends newcomers to the real Wikipedia and has to wait for this.
-2. **The login through the browser.** Wikimedia approved it on 1 January 2027. Test it against Wikimedia itself with your own account: [how](development.md#logging-in-through-the-browser-oauth).
-
-## What people still have to do
-
-The code of 2a to 2d, 3a, 3b, 5a and 5b is there. These steps cannot be done by a program:
+**For people.** A program cannot do these:
 
 | Step | Until then |
 |---|---|
+| have more people publish real edits. Almost 1,000 were published, but by the maker of the app | we do not know what goes wrong for somebody else |
 | judge the 200 footnotes of the [test of 2c](development.md#testing-the-verdict-on-sources) again. It passed, but Claude judged the sources, not a person | we only know that one AI agrees with another |
 | look at twenty articles you know well, in [Other languages](#done-when) | we do not know whether the first lines of the list are worth adding |
 | have [five newcomers](#done-when-1) do five small things | we do not know whether the explanations are clear enough |
+
+**For the code:**
+
+- **Say when a model was not tested.** "Check source" does not say so yet, see [Decisions](#decisions).
+- **Better examples for the recipes.** In `test/recipes.json`, "Replace a web address" has none. Those for dead links, a website that is gone and disambiguation pages only check the task, not what it changes in a text.
+- **6b**, if there are enough people for it.
 
 ## Dream 2: does the source say this?
 
@@ -172,7 +174,7 @@ A new part on the start screen: **Five small things**. Choose a subject, such as
 | an item on Wikidata without a description | what to write, in a few words | `wdlang.rs` |
 | a mistake in the markup | whether the preview looks right | `check.rs` |
 
-- **Not at first:** finding a source, neutrality, spelling and everything with AI. Spelling looks easy, but names, quotations and old texts make it a trap for newcomers.
+- **Not at first:** finding a source, neutrality, spelling and everything with AI. ("Find five with AI" came in 0.20.0, as a choice. It works out the same five kinds, and you still decide.) Spelling looks easy, but names, quotations and old texts make it a trap for newcomers.
 - **The explanations are fixed sentences**, written once and translated with the rest of the app. An AI would explain it differently every time.
 - **One click does not publish.** You see the difference first, as everywhere, and the edit goes through the same path, with test mode and the emergency stop.
 - **Without an account** you can do all five in test mode. At the end the app asks whether you want to log in and publish them, one by one.
@@ -188,31 +190,25 @@ No points, badges or ranking.
 
 Five people who never edited Wikipedia do five small things without help. Watch, and say nothing. At least four of them publish something within ten minutes, and nothing they publish is undone for good reason.
 
-## Dream 6: recipes, perhaps
+## Dream 6: recipes
 
-**Decide this after dream 5.** Two signs say yes: people send each other exported tasks, or ask for a kind of small thing that we do not have.
+**6a. Ten recipes in the app.** Built, as [ready-made tasks](manual/recipes.md#ready-made-tasks):
 
-**6a. Ten recipes in the app.** Cheaper than it sounds, because the parts are there:
-
-- The [manual](manual/recipes.md) has 17 recipes in words. About ten of them are a task that can be ready-made.
+- The [manual](manual/recipes.md) has 20 recipes in words. Ten of them are ready-made: you fill in a few fields at most, and the app makes an ordinary task that you can still change.
 - A task can already be exported and imported, and `importfile` never lets a program from somebody else start.
-- **New: `recipes.rs`**, a fixed list like `catalog.rs`: a name, an explanation, the task, and examples of what must change **and what must stay the same**. A test runs all examples, so a recipe that stops working is noticed.
-- *New task* gets a choice: **From a recipe**.
+- They are in `src/recipes.js`, and not in Rust as we planned: a name, an explanation, the fields, and the task that follows from them. "Replace a web address" has a form of its own.
+- The examples are in `test/recipes.json`. The tests of the screen and of the core both run them, so a recipe that stops working is noticed. Not every recipe has a good one yet, see [Still open](#still-open).
 
-**6b. Recipes by others**, one file each, sent in through GitHub with their examples. Somebody reads each one before it goes in. This only works if there is more than one person to do that.
+**6b. Recipes by others.** Not built. One file each, sent in through GitHub with their examples. Somebody reads each one before it goes in. This only works if there is more than one person to do that. Two signs say that it is time: people send each other exported tasks, or ask for recipes that we do not have.
 
-Extensions as a step in *Bot edits* come after that, as described in [extensions-plan.md](extensions-plan.md#what-may-come).
+Extensions as a step in *Tasks* come after that, as described in [extensions-plan.md](extensions-plan.md#what-may-come).
 
-## Decisions to make
+## Decisions
 
-None of these stops step 2a.
-
-| Question | Proposal |
-|---|---|
-| Which model must pass the test of 2c? | the one you use yourself. For other models the panel says that they were not tested |
-| Does "Not found" offer to put a template such as `{{Failed verification}}` in the text? | not at first. It accuses another editor, so a person should think it over |
-| In which order do languages appear in 3a? | by number of footnotes, and languages you read at the top |
-| May somebody do more than five small things in a row? | yes, but with a new choice after every five |
-| Which part goes, to make room? | look at this after dream 2. The start screen has eleven parts already |
-
-**First thing to build: `claims.rs`**, with its tests. It is small, needs no network, no AI and no screen, and all the rest of dreams 2 and 3 depends on it.
+| Question | Proposal | Now |
+|---|---|---|
+| Which model must pass the test of 2c? | the one you use yourself. For other models the panel says that they were not tested | the test ran with the standard model. The panel says nothing about other models yet |
+| Does "Not found" offer to put a template such as `{{Failed verification}}` in the text? | not at first. It accuses another editor, so a person should think it over | not built, as proposed |
+| In which order do languages appear in 3a? | by number of footnotes, and languages you read at the top | built, with only the language of the app at the top |
+| May somebody do more than five small things in a row? | yes, but with a new choice after every five | built: "Five more" |
+| Which part goes, to make room? | look at this after dream 2 | less urgent: from 0.23.0 you can move and hide what is on the start screen |

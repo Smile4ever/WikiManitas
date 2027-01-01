@@ -152,3 +152,22 @@ fn only_what_cannot_change_anything_is_sent_again() {
     }
     assert!(!only_reads(&[("action", "query"), ("token", "t")]) && !only_reads(&[]));
 }
+#[test]
+fn names_the_app_in_what_is_saved() {
+    fn edit(s: &str) -> Option<String> {
+        named(&[("action", "edit"), ("summary", s)]).map(|x| x.1)
+    }
+    assert_eq!(edit("typo #AI").unwrap(), "typo #AI via WikiManitas");
+    assert_eq!(edit("").unwrap(), "via WikiManitas");
+    // Once is enough, and what the wiki would cut off stays as it is.
+    assert_eq!(edit("Reverted own edit, via WikiManitas"), None);
+    assert!(edit(&"é".repeat(484)).unwrap().chars().count() == 500);
+    assert_eq!(edit(&"é".repeat(485)), None);
+    let undo = |s| named(&[("action", "edit"), ("undo", "5"), ("summary", s)]);
+    assert!(undo("").is_none() && undo("vandalism").is_some());
+    let moved = named(&[("action", "move"), ("reason", "typo")]).unwrap();
+    assert_eq!(moved, ("reason", "typo via WikiManitas".into()));
+    // The wiki writes its own summary, or there is none.
+    assert!(named(&[("action", "edit"), ("section", "new")]).is_none());
+    assert!(named(&[("action", "query"), ("summary", "x")]).is_none());
+}

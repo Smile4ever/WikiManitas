@@ -6,6 +6,12 @@ import { PHONE } from './phone.js';
 /** `waiting` are newer versions that may do more than what you agreed to: { id, version }. */
 export const installed = $state({ list: [], round: 0, waiting: [] });
 export async function refresh() { if (!PHONE) installed.list = await invoke('extensions'); }
+/** The scripts of your own pages on a wiki are one extension: see src-tauri/src/extensions/wikiscripts.rs. */
+export const WIKI_ACCOUNT = 'wiki-account@wikimanitas';
+/** Fetches those scripts again, at most once an hour. */
+export async function updateWikiScripts() {
+  try { if (!PHONE && await invoke('wikiscripts_update')) await extensionsChanged(true); } catch { /* It tries again later. */ }
+}
 /** Installs newer versions from the catalog, at most once a day, and gives the names of what was updated. */
 export async function updateExtensions() {
   if (PHONE) return [];

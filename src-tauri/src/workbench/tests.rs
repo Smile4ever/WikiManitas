@@ -181,7 +181,7 @@ fn the_log_shows_one_kind() {
     assert_eq!(titles(" gent ", "page"), ["Gent"]);
     assert!(titles("", "sentence").is_empty());
     // A sentence and an article keep the wiki they were published on; Wikidata has no wiki.
-    d.0.execute_batch("INSERT INTO item(page_id,title,category,sentence,paragraph,signal,anchor,score,status,wiki) VALUES(1,'Ghent','A','x','x','x','x',1,'published','en.wikipedia.org'),(2,'Aalst','A','x','x','x','x',1,'published','nl.wikipedia.org');
+    d.0.execute_batch("INSERT INTO item(page_id,title,category,sentence,paragraph,signal,anchor,score,status,revision,wiki) VALUES(1,'Ghent','A','x','x','x','x',1,'published',5,'en.wikipedia.org'),(2,'Aalst','A','x','x','x','x',1,'published',6,'nl.wikipedia.org');
             UPDATE publication SET wiki='de.wikipedia.org'").unwrap();
     let wikis = |kind: &str| {
         let mut r: Vec<_> = log_lines(&d.0, "nl.wikipedia.org", "", kind)
@@ -281,20 +281,26 @@ fn renaming_an_old_task_keeps_what_is_ready() {
         )
         .unwrap()
     };
-    let mut config = task_rows(&d.0, "").unwrap().remove(0).config;
+    let mut config = task_rows(&d.0, Some(""), "").unwrap().remove(0).config;
     // Also while it runs.
     store_task(&d.0, 1, " New ", &config, true).unwrap();
     assert_eq!(
-        (task_rows(&d.0, "").unwrap()[0].name.as_str(), status()),
+        (
+            task_rows(&d.0, Some(""), "").unwrap()[0].name.as_str(),
+            status()
+        ),
         ("New", "ready,skipped,ready,published".to_string())
     );
     // A real change calculates again, but not your own text or what is published.
     config.append = "y".into();
     assert!(store_task(&d.0, 1, "No", &config, true).is_err());
-    assert_eq!(task_rows(&d.0, "").unwrap()[0].name, "New");
+    assert_eq!(task_rows(&d.0, Some(""), "").unwrap()[0].name, "New");
     store_task(&d.0, 1, "", &config, false).unwrap();
     assert_eq!(
-        (task_rows(&d.0, "").unwrap()[0].name.as_str(), status()),
+        (
+            task_rows(&d.0, Some(""), "").unwrap()[0].name.as_str(),
+            status()
+        ),
         ("Unnamed", "waiting,waiting,ready,published".to_string())
     );
 }
@@ -303,7 +309,7 @@ fn a_task_shows_its_first_pages() {
     let d = tables();
     d.0.execute_batch("INSERT INTO task(id,name,config,wiki,single) VALUES(1,'b','{}','w',0),(2,'A','{}','w',0),(3,'c','{}','other',0),(4,'d','{}','w',1);
             INSERT INTO page(task_id,title,status,sequence) VALUES(1,'Last','ready',9),(1,'P','waiting',0),(1,'Q','waiting',0),(1,'First','waiting',-1);").unwrap();
-    let r = task_rows(&d.0, "w").unwrap();
+    let r = task_rows(&d.0, Some("w"), "").unwrap();
     assert_eq!(
         r.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
         ["A", "b"]
@@ -316,6 +322,14 @@ fn a_task_shows_its_first_pages() {
             r[1].counts["ready"]
         ),
         ("First,P,Q".to_string(), 3, 1)
+    );
+    // The list with the tasks of every wiki; the home wiki needs no name.
+    let all = task_rows(&d.0, None, "w").unwrap();
+    assert_eq!(
+        all.iter()
+            .map(|t| (t.name.as_str(), t.wiki.as_str()))
+            .collect::<Vec<_>>(),
+        [("A", ""), ("b", ""), ("c", "other")]
     );
 }
 #[test]

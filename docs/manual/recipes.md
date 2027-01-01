@@ -4,9 +4,9 @@ How do I...? Common tasks from start to finish. Use test mode the first time.
 
 ## Ready-made tasks
 
-For eight of these recipes the app makes the task for you. Go to "Bot edits" and click "Ready-made tasks" above your tasks, or type part of the name in "Search" (Ctrl+P).
+For ten of these recipes the app makes the task for you. Go to "Tasks" and click "New task": they are under "Ready-made tasks". Or type part of the name in "Search" (Ctrl+P).
 
-1. Choose what you want to do, and fill in the two or three fields.
+1. Choose what you want to do, and fill in the fields.
 2. Click "Find pages and make the task". The app looks for the pages, at most 1000, and the task opens with the list. The source is filled in as well, so you can get more pages with "Get".
 3. Look at the edits in step 2 if you like: it is an ordinary task, and you can change everything.
 4. Click "Start task" and review the proposals. Until you click that, nothing is calculated, and nothing is published by itself.
@@ -20,6 +20,8 @@ For eight of these recipes the app makes the task for you. Go to "Bot edits" and
 | "Replace an image everywhere" | [5](#5-replacing-an-image-everywhere) |
 | "Find articles without a certain template" | [6](#6-finding-articles-in-a-category-without-a-certain-template) |
 | "Repair dead links in a category" | [8](#8-repairing-dead-links-in-a-category) |
+| "A website is gone" | [19](#19-a-website-that-is-gone) |
+| "Repair broken archive links" | [20](#20-repairing-broken-archive-links) |
 | "Resolve links to a disambiguation page" | [7](#7-resolving-links-to-a-disambiguation-page) |
 
 ## All recipes
@@ -42,6 +44,8 @@ For eight of these recipes the app makes the task for you. Go to "Bot edits" and
 16. [Running a long job overnight](#16-running-a-long-job-overnight)
 17. [Moving to another computer](#17-moving-to-another-computer)
 18. [Replacing a web address everywhere](#18-replacing-a-web-address-everywhere)
+19. [A website that is gone](#19-a-website-that-is-gone)
+20. [Repairing broken archive links](#20-repairing-broken-archive-links)
 
 ## 1. Correcting a spelling mistake on all pages
 
@@ -49,7 +53,7 @@ For eight of these recipes the app makes the task for you. Go to "Bot edits" and
 
 In the example, "definately" should be "definitely".
 
-1. Choose "Bot edits" and "New task".
+1. Choose "Tasks", "New task" and "Empty task".
 2. Source: "Search", with `insource:"definately"`. Click "Get".
 3. Click "Choose edits" and add a rule: find `\bdefinately\b`, replace with `definitely`, with "Regex" on.
 4. Under "Skip pages", tick "Skip if find and replace changed nothing". Click "Save".
@@ -192,7 +196,7 @@ On most wikis you may only do this with an approved bot account.
 
 A site moved, and many articles still link to the old address. You don't need AI or regular expressions for this.
 
-1. Go to "Bot edits" and click "Ready-made tasks" above your tasks and choose "Replace a web address", or find it with Ctrl+P.
+1. Go to "Tasks", click "New task" and choose "Replace a web address", or find it with Ctrl+P.
 2. Enter the full old and new address, for example `http://www.example.org/news/main.html` and `https://news.example.com/en`.
 3. Choose what counts as the old address:
    - "Also with http or https, with or without www. and with or without a slash at the end" is on. The app then looks for all those forms, and replaces them all.
@@ -203,3 +207,30 @@ A site moved, and many articles still link to the old address. You don't need AI
 Links to a web archive stay as they are, also when they contain the old address. Look at the old address in your browser first: does the new page support the same statements? If the old page is gone, an archived version is often better: see [Repairing dead links in a category](#8-repairing-dead-links-in-a-category).
 
 It is an ordinary task. In step 2 you can see and change the rule and the edit summary, and in step 1 you can add pages outside the articles. A template that builds the address itself, or an address without `http://` or `https://`, is not changed: such pages go to "Skipped".
+
+## 19. A website that is gone
+
+A website stopped, is for sale, or has another owner. Often something still responds there, so a check for dead links sees nothing wrong.
+
+1. Go to "Tasks", click "New task" and choose "A website is gone".
+2. Enter the website, such as `example.org`. Parts of it such as `news.example.org` count too.
+3. Do you know until when the site was good? Enter that year. The app then never takes an archived version from a later year, which could show the new owner.
+4. Click "Find pages and make the task", then "Start task", and review the proposals.
+
+The app does not visit the website itself. It asks the Wayback Machine for the version from the day of the visit if the source gives that, and otherwise for the last one from the year you entered. Without a year and without a day of the visit, each proposal has a note: open the archived version and look whether it shows the source.
+
+Links that have an archived version already are not in the list. To keep an eye on new links, click "Schedule" in step 3 of the task: see [Tasks that start by themselves](scheduled-tasks.md).
+
+## 20. Repairing broken archive links
+
+Some links to the Wayback Machine went wrong when somebody added them. "Repair broken archive links" under ["Ready-made tasks"](#ready-made-tasks) looks for them in all articles. There is nothing to fill in.
+
+| What is wrong | What the app does |
+|---|---|
+| an archived version of an archived version: `web.archive.org/web/2013…/https://web.archive.org/web/2012…/http://example.org` | keeps the inner one. If the days differ, a note asks you to check the archive date |
+| a space: `web.archive.org/web/2016…/ http://example.org` | removes the space |
+| no address: `web.archive.org/web/2012…/` | takes the address from the same citation template. If it is not there, nothing changes and a note names the link |
+
+The search of a large wiki stops after a while and then gives only a part of the pages. Finished? Click "Get" in step 1 again, which often gives more, or take the pages from a [query on Quarry](scheduled-tasks.md#quarry-petscan-and-pagepile), which has no such limit. You can also tick this correction in any other task, under "Standard corrections".
+
+To do this again and again, click "Schedule" at the top of the task.

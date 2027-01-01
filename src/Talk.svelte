@@ -11,7 +11,7 @@
   import { call, say, shared } from './shared.svelte.js';
   import { choose, closetab, open, refreshed, short, tabs } from './tabs.svelte.js';
   import { hostOf, languageOf } from './wiki.js';
-  import { answerable, archiveOf, arrange, begin, count, find, inOrder, keyOf, latest, newest, news, people, targetOf, topicHtml } from './talk.js';
+  import { answerable, archiveOf, arrange, begin, count, find, headerOf, inOrder, isHeader, keyOf, latest, newest, news, openFirst, people, targetOf, topicHtml } from './talk.js';
   import Confirm from './Confirm.svelte';
   import Fold from './Fold.svelte';
   import TalkFrame from './TalkFrame.svelte';
@@ -35,7 +35,9 @@
   let gone = false;
   const own = $derived(d?.account ?? '');
   const topics = $derived(d?.topics ?? []);
-  const shown = $derived(arrange(topics, { order, text, only, since, own }));
+  const header = $derived(headerOf(topics));
+  const talks = $derived(topics.filter((t) => !isHeader(t)));
+  const shown = $derived(arrange(talks, { order, text, only, since, own }));
   const fresh = $derived(topics.reduce((n, t) => n + news(t, since, own), 0));
   const archive = $derived(d ? archiveOf(d.title) : '');
   const canReply = $derived(!!d?.open);
@@ -67,11 +69,7 @@
       tab.s.title = tab.name = r.title;
       const up = newest(r.topics);
       if (up) invoke('talk_seen', { wiki: tab.wiki, page: r.title, time: up }).catch((e) => console.error(e));
-      if (first) {
-        const list = arrange(r.topics, { since, own: r.account });
-        const unread = list.filter((t) => news(t, since, r.account));
-        opened = (unread.length ? unread.slice(0, 3) : list.filter((t) => t.heading).slice(0, 1)).map((t) => t.id);
-      }
+      if (first) opened = openFirst(r.topics, { since, own: r.account });
     } catch (e) { error = String(e); }
     loading = false;
   }
@@ -207,8 +205,9 @@
     </div>{/each}
     {#if c && (c.key === 'new' || !target)}{@render compose()}
     {:else if drafts.some((x) => x.key === 'new')}<p class="block">You have an unfinished new topic. <button class="link" onclick={() => write('new', '')}>Continue</button></p>{/if}
+    {#if header}<TalkFrame html={topicHtml(header, { language: languageOf(tab.wiki), words })} title={nameOf(header)} />{/if}
     {#if d.missing}<p>This talk page does not exist yet. Your first topic makes it.</p>
-    {:else if !topics.length}<p>Nobody wrote anything here yet.</p>
+    {:else if !talks.length}<p>Nobody wrote anything here yet.</p>
     {:else}
       <div class="filter">
         <label>Search on this page<input type="search" bind:value={text} /></label>

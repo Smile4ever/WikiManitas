@@ -396,5 +396,7 @@
   for (const g of grants.map((x) => x.replace(/^GM[._]/, ''))) if (Object.hasOwn(gm, g)) { globals.GM[g] = gm[g]; globals[`GM_${g}`] = now[g] ?? gm[g]; }
   if (grants.includes('unsafeWindow')) globals.unsafeWindow = window;
   if (grants.includes('window.close')) globals.close = () => { ask('window.close')(); };
+  // The scripts of your own pages on a wiki: see wikiscripts.rs.
+  if (grants.includes('internet')) Object.assign(globals, net);
   return { globals };
 }

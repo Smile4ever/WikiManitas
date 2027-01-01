@@ -33,7 +33,7 @@
   import { askLogin, shared, checkUpdate, isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
-  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs', 'versions_daily', 'extensions_update', 'toolbar', 'toolbar_off', 'shortcuts'];
+  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs', 'versions_daily', 'extensions_update', 'toolbar', 'toolbar_off', 'start_parts', 'start_off', 'shortcuts'];
   const start = () => ({ i: $state.snapshot(inst), cats: inst.categories.join('\n'), words: inst.words.join('\n'), key: '' });
   // Only what you changed yourself is put back: the rest may have been changed elsewhere.
   const begin = untrack(() => { const b = start(); return kept ? { ...b, ...kept, i: { ...b.i, ...kept.i } } : b; });
@@ -92,7 +92,7 @@
 
   async function save() {
     if (key) { await invoke('secret_set', { name: keyOf(i.ai_route), value: key }); key = ''; }
-    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, versions_daily, extensions_update, toolbar, toolbar_off, shortcuts, ...rest } = $state.snapshot(i);
+    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, versions_daily, extensions_update, toolbar, toolbar_off, start_parts, start_off, shortcuts, ...rest } = $state.snapshot(i);
     await invoke('save_settings', { updated: { ...rest, categories: rules(cats), words: rules(words) } });
     if (i.language !== inst.language) return location.reload();
     await Promise.all([refresh(), stored()]);
@@ -138,7 +138,7 @@
           <label class="checkrow"><input type="checkbox" bind:checked={i.colours} /> Colours in wikitext</label>
           <label class="checkrow"><input type="checkbox" checked={inst.vertical_tabs} onchange={(e) => change({ vertical_tabs: e.currentTarget.checked })} /> Show the tabs in a column at the side</label>
           {#if !PHONE}<label class="checkrow"><input type="checkbox" checked={!!atLogin} disabled={busy || atLogin === null} onchange={(e) => { const on = e.currentTarget.checked; call(async () => { try { await invoke('autostart_set', { on }); } finally { atLogin = on; await lookAtLogin(); } return 'Settings saved.'; }); }} /> <span>Open WikiManitas when I log in to my computer{#if atLogin === null}{' '}<span class="muted">This only works in the installed app.</span>{/if}</span></label>{/if}
-          {#if FIRST}<p><button type="button" onclick={() => (shared.customizing = true)}>Customize toolbar</button></p>{/if}
+          <p class="row">{#if FIRST}<button type="button" onclick={() => (shared.customizing = true)}>Customize toolbar</button>{/if} <button type="button" onclick={() => { open('start'); shared.arranging = true; }}>Customize start screen</button></p>
           {#if !PHONE}<label class="checkrow"><input type="checkbox" checked={localStorage.getItem('notify') !== '0'} onchange={(e) => localStorage.setItem('notify', e.currentTarget.checked ? '' : '0')} /> Show a notification when a task has finished</label>{/if}
           <label class="checkrow"><input type="checkbox" checked={localStorage.getItem('sound') === '1'} onchange={(e) => localStorage.setItem('sound', e.currentTarget.checked ? '1' : '')} /> Play a sound when a task has finished</label>
           {#if !PHONE}<label class="checkrow"><input type="checkbox" bind:checked={i.awake} /> Keep the computer and the screen on while a task runs</label>{/if}
@@ -158,6 +158,7 @@
           <p class="muted">Only turn this on if your bot approval also covers this kind of edit.</p>
           <label>Minimum number of seconds between two edits<input type="number" min="0" max="300" bind:value={i.pause} required /></label>
           <label>Watchlist<select bind:value={i.watch}><option value="preferences">As in my preferences on Wikipedia</option><option value="nochange">Do not add pages I edit</option><option value="watch">Add every page I edit</option><option value="unwatch">Remove the pages I edit</option></select></label>
+          <label class="checkrow"><input type="checkbox" bind:checked={i.name_app} /> Name WikiManitas in the edit summary</label>
           <label class="checkrow"><input type="checkbox" bind:checked={i.stopswitch} /> Stop saving when there is a new message on my talk page</label>
         </fieldset>
         {#if i.wikis.length}

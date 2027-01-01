@@ -2,7 +2,7 @@
   import { aiOn } from './shared.svelte.js';
   import { PHONE } from './phone.js';
   export const CHOICES = [
-    ['workbench', 'Bot edits', 'The same edit on many pages'],
+    ['workbench', 'Tasks', PHONE ? 'The same edit on many pages' : 'The same edit on many pages, now or at a set time'],
     ['vandalism', 'Fighting vandalism', 'Check and revert recent changes'],
     ['links', 'Link maintenance', 'Repair dead links, yourself or with IABot'],
     ['page', 'Edit a single page', 'By hand, with difference and preview'],
@@ -15,7 +15,6 @@
     ['watchlist', 'Watchlist', 'What changed on the pages you follow, and your notifications'],
     ['chat', 'AI chat', 'Ask about articles, talk pages and users, and get proposals'],
     ['five', 'Five small things', 'Small improvements with an explanation, also if you never edited before'],
-    ...(PHONE ? [] : [['schedule', 'Scheduled tasks', 'Work that the app, the AI or a script does for you, now or at a set time']]),
   ];
   /** Without AI, the parts that are about AI have no use. */
   export const choices = () => (aiOn() ? CHOICES : CHOICES.filter(([k]) => !['chat', 'sentences'].includes(k))
@@ -26,15 +25,18 @@
     import { invoke } from '@tauri-apps/api/core';
   import { untrack } from 'svelte';
   import logo from '../brand/logo.svg';
-  import { LANGUAGES, LOCALE, language, chooseLanguage } from './i18n.js';
+  import { LANGUAGES, LOCALE, language, chooseLanguage, tm } from './i18n.js';
   import { askLogin, call, digit, say, shared, loadInst } from './shared.svelte.js';
   import UpdateNotice from './UpdateNotice.svelte';
   import NewsNotice from './NewsNotice.svelte';
-  import { NAMES, active, open, openChat } from './tabs.svelte.js';
+  import { NAMES, active, open, openChat, taskName } from './tabs.svelte.js';
+  import Arrange from './Arrange.svelte';
+  import { arranged, isBlock, usual } from './startparts.js';
+  import { RECIPES } from './recipes.js';
   import { hostOf } from './wiki.js';
   import { wikipedias, projects } from './wikis.js';
   import { itemIn } from './linkat.js';
-  import { isHandled, settle } from './handled.js';
+  import { isHandled, settle, store, stored } from './handled.js';
   import TitleInput from './TitleInput.svelte';
   import TrashLink from './TrashLink.svelte';
   import Reminders from './Reminders.svelte';
@@ -53,8 +55,7 @@
   let labels = $state.raw({});
   /** Which of these were fetched: the first letters of their keys, or the whole key. */
   let fetched = $state([]);
-  const HANDLED = 'handled';
-  let handled = $state((() => { try { return JSON.parse(localStorage.getItem(HANDLED)) ?? {}; } catch { return {}; } })());
+  let handled = $state(stored());
   /** The one you just took away, so that you can put it back. */
   let gone = $state(null);
   $effect(() => {
@@ -100,7 +101,7 @@
   const work = $derived(everything.filter((w) => !isHandled(handled[host]?.[w.key], w)));
   function keep(list) {
     handled[host] = list;
-    localStorage.setItem(HANDLED, JSON.stringify(handled));
+    store(handled);
   }
   // Only when everything is there: a page waits for its conversation too.
   $effect(() => {
@@ -142,12 +143,36 @@
     if (host) { await loadInst(); typed = null; to.wiki = host === fallback ? '' : host; say(''); }
     busy = false;
   }
-  /** These have a place of their own above: a field, and links. */
-  const parts = $derived(choices().filter(([k]) => !['page', 'log', 'trash'].includes(k)));
+  // What you made of this screen. A part that is off because you do not use AI keeps its place.
+  const standard = usual(CHOICES.map(([k]) => k));
+  const items = $derived(arranged(shared.inst.start_parts, shared.inst.start_off, standard));
+  const BLOCKS = { 'block:continue': 'Continue', 'block:published': 'Recently published', 'block:links': 'Log, edits per week and trash', 'block:new': 'Start something new' };
+  /** The tasks of every wiki, for the buttons that you made of them. */
+  let mine = $state.raw([]);
+  const needTasks = $derived(shared.arranging || items.some((id) => id.startsWith('task:')));
+  $effect(() => { if (needTasks) call('task_list').then((r) => (mine = r ?? [])); });
+  /** What a button says and does, or nothing if it is not there, such as a task that is in the trash. */
+  function partOf(id) {
+    const at = id.indexOf(':'), kind = id.slice(0, at), key = id.slice(at + 1);
+    if (kind === 'task') {
+      const t = mine.find((x) => String(x.id) === key), ready = t?.counts.ready;
+      return t && { name: taskName(t.name), what: ready ? 'To review' + `: ${ready}` : hostOf(t.wiki), go: () => open('workbench', { task: t.id, step: ready ? 'reviewing' : 'list' }, t.name, t.wiki) };
+    }
+    if (kind === 'recipe') {
+      const r = RECIPES.find((x) => x.id === key);
+      return r && { name: tm(r.name), what: tm(r.what), go: () => open('workbench', { recipe: r.id }) };
+    }
+    const c = choices().find(([k]) => k === key);
+    return c && { name: c[1], what: c[2], go: () => open(key) };
+  }
+  const blocks = $derived(items.filter(isBlock));
+  const parts = $derived(items.filter((id) => !isBlock(id)).map((id) => ({ id, ...partOf(id) })).filter((p) => p.name));
+  // Another tab shows this screen as it is now.
+  $effect(() => () => { shared.arranging = false; });
   function onkey(e) {
     const n = digit(e);
-    if (e.ctrlKey || e.metaKey || e.altKey || !n || n > parts.length || /INPUT|SELECT/.test(e.target.tagName)) return;
-    e.preventDefault(); open(parts[n - 1][0]);
+    if (shared.arranging || !blocks.includes('block:new') || e.ctrlKey || e.metaKey || e.altKey || !n || n > parts.length || /INPUT|SELECT/.test(e.target.tagName)) return;
+    e.preventDefault(); parts[n - 1].go();
   }
 </script>
 
@@ -168,6 +193,9 @@
         <p class="other"><label>Language code or address<input bind:value={typed} placeholder="fr.wiktionary.org" autofocus autocomplete="off" spellcheck="false" /></label><button disabled={busy || !typed.trim()}>{busy ? 'Busy' : 'Choose'}</button></p>{/if}
     </form>
   </div>
+  {#if shared.arranging}
+  <Arrange all={items} {standard} nameOf={(id) => BLOCKS[id] ?? partOf(id)?.name} tasks={mine.map((t) => `task:${t.id}`)} recipes={RECIPES.map((r) => `recipe:${r.id}`)} done={() => (shared.arranging = false)} />
+  {:else}
   <NewsNotice />
   <UpdateNotice />
   <h2>What do you want to do?</h2>
@@ -176,23 +204,27 @@
     <p><TitleInput bind:value={page} wiki={tab.wiki} placeholder="Title or address" aria-label="Title or address" /><button class="main" disabled={!page.trim()}>Open page</button></p>
   </form>
   <Reminders />
-  {#if work.length || gone}
+  {#each blocks as block (block)}
+  {#if block === 'block:continue'}{#if work.length || gone}
     <h3>Continue</h3>
     {#if gone}<p class="gone"><span>{`${gone.name} is off this list until something changes.`}</span> <button class="link" onclick={putBack} {@attach (e) => e.focus()}>Undo</button></p>{/if}
     {#if work.length}<ul class="work">{#each all ? work : work.slice(0, MOST) as w (w.key)}<li><button onclick={w.go}><strong><bdi>{w.name}</bdi></strong><span class="muted">{w.what}</span></button><button class="away" title="Done with this: take it off the list. Nothing is deleted." aria-label="Take {w.name} off the list" onclick={() => forget(w)}>×</button></li>{/each}</ul>{/if}
     {#if work.length > MOST && !all}<p><button class="link" onclick={() => (all = true)}>Show all ({work.length})</button></p>{/if}
   {/if}
-  {#if recent.length}
+  {:else if block === 'block:published'}{#if recent.length}
     <h3>Recently published</h3>
     <ul class="recent">{#each recent as x (x.item + x.title)}<li><button title={x.summary} data-page={x.item ? undefined : x.title} onclick={() => again(x)}><strong><bdi>{x.name}</bdi></strong><span class="muted">{x.item ? 'Wikidata' : NAMES.page}</span></button></li>{/each}</ul>
   {/if}
-  <p class="links"><button class="link" onclick={() => open('log')}>View or revert what you published</button> <button class="link" onclick={() => open('figures')}>Edits per week</button> <TrashLink /></p>
-  <h3>Start something new</h3>
-  <ul class="choices">{#each parts as [k, n, explanation], i}
-    <li><button onclick={() => open(k)}><span class="nr keys">{i < 9 ? i + 1 : ''}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span></button></li>
+  {:else if block === 'block:links'}<p class="links"><button class="link" onclick={() => open('log')}>View or revert what you published</button> <button class="link" onclick={() => open('figures')}>Edits per week</button> <TrashLink /></p>
+  {:else if block === 'block:new' && parts.length}<h3>Start something new</h3>
+  <ul class="choices">{#each parts as p, i (p.id)}
+    <li><button data-part={p.id} title={p.what} onclick={p.go}><span class="nr keys">{i < 9 ? i + 1 : ''}</span><span><strong><bdi>{p.name}</bdi></strong><span class="muted">{p.what}</span></span></button></li>
   {/each}</ul>
   <p class="muted keys">Or press the number.</p>
+  {/if}{/each}
+  <p class="links"><button class="link" onclick={() => (shared.arranging = true)}>Customize start screen</button></p>
   {#if !shared.accounts.length}<p class="block">No Wikipedia account has been set up yet. You can try everything, but publish nothing. <button class="link" onclick={askLogin}>Log in</button></p>{/if}
+  {/if}
 </section>
 
 <style>
@@ -237,5 +269,7 @@
   .choices li, .recent li { min-width: 0; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   .recent li button { padding: 7px 14px; }
   .choices li button { height: 100%; padding: 9px 14px; }
+  /* The explanation of a ready-made task can be long. */
+  .choices .muted { display: -webkit-box; -webkit-box-orient: vertical; line-clamp: 3; -webkit-line-clamp: 3; overflow: hidden; }
   .nr { color: var(--accent); font-weight: 650; font-size: 18px; width: 14px; }
 </style>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changedPoints, dealtWith, pointKey } from '../src/pointed.js';
+import { changedPoints, dealtWith, pointKey, sentencePoint, withPoints } from '../src/pointed.js';
 const p = (quote) => ({ kind: 'neutrality', text: 'x', quote });
 const e = (old, state) => ({ old, state });
 test('a point is dealt with once its edits are decided and one is applied', () => {
@@ -28,4 +28,17 @@ test('the AI ticks, reopens and adds points', () => {
   assert.deepEqual(r.map((x) => [x.quote, !!x.ready]), [['B', true], ['A', false], ['C', false], ['', false]]);
   assert.equal(r[3].kind, 'chat');
   assert.equal(changedPoints(r, [], { add: [{ text: 'n', quote: '', instruction: '' }] }).length, 4);
+});
+test('an outdated sentence becomes a point with its proposal', () => {
+  const item = { id: 4, sentence: 'It now has 3 shops.', updated: 'It had 3 shops in 2019.', reason: 'Old figure.', signal: 'now' };
+  const a = sentencePoint(item, ' It had three shops in 2019. ', 'Updated');
+  assert.deepEqual([a.quote, a.replace, a.summary, a.own, a.item], [item.sentence, 'It had three shops in 2019.', 'Updated', false, 4]);
+  // Nothing to apply yet.
+  assert.ok(!('replace' in sentencePoint({ ...item, updated: '' }, '', '')));
+  assert.ok(!('replace' in sentencePoint(item, item.sentence, '')));
+  assert.equal(sentencePoint({ ...item, updated: '' }, 'Mine.', '').own, true);
+  // The same sentence again takes the place of the old point; the others stay.
+  const other = p('Gent is saai.'), b = sentencePoint(item, 'Other.', '');
+  assert.deepEqual(withPoints([b], [a, other]), [b, other]);
+  assert.deepEqual(withPoints([b]), [b]);
 });

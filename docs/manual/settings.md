@@ -40,6 +40,7 @@ See [Accounts](start-screen-and-tabs.md#accounts).
 | "Mark edits as bot edits" | only if your bot approval covers this kind of edit | off |
 | "Minimum number of seconds between two edits" | 0 to 300 | 5 |
 | "Watchlist" | whether pages you edit are added to your watchlist | "As in my preferences on Wikipedia" |
+| "Name WikiManitas in the edit summary" | ends the summary of each edit with "via WikiManitas", so that others can see what you used. Also on Wikidata, and in the reason when you move, delete or protect a page. Not in replies and new topics on talk pages, where the wiki writes the summary, and not if there is no room left | on |
 | "Stop saving when there is a new message on my talk page" | the [emergency stop](safety-and-privacy.md#the-emergency-stop) | on |
 
 If you added other wikis, they are listed here too. For each wiki, tick "My bot is approved here" if that is the case. "Remove" takes the wiki off your list.
@@ -94,7 +95,7 @@ Here you choose other keys for what the app does, or switch a shortcut off. A ch
 An extension is a small program by somebody else that adds buttons and checks to the editor, or works in previews. Not on Android.
 
 1. Click "Install from a file" and choose a `.zip` or `.xpi`, made for WikiManitas or one of the [extensions for Firefox](#extensions-for-firefox) that work here, or a [user script](#user-scripts) (`.user.js`).
-2. Read what it may do, and click "Install and allow". WikiManitas does not check who made it, so only do this if you trust that person.
+2. Read what it may do: the first sentence says whether it can send the text of a page somewhere, and the rest is under "What else it may do". Click "Install and allow". WikiManitas does not check who made it, so only do this if you trust that person.
 3. In the editor there is now a button "Extensions". What an extension proposes comes in your text; look at the difference before you publish. Its checks are in "Check text".
 
 An extension cannot publish, log in or open your files. One made for WikiManitas has no internet either; an [extension for Firefox](#extensions-for-firefox) or user script only reaches the websites that you see before you install it. It can still propose something that looks right and is wrong.
@@ -145,7 +146,7 @@ Many other extensions can work too, if they need nothing that only a browser has
 
 ### Updating extensions
 
-The app looks once a day for newer versions of the extensions in the catalog that you installed, and installs them by itself. What an extension remembered stays, and so does your choice where it works. One that is switched off is updated too, but stays off.
+The app looks once a day for newer versions of the extensions in the catalog that you installed, and installs them by itself. What an extension remembered stays, and so does your choice for other screens. One that is switched off is updated too, but stays off.
 
 If a new version may do more than the one you have, such as use another website, nothing is installed. Under *Extensions* you then see that it waits. Click "Update", read what it may do, and choose "Install and allow", or keep the version you have.
 
@@ -153,23 +154,35 @@ Do you want to decide about each update? Take away the tick at "Update extension
 
 ### Where an extension works
 
-Under *Extensions*, each extension for Firefox and each user script has a list "Where it works". Tick what you want. You only see the places that make a difference for that extension.
+An extension for Firefox works in previews. If it adds something to the menu of a right-click, you also find that in text fields, such as the editor; it gets the selected text when you choose it. Text fields are good for extensions that look something up, such as *Translate Now* and *Wikimedia Commons Search*.
 
-| Place | At first | What it can do there |
-|---|---|---|
-| "Previews" | on | everything: it sees the page, and what you click and type there |
-| "Changes on your watchlist" | on | only for user scripts: see [below](#user-scripts) |
-| "Other screens" | off | it notices what you click and press on the other screens of WikiManitas, such as Settings, the log and lists. It can also add items to the menu of a right-click |
-| "Text fields" | off | it adds items to the menu of a right-click in a field, such as the editor. It gets the selected text when you choose one of them |
+Do you want to use it on the other screens of WikiManitas too, such as Settings, the log and lists? Tick "Also on other screens of the app". You only see that tick when it makes a difference, and it is off at first. It is useful for *Middle Click On Page Closes Tab*, *Double Click On Page Closes Tab*, *Delete Tab* and *ScrollKey*.
 
-- Good to use on other screens: *Middle Click On Page Closes Tab*, *Double Click On Page Closes Tab*, *Delete Tab* and *ScrollKey*. Good in text fields: extensions that look something up, such as *Translate Now* and *Wikimedia Commons Search*.
-- On other screens an extension cannot see or change what is on the screen, and cannot press a button. So *Wikipedia Peek*, *Who Wrote That?* and *Multi Links Plus*, which show something in the page itself, still only work in previews.
+- On other screens an extension notices what you click and press. It cannot see or change what is on the screen, and cannot press a button. So *Wikipedia Peek*, *Who Wrote That?* and *Multi Links Plus*, which show something in the page itself, still only work in previews.
+- The other screens have no web address. So there, *Translate Now* only offers to translate text that you selected, not the whole page.
 - It does not hear what you type in a field, or a click on a button. The keys that WikiManitas uses itself do not reach it either.
 - Where an extension adds something to the menu, the menu still has "Copy" for selected text, but not "Cut" and "Paste". Hold Shift while you right-click for that one. A field for a password always has the ordinary menu.
 - It does not work in IABot, because that is a website in a window of its own.
 - When you update an extension, your choice stays.
 
-Extensions made for the editor of WikiManitas have no such list: they work in the editor, when you click their button or "Check text".
+Extensions made for the editor of WikiManitas work in the editor, when you click their button or "Check text".
+
+### Scripts from your wiki account
+
+Do you load scripts in your `common.js` or `global.js` on Wikipedia? They can work in the previews of WikiManitas too.
+
+1. Log in, and go to "Extensions" in "Settings".
+2. Under "Scripts from your wiki account", click "Show my scripts". The app looks at `common.js`, `vector.js` and `vector-2022.js` on your default wiki and the other wikis that you use, and at `global.js` and `common.js` on Meta.
+3. Tick what you want to use. Nothing is ticked at first. "What you wrote on this page yourself" is the code on your page that does more than loading other scripts.
+
+The app always keeps them up to date: it fetches them again when it starts, and once an hour while it is open. So a change by the author of a script also comes here by itself, as on Wikipedia.
+
+- A script works on pages of the wiki where you load it. Those in `global.js` work on every wiki.
+- Scripts do not get your login, and can only read from a wiki. So a script that shows something, such as colours for links, can work. One that edits, such as Twinkle, cannot.
+- There is one exception: a script with a link that puts a template on top of a page, such as `Gebruiker:Smile4ever/SpeedyNuweg.js`. The page then opens in the editor with the template and the edit summary filled in. You check the difference and publish it yourself. Its keys work after you click in the preview.
+- Gadgets that you ticked in your preferences on the wiki are not in the list, and neither are scripts whose name is put together by other code.
+- Only scripts on the websites of Wikimedia can be used.
+- A preview has no menus of Wikipedia. What a script adds to the tools is above the text; what changes the rest of the page does nothing.
 
 ### User scripts
 

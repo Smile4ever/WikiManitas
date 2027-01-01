@@ -6,8 +6,10 @@
   import { diff } from './diff.js';
   import AiNote from './AiNote.svelte';
   import Confirm from './Confirm.svelte';
+  import { sentencePoint, withPoints } from './pointed.js';
+  import { open as openTab, tabs } from './tabs.svelte.js';
   import { isSaveKey } from './shared.svelte.js';
-  let { item, language = 'nl', trial, ready, say, reload } = $props();
+  let { item, wiki = '', language = 'nl', trial, ready, say, reload } = $props();
 
   const oldDraft = untrack(() => { try { return item.draft ? JSON.parse(item.draft) : null; } catch { return null; } });
   let restored = $state(!!oldDraft);
@@ -63,7 +65,13 @@
   const reject = () => call(async () => { await invoke('reject_sentence', { id: item.id, reason }); dropped = true; await ready(`${item.title}: rejected.`); });
   const back = () => call(async () => { await invoke('requeue', { id: item.id }); await ready(`${item.title}: put back.`); });
   const reverting = () => call(async () => { const r = await invoke('sentence_revert', { id: item.id }); await ready(r); });
-  async function edit() {
+  /** The whole article in the editor, with this proposal as a point next to it. */
+  const edit = () => open && call(async () => {
+    const id = await invoke('single_open', { wiki, title: item.title, fresh: false, create: false });
+    const old = tabs.list.find((t) => t.kind === 'page' && t.s.id === id)?.s.points;
+    openTab('page', { id, points: withPoints([sentencePoint(item, text, summary)], $state.snapshot(old)), help: 'show' }, item.title, wiki);
+  });
+  async function editSentence() {
     if (!open) return;
     if (!text) text = item.sentence;
     // On another wiki the core filled in a summary in its language.
@@ -127,7 +135,8 @@
   <footer>
     {#if open}
       <button class="main" disabled={!can} onclick={approve}>{trial ? 'Approve (test)' : 'Approve and publish'}</button>
-      <button onclick={edit} aria-pressed={editing}>{editing ? 'Show preview' : 'Edit'}</button>
+      <button disabled={busy} title="Opens the whole article, with this proposal as a point to improve" onclick={edit}>Edit article</button>
+      <button onclick={editSentence} aria-pressed={editing}>{editing ? 'Show preview' : 'Edit sentence'}</button>
     {/if}
     {#if item.status === 'published' && item.revision}
       <Confirm label="Revert" yes={'Yes, revert on Wikipedia'} disabled={busy} action={reverting} />

@@ -3,11 +3,11 @@
 What WikiManitas can do, by area. How to use it is in the [manual](manual/index.md); changes per version are in the [changelog](../CHANGELOG.md).
 Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 
-## Bot edits
+## Tasks
 
-### Tasks
+### Managing tasks
 
-- A list of your tasks with their first pages and how many proposals are waiting for you; each tab holds one task
+- One list with your tasks of every wiki, and when they start by themselves. You see their first pages and how many proposals are waiting for you; each tab holds one task
 - A new task is named after where its pages came from; click the title to rename it
 - Copy, export, import or remove a task
 - While a task runs, you can go on with the others: rename, change or remove them
@@ -41,7 +41,7 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 ### Edits
 
 - Find and replace, plain or with regular expressions, with conditions, repetition and sub-rules, before or after the other steps; templates, footnotes and links are protected, for the whole task or per rule; links to a web archive stay as they are, unless you choose otherwise; and you see how many hits were skipped for that
-- *Ready-made tasks*: fill in two or three fields, and the app makes the task with its list and edits. For a spelling mistake, a web address, a category, a template parameter, an image, articles without a template, dead links, or links to a disambiguation page
+- *Ready-made tasks*: fill in two or three fields, and the app makes the task with its list and edits. For a spelling mistake, a web address, a category, a template parameter, an image, articles without a template, dead links, a website that is gone, broken archive links, or links to a disambiguation page
 - *Replace a web address*, one of those: enter the old and the new address, and the app finds the articles and writes the rule, also for http or https, with or without www. and a slash at the end
 - Categories: add, remove and replace, also from pasted lines of a discussion page
 - Links to a site: remove them, with the footnotes, list items and sections that are only about them
@@ -89,7 +89,7 @@ Not every part works on every wiki: see [Per wiki](#per-wiki) at the end.
 - *Insight* shows per rule how often you approved, changed, rejected or reverted it
 - Your reasons for rejecting go to the AI as examples (can be turned off per task)
 - Revert one page, or everything a task published
-- *Scheduled tasks*: find and replace, replacing a web address, improving articles with AI (you choose the parts), dead links, software versions on Wikidata, an instruction of your own, a script or any other task runs by itself every day, on certain days, every so many hours or once, or right away with "Start now". The pages come from a category, a search, Quarry, PetScan, PagePile and more. With progress, results per page and earlier runs. The edits wait for you, or are published by themselves with an approved bot account
+- *Run*: any task can start by itself, such as find and replace, replacing a web address, improving articles with AI (you choose the parts), dead links, software versions on Wikidata, an instruction of your own, or a script: every day, on certain days, every so many hours or once, or right away with "Start now". The pages come from a category, a search, Quarry, PetScan, PagePile and more. With progress, results per page and earlier runs. The edits wait for you, or are published by themselves with an approved bot account
 - Start the app with `--task Name` (and `--start`) from a shortcut or a schedule
 - Open a page from the browser with a `wikimanitas://open?url=…` address
 
@@ -157,7 +157,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - Points for *Wikify* when you open an article, without AI: hardly any links, HTML or Markdown, and on the Dutch Wikipedia months with a capital, which one click corrects
 - *Wikify*: the AI proposes links to other pages and wiki markup for plain text, for the page or for what you select; links to missing pages and disambiguation pages get a warning
 - The AI never changes the text by itself: you see each edit apart and choose whether to apply it
-- *Fact check this article*: the AI looks up on the web whether the claims are true, and proposes an edit with a source for what is clearly wrong
+- *Fact check and update*, with ready-made instructions for the whole article, the selected text, names, dates and numbers, living people, quotations, contradictions and outdated sentences: the AI looks up on the web whether the claims are true, says what it could not confirm, and proposes an edit with a source for what is clearly wrong. Also in AI chat, and for a change in *Fighting vandalism*
 - *Ask AI* is a conversation per page: refer to earlier questions, answers and edits, also after you close the app
 - If someone edits the page in between, in another place, both edits are put together for you to check. In the same place, your text stays and is compared with the newest version
 - Undo one change or one line in the difference, and click a line number to go to that line. Old and new stand side by side, or below each other if you prefer that
@@ -202,13 +202,13 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 
 ## AI
 
-- Claude Code (`claude -p`), Codex (`codex exec`), GitHub Copilot (`copilot`), the Anthropic API, the OpenAI API with the models behind ChatGPT, OpenRouter (also with free models) or Ollama on your own computer, with your own login or key. The Anthropic API can take over when Claude Code reaches its limit (off by default)
-- *AI chat*: ask about pages, talk pages, users, changes, guidelines and Wikidata on any Wikimedia wiki. The AI looks things up itself, also on web pages, and you see what it looked at. It can also propose find and replace on many pages, which you start now or schedule
+- GitHub Copilot (`copilot`, the default, also with the free plan), OpenRouter (also with free models), Ollama on your own computer, Claude Code (`claude -p`), Codex (`codex exec`), the Anthropic API or the OpenAI API with the models behind ChatGPT, with your own login or key. The Anthropic API can take over when Claude Code reaches its limit (off by default)
+- *AI chat*: ask about pages, talk pages, users, changes, guidelines and Wikidata on any Wikimedia wiki. The AI looks things up itself, also on web pages, and you see what it looked at, which AI and model you use, and which model gave each answer. It can also propose find and replace on many pages, which you start now or schedule
 - It can propose a message or a reply on a talk page, a page to edit, or a list for a task. You can change the text first, and nothing happens until you click
 - Conversations and their proposals are kept until you delete them, so that you can go on later without asking again
 - *AI, help me!*: a button at the top that explains how something works in the app, with the manual, the screen you are on and the error you see
 - *No AI*: one setting that hides everything that uses AI, and refuses it in the core as well
-- The edit summary of an edit with AI text ends with `#AI`
+- The edit summary of an edit with AI text has `#AI` in it
 - Claude Code, Codex and GitHub Copilot only get web search and WikiManitas's own tools, which read public pages of wikis and the web and look for archive links: no files, commands, hooks or other MCP servers
 - Ask for an archive link: the AI looks for a copy in the Wayback Machine, or has the page saved there. It can't make up an archive link: one that didn't come from the Internet Archive is left out
 - An edit only counts if the old text occurs exactly once on the page
@@ -221,13 +221,14 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - A page or item that changed in the meantime isn't overwritten
 - A message on your bot's talk page stops all saving until you mark it as read
 - Pages with `{{nobots}}` or `{{in use}}` are skipped
+- Edit summaries name the app, "via WikiManitas", so that others can see what an edit was made with. You can turn that off
 - Test mode publishes nothing
 - A backup every day, of which the last seven are kept; put one back in *Settings*. A damaged database is replaced by the last good copy
 - A backup in another place, for another computer too: with your preferences, but never passwords, keys or accounts. You can leave the preferences out when you put it back
 - A failed save stays on the screen until it succeeds or you close the message
 - *Trash*: tasks, drafts, translations, schedules and AI conversations that you delete stay for 30 days, to put back with one click
 - *Log*: everything published from the app, by type or search, with the page, the change and a button to revert. Edits that somebody else undid are marked. New Wikidata items, messages and edits by InternetArchiveBot can't be reverted there. Everything that matches can be exported as a table
-- *Edits per week*: what you published, by kind or wiki, as a chart and a table, and how much is still there or was undone. Only from what is stored on your computer
+- *Edits per week*: what you published, by kind or wiki, as a chart and a table, and how much is still there or was undone. With one click also the edits you made outside the app, on every Wikimedia wiki
 - *Remind me* of a page on a later day, with a note, from the editor, the watchlist or a link; it is on the start screen from that day on
 
 ## Tabs
@@ -243,6 +244,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - With many tabs, a list of all of them that you can search
 - Right-click a tab to refresh, duplicate or close it, to close the others, or to move all tabs to the side or back to the top
 - Customize the bar at the top: move, remove and add buttons
+- Customize the start screen: move and hide its sections and buttons, and add buttons for your tasks
 - Keep tabs as favourites, in the menu under your name
 - The menu under your name also has your user page, talk page, contributions and watchlist
 - Drag tabs into the order you want, or use Ctrl+Shift+Page Up and Page Down
@@ -262,15 +264,16 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 
 - Looks on GitHub once a day for a newer version (can be switched off)
 - Downloads it in the background and installs it when you close the app, or right away if you want. Only when it is signed with the key of the project. On Windows, macOS and with the AppImage for Linux; elsewhere the app links to the download
-- After an update, the start screen links once to what is new since the version you had. The list stays in *Settings*
+- After an update, the start screen says once in a few sentences what is new, with a button for the full list since the version you had. The list stays in *Settings*
 
 ## Extensions
 
 - Small programs by others that add buttons and checks to the editor, installed from a file under *Settings*, *Extensions*. They propose; you see the difference and publish. They cannot publish, log in or open files
 - Each runs in a separate process with limits on time and memory, and is switched off after three failures in a row
-- Some extensions for Firefox work in previews, such as *Middle Click On Page Closes Tab*, *Double Click On Page Closes Tab*, *Delete Tab*, *Multi Links Plus*, *ScrollKey*, *Translate Now*, *Swift Bookmarks for Diigo*, *Tab Center Reborn*, *Who Wrote That?*, *Wikipedia Peek*, *Entity Explosion*, *Wikimedia Commons Search*, *Resurrect Pages* and *Reverse Image Search*. Extensions made for Wikipedia find the title, the tools and the scripts of MediaWiki that they expect. Extensions can have a button with a popup at the top of the app, a panel beside the page, pages in tabs and shortcuts. They can add items to the menu of a right-click in a preview, and use the websites that you allow when you install them, also with a login that you give in a separate window. For each one you choose where it works: in previews, on the other screens of the app, and in the menu of text fields such as the editor. A catalog with pictures installs them from addons.mozilla.org
+- Some extensions for Firefox work in previews, such as *Middle Click On Page Closes Tab*, *Double Click On Page Closes Tab*, *Delete Tab*, *Multi Links Plus*, *ScrollKey*, *Translate Now*, *Swift Bookmarks for Diigo*, *Tab Center Reborn*, *Who Wrote That?*, *Wikipedia Peek*, *Entity Explosion*, *Wikimedia Commons Search*, *Resurrect Pages* and *Reverse Image Search*. Extensions made for Wikipedia find the title, the tools and the scripts of MediaWiki that they expect. Extensions can have a button with a popup at the top of the app, a panel beside the page, pages in tabs and shortcuts. They can add items to the menu of a right-click in a preview, and use the websites that you allow when you install them, also with a login that you give in a separate window. They work in previews and in the menu of text fields such as the editor, and if you want on the other screens of the app. One sentence says whether an extension can send the text of a page somewhere. A catalog with pictures installs them from addons.mozilla.org
 - Extensions from the catalog are updated by themselves once a day (can be switched off). A version that may do more waits until you agree
 - Simple user scripts (`.user.js`) work in previews and on the watchlist, such as *Firepatrol*, which patrols and thanks with one key
+- Scripts that you load in your own `common.js` or `global.js` on a wiki work in previews too, if you choose them. The app always keeps them up to date. They do not get your login, so they cannot edit
 - [How to write one](writing-extensions.md), with an [example](../examples/units)
 
 ## On Android
@@ -279,7 +282,7 @@ The same app and the same parts as on a computer, with these differences:
 
 - AI only through OpenRouter, or with your own API key from Anthropic or OpenAI: Claude Code, Codex, GitHub Copilot and Ollama do not exist for Android
 - No extensions, no programs or modules on each page, and no searching a database dump
-- No scheduled tasks, no notification when a task has finished, and one window
+- No tasks that start by themselves, no notification when a task has finished, and one window
 - InternetArchiveBot and Quarry open in your browser; for a new query, the SQL is on the clipboard
 - A backup every day, but no saving one elsewhere or reading one from a file
 - No exporting of a task, a list or a log: Android hides the folder in which an app may put files
@@ -289,7 +292,7 @@ The same app and the same parts as on a computer, with these differences:
 
 | Part | Any Wikimedia wiki | The wiki in *Settings* (at first en.wikipedia.org) |
 |---|---|---|
-| Bot edits, vandalism, single pages, template help, InternetArchiveBot | yes | yes |
+| Tasks, vandalism, single pages, template help, InternetArchiveBot | yes | yes |
 | Wikidata values in the editor | yes | yes |
 | Writing to Wikidata, comparing an infobox | yes, with the most fields in 14 languages | yes |
 | Assessing, outdated sentences | yes | yes |

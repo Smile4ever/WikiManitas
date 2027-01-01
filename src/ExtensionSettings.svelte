@@ -3,13 +3,15 @@
   import { asis, tm } from './i18n.js';
   import Confirm from './Confirm.svelte';
   import ExtensionCatalog from './ExtensionCatalog.svelte';
-  import { extensionsChanged, installed, refresh, switchExtension, updateExtensions } from './extensions.svelte.js';
+  import { extensionsChanged, installed, refresh, switchExtension, updateExtensions, WIKI_ACCOUNT } from './extensions.svelte.js';
   import { loadInst, shared } from './shared.svelte.js';
-  import { forget, placesFor, showOptions } from './webext.svelte.js';
+  import { forget, forScreens, onlyWikis, showOptions } from './webext.svelte.js';
+  import WikiScripts from './WikiScripts.svelte';
   // `call` runs something, and says what comes back or what went wrong.
   // Two pages of the settings: what is installed, and the catalog. `catalog` goes from the first to the second.
   let { part = 'installed', call, busy, open = false, catalog } = $props();
   const fromCatalog = $derived(part === 'catalog');
+  const mine = $derived(installed.list.filter((x) => x.id !== WIKI_ACCOUNT));
   /** What you chose, from a file or from the catalog; nothing of it is installed yet. */
   let chosen = $state(null);
   // All those pictures are only drawn once you come here.
@@ -23,21 +25,24 @@
   const download = (id) => call(async () => { chosen = await invoke('extension_download', { id }); return ''; });
   const install = () => act(async () => { const { id } = chosen; chosen = null; await invoke('extension_install', { id }); return 'The extension is installed.'; }, true);
   const change = (x, on) => call(async () => { await switchExtension(x.id, on); return ''; });
-  const place = (x, p, on) => act(async () => { await invoke('extension_places', { id: x.id, places: on ? [...x.places, p] : x.places.filter((q) => q !== p) }); return ''; });
+  const screens = (x, on) => act(async () => { await invoke('extension_places', { id: x.id, screens: on }); return ''; });
   const keepUpdated = (on) => call(async () => { await invoke('save_settings', { updated: { extensions_update: on } }); await loadInst(); await updateExtensions(); return 'Settings saved.'; });
   /** The newer version that waits for you, because it may do more. */
   const waiting = (x) => installed.waiting.find((w) => w.id === x.id && w.version !== x.version)?.version;
   const remove = (x) => act(async () => { await invoke('extension_remove', { id: x.id }); await refresh(); await forget(x); return 'Deleted.'; });
 </script>
 
-{#snippet about(x, chosen = [])}
+{#snippet about(x)}
   {#if x.description}<p dir="auto" translate="no">{x.description}</p>{/if}
-  <ul>
-    {#if x.page}{#if !chosen.length}<li>Works in previews: it sees the page, and what you click and type there</li>{/if}{#if x.permissions.includes('tabs')}<li>Opens and closes tabs, and opens links in your browser</li>{/if}{#if x.page.sidebar}<li>Shows a panel beside the page</li>{/if}{#if x.permissions.includes('cookies')}<li>Lets you log in at a website, in a window of WikiManitas, and uses that login. It never gets your login at Wikipedia.</li>{/if}{#if x.page.net.length}{#if sites(x)}<li>Sends data to these websites and reads from them, possibly including the text of the page: {sites(x)}</li>{:else}<li>Sends data to every website and reads from it, possibly including the text of the page</li>{/if}{/if}{#if x.page.sources.length}<li>Contains files that were downloaded from: {asis(x.page.sources.join(', '))}</li>{/if}{#if x.permissions.includes('userScripts')}<li>Can run scripts on the page that are not in its package, such as user scripts that you add to it</li>{/if}{#if x.page.action || x.permissions.includes('contextMenus')}<li>Adds a button at the top, or items to the menu of a right-click</li>{/if}{#if x.page.userscript}<li>On your watchlist it can mark a change as patrolled or thank its author, when you press a key. Everybody can see that.</li>{/if}
+  <!-- What matters most: where the text of a page can go. -->
+  <p class="sends">{#if !x.page?.net.length}It does not use the internet itself.{:else if onlyWikis(x)}It only gets data from Wikipedia and its sister projects.{:else if sites(x)}It can send the text of the page to: {sites(x)}{:else}It can send the text of the page to every website.{/if}</p>
+  {#if x.page?.userscript}<p class="sends">On your watchlist it can mark a change as patrolled or thank its author, when you press a key. Everybody can see that.</p>{/if}
+  <details><summary>What else it may do</summary><ul>
+    {#if x.page}<li>Works in previews: it sees the page, and what you click and type there</li>{#if x.permissions.includes('contextMenus') && !x.page.userscript}<li>In a text field, it gets the selected text when you choose something of it in the menu of a right-click</li>{/if}{#if x.permissions.includes('tabs')}<li>Opens and closes tabs, and opens links in your browser</li>{/if}{#if x.page.sidebar}<li>Shows a panel beside the page</li>{/if}{#if x.permissions.includes('cookies')}<li>Lets you log in at a website, in a window of WikiManitas, and uses that login. It never gets your login at Wikipedia.</li>{/if}{#if x.page.sources.length}<li>Contains files that were downloaded from: {asis(x.page.sources.join(', '))}</li>{/if}{#if x.permissions.includes('userScripts')}<li>Can run scripts on the page that are not in its package, such as user scripts that you add to it</li>{/if}{#if x.page.action || x.permissions.includes('contextMenus')}<li>Adds a button at the top, or items to the menu of a right-click</li>{/if}
     {:else if x.permissions.includes('page.read')}<li>Reads the page you use it on</li>{:else}<li>Reads only what you select</li>{/if}
     {#if x.permissions.includes('page.propose')}<li>Proposes changes, which you see before you publish</li>{/if}
     {#if x.permissions.includes('storage')}<li>Remembers its own data on this computer</li>{/if}
-  </ul>
+  </ul></details>
 {/snippet}
 
 {#snippet review()}
@@ -51,17 +56,15 @@
   {#if seen}<ExtensionCatalog choose={download} {chosen} {review} {busy} />{/if}
 {:else}
 <p class="muted">An extension adds buttons and checks to the editor, or works in previews. It cannot publish, log in or open your files. Some extensions for Firefox and some user scripts work too.</p>
-{#if installed.list.length}<label class="checkrow"><input type="checkbox" checked={shared.inst?.extensions_update} disabled={busy} onchange={(e) => keepUpdated(e.currentTarget.checked)} /> <span>Update extensions from the catalog by itself <span class="muted">Once a day. If a new version may do more than the one you have, the app asks you first.</span></span></label>{/if}
-{#each installed.list as x (x.id)}
+{#if mine.length}<label class="checkrow"><input type="checkbox" checked={shared.inst?.extensions_update} disabled={busy} onchange={(e) => keepUpdated(e.currentTarget.checked)} /> <span>Update extensions from the catalog by itself <span class="muted">Once a day. If a new version may do more than the one you have, the app asks you first.</span></span></label>{/if}
+{#each mine as x (x.id)}
   <section aria-label={x.name ?? x.id}>
     <p class="top">{#if x.icon}<img src={x.icon} alt="" width="32" height="32" />{/if}<strong translate="no">{x.name ?? x.id}</strong> <span class="muted" translate="no">{x.version ?? ''}</span><span class="space"></span>
       <label class="checkrow"><input type="checkbox" checked={x.on} disabled={busy} onchange={(e) => change(x, e.currentTarget.checked)} aria-label="Use {x.name ?? x.id}" /> In use</label>
       <Confirm label="Remove" yes="Yes, remove it" note="What it remembered is deleted too." disabled={busy} action={() => remove(x)} /></p>
     {#if waiting(x) && chosen?.id !== x.id}<p class="newer" role="status"><span>Version {waiting(x)} may do more than the one you have. Read what it may do before you update.</span> <button type="button" disabled={busy} aria-label="Update {x.name}" onclick={() => download(x.id)}>Update</button></p>{/if}
-    {#if x.problem}<p class="error">{tm(x.problem)}</p>{:else}{@const places = x.page ? placesFor(x) : []}{@render about(x, places)}{#if x.on && x.page?.options}<p><button type="button" onclick={() => showOptions(x)}>Settings</button></p>{/if}
-      {#if places.length}<fieldset disabled={busy}><legend>Where it works</legend>
-        {#each places as p (p)}<label class="checkrow"><input type="checkbox" checked={x.places.includes(p)} onchange={(e) => place(x, p, e.currentTarget.checked)} /> <span>{#if p === 'previews'}Previews: it sees the page, and what you click and type there{:else if p === 'changes'}Changes on your watchlist{:else if p === 'screens'}Other screens: it notices what you click and press, but does not see the screen or what you type in a field{:else}Text fields, such as the editor: it gets the selected text when you choose something of it in the menu of a right-click{/if}</span></label>{/each}
-      </fieldset>{/if}{/if}
+    {#if x.problem}<p class="error">{tm(x.problem)}</p>{:else}{@render about(x)}{#if x.on && x.page?.options}<p><button type="button" onclick={() => showOptions(x)}>Settings</button></p>{/if}
+      {#if x.page && forScreens(x)}<label class="checkrow screens"><input type="checkbox" checked={x.places.includes('screens')} disabled={busy} onchange={(e) => screens(x, e.currentTarget.checked)} /> <span>Also on other screens of the app <span class="muted">It notices what you click and press there, but does not see the screen or what you type.</span></span></label>{/if}{/if}
     {#if x.log}<details><summary>What it wrote the last time</summary><pre translate="no" dir="ltr">{x.log}</pre></details>{/if}
   </section>
 {/each}
@@ -71,6 +74,7 @@
     {@render review()}
   </section>
 {:else}<p class="file"><button type="button" class="main" onclick={catalog}>Catalog</button> <button type="button" disabled={busy} onclick={choose}>Install from a file</button></p>{/if}
+<WikiScripts {call} {busy} />
 {/if}
 
 <style>
@@ -81,9 +85,8 @@
   .space { flex: 1; }
   .checkrow { display: flex; gap: 7px; align-items: center; }
   .newer { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 11px; border-radius: 6px; background: var(--warning); } .newer span { flex: 1 1 240px; }
-  fieldset { margin: 10px 0 0; padding: 0; border: 0; font-size: 14px; }
-  fieldset .checkrow { align-items: start; margin-top: 4px; }
-  legend { padding: 0; font-weight: 600; }
+  .screens { align-items: start; margin-top: 10px; font-size: 14px; }
+  .sends { font-weight: 600; }
   p { margin: 6px 0 0; font-size: 14px; }
   ul { margin: 6px 0 0; padding-inline-start: 20px; font-size: 14px; }
   details { margin-top: 8px; font-size: 14px; }

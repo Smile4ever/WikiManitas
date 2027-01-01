@@ -14,6 +14,7 @@
   import Toolbar from './Toolbar.svelte';
   import WikiText from './WikiText.svelte';
   import Diff from './Diff.svelte';
+  import AiModel from './AiModel.svelte';
   import AiNote from './AiNote.svelte';
   import CategoryField from './CategoryField.svelte';
   import Confirm from './Confirm.svelte';
@@ -307,7 +308,7 @@
         </div>
       {:else if example}<Preview html={example} title={a.title} look="in-article" />
       {:else}
-        <Toolbar bind:this={bar} {field} bind:text={a.text} bind:summary bind:marks title={a.title} help ai={false} bind:table />
+        <Toolbar bind:this={bar} {field} bind:text={a.text} bind:summary bind:marks title={a.title} ai={false} parts={false} bind:table />
         <div class="pair" class:together>
         <WikiText grow {marks} bind:field bind:value={a.text} aria-label="Article text" lang={language} dir={dutch ? undefined : 'auto'} spellcheck="true" placeholder="Write wikitext here, or ask for a proposal on the right." />
         {#if together}<LivePreview html={live} title={a.title} />{/if}
@@ -332,6 +333,7 @@
               {#if b.title}<p class="row"><span>New title: <strong dir="auto">{b.title}</strong></span>{#if b.title === a.title}<span class="muted">Applied</span>{:else}<button class="minor" onclick={() => retitle(b.title)}>Use this title</button>{/if}</p>{/if}
               {#if b.proposal}<p class="row">{#if viewed?.id !== b.id}{@render choice(b)}{/if}<button class="minor" aria-pressed={viewed?.id === b.id} onclick={() => look(b)}>View proposal</button></p>
               {:else if b.status}<p class="muted">{b.status === 'accepted' ? 'Accepted' : 'Not accepted'}</p>{/if}
+              {#if b.by}<AiModel by={b.by} />{/if}
             </div>
           {/each}
           {#if !a.messages.length && !asked}<div class="quick">{#each QUICK as t}<button disabled={shared.busy} onclick={() => send(t)}>{t}</button>{/each}</div>{/if}
@@ -340,7 +342,7 @@
             <div class="message" role="status"><Thinking since={asked.since} now={asked.now} stop={() => { shared.stopped = true; invoke('stop'); }} /></div>
           {/if}
         </div>
-        <AiNote />
+        <AiModel /><AiNote />
         <form class="input" onsubmit={(e) => { e.preventDefault(); send(); }}>
           <textarea rows="3" aria-label="Message to the AI" placeholder="Ask something, or say what should change" bind:value={question} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}></textarea>
           <button class="main" disabled={shared.busy || !question.trim()}>Send</button>

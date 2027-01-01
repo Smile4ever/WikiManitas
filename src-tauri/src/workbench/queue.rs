@@ -431,7 +431,7 @@ pub(super) fn changed(before: &Settings, now: &Settings, planned: bool) -> Optio
     if now.testmode != before.testmode {
         Some("Test mode was changed during the work.")
     } else if planned && now.user != before.user {
-        Some("The account for bot edits was changed during the work.")
+        Some("The account for tasks was changed during the work.")
     } else {
         None
     }

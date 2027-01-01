@@ -515,6 +515,8 @@ pub struct Message {
     sources: Value,
     /// Another title for the article, or empty.
     title: String,
+    /// Which AI and which model answered; null for your own messages and older answers.
+    by: Value,
 }
 #[derive(Serialize)]
 pub struct Translated {
@@ -673,7 +675,7 @@ pub fn article(state: State<AppState>, id: i64) -> Res<Article> {
             },
         )
         .map_err(db_error)?;
-    let mut q = db.0.prepare("SELECT id,role,text,proposal,base,status,notes,sources,title FROM message WHERE article=?1 ORDER BY id").map_err(db_error)?;
+    let mut q = db.0.prepare("SELECT id,role,text,proposal,base,status,notes,sources,title,model FROM message WHERE article=?1 ORDER BY id").map_err(db_error)?;
     a.messages = q
         .query_map([id], |r| {
             Ok(Message {
@@ -686,6 +688,7 @@ pub fn article(state: State<AppState>, id: i64) -> Res<Article> {
                 notes: serde_json::from_str(&r.get::<_, String>(6)?).unwrap_or_default(),
                 sources: serde_json::from_str(&r.get::<_, String>(7)?).unwrap_or(json!([])),
                 title: r.get(8)?,
+                by: serde_json::from_str(&r.get::<_, String>(9)?).unwrap_or_default(),
             })
         })
         .map_err(db_error)?
@@ -1343,8 +1346,8 @@ pub async fn article_chat(
         params![id, question],
     )
     .map_err(db_error)?;
-    tx.execute("INSERT INTO message(article,role,text,proposal,base,status,notes,sources,title) VALUES(?1,'ai',?2,?3,?4,?5,?6,?7,?8)",
-        params![id, if answer.is_empty() { "I have made a proposal." } else { &answer }, proposal, if proposal.is_empty() { "" } else { &text }, if proposal.is_empty() { "" } else { "open" }, json!(m).to_string(), json!(found).to_string(), new_title(&o, &title, &settings)]).map_err(db_error)?;
+    tx.execute("INSERT INTO message(article,role,text,proposal,base,status,notes,sources,title,model) VALUES(?1,'ai',?2,?3,?4,?5,?6,?7,?8,?9)",
+        params![id, if answer.is_empty() { "I have made a proposal." } else { &answer }, proposal, if proposal.is_empty() { "" } else { &text }, if proposal.is_empty() { "" } else { "open" }, json!(m).to_string(), json!(found).to_string(), new_title(&o, &title, &settings), ai.answered_by().to_string()]).map_err(db_error)?;
     tx.commit().map_err(db_error)
 }
 /// The sources without those that an answer of the AI added, `added`, as far as `text` does not use them.

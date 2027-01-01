@@ -11,7 +11,7 @@
     shared.busy = true; shared.stopped = false; shared.progress = null; say('');
     try {
       const { task, pages } = await invoke('address_task', { wiki, change: $state.snapshot(change) });
-      await made(task);
+      await made(task, { change: $state.snapshot(change) });
       say(`Pages found: ${pages}. Click Start task for the proposals. Nothing is published until you approve it.`);
     } catch (x) { say(x, true); }
     finally { shared.busy = false; shared.progress = null; }

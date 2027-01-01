@@ -31,9 +31,9 @@ Set "How many pages?" (1 to 500, normally 10) and click "Suggest pages". The tit
 
 ## Checking links yourself
 
-1. Click "Find dead links". The app makes a task in Bot edits, named after the first page and the number of other pages.
+1. Click "Find dead links". The app makes a [task](tasks.md), named after the first page and the number of other pages.
 2. It checks the links and looks for archived versions in the Wayback Machine.
-3. You look at each page and approve or reject it, as with [other bot edits](bot-edits.md).
+3. You look at each page and approve or reject it, as with [other tasks](tasks.md).
 
 What the app sees as a dead link, and what it then does, is explained in [Choosing edits](choosing-edits.md). It works on every wiki, with the citation templates of that wiki.
 
@@ -58,6 +58,7 @@ Edits by IABot are not in the [Log](log.md), because the app did not make them i
 ## Tips
 
 - Need an archive link for just one source? Ask the AI in the [editor](editing-a-page.md#asking-the-ai).
+- Is a whole website gone, or for sale? Use ["A website is gone"](recipes.md#19-a-website-that-is-gone).
 - To repair the dead links in one article, you can also use the "Repair dead links" button in the editor.
 
 ## What can go wrong?

@@ -8,11 +8,11 @@
   import { hostOf } from './wiki.js';
   import ReplaceAddress from './ReplaceAddress.svelte';
   import TitleInput from './TitleInput.svelte';
-  // `which`: the recipe of which you see the form, 'all' for the list, or nothing to go back to your tasks.
+  // `which`: the recipe of which you see the form, or 'all' to go back to the choices in NewTask.svelte.
   let { wiki, which = $bindable(), made } = $props();
   const r = $derived(RECIPES.find((x) => x.id === which));
   let values = $state({});
-  const filled = $derived(!!r && !r.own && r.fields.every((f) => f.check || values[f.id]?.trim()));
+  const filled = $derived(!!r && !r.own && r.fields.every((f) => f.check || f.optional || values[f.id]?.trim()));
   function choose(id) { values = {}; which = id; say(''); }
   async function make(e) {
     e.preventDefault();
@@ -20,7 +20,7 @@
     const own = shared.inst?.wikis?.find((w) => w.host === hostOf(wiki));
     const t = taskOf(r.id, $state.snapshot(values), { 6: own?.file, 14: own?.cat });
     if (t.error) { say(t.error, true); return; }
-    const { source } = t, name = r.named ? `${tm(r.name)}: ${t.name}`.slice(0, 120) : t.name, list = r.list;
+    const { source } = t, name = r.named ? [tm(r.name), t.name].filter(Boolean).join(': ').slice(0, 120) : t.name, list = r.list;
     let id;
     shared.busy = true; say('');
     try {
@@ -42,23 +42,16 @@
 
 {#if r?.own}<ReplaceAddress {wiki} {made} cancel={() => choose('all')} />
 {:else}<section>
-  {#if r}
     {#key which}<h2>{tm(r.name)}</h2>
     <p>{tm(r.what)}</p>
     <form onsubmit={make}>
       {#each r.fields as f, n (f.id)}
         {#if f.check}<label class="checkrow"><input type="checkbox" bind:checked={values[f.id]} disabled={shared.busy} /> {tm(f.name)}</label>
-        {:else}<label {@attach (el) => { if (!n) el.querySelector('input').focus(); }}>{tm(f.name)}{#if f.space !== undefined}<TitleInput bind:value={() => values[f.id] ?? '', (v) => (values[f.id] = v)} {wiki} space={f.space} placeholder={f.example} disabled={shared.busy} required />{:else}<input dir="auto" bind:value={values[f.id]} placeholder={f.example} disabled={shared.busy} required />{/if}</label>{/if}
+        {:else}<label {@attach (el) => { if (!n) el.querySelector('input').focus(); }}>{tm(f.name)}{#if f.space !== undefined}<TitleInput bind:value={() => values[f.id] ?? '', (v) => (values[f.id] = v)} {wiki} space={f.space} placeholder={f.example} disabled={shared.busy} required />{:else}<input dir="auto" bind:value={values[f.id]} placeholder={f.example} disabled={shared.busy} required={!f.optional} />{/if}</label>{/if}
       {/each}
       <p class="muted">The app looks for the pages and makes an ordinary task, in which you can still change everything. It takes at most 1000 pages. Nothing is published by itself.</p>
       <p class="row"><button class="main" disabled={shared.busy || !filled}>Find pages and make the task</button><button type="button" disabled={shared.busy} onclick={() => choose('all')}>Cancel</button></p>
     </form>{/key}
-  {:else}
-    <h2>Ready-made tasks</h2>
-    <p>What do you want to do?</p>
-    <ul>{#each RECIPES as x (x.id)}<li><button onclick={() => choose(x.id)}><strong>{tm(x.name)}</strong><span class="muted">{tm(x.what)}</span></button></li>{/each}</ul>
-    <p class="row"><button onclick={() => (which = '')}>Cancel</button></p>
-  {/if}
 </section>{/if}
 
 <style>
@@ -68,7 +61,4 @@
   p { margin-top: 8px; }
   label { display: block; margin-top: 12px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  ul { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
-  li button { display: grid; gap: 2px; width: 100%; padding: 10px 14px; text-align: start; }
-  li .muted { font-size: 14px; font-weight: 400; }
 </style>

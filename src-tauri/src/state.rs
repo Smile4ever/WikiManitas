@@ -59,14 +59,18 @@ impl AppState {
         }
         let ww = accounts::password(settings);
         let key = format!(
-            "{}\n{}\n{}\n{ww}",
-            settings.api_url, settings.watch, settings.user
+            "{}\n{}\n{}\n{}\n{ww}",
+            settings.api_url, settings.watch, settings.name_app, settings.user
         );
         let mut s = self.session.lock().await;
         if let Some(w) = s.wikis.get(&key) {
             return Ok(w.clone());
         }
-        let w = Arc::new(Wiki::new(&settings.api_url, &settings.user)?.watching(&settings.watch));
+        let w = Arc::new(
+            Wiki::new(&settings.api_url, &settings.user)?
+                .watching(&settings.watch)
+                .naming(settings.name_app),
+        );
         w.login(&settings.user, &ww).await?;
         s.wikis.insert(key, w.clone());
         Ok(w)
@@ -74,7 +78,10 @@ impl AppState {
     /// For an account that logged in through the browser. The lock on the sessions makes sure that only one renews.
     pub(crate) async fn with_permission(&self, settings: &Settings) -> Res<Arc<Wiki>> {
         let login = settings.user.trim();
-        let key = format!("{}\n{}\n{login}", settings.api_url, settings.watch);
+        let key = format!(
+            "{}\n{}\n{}\n{login}",
+            settings.api_url, settings.watch, settings.name_app
+        );
         let mut s = self.session.lock().await;
         let token = match s.tokens.get(login).filter(|t| t.valid()) {
             Some(t) => {
@@ -96,7 +103,9 @@ impl AppState {
             return Err("This account belongs to another wiki. Log in again for this one.".into());
         }
         let w = Arc::new(
-            Wiki::allowed(&settings.api_url, login, token.access)?.watching(&settings.watch),
+            Wiki::allowed(&settings.api_url, login, token.access)?
+                .watching(&settings.watch)
+                .naming(settings.name_app),
         );
         s.wikis.insert(key, w.clone());
         Ok(w)

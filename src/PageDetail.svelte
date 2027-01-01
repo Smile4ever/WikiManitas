@@ -4,12 +4,13 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { shared, say, call, isSaveKey } from './shared.svelte.js';
   import { pagediff } from './pagediff.js';
-  import { anchor, sectionOf } from './summary.js';
+  import { anchor, began, memoOf, newMemo, recall, sectionOf, stepsFor } from './summary.js';
   import { fieldAt, inside, marksIn } from './section.js';
   import { phrase } from './phrases.js';
   import { hasCategory, languageOf } from './wiki.js';
   import { undoRow } from './diff.js';
   import { previewPage } from './preview.js';
+  import { hasTemplate } from './templatelink.js';
   import Preview from './Preview.svelte';
   import { open as openTab } from './tabs.svelte.js';
   import { linksTo } from './newtask.js';
@@ -58,6 +59,14 @@
   let ownSummary = untrack(() => summaryAlong(choice));
   let text = $state(untrack(() => oldDraft?.text ?? computed));
   let summary = $state(untrack(() => oldDraft?.summary ?? ownSummary));
+  // The steps behind the summary, which the tools above the text fill in.
+  // A proposal of a task has its own, because the same page can be open in the editor too.
+  const own = untrack(() => (single ? null : newMemo(p.old)));
+  const memo = () => own ?? memoOf(`${p.wiki}|${p.title}`, p.old);
+  untrack(() => {
+    if (own && p.updated) began(own, computed, ownSummary);
+    recall(memo(), summary, oldDraft?.steps, !!own);
+  });
   const manual = $derived(text !== computed);
   $effect(() => {
     const ks = $state.snapshot(choice);
@@ -69,6 +78,7 @@
       const s = summaryAlong(ks);
       if (summary === ownSummary) summary = s;
       ownSummary = s;
+      if (own) began(own, t, s);
     });
   });
   // Once a single page is published, you see the article itself.
@@ -152,7 +162,9 @@
   let ownWidth = $state(Number(localStorage.getItem('chatwidth')) || 0);
   const NARROW = 280, TEXT = 380;
   const fit = (w) => Math.round(Math.max(NARROW, Math.min(width - TEXT, w)));
-  const chatWidth = $derived(single && open && talking && view === 'editing' && width >= 700 ? fit(ownWidth || Math.min(440, Math.max(320, width * 0.34))) : 0);
+  const chatWidth = $derived(open && talking && view === 'editing' && width >= 700 ? fit(ownWidth || Math.min(440, Math.max(320, width * 0.34))) : 0);
+  /** Room for the conversation without losing the preview beside the text. */
+  const wide = $derived(width >= 700 && (!beside || width - fit(ownWidth || Math.min(440, Math.max(320, width * 0.34))) >= 900));
   let pulling = $state(false);
   const keepWidth = () => (ownWidth ? localStorage.setItem('chatwidth', ownWidth) : localStorage.removeItem('chatwidth'));
   /** Drag the edge of the conversation. The width counts from the side where the conversation stands. */
@@ -169,7 +181,7 @@
     keepWidth();
   }
   const room = $derived(width - chatWidth);
-  const together = $derived(single && beside && view === 'editing' && room >= 900);
+  const together = $derived(open && beside && view === 'editing' && room >= 900);
   let live = $state('');
   let previewed = null;
   $effect(() => {
@@ -186,7 +198,7 @@
   let dropped = $state(false);
   function draft() {
     const different = text !== computed || summary !== ownSummary || minor !== p.minor || choice.some((k, i) => k !== beginChoice[i]);
-    return different ? JSON.stringify({ text: text === computed ? undefined : text, summary: summary === ownSummary ? undefined : summary, minor, choice }) : '';
+    return different ? JSON.stringify({ text: text === computed ? undefined : text, summary: summary === ownSummary ? undefined : summary, minor, choice, steps: stepsFor(memo(), summary) }) : '';
   }
   function save(c) {
     if (!open || dropped || c === last) return;
@@ -195,10 +207,10 @@
   }
   $effect(() => { const c = draft(); const h = setTimeout(() => save(c), 400); return () => clearTimeout(h); });
   onDestroy(() => save(draft()));
-  // The section in front of the summary, as on Wikipedia itself. The choice is remembered.
+  // The section in front of the summary, as on Wikipedia itself. The choice is remembered. A proposal that you did not change keeps its own summary.
   let named = $state(localStorage.getItem('section') === '1');
   let section = $state('');
-  $effect(() => { const t = text; if (!single) return; const h = setTimeout(() => (section = changed(t)), 300); return () => clearTimeout(h); });
+  $effect(() => { const t = text, on = single || t !== computed; const h = setTimeout(() => (section = on ? changed(t) : ''), 300); return () => clearTimeout(h); });
   // One proposal of a task under your own name instead of the bot's, when those are two accounts.
   const me = $derived(single || trial ? null : shared.accounts.find((a) => a.hand && !a.bot)?.name);
   const ok = (byHand) => {
@@ -207,7 +219,7 @@
     // If publishing is refused, the last letters you typed are there as well.
     save(draft());
     dropped = true;
-    const k = single && named && !summary.startsWith('/*') ? changed(text) : '';
+    const k = (single || manual) && named && !summary.startsWith('/*') ? changed(text) : '';
     approve(p, text, k ? asis(`/* ${k} */ ${summary}`).slice(0, 500) : summary, minor, computed, byHand === true);
   };
   async function saveKey(e) {
@@ -231,6 +243,16 @@
   let start = $state(0);
   /** Opens the history at one edit and undoes it, if that is possible. */
   export function undoEdit(rev) { start = rev; view = 'history'; }
+  /** Puts a template above the text, and shows the difference. You publish it. */
+  export function putOnTop(template) {
+    if (!open || dropped) return;
+    start = 0;
+    if (hasTemplate(text, template)) { view = 'diff'; say('Your text is already the same.'); return; }
+    const why = `+{{${template}}}`;
+    summary = (manual && summary.trim() ? `${summary}; ${why}` : why).slice(0, 480);
+    text = `{{${template}}}\n${text}`;
+    view = 'diff';
+  }
   /** An older version, or the text without one edit. */
   async function fromHistory(t, why, along = false) {
     if (t === text) { say('Your text is already the same.'); return false; }
@@ -335,7 +357,7 @@
 
     {#if view === 'editing'}
       {#if !single && text !== p.old}<p><button onclick={rules}>Apply the rules again</button></p>{/if}
-      <Toolbar bind:this={bar} field={tools} bind:text bind:summary bind:marks title={p.title} original={single ? p.old : undefined} old={p.old} help={single} bind:todo={points} side={chatWidth > 0} bind:talking bind:table bind:cut parts={single} />
+      <Toolbar bind:this={bar} field={tools} bind:text bind:summary bind:marks title={p.title} original={p.old} steps={own ?? undefined} warnings={messages} old={p.old} bind:todo={points} side={chatWidth > 0} {wide} bind:talking bind:table bind:cut />
       <div class="pair" class:together>
       <!-- Another field for another section, so that Ctrl+Z never brings back a text that was somewhere else. -->
       {#key cut}<WikiText rows={single ? 24 : 18} grow={single} marks={part ? marksIn(cut, marks) : marks} bind:field bind:value={() => (part ? text.slice(part.from, part.until) : text), (t) => (text = part ? cut.head + t + cut.tail : t)} aria-label="New text of the page" lang={language} dir={language === 'nl' ? undefined : 'auto'} spellcheck="true" />{/key}
@@ -373,7 +395,7 @@
     {#if elsewhere}<button onclick={toEditor}>Edit</button>{/if}
     {#if hasText}<button aria-pressed={view === 'example'} onclick={() => choose('example')}>Preview</button>{/if}
     {#if p.old}<button aria-pressed={view === 'history'} onclick={() => choose('history')}>History</button>{/if}
-    {#if single && open && view === 'editing' && room >= 900}<button aria-pressed={beside} onclick={() => { beside = !beside; localStorage.setItem('beside', beside ? '1' : ''); }}>Preview beside the text</button>{/if}
+    {#if open && view === 'editing' && room >= 900}<button aria-pressed={beside} onclick={() => { beside = !beside; localStorage.setItem('beside', beside ? '1' : ''); }}>Preview beside the text</button>{/if}
     {#if single && !open}<button onclick={againOpen}>Edit latest version</button>{/if}
     {#if !single && !['waiting', 'published', 'saving', 'reverted'].includes(p.status)}<button onclick={again}>{p.is_list ? 'Discard proposal' : 'Recalculate'}</button>{/if}
     {#if p.status === 'published' && p.new_revision}
@@ -390,6 +412,7 @@
   .content { flex: 1; overflow-y: auto; padding: 14px 20px 22px; }
   .full { display: flex; flex-direction: column; }
   .full .pair { flex: 1 1 0; min-height: 232px; display: flex; gap: 14px; }
+  .together { display: flex; gap: 14px; }
   .together > :global(*) { flex: 1 1 0; min-width: 0; }
   .full :global(iframe.in-page) { flex: 1; height: auto; min-height: 300px; }
   .single { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: end; padding: 8px 20px 10px; border-top: 1px solid var(--edge); }

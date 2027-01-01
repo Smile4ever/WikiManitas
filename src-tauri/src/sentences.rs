@@ -363,6 +363,29 @@ pub(crate) fn reject_sentence(state: State<AppState>, id: i64, reason: String) -
     db.save(&it)
 }
 
+/// You published the whole article: proposals for sentences that are no longer in it are handled.
+/// They get no revision of their own, because the edit already counts as one of the page.
+pub(crate) fn published_with(db: &crate::db::Db, page: i64, host: &str) -> Res<usize> {
+    db.0.execute(
+        "UPDATE item SET status='published',revision=NULL,draft='',note=?3,changed=CURRENT_TIMESTAMP
+         WHERE wiki=?2 AND status IN ('proposal','doubt','trial','conflict') AND page_id=(SELECT page_id FROM page WHERE id=?1)
+         AND (SELECT instr(old,sentence)>0 AND instr(updated,sentence)=0 FROM page WHERE id=?1)",
+        rusqlite::params![page, host, WITH_PAGE],
+    )
+    .map_err(crate::db::db_error)
+}
+const WITH_PAGE: &str = "Published together with your edit of the whole article.";
+/// That edit was reverted, so the sentences are back in the article.
+pub(crate) fn reverted_with(db: &crate::db::Db, page: i64, host: &str) -> Res<usize> {
+    db.0.execute(
+        "UPDATE item SET status='reverted',note='',changed=CURRENT_TIMESTAMP
+         WHERE wiki=?2 AND status='published' AND revision IS NULL AND page_id=(SELECT page_id FROM page WHERE id=?1)
+         AND (SELECT instr(old,sentence)>0 AND instr(updated,sentence)=0 FROM page WHERE id=?1)",
+        rusqlite::params![page, host],
+    )
+    .map_err(crate::db::db_error)
+}
+
 /// Puts a handled item back in the queue.
 #[tauri::command]
 pub(crate) fn requeue(state: State<AppState>, id: i64) -> Res<()> {
@@ -540,4 +563,31 @@ pub(crate) fn open_link(app: AppHandle, state: State<AppState>, id: i64, what: S
     app.opener()
         .open_url(u, None::<&str>)
         .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn an_edit_of_the_article_handles_its_sentences() {
+        let d = crate::db::Db::open(std::path::Path::new(":memory:")).unwrap();
+        d.0.execute_batch("INSERT INTO task(id,name,config,single,wiki) VALUES(1,'x','{}',1,'en.wikipedia.org');
+            INSERT INTO page(id,task_id,title,status,page_id,old,updated,new_revision) VALUES(1,1,'Coffee','published',7,'One now. Two now. Three now.','One in 2019. Two now. Three then.',11);
+            INSERT INTO item(id,page_id,title,category,sentence,paragraph,signal,anchor,score,status,wiki) VALUES
+              (1,7,'Coffee','','One now.','','','',1,'proposal','en.wikipedia.org'),(2,7,'Coffee','','Two now.','','','',1,'proposal','en.wikipedia.org'),
+              (3,7,'Coffee','','Three now.','','','',1,'rejected','en.wikipedia.org'),(4,7,'Kaffee','','One now. ','','','',1,'proposal','de.wikipedia.org'),
+              (5,7,'Coffee','','Never there.','','','',1,'conflict','en.wikipedia.org');").unwrap();
+        let states = || {
+            (1..=5)
+                .map(|i| d.fetch(i).unwrap().status)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(published_with(&d, 1, "en.wikipedia.org").unwrap(), 1);
+        assert_eq!(
+            states(),
+            ["published", "proposal", "rejected", "proposal", "conflict"]
+        );
+        assert_eq!(reverted_with(&d, 1, "en.wikipedia.org").unwrap(), 1);
+        assert_eq!(states()[0], "reverted");
+    }
 }

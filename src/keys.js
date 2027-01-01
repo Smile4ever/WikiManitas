@@ -104,7 +104,7 @@ export function refused(id, keys, { mac = MAC } = {}) {
   if (MOVES.test(key)) return 'system';
   return /Ctrl|Alt/.test(before) || /^F\d/.test(key) ? '' : 'modifier';
 }
-/** May both have the same key? In Bot edits, calculating goes before refreshing. */
+/** May both have the same key? In a task, calculating goes before refreshing. */
 const together = (a, b) => [a, b].sort().join() === 'calculate,refresh';
 
 /**

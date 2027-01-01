@@ -518,6 +518,7 @@ Wikidata's query service asks you to wait a moment.
 Wikidata's query service refuses the query. Check its address in Settings; Wikidata is moving that service in 2027.
 The query took too long or failed. Make it stricter or lower the maximum.
 Unreadable answer from Quarry.
+Unreadable answer from {0}.
 {0} does not exist or is empty. Check the name.
 Unknown source
 No preview: {0}
@@ -604,6 +605,7 @@ You already thanked {0} for this edit.
 The download of this extension is not right. Try again.
 This extension is not in the catalog any more.
 Extensions cannot download files in WikiManitas.
+This is a screen of WikiManitas, not a page on the web.
 This extension needs a newer version of WikiManitas.
 This extension was made for an older version of WikiManitas.
 The extension has no valid id in browser_specific_settings.gecko.id.
@@ -611,6 +613,9 @@ A script that manifest.json mentions is not in the extension.
 This extension has no commands and no checks.
 The engine for extensions cannot be started: {0}
 This extension is not switched on.
+This script cannot be fetched: {0}
+Log in first: then the app knows whose scripts to look for.
+Only scripts on the sites of Wikimedia can be used.
 Choose the file again.
 {0} took too long and was stopped.
 {0} failed: {1}
@@ -739,7 +744,7 @@ The app was closed during this run.
 The app made a mistake during this run.
 Paused, because it failed three times in a row.
 This task uses the AI now. Open the schedule, check it and save it again.
-The account for bot edits was changed during the work.
+The account for tasks was changed during the work.
 {0} versions saved on Wikidata.
 {0} versions approved in test mode, not published.
 {0} new versions are waiting for you.
@@ -768,6 +773,8 @@ This task may save automatically again.
 This wiki does not answer.
 Choose a day after today.
 Looking up edits on {0}
+Getting edits on {0}
+{0} edits fetched.
 {0} edits looked up.
 {0} undone by others.
 No answer from {0}.
@@ -801,3 +808,9 @@ The map cannot be reached.
 This day does not exist in this calendar.
 This date is unreadable. Write for example 1950-05-03, 1950-05, 1950, 1950s, 19th century or 44 BC.
 This sentence looks like the text of the source "{0}", which has: {1}
+Published together with your edit of the whole article.
+Repair archive links: an archive in another archive, a space in the address, or no address
+This archive link does not say which page it is about: {0}
+The archived version is of another day than the link said. Check the archive date: {0}
+No archived version from {0} or before: {1}
+No link to {0} that the app can repair here.

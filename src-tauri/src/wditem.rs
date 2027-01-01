@@ -603,9 +603,9 @@ fn check(c: &Change, claims: &Value, types: &HashMap<String, String>, new: &Valu
 /// `ai`: the AI proposed this change.
 pub(crate) fn summary(ai: Option<bool>) -> &'static str {
     if ai == Some(true) {
-        "via WikiManitas #AI"
+        "#AI"
     } else {
-        "via WikiManitas"
+        ""
     }
 }
 const TEST: &str = "Test mode: {id} was not changed.";
@@ -790,7 +790,7 @@ pub async fn wd_link(
     let data = json!({"sitelinks": {&site: {"site": site, "title": title}}});
     let rev = e["lastrevid"].as_i64().unwrap_or(0);
     let what = format!("{site}: {title}");
-    edit(&state, &settings, &id, rev, &data, &what, "via WikiManitas").await?;
+    edit(&state, &settings, &id, rev, &data, &what, "").await?;
     Ok(format!("{id}: saved on Wikidata."))
 }
 

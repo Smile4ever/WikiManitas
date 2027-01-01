@@ -10,11 +10,11 @@
   const here = (s) => (MAC ? s.replaceAll(asis('Ctrl'), asis('Cmd')) : s);
   const FIXED = {
     all: [[here('Ctrl+1–9'), 'To that tab'], ['Ctrl+Tab, Ctrl+Shift+Tab', 'Next or previous tab'], [here('Ctrl+Shift+Page Up, Page Down'), 'Move tab'], [here('Ctrl++, Ctrl+-, Ctrl+0'), 'Zoom in, zoom out, normal size'], ['F1, ?', 'This overview'], ['Esc', 'Leave an input field']],
-    work: [['Alt+1–4', 'List, Edits, Review, Insight']],
+    work: [['Alt+1–5', 'List, Edits, Run, Review, Insight']],
     review: [['↑, ↓', 'Previous or next'], [here('Ctrl+Z'), 'Put back what you just rejected']],
     text: [['[[, {{', 'Suggests titles while you type'], [here('Ctrl+Z'), 'Undo']],
   };
-  const GROUPS = [['all', 'Everywhere'], ['work', 'Bot edits'], ['review', 'Review'], ['text', 'In the text'], ['letters', 'Single letters']];
+  const GROUPS = [['all', 'Everywhere'], ['work', 'Tasks'], ['review', 'Review'], ['text', 'In the text'], ['letters', 'Single letters']];
   const groups = $derived(GROUPS.map(([group, name]) => {
     const own = ACTIONS.filter((a) => a.group === group && !(PHONE && a.id === 'newwindow')).map((a) => [keysFor(a.id).filter((k) => letters || !isSingle(k)).map((k) => shownKeys(k)).join(', '), tm(a.name)]);
     return [group, name, [...own.filter(([k]) => k), ...(FIXED[group] ?? [])]];

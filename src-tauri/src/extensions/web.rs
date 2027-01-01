@@ -76,7 +76,7 @@ const MISSING: [&str; 11] = [
 ];
 /// The sites of Wikimedia, and those where volunteers keep tools for them. Their answers may be read by any page on the
 /// internet, so an extension does not ask for them. Here they are on the screen for installing, as the others are.
-const WIKIMEDIA: [&str; 15] = [
+pub(super) const WIKIMEDIA: [&str; 15] = [
     "wikipedia.org",
     "wikidata.org",
     "wikimedia.org",
@@ -326,7 +326,7 @@ fn text(files: &package::Files, name: &str) -> String {
 }
 /// A browser does not let anything replace `document.location`, and that is the address of the frame here.
 /// `window.location` is the one on the wiki.
-fn on_wiki(code: &str) -> String {
+pub(super) fn on_wiki(code: &str) -> String {
     const FROM: &str = "document.location";
     let part = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
     let mut out = String::with_capacity(code.len());

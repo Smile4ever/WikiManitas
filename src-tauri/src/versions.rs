@@ -826,7 +826,7 @@ async fn add(state: &AppState, settings: &Settings, a: &Addition<'_>) -> Res<()>
         item["lastrevid"].as_i64().unwrap_or(0),
         &json!({"claims": claims}),
         &logged(version),
-        "via WikiManitas",
+        "",
     )
     .await?;
     change(&state.db(), url, |r| {

@@ -40,6 +40,12 @@ export function arrange(topics, { order = 'new', text = '', only = false, since,
   if (order === 'new') return shown.map((t, n) => [t, n]).sort(([a, n], [b, m]) => Number(!!a.heading) - Number(!!b.heading) || (latest(a) < latest(b) ? 1 : latest(a) > latest(b) ? -1 : m - n)).map(([t]) => t);
   return shown;
 }
+/** What is above the first heading, when nobody talks there: templates and links that belong to the page, not to a topic. */
+export const isHeader = (t) => !t.heading && !count(t);
+/** That part when there is something to see in it. */
+export const headerOf = (topics) => topics.find((t) => isHeader(t) && (words((t.intro ?? '').replace(/<style\b.*?<\/style>/gis, '')) || /<(?:img|video|audio)\b/i.test(t.intro)));
+/** The topics that are open when you come to the page: the three with the latest activity. */
+export const openFirst = (topics, { since, own } = {}) => arrange(topics, { since, own }).filter((t) => t.heading || news(t, since, own)).slice(0, 3).map((t) => t.id);
 /** The first words of a comment. */
 export const begin = (x, most = 90) => { const w = words(x.html); return w.length > most ? `${w.slice(0, most).trimEnd()}…` : w; };
 

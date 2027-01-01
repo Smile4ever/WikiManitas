@@ -88,6 +88,10 @@ pub(super) async fn approve(
         Ok(Storage::Succeeded(rev)) => {
             state.db().0.execute("UPDATE page SET status='published',reason='',new_revision=?2,account=?3,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, rev, account(&settings)]).map_err(db_error)?;
             super::figures::count(&state.db(), id);
+            if single {
+                // The edit itself succeeded, so a mistake here stops nothing.
+                let _ = crate::sentences::published_with(&state.db(), id, &settings.host());
+            }
             Ok(format!("{title}: published."))
         }
         Ok(Storage::Conflict(m)) => {

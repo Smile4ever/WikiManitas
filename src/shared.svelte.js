@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { tm } from './i18n.js';
 import { chosen, isSingle, keysOf, shownKeys, usualLetter } from './keys.js';
 // Shared state of the window: one running task, one status line.
-export const shared = $state({ busy: false, stopped: false, paused: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {}, customizing: false, versions: null, scheduled: null, working: null, login: null, missing: {} });
+export const shared = $state({ busy: false, stopped: false, paused: false, progress: null, text: '', error: false, inst: null, saving: 0, failed: [], quarry: null, update: null, accounts: [], logins: {}, customizing: false, arranging: false, versions: null, scheduled: null, working: null, login: null, missing: {} });
 export function say(text, error = false) { shared.text = tm(String(text)); shared.error = error; if (error) loginNeeded(text); }
 /** Opens the login over the screen, unless there is an account already. True once there is one. */
 export function askLogin() {

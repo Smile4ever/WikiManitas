@@ -113,8 +113,16 @@ async fn repair_links(t: &Task, u: &mut rules::Outcome) -> String {
         return String::new();
     }
     let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
-    let (text, n, m, looked) =
-        links::repair(&t.host, &u.text, t.dead_links, t.dead_links_plain, local).await;
+    let gone = links::Gone::of(&t.gone_site, &t.gone_until);
+    let (text, n, m, looked) = links::repair(
+        &t.host,
+        &u.text,
+        t.dead_links,
+        t.dead_links_plain,
+        gone.as_ref(),
+        local,
+    )
+    .await;
     u.text = text;
     u.notes.extend(m);
     if n > 0 {

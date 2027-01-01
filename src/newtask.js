@@ -12,7 +12,7 @@ export const rule = (r) => ({ find: '', door: '', regex: false, casesensitive: t
 export const replaceConfig = (find, door) => ({ rules: [rule({ find, door })], protecting: !/:\/\/|\bwww\.|[\w-]\.[a-z]{2,}(\/|$)|[[\]{}|<>=]/i.test(find) });
 
 /**
- * Makes a task for bot edits with one rule, and opens it with a search for the pages filled in.
+ * Makes a task with one rule, and opens it with a search for the pages filled in.
  * With `fill` it opens at the rule, where you still have to say what comes instead. `more` is what else the task needs.
  */
 export async function taskWith(wiki, name, r, search, { fill = false, ...more } = {}) {

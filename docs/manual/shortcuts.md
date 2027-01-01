@@ -35,7 +35,7 @@ Your own shortcuts go along with your [preferences in a file](safety-and-privacy
 | Ctrl+Shift+Page Up, Page Down | move tab |
 | Ctrl+P, Ctrl+Shift+A | "Search": tabs, tasks, settings and pages |
 | Ctrl+S | save, without publishing |
-| F5, Ctrl+R | refresh tab (in Bot edits, F5 calculates proposals) |
+| F5, Ctrl+R | refresh tab (in a task, F5 calculates proposals) |
 | Ctrl++, Ctrl+-, Ctrl+0 | zoom in, zoom out, normal size (Ctrl with the mouse wheel zooms too) |
 | F1, `?` | overview of the shortcuts |
 | Esc | leave an input field, or close a small window |
@@ -46,11 +46,11 @@ Your own shortcuts go along with your [preferences in a file](safety-and-privacy
 |---|---|
 | 1 to 9 | open that part |
 
-## Bot edits
+## Tasks
 
 | Key | What it does |
 |---|---|
-| Alt+1 to Alt+4 | List, Edits, Review, Insight |
+| Alt+1 to Alt+5 | List, Edits, Run, Review, Insight |
 | F5 | calculate proposals |
 
 ## Reviewing
@@ -90,7 +90,7 @@ These work when you are not in a text field. You can turn them off in "Settings"
 |---|---|---|
 | G | approve | bot edits, outdated sentences, single page |
 | A | reject | bot edits, outdated sentences |
-| B | edit | wherever you review; in Assessing articles it opens the editor |
+| B | edit | wherever you review; in Assessing articles and Outdated sentences it opens the article in the editor |
 | V | preview | bot edits, single page |
 | D | difference | single page |
 | H | history | bot edits, single page |

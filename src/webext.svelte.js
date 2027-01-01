@@ -2,13 +2,14 @@ import { untrack } from 'svelte';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import logo from '../brand/logo.svg?raw';
-import { installed } from './extensions.svelte.js';
+import { installed, WIKI_ACCOUNT } from './extensions.svelte.js';
 import { fits, fitsSite, globs } from './pattern.js';
 import { followTo, previewTarget, wikiOrigin } from './preview.js';
 import { PHONE } from './phone.js';
 import { FIRST } from './window.js';
 import { call, say } from './shared.svelte.js';
 import { pressed } from './shortcut.js';
+import { templateLink } from './templatelink.js';
 import { add, choose, closedTabs, closetab, duplicate, move, open as openScreen, refresh, reopen, tabs } from './tabs.svelte.js';
 import { hostOf } from './wiki.js';
 // Extensions for pages. Their scripts run in frames that cannot reach the app: see src-tauri/src/extensions/web.rs.
@@ -20,13 +21,14 @@ export const SHELL = address('page');
 export const pageAddress = (x, path) => address(`x${x.page.slot}`, path);
 /** The extensions for pages that are switched on. Only in the first window. */
 export const onPages = () => installed.list.filter((x) => FIRST && x.on && !x.problem && x.page);
-/** Did you let this extension work here? The places are in src-tauri/src/extensions/store.rs. */
+/** Does this extension work here? The places are in src-tauri/src/extensions/store.rs; only 'screens' is a choice. */
 const worksIn = (x, place) => x.places.includes(place);
-/** The places that make a difference for this extension. A list of tabs, for example, is only a panel. */
-export const placesFor = (x) => {
-  const menu = has(x, 'contextMenus'), scripts = x.page.content.length > 0 || has(x, 'scripting') || has(x, 'userScripts');
-  return [(scripts || menu) && 'previews', x.page.userscript && 'changes', (scripts || menu) && 'screens', menu && !x.page.userscript && 'fields'].filter(Boolean);
-};
+/** The wikis of Wikimedia. An extension can only read from them: see `request`. */
+const WIKIS = /(^|\.)(wikipedia|wikimedia|wikidata|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage|wikifunctions|mediawiki)\.org$/;
+/** Does it use no other websites than those? Then the text of a page stays here. */
+export const onlyWikis = (x) => x.page.net.every((p) => p !== '<all_urls>' && WIKIS.test(p.split('/')[2].replace(/^\*\./, '')));
+/** Would it make a difference for this extension to work on other screens? A list of tabs, for example, is only a panel. */
+export const forScreens = (x) => x.page.content.length > 0 || ['contextMenus', 'scripting', 'userScripts'].some((p) => has(x, p));
 /** Those with parts of their own, next to the scripts on a page. A user script is only that. */
 export const withBackground = () => onPages().filter((x) => !x.page.userscript);
 /** The page of an extension that is open over the app: { x, path }. With `popup` it belongs to the button, and `size` is what it asks for. */
@@ -136,7 +138,8 @@ async function mediawiki(x, title, wiki) {
 }
 /** Attach to a frame of the shell: a page of the wiki with scripts of extensions. content() gives { html, title, keep }. */
 export const scripted = (list, url, wiki, content, more = {}) => (element) => untrack(() => {
-  const uses = list.find((s) => s.scripts.length && s.x.page.mediawiki)?.x;
+  // Scripts of your own pages may read from every site of Wikimedia, so what the others ask works with theirs too.
+  const using = list.filter((s) => s.scripts.length && s.x.page.mediawiki).map((s) => s.x), uses = using.find((x) => x.id === WIKI_ACCOUNT) ?? using[0];
   // null: not known yet. Without an answer from the wiki, the page comes all the same.
   let there = $state(false), about = $state.raw(uses ? null : {}), first = true;
   const tab = tabs.active;
@@ -293,19 +296,23 @@ function offer() {
     if (String(on) !== String(f.offered ?? [])) { f.offered = on; later(f, () => send(w, { wikimanitas: 0, menus: on })); }
   }
 }
-/** The items of `all` for a place, for the menu of the app: [{ title, from, off, apart, run }]. An item inside another one has the names of both.
+/** The items of `all` for a place, for the menu of the app: [{ title, from, apart, run }]. An item inside another one has the names of both.
+ *  What is switched off, itself or by what it is in, only comes along with `off`.
  *  `info` is what the extension hears about the click, and `f` has the address and the tab. */
-function itemsAt(all, f, on, info) {
+function itemsAt(all, f, on, info, off = false) {
   let apart = false;
   return all.filter((e) => itemHere(e, f, on, info.linkUrl)).flatMap(({ x, f: own, item }) => {
     const siblings = all.filter((o) => o.x === x);
     if (item.type === 'separator') { apart = true; return []; }
     if (siblings.some((o) => o.item.parentId === item.id)) return [];
     const names = [];
-    for (let i = item, n = 0; i && n < 5; n++, i = siblings.find((o) => o.item.id === i.parentId)?.item) names.unshift(String(i.title ?? '').replace(/&(?=\S)/g, '').replaceAll('%s', info.selectionText ?? ''));
+    for (let i = item, n = 0; i && n < 5; n++, i = siblings.find((o) => o.item.id === i.parentId)?.item) {
+      if (i.enabled === false && !off) return [];
+      names.unshift(String(i.title ?? '').replace(/&(?=\S)/g, '').replaceAll('%s', info.selectionText ?? ''));
+    }
     const ticks = item.type === 'checkbox' || item.type === 'radio', line = apart;
     apart = false;
-    return [{ id: item.id, title: `${item.checked ? '✓ ' : ''}${names.filter(Boolean).join(' › ') || x.name}`.trim().slice(0, 120), from: x.name, icon: x.icon || x.page.action?.icon, off: item.enabled === false, apart: line, run: (e) => {
+    return [{ id: item.id, title: `${item.checked ? '✓ ' : ''}${names.filter(Boolean).join(' › ') || x.name}`.trim().slice(0, 120), from: x.name, icon: x.icon || x.page.action?.icon, apart: line, run: (e) => {
       const was = !!item.checked;
       if (ticks) {
         if (item.type === 'radio') for (const o of siblings) if (o.item.type === 'radio' && o.item.parentId === item.parentId) o.item.checked = false;
@@ -334,7 +341,9 @@ function menuFor(of, f, on, info, more, quiet = false) {
   const xs = [...new Set(of().map((e) => e.x))].filter((x) => !x.page.userscript);
   openMenu = { xs, build };
   const { selectionText, ...rest } = info;
-  for (const x of xs) tell(x, 'contextMenus.onShown', [{ ...(quiet ? rest : info), contexts: on, menuIds: detail.items.filter((i) => i.from === x.name).map((i) => i.id) }, seen(x, tab)]);
+  // An extension also hears of its items that are switched off: it may switch them on now.
+  const offered = itemsAt(of(), f, on, info, true);
+  for (const x of xs) tell(x, 'contextMenus.onShown', [{ ...(quiet ? rest : info), contexts: on, menuIds: offered.filter((i) => i.from === x.name).map((i) => i.id) }, seen(x, tab)]);
   return detail;
 }
 const listedFor = (xs) => xs.flatMap((x) => (listed[x.id] ?? []).map((item) => ({ x, item })));
@@ -342,7 +351,10 @@ const listedFor = (xs) => xs.flatMap((x) => (listed[x.id] ?? []).map((item) => (
 export const tabMenu = (t, place) => menuFor(() => listedFor(onPages()), { tab: t.id, url: urlOf(t) }, ['tab'], { pageUrl: urlOf(t), editable: false }, { ...place, id: t.id });
 /** The menu for a place on a screen of the app or in a field with text. `link` is as linkUnder gives it. */
 export function screenMenu({ link, text, image, field }, place) {
-  const t = tabs.list.find((y) => y.id === tabs.active), url = t.kind === 'page' ? urlOf(t) : pageUrl(SCREEN, t.wiki);
+  const t = tabs.list.find((y) => y.id === tabs.active), some = !!(link || image || field || text);
+  // A screen of the app is on no wiki. What is for the whole page, such as translating it, only comes along if it does not ask for a web address, as in Firefox.
+  // For a selection or a link there is an address, because many extensions only offer something on the web.
+  const url = t.kind === 'page' || !some ? urlOf(t) : pageUrl(SCREEN, t.wiki);
   const own = field ? null : [...frames.values()].find((f) => f.scroll && f.tab === t.id);
   const of = () => [...(own?.menu ?? []).map((item) => ({ x: own.xs.find((y) => y.id === item.x), f: own, item })), ...listedFor(onPages().filter((x) => worksIn(x, field ? 'fields' : 'screens')))];
   const linkUrl = link && (link.url ?? pageUrl(link.title, link.wiki ?? t.wiki)), on = [link && 'link', image && 'image', field && 'editable', text && 'selection'].filter(Boolean);
@@ -461,7 +473,6 @@ function dress(x, tab, { css, code, file, files }, off = false, at = pageIn(x, t
   const all = text === undefined ? [].concat(files ?? file ?? []).map((n) => ({ href: pageAddress(x, fileOf(n)) })) : [{ text: String(text) }];
   for (const one of all) later(f, () => send(w, { wikimanitas: 0, dress: { slot, off, ...one } }));
 }
-const WIKIS = /(^|\.)(wikipedia|wikimedia|wikidata|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage|wikifunctions|mediawiki)\.org$/;
 /** May this extension have cookies of this site? Never those of a wiki: with them it could publish in your name. */
 const jarFor = (x, u) => has(x, 'cookies') && x.page.net.some((p) => fitsSite(p, u.href)) && !WIKIS.test(u.hostname) && u.origin !== wikiOrigin('');
 /** The sites that each extension uses with a login: id -> names. They open in the window of the app, so that the login gets here. */
@@ -578,11 +589,18 @@ const focus = () => setTimeout(() => {
 }, 50);
 addEventListener('focus', focus); addEventListener('blur', focus);
 const closedSeen = (x, t) => ({ lastModified: t.at, tab: { sessionId: t.session, id: -1, index: 0, windowId: 1, active: false, highlighted: false, pinned: false, incognito: false, ...(has(x, 'tabs') && { title: t.name, url: urlOf(t, x) }) } });
+/** Opens a page in the editor with a template on top. Nothing is published: SinglePage.svelte puts it in the text. */
+function putOnTop({ title, top }, wiki) {
+  const t = tabs.list.find((y) => y.kind === 'page' && y.wiki === wiki && y.s.id && y.name === title);
+  if (t) { t.s.top = top; choose(t.id); } else openScreen('page', { title, top }, title, wiki);
+}
 /** Opens a page of the wiki of this tab here, and anything else in the browser. */
 async function openTab({ url, active = true, index, windowId, openerTabId }, from, x) {
   // The button for a new tab opens the start screen, as it does in the app itself.
   if (!url || /^about:(newtab|home|blank)$/.test(url) || tabs.list.some((t) => url === `about:${t.kind}`)) { if (active) openScreen('start'); return seen(x, tabs.list[0]); }
   if (String(url).startsWith(pageAddress(x))) return seen(x, showPage(x, String(url).slice(pageAddress(x).length), { fresh: true, active, index }));
+  // The address that a screen of the app has for extensions. It is on no wiki, so a website could only say that it is not there.
+  if (String(url).replace(/%3A/gi, ':').replace(/%2F/gi, '/').includes(SCREEN)) await missing('This is a screen of WikiManitas, not a page on the web.')();
   const wiki = (tabs.list.find((t) => t.id === (openerTabId ?? from)) ?? tabs.list[0]).wiki;
   const to = previewTarget(String(url), wikiOrigin(wiki));
   if (!to?.title && !to?.url) throw new Error('This address cannot be opened');
@@ -835,6 +853,7 @@ addEventListener('message', async (e) => {
     } else if (m.scroll) f.scroll?.(m.scroll);
     else if (typeof m.act === 'string') f.act?.(m.act);
     else if (f.act && /[?&]diff=next$/.test(m.click)) f.act('next');
+    else if (typeof m.click === 'string' && !m.ctrl && templateLink(m.click, wikiOrigin(f.wiki))) putOnTop(templateLink(m.click, wikiOrigin(f.wiki)), f.wiki);
     else if (typeof m.click === 'string') followTo(previewTarget(m.click, wikiOrigin(f.wiki)), f.wiki, !!m.ctrl);
     else if (typeof m.menu === 'string') {
       const to = m.menu ? previewTarget(m.menu, wikiOrigin(f.wiki)) : null, r = f.element.getBoundingClientRect(), text = String(m.text ?? '');

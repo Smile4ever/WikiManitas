@@ -8,6 +8,8 @@
   import { pagediff } from './pagediff.js';
   import Diff from './Diff.svelte';
   import Fold from './Fold.svelte';
+  import Improve from './Improve.svelte';
+  import { fromParts, partsOf } from './improve.js';
   import RuleRow from './RuleRow.svelte';
   import RuleSets from './RuleSets.svelte';
   import RuleWriter from './RuleWriter.svelte';
@@ -25,6 +27,8 @@
   const lines = (l) => l.filter((x) => x.trim()).length;
   // Not the skips that every task starts with.
   const skips = $derived([config.must_containing, config.mag_not_containing, config.recent_hours, config.min_chars, config.max_chars, config.need_rule, config.need_typo, config.need_remark, config.skip_no_links, config.skip_fixes, config.skip_space, config.skip_case, config.ignore_nobots, config.missing].filter(Boolean).length);
+  // An instruction made of parts: you can choose others, until you change the text yourself.
+  const made = untrack(() => !!partsOf(config.ai_instruction));
   let typo = $state(null);
   let loading = $state(false);
   async function typoInfo() { typo = config.typo_page.trim() ? await call('typo_info', { wiki, title: config.typo_page }) : null; }
@@ -199,9 +203,14 @@
     {/each}</div>
     <label class="checkrow"><input type="checkbox" bind:checked={config.dead_links} /> Add an archive link to dead links in citation templates (slower)</label>
     <label class="checkrow"><input type="checkbox" bind:checked={config.dead_links_plain} /> Replace dead plain external links with an archive link (slower)</label>
+    {#if config.dead_links || config.dead_links_plain || config.gone_site}
+      <label>Only links to this website, also if something still responds there<input bind:value={config.gone_site} spellcheck="false" placeholder="Leave empty for all" /></label>
+      {#if config.gone_site}<label>Last year that the site was still good (optional)<input bind:value={config.gone_until} inputmode="numeric" maxlength="4" /></label>{/if}
+    {/if}
   </Fold>
 
   {#if aiOn() || config.ai_instruction.trim()}<Fold heading="AI instruction" used={!!config.ai_instruction.trim()}>
+    {#if made && fromParts(config.ai_instruction)}<Improve bind:value={config.ai_instruction} />{/if}
     <label>What should the AI do on each page?<textarea rows="3" bind:value={config.ai_instruction} placeholder="Leave empty to use no AI"></textarea></label>
     <label class="checkrow"><input type="checkbox" bind:checked={config.ai_learn} /> Let the AI learn from what I rejected or edited in this task</label>
     <p class="muted">The AI returns separate replacements. You see every change before it is saved.</p>

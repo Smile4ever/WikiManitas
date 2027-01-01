@@ -127,7 +127,7 @@ pub fn is_in_page(html: &str, quote: &str) -> bool {
 }
 
 /// Sites that only sell or park domain names.
-const SELLERS: [&str; 11] = [
+const SELLERS: [&str; 12] = [
     "forsale.godaddy.com",
     "afternic.com",
     "hugedomains.com",
@@ -139,6 +139,7 @@ const SELLERS: [&str; 11] = [
     "buydomains.com",
     "domainmarket.com",
     "undeveloped.com",
+    "nameshift.com",
 ];
 
 fn sold_at(from: &Url, to: &Url) -> bool {
@@ -153,7 +154,7 @@ fn sold_at(from: &Url, to: &Url) -> bool {
 /// Parked pages answer with 200. Only code counts, so that an article about domain trading is not a match.
 fn parked(html: &str) -> bool {
     static CODE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"(?i)location(?:\.href)?\s*=\s*["']/lander\b|window\.LANDER_SYSTEM|<(?:script|link|i?frame|meta)\b[^>]*(?:/parking-lander/|/adsense/domains/caf\.js|\b(?:sedoparking\.com|parkingcrew\.net|forsale\.godaddy\.com|hugedomains\.com/domain_profile))"#).unwrap()
+        Regex::new(r#"(?i)location(?:\.href)?\s*=\s*["']/lander\b|window\.LANDER_SYSTEM|<(?:script|link|i?frame|meta)\b[^>]*(?:/parking-lander/|/adsense/domains/caf\.js|\b(?:sedoparking\.com|parkingcrew\.net|forsale\.godaddy\.com|hugedomains\.com/domain_profile|buy\.nameshift\.com/_app/))"#).unwrap()
     });
     CODE.is_match(html)
 }
@@ -741,6 +742,11 @@ mod tests {
             ),
             (
                 r#"<script src="https://www.google.com/adsense/domains/caf.js?abp=1"></script>"#,
+                true,
+            ),
+            // marchdb.net, which stays at its own address.
+            (
+                r#"<link rel="preload" as="font" href="https://buy.nameshift.com/_app/immutable/assets/a.woff2">"#,
                 true,
             ),
             (

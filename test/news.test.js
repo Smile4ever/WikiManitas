@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { linked, newer, unseen, versions } from '../src/news.js';
 import { blocks } from '../src/markdown.js';
+import { SUMMARY } from '../src/newsummary.js';
 
 const TEXT = '# Changelog\n\nIntro.\n\n## 0.22.0 (not released yet)\n\n### Added\n\n- New. [More](docs/manual/log.md#x).\n\n## 0.21.0 (2026-12-31)\n\n- Old.\n\n## Notes\n\nNo version.\n\n## 0.9.0 (2026-12-01)\n';
 test('reads the versions, also one that is not released yet', () => {
@@ -27,4 +28,10 @@ test('every link in the real changelog can be opened', () => {
   const v = versions(readFileSync('CHANGELOG.md', 'utf8').replace(/\r/g, ''));
   assert.ok(v.length > 8 && v.every((x) => x.text));
   assert.ok(v.every((x) => !/\]\((?!https:\/\/)[^)]*\.md/.test(x.text)));
+});
+test('the summary is about the newest version with something new', () => {
+  const minor = (v) => v.split('.').slice(0, 2).join('.');
+  assert.equal(minor(SUMMARY.version), minor(JSON.parse(readFileSync('package.json', 'utf8')).version), 'write new sentences in src/newsummary.js');
+  assert.ok(versions(readFileSync('CHANGELOG.md', 'utf8')).some((v) => v.version === SUMMARY.version));
+  assert.ok(SUMMARY.lines.length && SUMMARY.lines.length <= 5);
 });

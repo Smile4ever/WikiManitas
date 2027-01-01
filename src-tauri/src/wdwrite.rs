@@ -314,7 +314,7 @@ pub async fn wd_new(
             ("action", "wbeditentity"),
             ("new", "item"),
             ("data", &d.to_string()),
-            ("summary", "via WikiManitas"),
+            ("summary", ""),
         ],
     )
     .await?;
@@ -356,7 +356,7 @@ pub async fn wd_revert(state: State<'_, AppState>, id: i64) -> Res<String> {
             ("title", &q),
             ("undo", &rev.to_string()),
             ("nocreate", "1"),
-            ("summary", "Reverted own edit, via WikiManitas"),
+            ("summary", "Reverted own edit"),
         ],
     )
     .await;
@@ -788,7 +788,7 @@ pub async fn wd_add(
         item["lastrevid"].as_i64().unwrap_or(0),
         &json!({"claims": claims}),
         &format!("{} ({p}): {value}", e.name),
-        "via WikiManitas",
+        "",
     )
     .await?;
     if !priority && er.iter().any(|c| c["rank"] == "preferred") {

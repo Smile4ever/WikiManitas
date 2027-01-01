@@ -95,6 +95,19 @@ fn pattern(s: &str) -> Res<String> {
         ))
     }
 }
+/// The picture of `@icon`, as a file of the extension, or nothing. Only one that is in the script itself: nothing is downloaded for it.
+fn icon(header: &[(String, String)]) -> Option<(String, Vec<u8>)> {
+    let data = one(header, "icon").strip_prefix("data:image/")?;
+    let (kind, data) = data.split_once(";base64,")?;
+    let end = match kind {
+        "png" | "jpeg" | "gif" | "webp" => kind,
+        "svg+xml" => "svg",
+        "x-icon" | "vnd.microsoft.icon" => "ico",
+        _ => return None,
+    };
+    let coder = base64::engine::general_purpose::STANDARD;
+    Some((format!("icon.{end}"), coder.decode(data).ok()?))
+}
 /// The files of an extension that does the same, or nothing if this is not a user script.
 pub fn files(bytes: &[u8]) -> Option<Res<Files>> {
     let header = header(bytes)?;
@@ -269,7 +282,7 @@ fn made(header: &[(String, String)], bytes: &[u8], got: &[Got]) -> Res<Files> {
     }
     js.push(SCRIPT.into());
     let name = one(header, "name");
-    let manifest = json!({
+    let mut manifest = json!({
         "manifest_version": 3,
         "name": name,
         "version": one(header, "version"),
@@ -283,6 +296,10 @@ fn made(header: &[(String, String)], bytes: &[u8], got: &[Got]) -> Res<Files> {
         "resources": resources,
         "sources": sources,
     });
+    if let Some((file, picture)) = icon(header) {
+        manifest["icons"] = json!({"32": file});
+        files.insert(file, picture);
+    }
     files.insert("manifest.json".into(), manifest.to_string().into());
     files.insert(SCRIPT.into(), bytes.to_vec());
     Ok(files)
@@ -313,6 +330,33 @@ pub(super) mod tests {
             ["https://*/*diff=*", "https://*/*wiki*"]
         );
         assert_eq!(p.content[0].js, [SCRIPT]);
+    }
+    #[test]
+    fn keeps_its_icon() {
+        let of = |icon: &str| {
+            let s = PATROL.replace("@downloadURL https://example.org/x.user.js", icon);
+            let files = package::read(s.as_bytes()).unwrap();
+            let m = manifest::read(&files, "en").unwrap();
+            assert!(m.ignored.is_empty(), "{:?}", m.ignored);
+            m.icon
+        };
+        for good in [
+            "data:image/png;base64,Zm9v",
+            "data:image/svg+xml;base64,Zm9v",
+        ] {
+            assert_eq!(of(&format!("@icon   {good}")), good);
+        }
+        // Larger than a manifest may be.
+        let large = format!("data:image/png;base64,{}", "Zm9v".repeat(20_000));
+        assert_eq!(of(&format!("@icon {large}")), large);
+        for none in [
+            "https://example.org/a.png",
+            "data:image/png;base64,?",
+            "data:text/html;base64,Zm9v",
+            "",
+        ] {
+            assert_eq!(of(&format!("@icon {none}")), "", "{none}");
+        }
     }
     #[test]
     fn refuses_what_it_cannot_do() {

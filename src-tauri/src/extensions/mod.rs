@@ -12,6 +12,7 @@ pub mod sites;
 pub mod store;
 pub mod userscript;
 pub mod web;
+pub mod wikiscripts;
 
 use crate::preferences::UILANGUAGE;
 use crate::state::AppState;
@@ -153,8 +154,8 @@ pub(crate) fn extension_on(state: State<AppState>, id: String, on: bool) -> Res<
     store::switch(&state.db(), &id, on)
 }
 #[tauri::command]
-pub(crate) fn extension_places(state: State<AppState>, id: String, places: Vec<String>) -> Res<()> {
-    store::place(&state.db(), &id, &places)
+pub(crate) fn extension_places(state: State<AppState>, id: String, screens: bool) -> Res<()> {
+    store::place(&state.db(), &id, screens)
 }
 #[tauri::command]
 pub(crate) async fn extension_remove(

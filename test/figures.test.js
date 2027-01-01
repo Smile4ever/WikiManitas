@@ -26,6 +26,10 @@ test('a wiki keeps its colour in another period, and small ones go together', ()
   const many = Array.from({ length: 8 }, (_, i) => cell(weeks[0], `w${i}`, 'hand', 'there', 10 - i));
   assert.deepEqual(arrange(many, 'wiki', weeks).parts.at(-1), { key: 'other', colour: 'rest', n: 5 + 4 + 3 });
 });
+test('edits from outside the app are on top, in grey', () => {
+  const both = [cell(weeks[0], 'en', 'other', 'there', 9), cell(weeks[0], 'en', 'hand', 'there', 1)];
+  assert.deepEqual(arrange(both, 'kind', weeks).parts, [{ key: 'hand', colour: 0, n: 1 }, { key: 'other', colour: 'rest', n: 9 }]);
+});
 test('lines of the chart are whole numbers', () => {
   for (const most of [0, 1, 2, 3, 7, 10, 11, 99, 100, 101, 2500]) {
     const t = ticks(most);

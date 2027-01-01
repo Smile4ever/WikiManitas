@@ -2,7 +2,7 @@
 const BEGIN = 'Improve this article. Do only the work in this list, and leave everything else as it is:';
 const END = 'Do not add facts that are not in the article, unless a point above asks you to look for sources. Do not change what is good enough: if nothing in the list needs work, give no edits.';
 const MORE = 'Also do this:';
-/** What the AI can do, with the text for each part. The names of the parts are in Schedule.svelte. */
+/** What the AI can do, with the text for each part. The names of the parts are in Improve.svelte. */
 export const PARTS = {
   language: 'Correct mistakes in spelling, grammar and punctuation. Leave quotes, names and titles alone.',
   readability: 'Rewrite sentences that an ordinary reader does not understand, or that are much too long, without changing what they say.',
@@ -26,3 +26,5 @@ export function partsOf(text) {
   const parts = Object.keys(PARTS).filter((k) => lines.includes(`- ${PARTS[k]}`));
   return compose(parts, more) === text ? { parts, more } : null;
 }
+/** Can the parts be chosen in a form? Not once you changed the instruction yourself. */
+export const fromParts = (text) => !text.trim() || text.startsWith(`${MORE}\n`) || !!partsOf(text);

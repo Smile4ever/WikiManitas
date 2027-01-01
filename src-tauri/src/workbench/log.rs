@@ -102,7 +102,7 @@ pub(super) fn recent_lines(c: &rusqlite::Connection, home: &str, wiki: &str) -> 
     let mut q = c.prepare(
         "SELECT title,summary,item,last FROM (SELECT *,row_number() OVER (PARTITION BY item ORDER BY last DESC) AS n FROM (SELECT title,summary,item,max(time) AS last FROM (
          SELECT title,summary,0 AS item,changed AS time FROM page WHERE status='published' AND task_id IN (SELECT id FROM task WHERE single=1 AND wiki=?1)
-         UNION ALL SELECT title,summary,0,changed FROM item WHERE status='published' AND wiki=?1
+         UNION ALL SELECT title,summary,0,changed FROM item WHERE status='published' AND revision IS NOT NULL AND wiki=?1
          UNION ALL SELECT title,summary,translation=-1,time FROM publication WHERE reverted=0 AND (translation=-1 OR wiki=?1 OR (wiki='' AND ?1=?2)))
          GROUP BY item,title)) WHERE n<=4 ORDER BY last DESC").map_err(db_error)?;
     let r = q
@@ -137,7 +137,7 @@ pub(super) fn lines(
 ) -> Res<Vec<Logline>> {
     let mut q = c.prepare(
         "SELECT * FROM (SELECT 'page' AS kind,id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id),account FROM page WHERE status IN ('published','reverted') AND task_id NOT IN (SELECT id FROM task WHERE single=4)
-         UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,wiki,account FROM item WHERE status IN ('published','reverted')
+         UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,wiki,account FROM item WHERE status IN ('published','reverted') AND revision IS NOT NULL
          UNION ALL SELECT 'vandalism',rev,title,summary,time,decision='undone',updated,wiki,account FROM vandal WHERE decision IN ('reverted','undone')
          UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,reverted,rev,CASE WHEN translation=-1 THEN '' ELSE wiki END,account FROM publication)
          WHERE instr(lower(title||' '||summary),lower(?1))>0 AND ?2 IN ('',kind) ORDER BY time DESC LIMIT ?3").map_err(db_error)?;

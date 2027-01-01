@@ -2,7 +2,7 @@
 
 WikiManitas helps you edit Wikipedia: many pages in a row, a single page by hand, vandalism, dead links, new articles and Wikidata. You see every change before it is saved, unless you choose "Save automatically" yourself.
 
-> WikiManitas is still young and has mostly been tested with a simulated Wikipedia. Start in test mode, then publish one small edit and check it on Wikipedia.
+> WikiManitas is still young: its maker has published almost 1,000 edits with it, but few others have used it yet. Start in test mode, then publish one small edit and check it on Wikipedia.
 
 ## First steps
 
@@ -15,9 +15,10 @@ The numbers are those on the start screen. The parts without a number are there 
 
 | | Part | What is it for? |
 |---|---|---|
-| 1 | [Bot edits](bot-edits.md) | the same edit on many pages |
+| 1 | [Tasks](tasks.md) | the same edit on many pages, now or at a set time |
 | | [Making lists](making-lists.md) | step 1: which pages? |
 | | [Choosing edits](choosing-edits.md) | step 2: what should happen? |
+| | [Tasks that start by themselves](scheduled-tasks.md) | step 3: when? |
 | | [Find and replace](find-and-replace.md) | rules and regular expressions, with 22 tested examples |
 | 2 | [Fighting vandalism](fighting-vandalism.md) | checking and reverting recent changes |
 | 3 | [Link maintenance](link-maintenance.md) | repairing dead links, yourself or with IABot |
@@ -31,7 +32,6 @@ The numbers are those on the start screen. The parts without a number are there 
 | | [Talk pages](talk-pages.md) | reading a talk page as a conversation, and replying in ordinary text |
 | 9 | [AI chat](using-ai.md#ai-chat) | questions about pages, talk pages and users, with proposals |
 | | [Five small things](five-small-things.md) | small improvements with an explanation, also if you never edited before |
-| | [Scheduled tasks](scheduled-tasks.md) | work that the app, the AI or a script does for you, now or at a set time |
 | | [Log](log.md) | viewing and reverting what you published |
 | | [The trash](start-screen-and-tabs.md#the-trash) | putting back what you deleted |
 

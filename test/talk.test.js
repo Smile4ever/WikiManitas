@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerable, archiveOf, arrange, begin, clean, find, inOrder, keyOf, newest, news, targetOf, topicHtml } from '../src/talk.js';
+import { answerable, archiveOf, arrange, begin, clean, find, headerOf, inOrder, isHeader, keyOf, newest, news, openFirst, targetOf, topicHtml } from '../src/talk.js';
 
 const said = (author, time, html = '', more = {}) => ({ id: `c-${author}-${time}`, author, time, html, depth: 1, elsewhere: '', ...more });
 const A = { id: 'a', heading: 'Cup', intro: '', items: [said('An', '2026-05-01'), said('Bo', '2026-05-09', '<p>Très hot</p>', { depth: 2 })] };
@@ -16,6 +16,20 @@ test('the last activity comes first, and the top of the page stays at the top', 
   // Without times, as on a wiki without DiscussionTools, the lowest topic is the newest.
   const bare = [1, 2].map((id) => ({ id, heading: `${id}`, items: [said('An', '')] }));
   assert.deepEqual(arrange(bare).map((t) => t.id), [2, 1]);
+});
+test('what is above the first heading is a header, unless people talk there', () => {
+  assert.equal(headerOf(ALL), TOP);
+  const talk = { ...TOP, items: [said('An', '2026-05-01')] };
+  assert.equal(headerOf([talk, A]), undefined);
+  assert.deepEqual([TOP, talk, C].map(isHeader), [true, false, false]);
+  // Only a style or nothing at all gives no empty box.
+  for (const intro of ['', '<style data-x="1">.a{color:red}</style>\n']) assert.equal(headerOf([{ ...TOP, intro }]), undefined);
+  assert.ok(headerOf([{ ...TOP, intro: '<img src="x.png">' }]));
+});
+test('the three topics with the latest activity are open at first', () => {
+  const D = { id: 'd', heading: 'Milk', intro: '', items: [said('Di', '2026-04-01')] };
+  assert.deepEqual(openFirst([TOP, D, B, A, C]), ['a', 'b', 'd']);
+  assert.deepEqual(openFirst([TOP, A]), ['a']);
 });
 test('searching looks at subjects, names and text', () => {
   const ids = (text) => arrange(ALL, { text }).map((t) => t.id);

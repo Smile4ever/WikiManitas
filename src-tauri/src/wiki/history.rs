@@ -11,7 +11,77 @@ fn tagged(r: &Value, tags: &[&str]) -> bool {
     })
 }
 
+/// An edit from the contributions of a user.
+pub struct Made {
+    pub rev: i64,
+    pub title: String,
+    /// In UTC, as the database writes it: 2026-12-30 12:00:00.
+    pub time: String,
+    pub reverted: bool,
+}
+fn made(r: &Value) -> Option<Made> {
+    Some(Made {
+        rev: r["revid"].as_i64()?,
+        title: r["title"].as_str()?.into(),
+        time: r["timestamp"].as_str()?.replace('T', " ").replace('Z', ""),
+        reverted: tagged(r, &["mw-reverted"]),
+    })
+}
+/// The servers of the wikis where a global account has edits. None if the wiki knows no global account by this name.
+fn servers(v: &Value) -> Option<Vec<String>> {
+    let merged = v["query"]["globaluserinfo"]["merged"].as_array()?;
+    let used = merged
+        .iter()
+        .filter(|w| w["editcount"].as_i64().unwrap_or(0) > 0);
+    let host = |w: &Value| {
+        let u = url::Url::parse(w["url"].as_str()?).ok()?;
+        u.host_str().map(String::from)
+    };
+    Some(used.filter_map(host).collect())
+}
+
 impl Wiki {
+    /// On which wikis this user has edits, if this is a wiki with global accounts.
+    pub async fn servers(&self, who: &str) -> Res<Option<Vec<String>>> {
+        let v = self
+            .query(&[
+                ("action", "query"),
+                ("meta", "globaluserinfo"),
+                ("guiuser", who),
+                ("guiprop", "merged"),
+            ])
+            .await?;
+        Ok(servers(&v))
+    }
+    /// Edits by a user from `since` on, the oldest first, and where the next part begins.
+    pub async fn made(
+        &self,
+        who: &str,
+        since: &str,
+        next: Option<&str>,
+    ) -> Res<(Vec<Made>, Option<String>)> {
+        let mut q = vec![
+            ("action", "query"),
+            ("list", "usercontribs"),
+            ("ucuser", who),
+            ("ucdir", "newer"),
+            ("ucstart", since),
+            ("uclimit", "max"),
+            ("ucprop", "ids|title|timestamp|tags"),
+        ];
+        if let Some(n) = next {
+            q.push(("uccontinue", n));
+        }
+        let v = self.query(&q).await?;
+        let rows = v["query"]["usercontribs"]
+            .as_array()
+            .ok_or("This wiki does not answer.")?;
+        Ok((
+            rows.iter().filter_map(made).collect(),
+            v["continue"]["uccontinue"].as_str().map(String::from),
+        ))
+    }
+
     /// Whether somebody imported the history of `from`, such as en:Ghent, into this page.
     pub async fn imported(&self, page: &str, from: &str) -> Res<Option<super::Imported>> {
         let v = self

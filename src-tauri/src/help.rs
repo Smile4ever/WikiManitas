@@ -38,7 +38,7 @@ manual!(
     "wikidata",
     "outdated-sentences",
     "log",
-    "bot-edits",
+    "tasks",
     "scheduled-tasks",
     "making-lists",
     "choosing-edits",
@@ -88,9 +88,9 @@ pub struct Place {
 fn about(p: &Place) -> &'static str {
     match (p.kind.as_str(), p.step.as_str()) {
         ("workbench", "list") => "making-lists",
-        ("workbench", "edits") => "choosing-edits",
-        ("workbench", _) => "bot-edits",
-        ("schedule", _) => "scheduled-tasks",
+        ("workbench", "rules") => "choosing-edits",
+        ("workbench", "run") => "scheduled-tasks",
+        ("workbench", _) => "tasks",
         ("vandalism", _) => "fighting-vandalism",
         ("links" | "iabot", _) => "link-maintenance",
         ("page", _) => "editing-a-page",
@@ -155,7 +155,7 @@ pub async fn help_ask(
     ai.book(&state);
     let v = r?;
     let answer = v["answer"].as_str().unwrap_or("").trim();
-    Ok(json!({"answer": answer, "proposals": [], "seen": tools.seen()}))
+    Ok(json!({"answer": answer, "proposals": [], "seen": tools.seen(), "by": ai.answered_by()}))
 }
 
 #[cfg(test)]

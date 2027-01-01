@@ -57,14 +57,26 @@
 </script>
 
 {#snippet route(name)}<input type="radio" name="ai-route" checked={i.ai_route === name} onchange={() => changeRoute(name)} />{/snippet}
-{#if !PHONE}<label class="checkrow">{@render route('claude_code')} Claude Code on this computer (paid Claude subscription needed)</label>
-<label class="checkrow">{@render route('codex')} Codex on this computer (paid ChatGPT subscription needed, Plus or higher)</label>
-<label class="checkrow">{@render route('copilot')} GitHub Copilot on this computer (every Copilot plan, also the free one)</label>{/if}
-<label class="checkrow">{@render route('api')} Anthropic API, with your own key (you pay for what you use)</label>
-<label class="checkrow">{@render route('openai')} OpenAI API, with the models behind ChatGPT and your own key (you pay for what you use)</label>
-<label class="checkrow">{@render route('openrouter')} OpenRouter, log in with your browser (free to start, models of many makers)</label>
-{#if !PHONE}<label class="checkrow">{@render route('ollama')} Ollama on this computer (free, but good models need a powerful computer)</label>{/if}
-<label class="checkrow">{@render route('none')} No AI: hide everything that uses it</label>
+<div role="group" aria-labelledby="ai-free">
+  <p class="kind" id="ai-free">Free to start</p>
+  {#if !PHONE}<label class="checkrow">{@render route('copilot')} GitHub Copilot on this computer (every Copilot plan, also the free one)</label>{/if}
+  <label class="checkrow">{@render route('openrouter')} OpenRouter, log in with your browser (free to start, models of many makers)</label>
+  {#if !PHONE}<label class="checkrow">{@render route('ollama')} Ollama on this computer (free, but good models need a powerful computer)</label>{/if}
+</div>
+{#if !PHONE}<div role="group" aria-labelledby="ai-subscription">
+  <p class="kind" id="ai-subscription">With a paid subscription</p>
+  <label class="checkrow">{@render route('claude_code')} Claude Code on this computer (paid Claude subscription needed)</label>
+  <label class="checkrow">{@render route('codex')} Codex on this computer (paid ChatGPT subscription needed, Plus or higher)</label>
+</div>{/if}
+<div role="group" aria-labelledby="ai-key">
+  <p class="kind" id="ai-key">Pay for what you use</p>
+  <label class="checkrow">{@render route('api')} Anthropic API, with your own key (you pay for what you use)</label>
+  <label class="checkrow">{@render route('openai')} OpenAI API, with the models behind ChatGPT and your own key (you pay for what you use)</label>
+</div>
+<div role="group" aria-labelledby="ai-off">
+  <p class="kind" id="ai-off">Without AI</p>
+  <label class="checkrow">{@render route('none')} No AI: hide everything that uses it</label>
+</div>
 {#if i.ai_route === 'openai'}<p class="muted">A ChatGPT subscription is not enough: OpenAI charges for the API separately.</p>{/if}
 {#if i.ai_route === 'codex'}<p class="muted">With the free ChatGPT plan, Codex only works in OpenAI's own app, not here.</p>{/if}
 {#if i.ai_route === 'copilot'}<p class="muted">With the free plan, only "Auto" works. Do you have Copilot through an organization? Then it must allow Copilot CLI.</p>{/if}
@@ -89,7 +101,11 @@
     <button type="button" class="link" onclick={findProgram}>Check again</button>
   </p>
   {#if found.s?.key_in_environment}<p class="error">ANTHROPIC_API_KEY is set in your environment. Claude Code then uses that key instead of your subscription.</p>{/if}
-  <label>Path to {program.name}<input bind:value={i[program.path]} placeholder="Leave empty to search automatically" autocomplete="off" onchange={findProgram} /></label>
+  {#if i.ai_route === 'copilot' && (found.error || found.s && !found.s.logged_in)}<p class="muted">Rather not install anything? Choose OpenRouter: it works with your browser and has free models too.</p>{/if}
+  <!-- Almost nobody needs this: the app finds the program by itself. What you filled in stays in sight. -->
+  {#key i.ai_route}<details open={untrack(() => !!i[program.path])}><summary>Advanced</summary>
+    <label>Path to {program.name}<input bind:value={i[program.path]} placeholder="Leave empty to search automatically" autocomplete="off" onchange={findProgram} /></label>
+  </details>{/key}
   {#if i.ai_route === 'claude_code'}<label class="checkrow"><input type="checkbox" bind:checked={i.fallback_api} /> Continue via the API when a limit is reached (paid or from your credit)</label>{/if}
 {/if}
 {#if i.ai_route !== 'none'}
@@ -109,4 +125,7 @@
   label { display: block; margin-top: 12px; }
   .checkrow { display: flex; gap: 9px; align-items: center; }
   p { margin-top: 6px; font-size: 14px; }
+  .kind { margin-top: 18px; font-weight: 600; }
+  .kind + .checkrow { margin-top: 8px; }
+  details { margin-top: 12px; }
 </style>

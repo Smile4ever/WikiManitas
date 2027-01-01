@@ -195,7 +195,9 @@ fn captured(to: &str, asked: &str) -> Result<Archived, String> {
         return Err(format!("The page now leads to a home or error page, so the capture does not show the source: {original}"));
     }
     Ok(Archived {
-        url: for_wikitext(&format!("https://web.archive.org/web/{ts}/{original}")),
+        url: for_wikitext(&links::without_port(&format!(
+            "https://web.archive.org/web/{ts}/{original}"
+        ))),
         date: date.to_string(),
         existing: false,
     })

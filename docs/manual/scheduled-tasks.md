@@ -1,4 +1,4 @@
-# Scheduled tasks
+# Tasks that start by themselves
 
 **What is it for?** Work that the app does for you, once or again and again, such as find and replace on the pages of a Quarry result, or checking new pages every night. It starts now or at the time you choose. You see how far it is and what came of it.
 
@@ -8,7 +8,7 @@
 - [What keeps it safe](#what-keeps-it-safe)
 - [What can go wrong?](#what-can-go-wrong)
 
-This part is on the start screen. On Android it is not there.
+You find this in step 3, "Run", of every [task](tasks.md). On Android it is not there.
 
 ## What you need
 
@@ -19,27 +19,23 @@ In test mode everything runs without the bot flag, and nothing is published. Tha
 
 ## Scheduling a task
 
-Click "New scheduled task" and answer four questions:
-
-1. **"What should happen?"**
+1. Go to "Tasks" and open a task, or make one with "New task". See [Tasks](tasks.md#managing-tasks). Besides the ready-made tasks there are some choices that are useful at set times:
    - "Improve articles with AI": tick what the AI should improve. See [Improving articles](#improving-articles).
    - "Find and replace": fill in one or a few rules. See [Find and replace in the form](#find-and-replace-in-the-form).
-   - "Replace a web address": fill in the old and the new address. The app makes the rule and looks for the articles itself, at the start of each run.
-   - "Find dead links, and add an archived version": the same work as in [Link maintenance](link-maintenance.md). If the wiki has a category for articles with dead links, it is filled in already under "On which pages?"
-   - "Update software versions on Wikidata": see [Software versions](#software-versions).
    - "The AI, with an instruction of your own": write what it should do on each page.
    - "A script on this computer": a program that gets the wikitext and prints the new wikitext. See [Choosing edits](choosing-edits.md).
-   - "A task that you already have in Bot edits": also for the general fixes, templates, categories and everything else there. No task yet? "New task" makes one in Bot edits. Set it up there and click "Schedule" at the top: you come back here with that task chosen, and what you had filled in is still there.
-2. **"On which pages?"** Choose where new pages come from before each run, such as a category, a search or a [query on Quarry](#quarry-petscan-and-pagepile). Pages that are in the list already are not added again. A page that the task already published is not done a second time. Pages that were skipped are only looked at again if you tick that box.
-3. **"When?"** Every day, on certain days, every so many hours, or one time. With "One time" there is a button "Now": the task then starts as soon as you save. Also fill in how much it may do in each run; zero means no limit. With the AI that is the number of pages it looks at, because each page adds to your usage.
-4. **"What happens with the edits?"**
-   - "Keep them for me": they wait in [Bot edits](bot-edits.md), under "Review".
+   - "Update software versions on Wikidata": see [Software versions](#software-versions).
+2. Go to step 3, "Run", and click "Schedule" under "By itself, at set times".
+3. **"On which pages?"** Choose where new pages come from before each run, such as a category, a search or a [query on Quarry](#quarry-petscan-and-pagepile). If you just got the list from such a source, it is filled in already. Pages that are in the list already are not added again. A page that the task already published is not done a second time. Pages that were skipped are only looked at again if you tick that box. A task that replaces a web address looks for the articles itself, at the start of each run.
+4. **"When?"** Every day, on certain days, every so many hours, or one time. With "One time" there is a button "Now": the task then starts as soon as you save. Also fill in how much it may do in each run; zero means no limit. With the AI that is the number of pages it looks at, because each page adds to your usage.
+5. **"What happens with the edits?"**
+   - "Keep them for me": they wait in step 4, "Review".
    - "Publish by itself": they go to the wiki with the bot account. First confirm that the wiki approved your bot for this work.
 
-At the bottom there are two buttons. **"Save"** keeps the task for the times you chose. **"Start now"** runs it right away:
+At the bottom there are two buttons. **"Save"** keeps the times you chose. **"Start now"** runs the task right away:
 
-- In a new task where you did not change the times, it runs once. You do not have to choose anything under "When?"
-- If you did choose times that come back, or if you change a task that you already had, those times stay and it also runs now.
+- In a task that had no times yet and where you did not change them, it runs once. You do not have to choose anything under "When?"
+- If you did choose times that come back, or if you change the times of a task, those stay and it also runs now.
 
 The line under the buttons says which of the two it will be.
 
@@ -47,13 +43,11 @@ For a simple find and replace you can also ask the [AI chat](using-ai.md#ai-chat
 
 With the source "External link", each run looks for pages with a link to that address. Without a path, such as `example.org`, that is the whole site.
 
-A new scheduled task is also in Bot edits. There you can change its edits and its list. "Schedule" at the top of a task in Bot edits schedules that task.
-
 ### Find and replace in the form
 
-Each rule has "Find" and "Replace with", with the same choices as in [Find and replace](find-and-replace.md), such as "Regex" and "More". "Add rule" adds another one. Leave "Replace with" empty to remove the text. Without a name, the task gets the first rule as its name.
+Each rule has "Find" and "Replace with", with the same choices as in [Find and replace](find-and-replace.md), such as "Regex" and "More". "Add rule" adds another one. Leave "Replace with" empty to remove the text. The task gets the first rule as its name.
 
-If you look for a web address, a link or a template, the app lets that rule change those; otherwise they would be [protected](find-and-replace.md#protected-text). Links to a web archive stay as they are. With "Change" you can change the rules later.
+If you look for a web address, a link or a template, the app lets that rule change those; otherwise they would be [protected](find-and-replace.md#protected-text). Links to a web archive stay as they are. You can change the rules later in step 2.
 
 ### Quarry, PetScan and PagePile
 
@@ -71,18 +65,18 @@ Under "What should be improved?" you choose the parts, such as spelling, long se
 
 - "Dead links" in this list is done by the app itself, without the AI.
 - Looking for sources uses more of your allowance. An edit with a new source always waits for you, because you have to read the source.
-- With "Change" you choose other parts later. If you changed the instruction yourself in Bot edits, the parts are no longer there, and you go on changing it in Bot edits.
+- You can choose other parts later in step 2, under "AI instruction". If you change the text of the instruction yourself, the parts are no longer there.
 
 ### Software versions
 
-The app looks for [new software versions](wikidata.md#new-software-versions) at the time you choose. There can be one such task. It has no list of pages and is not in Bot edits.
+The app looks for [new software versions](wikidata.md#new-software-versions) at the time you choose. There can be one such task. It is between your other tasks, but it has no list of pages and no edits to choose, only its times.
 
 - **"Keep them for me":** the new versions wait in "Software versions", where you save them one by one. This needs no bot account.
 - **"Publish by itself":** the bot account saves them on Wikidata. It needs a bot flag on Wikidata itself; one on your own wiki is not enough. Only what is certain is published. That is so if the release is on GitHub, in the repository that the item names, or if you chose or saved the item of that program yourself before. The others wait for you, and "What it did" says why. If somebody removes a version that the app added, the app does not put it back.
 
 ## Following the work
 
-Each task shows when it runs next, or "Starts after the current task" when it waits for another one, and how the last run went: how many pages were published, are waiting for you, were skipped or went wrong. During a run there is a bar with the progress, the percentage and the page it is working on. The title of the window and the tab "Scheduled tasks" start with that percentage, or with "Paused", and the button in the taskbar fills up. The line at the bottom of the window shows it too, on every screen, and so does the task itself in Bot edits. If you are in another program when the run ends, a notification of your system says how it went. You can turn that off in "Settings", under "General".
+Step 3 of the task shows when it runs next, or "Starts after the current task" when it waits for another one, and how the last run went: how many pages were published, are waiting for you, were skipped or went wrong. During a run there is a bar with the progress, the percentage and the page it is working on. The title of the window and the tab with your tasks start with that percentage, or with "Paused", and the button in the taskbar fills up. The line at the bottom of the window shows it too, on every screen, and so does the list of tasks. If you are in another program when the run ends, a notification of your system says how it went. You can turn that off in "Settings", under "General".
 
 When a task publishes by itself, all pages of the run begin under "To review", and that number goes down as they are done. The number on the button "Review" is what really waits for you.
 
@@ -93,20 +87,20 @@ When a task publishes by itself, all pages of the run begin under "To review", a
 | "Stop" | stops the run that is busy |
 | "Review" | opens the edits that wait for you |
 | "Pause" and "Go on", between runs | the task stays, but does not start by itself |
-| "Change" | other pages, another time or another choice for the edits |
+| "Change" | other pages, another time, or another choice between keeping and publishing. The edits themselves are in step 2 |
 | "What it did" | the pages of the last run with the result, and the earlier runs |
-| "Remove" | puts the schedule in the [trash](start-screen-and-tabs.md#the-trash) for 30 days. The task stays in Bot edits |
+| "Remove schedule" | puts the times in the [trash](start-screen-and-tabs.md#the-trash) for 30 days. The task stays |
 
 What was published is also in the [log](log.md), where you can revert it.
 
 ## What keeps it safe
 
-- Every edit that a task publishes by itself is made with the account for bot edits and marked as a bot edit. If that account changes during the work, the run stops.
+- Every edit that a task publishes by itself is made with the account for tasks and marked as a bot edit. If that account changes during the work, the run stops.
 - The [emergency stop](safety-and-privacy.md#the-emergency-stop) is always on for scheduled tasks, also if you switched it off: a message on the talk page of the bot stops the publishing.
 - Edits with a warning are never published by themselves. They wait for you.
 - What was already waiting for your review before the run is not published by a task with the AI.
 - If you later add an AI instruction to a task that publishes by itself, it stops until you save its schedule again.
-- When others undid three or more edits of a task that publishes by itself, it stops and pauses itself. You see those edits here and in the task. It only goes on after you click "I have looked: it may go on"; "Go on" or "Run now" is not enough. See [Bot edits](bot-edits.md#when-others-undo-the-edits). This does not apply to software versions.
+- When others undid three or more edits of a task that publishes by itself, it stops and pauses itself. You see those edits here and in the task. It only goes on after you click "I have looked: it may go on"; "Go on" or "Run now" is not enough. See [When others undo the edits](tasks.md#when-others-undo-the-edits). This does not apply to software versions.
 - After three failed runs in a row, a task pauses itself. Having no internet does not count.
 
 > With "Publish by itself", nobody checks what the AI writes. Many wikis do not allow that. Start with "Keep them for me", and look at a good number of edits first.

@@ -147,6 +147,8 @@ pub(crate) async fn save_settings(
     }
     updated.toolbar.truncate(200);
     updated.toolbar_off.truncate(200);
+    updated.start_parts.truncate(200);
+    updated.start_off.truncate(200);
     updated.depth = updated.depth.min(5);
     updated.per_round = updated.per_round.clamp(1, 100);
     updated.searches = updated.searches.min(10);

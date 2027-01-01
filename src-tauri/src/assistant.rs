@@ -137,6 +137,30 @@ impl Assistant {
     pub(crate) fn usage_line(&self) -> String {
         self.round.lock().unwrap_or_else(|e| e.into_inner()).text()
     }
+    /// Which AI and which model gave the last answer, for the screen. That can be another model than in Settings.
+    pub(crate) fn answered_by(&self) -> serde_json::Value {
+        let claude = self.claude.is_some() && !self.quota.load(SeqCst);
+        let (route, model) = if claude {
+            (claude_code::NAME, self.model.clone())
+        } else if self.codex.is_some() {
+            (codex::NAME, self.model.clone())
+        } else if let Some(c) = &self.copilot {
+            (copilot::NAME, c.answered())
+        } else {
+            let model = self.openai.as_ref().map(openai::OpenAi::answered);
+            (self.service(), model.unwrap_or_else(|| self.model.clone()))
+        };
+        serde_json::json!({"route": route, "model": model})
+    }
+    /// The name of the service that the app asks itself, without a program in between.
+    fn service(&self) -> &'static str {
+        match &self.openai {
+            _ if self.ollama.is_some() => ollama::NAME,
+            Some(s) if s.service == openai::Service::OpenRouter => "OpenRouter",
+            Some(_) => "OpenAI API",
+            None => "Anthropic API",
+        }
+    }
     /// Writes the usage away and says whether the run must stop.
     pub(crate) fn book(&self, state: &AppState) -> Option<String> {
         let rows = std::mem::take(&mut *self.open.lock().unwrap_or_else(|e| e.into_inner()));
@@ -339,12 +363,7 @@ impl Assistant {
             };
         }
         // Also counted when the user stops halfway.
-        let route = match &self.openai {
-            _ if self.ollama.is_some() => ollama::NAME,
-            Some(s) if s.service == openai::Service::OpenRouter => "OpenRouter",
-            Some(_) => "OpenAI API",
-            None => "Anthropic API",
-        };
+        let route = self.service();
         let mut t = Counting {
             assistant: self,
             route,

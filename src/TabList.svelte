@@ -3,8 +3,10 @@
   import { RECIPES } from './recipes.js';
   import { untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
-  import { call } from './shared.svelte.js';
+  import { aiOn, call } from './shared.svelte.js';
   import { wikiOrigin } from './preview.js';
+  import { hostOf } from './wiki.js';
+  import { isHandled, stored } from './handled.js';
   import { tabs, NAMES, choose, closetab, open, short, tabWiki } from './tabs.svelte.js';
   import { choices } from './Start.svelte';
   import { SECTIONS, view } from './Settings.svelte';
@@ -23,10 +25,16 @@
   const from = document.activeElement;
   const wiki = tabWiki();
   let work = $state.raw([]);
-  invoke('tasks', { wiki }).then((r) => (work = [...work, ...r.map((t) => ({ name: t.name, what: NAMES.workbench, kind: 'workbench', s: { task: t.id } }))]), () => {});
-  invoke('overview', { wiki }).then((r) => (work = [...work, ...r.single.map((title) => ({ name: title, what: 'Unfinished', kind: 'page', s: { title } }))]), () => {});
-  invoke('articles', { wiki }).then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title, what: NAMES.article, kind: 'article', s: { id: x.id } }))]), () => {});
-  invoke('translations', { wiki }).then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ name: x.title || x.source, what: NAMES.translation, kind: 'translation', s: { id: x.id } }))]), () => {});
+  /** What you took off "Continue" on the start screen. It is not here either, until you search for it. */
+  const handled = stored()[hostOf(wiki)] ?? {};
+  /** How many proposals of the AI wait for each page: with a new one, the page comes back. The keys, `n` and `mark` are those of Start.svelte. */
+  let proposals = $state.raw({});
+  if (aiOn()) invoke('chats', { wiki: hostOf(wiki) }).then((r) => (proposals = Object.fromEntries(r.filter((x) => x.page).map((x) => [`p${x.name}`, x.open]))), () => {});
+  const isAway = (x) => isHandled(handled[x.key], { n: x.n ?? proposals[x.key], mark: x.mark });
+  invoke('tasks', { wiki }).then((r) => (work = [...work, ...r.map((t) => ({ key: `t${t.id}`, n: t.counts.ready, name: t.name, what: NAMES.workbench, kind: 'workbench', s: { task: t.id } }))]), () => {});
+  invoke('overview', { wiki }).then((r) => (work = [...work, ...r.single.map((title, n) => ({ key: `p${title}`, mark: r.marks[n], name: title, what: 'Unfinished', kind: 'page', s: { title } }))]), () => {});
+  invoke('articles', { wiki }).then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ key: `a${x.id}`, mark: x.mark, name: x.title, what: NAMES.article, kind: 'article', s: { id: x.id } }))]), () => {});
+  invoke('translations', { wiki }).then((r) => (work = [...work, ...r.filter((x) => !x.placed).map((x) => ({ key: `v${x.id}`, mark: x.mark, name: x.title || x.source, what: NAMES.translation, kind: 'translation', s: { id: x.id } }))]), () => {});
   // These begin something new. That is for the start screen and the button for a new tab.
   const BEGIN = ['page', 'article', 'chat'];
   const places = [
@@ -35,7 +43,7 @@
     ...SECTIONS.map(([section, name]) => ({ name, what: NAMES.settings, kind: 'settings', section })),
   ];
   /** Only when you search for it. */
-  const quiet = [...RECIPES.map((r) => ({ name: tm(r.name), what: NAMES.workbench, kind: 'workbench', s: { recipe: r.id } })), { name: NAMES.news, what: 'About WikiManitas', kind: 'news' }, { name: NAMES.figures, what: NAMES.log, kind: 'figures' }];
+  const quiet = [...choices().filter(([kind]) => BEGIN.includes(kind)).map(([kind, name, what]) => ({ name, what, kind })), ...RECIPES.map((r) => ({ name: tm(r.name), what: NAMES.workbench, kind: 'workbench', s: { recipe: r.id } })), { name: NAMES.news, what: 'About WikiManitas', kind: 'news' }, { name: NAMES.figures, what: NAMES.log, kind: 'figures' }];
   // Pages of the wiki, while you type.
   let pages = $state.raw([]);
   $effect(() => {
@@ -46,7 +54,7 @@
   });
   const isOpen = (x) => tabs.list.some((t) => t.kind === x.kind && (x.s ? (x.s.task ? t.s.task === x.s.task : x.s.id ? t.s.id === x.s.id : t.name === x.name) : !x.section && t.name === NAMES[t.kind]));
   const rest = $derived.by(() => {
-    if (!title) return side ? [...work.filter((x) => !isOpen(x)).slice(0, 5), ...places.filter((x) => !x.section)] : [];
+    if (!title) return side ? [...work.filter((x) => !isOpen(x) && !isAway(x)).slice(0, 5), ...places.filter((x) => !x.section)] : [];
     const q = simple(title), begins = (x) => (simple(x.name).startsWith(q) ? 0 : 1);
     const known = [...places, ...quiet, ...work].filter((x) => simple(`${x.name} ${x.what}`).includes(q) && !isOpen(x)).sort((a, b) => begins(a) - begins(b)).slice(0, 8);
     const seen = [...found.map((t) => t.name), ...known.map((x) => x.name), title];

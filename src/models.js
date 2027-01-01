@@ -26,6 +26,13 @@ const OPENROUTER = [
 ];
 // GitHub Copilot tells itself which others your subscription has.
 const COPILOT = [{ id: 'auto', name: 'Auto', price: [0, 0] }];
+const KNOWN = [...ANTHROPIC, ...OPENAI, ...OPENROUTER, ...COPILOT];
+// Copilot and OpenRouter write the same model a little differently: claude-opus-5.6, anthropic/claude-opus-5.6.
+const plain = (id) => id.replace(/^.*\//, '').replaceAll('.', '-');
+/** The name of a model as people know it. One that is not in the lists keeps its own name. */
+export const modelName = (id) => (KNOWN.find((m) => m.id === id) ?? KNOWN.find((m) => plain(m.id) === plain(id)))?.name ?? id;
+/** The names of the routes, as the core gives them with an answer. */
+export const ROUTES = { claude_code: 'Claude Code', codex: 'Codex', copilot: 'GitHub Copilot', api: 'Anthropic API', openai: 'OpenAI API', openrouter: 'OpenRouter', ollama: 'Ollama' };
 /** Codex uses the same models as the API of OpenAI. Those of Ollama are the ones on that computer. */
 const LISTS = { openai: OPENAI, codex: OPENAI, copilot: COPILOT, openrouter: OPENROUTER, ollama: [] };
 export const modelsOf = (route) => LISTS[route] ?? ANTHROPIC;

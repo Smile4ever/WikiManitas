@@ -1,4 +1,4 @@
-//! Scheduled tasks: a task for bot edits that starts by itself at a set time, as long as the app is open.
+//! Scheduled tasks: a task that starts by itself at a set time, as long as the app is open.
 //! The work itself is that of `queue.rs`; here is when it starts, with which account, and what came of it.
 use super::address::{self, Change};
 use super::problems;
@@ -379,7 +379,7 @@ pub fn schedules(state: State<AppState>) -> Res<Vec<Row>> {
         .collect()
 }
 
-/// Makes or changes a schedule. Without a task, `name` and `config` make a new one, which is also in Bot edits.
+/// Makes or changes a schedule. Without a task, `name` and `config` make a new one.
 /// With `software` it looks for new versions of software, and there is no list of pages.
 #[tauri::command]
 pub fn schedule_save(
@@ -507,7 +507,7 @@ pub(super) fn resume(c: &Connection, task: i64) -> Res<()> {
     .map_err(db_error)
 }
 
-/// Puts the schedule in the trash, with what is known about its runs. The task stays in Bot edits.
+/// Puts the schedule in the trash, with what is known about its runs. The task stays.
 #[tauri::command]
 pub fn schedule_remove(state: State<AppState>, id: i64) -> Res<()> {
     if RUNNING.load(SeqCst) == id {
@@ -849,7 +849,7 @@ async fn work(
     }
     let settings = unattended(settings_for_task(state, id)?);
     let t = task(state, id)?;
-    // Without publishing nothing goes to the wiki: the proposals are for you, as in Bot edits. So that needs no bot.
+    // Without publishing nothing goes to the wiki: the proposals are for you. So that needs no bot.
     let who = if settings.testmode || !plan.publish {
         account(&settings)
     } else {

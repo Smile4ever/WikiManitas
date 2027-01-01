@@ -1,6 +1,16 @@
 // Which points of an article the edits of the AI took care of. No Svelte here, so that node can test it.
 /** What makes a point the same in the editor, in the list of articles and in a conversation. */
 export const pointKey = ({ kind, text, quote }) => JSON.stringify([kind, text, quote ?? '']);
+/** An outdated sentence as a point in the editor. `text` and `summary` are the proposal as you have it now. */
+export function sentencePoint(item, text, summary) {
+  const updated = text.trim();
+  return { kind: 'outdated', ai: true, item: item.id, text: item.reason || item.signal, quote: item.sentence, help: '',
+    instruction: 'Rewrite this sentence so that it does not become outdated, without adding or removing facts. If that is not possible without a new source, change nothing and say so in comment.',
+    // Without a proposal of the AI, the new sentence is your own.
+    ...(updated && updated !== item.sentence && { replace: updated, summary, own: !item.updated }) };
+}
+/** New points in front of those that are there already. */
+export const withPoints = (points, old = []) => [...points, ...old.filter((x) => !points.some((p) => (p.item ? p.item === x.item : pointKey(p) === pointKey(x))))];
 /** The list of points after what the AI changed in it. `given` is the list as the AI got it, whose numbers begin at 1. */
 export function changedPoints(points, given, { done = [], reopen = [], add = [] }) {
   const keys = (numbers) => new Set(numbers.map((n) => given[n - 1]).filter(Boolean).map(pointKey));

@@ -122,8 +122,10 @@ RATED = {"Small": "A village.\n{{Belgium-geo-stub}}", "Talk:Small": "", "Grown":
          "Rated": "A hill.", "Talk:Rated": "{{WikiProject Hills|class=start}}"}
 HIST = {7001: "Een\nTwee\nDrie", 7002: "Een\nTwee fout\nDrie", 7003: "Een\nTwee fout\nDrie\nVier"}
 AREV = {h: 1109 for h in OTHER}
+# The app puts its name behind every summary. The tests look at what comes before it; where a page is saved, below, the name has to be there.
+def unnamed(s): return "" if s == "via WikiManitas" else s.removesuffix(" via WikiManitas")
 def other(host, p):
-    g = lambda k: p.get(k, ""); pag = OTHER[host]; language, cat, best = SPACE[host]
+    g = lambda k: unnamed(p.get(k, "")); pag = OTHER[host]; language, cat, best = SPACE[host]
     if g("meta") == "siteinfo": return {"query": {"general": {"lang": language}, "namespaces": {"6": {"name": best, "canonical": "File"}, "14": {"name": cat, "canonical": "Category"}}, "namespacealiases": [{"id": 6, "alias": "Image"}]}}
     if g("inprop") == "associatedpage": return {"query": {"pages": [{"ns": 1, "title": t, "associatedpage": t[5:]} for t in g("titles").split("|")]}}
     if g("ppprop") == "disambiguation": return {"query": {"pages": [{"title": t} for t in g("titles").split("|")]}}
@@ -196,7 +198,7 @@ def wd(p):
     return {"success": 1, "entity": {"id": i, "lastrevid": WDREV[i]}}
 MESSAGE = []
 def q(p):
-    g = lambda k: p.get(k, "")
+    g = lambda k: unnamed(p.get(k, ""))
     if "grant-editpage" in g("ammessages"): return {"query": {"allmessages": [{"name": n, "missing": True} for n in g("ammessages").split("|")]}}
     if g("meta") == "userinfo|siteinfo":
         rights = ["edit", "createpage", "move"]; return {"query": {"userinfo": {"name": "TestBot", "groups": ["*", "user"], "rights": rights}, "usergroups": [{"name": "user", "rights": rights}]}}
@@ -242,6 +244,7 @@ def q(p):
         assert g("token") == "C+\\" and g("assert") == "user" and g("nocreate") == "1" and g("baserevid") == str(REV[pid]), (g("baserevid"), REV[pid])
         assert ("minor" in p) != ("notminor" in p)
         PREVIOUS[str(900 + len(EDITS))] = PAG[pid][1]; nr = 900 + len(EDITS)
+        assert "via WikiManitas" in p.get("summary", ""), p
         PAG[pid][1] = g("text"); REV[pid] += 1; EDITS.append({k: g(k) for k in ("pageid", "text", "summary", "bot", "minor")})
         return {"edit": {"result": "Success", "newrevid": nr}}
     # AutoWikiBrowser parity: lists, page actions

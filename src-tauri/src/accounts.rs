@@ -15,6 +15,8 @@ pub struct Account {
     /// In use for edits by hand, and for bot edits.
     hand: bool,
     bot: bool,
+    /// Its name says it is a bot.
+    robot: bool,
 }
 
 fn entry(login: &str) -> String {
@@ -141,6 +143,15 @@ fn name(login: &str) -> String {
         ..Default::default()
     })
 }
+/// The names of all accounts of the user, each one once.
+pub(crate) fn names(settings: &Settings) -> std::collections::BTreeSet<String> {
+    let names = logins(settings).into_iter().map(|l| name(&l));
+    names.filter(|n| !n.is_empty()).collect()
+}
+/// Does the name say that it is a bot?
+fn robot(login: &str) -> bool {
+    name(login).to_lowercase().ends_with("bot")
+}
 fn rows(settings: &Settings) -> Vec<Account> {
     let hand = settings.as_main_account().user;
     logins(settings)
@@ -150,6 +161,7 @@ fn rows(settings: &Settings) -> Vec<Account> {
             browser: oauth::is(&l),
             hand: l == hand.trim(),
             bot: l == settings.user.trim(),
+            robot: robot(&l),
             login: l,
         })
         .collect()
@@ -162,7 +174,7 @@ fn add(settings: &mut Settings, login: &str) {
     if !known {
         settings.accounts.push(login.into());
     }
-    let bot = name(login).to_lowercase().ends_with("bot");
+    let bot = robot(login);
     if settings.user.trim().is_empty() || (!known && bot) {
         // Without this, edits by hand would silently move along to the bot.
         if settings.mainuser.trim().is_empty() {
@@ -388,7 +400,9 @@ mod tests {
         // Bot first: the main account then takes over the edits by hand.
         let mut i = Settings::default();
         add(&mut i, "JanBot@app");
+        assert!(rows(&i)[0].robot);
         add(&mut i, "Jan@app");
+        assert!(!rows(&i)[1].robot);
         assert_eq!(roles(&i), ("Jan".into(), "JanBot".into()));
         // Settings of an older version: only a bot account, which also did the edits by hand.
         let mut i = Settings {

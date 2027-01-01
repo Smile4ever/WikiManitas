@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 // newtask.js also opens tabs; here only its rules matter.
 register('data:text/javascript,' + encodeURIComponent(`export const resolve = (s, c, next) => /(shared|tabs)\\.svelte\\.js$|i18n\\.js$/.test(s) ? { url: 'data:text/javascript,export const call=0,say=0,open=0,t=0', shortCircuit: true } : next(s, c);`));
-const { nameOf, quarryOf, rulesOf, shownValue, simpleRules, startPlan } = await import('../src/schedule.js');
+const { nameOf, quarryOf, rulesOf, shownValue, startPlan } = await import('../src/schedule.js');
 const { rule } = await import('../src/newtask.js');
 
 const fresh = { every: 'day', time: '03:00', hours: 6, days: [1], pages: 25 };
@@ -27,13 +27,6 @@ test('a rule about an address or a link may change those', () => {
   assert.deepEqual(rulesOf([group, r('')], [group]), [group]);
   assert.equal(nameOf([r(''), r('a')]), 'a → x');
   assert.equal(nameOf([r('')]), '');
-});
-test('which tasks have rules to change here', () => {
-  const plan = { source: 'quarry' };
-  assert.ok(simpleRules({ rules: [rule({ find: 'a' })] }, plan));
-  assert.ok(!simpleRules({ rules: [] }, plan) && !simpleRules(undefined, plan));
-  assert.ok(!simpleRules({ rules: [rule({ find: 'a' })] }, { source: 'address' }));
-  assert.ok(!simpleRules({ rules: [rule({ find: '(?<![\\w/?&]|[?&][\\w.-]*=)(?i:x)' })] }, plan));
 });
 test('sources', () => {
   assert.deepEqual([quarryOf(' 12 '), quarryOf('quarry:12'), quarryOf('https://quarry.wmcloud.org/query/1')], ['quarry:12', 'quarry:12', 'https://quarry.wmcloud.org/query/1']);

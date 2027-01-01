@@ -36,7 +36,7 @@ The first time, the app takes you through three or four steps.
 
 1. **"Choose your language".** The app suggests the language of your system. Click a language and then "Next".
 2. **"Look around first, or log in?"** With "Look around first" you can try everything in test mode, and nothing is published. The app asks you to log in when you first want to publish. With "Log in now" you do that right away; see below for how this works.
-3. **"Do you want to use AI?"** You don't have to: everything else works without AI. If you do want it, read [Using AI](using-ai.md).
+3. **"Do you want to use AI?"** You don't have to: everything else works without AI. If you do want it, GitHub Copilot is chosen already, which also works with its free plan. OpenRouter is free to start too, and you do not have to install anything for it. [More about it](using-ai.md#choosing-a-route).
 4. **"Try first or publish right away?"** You only see this when you are logged in. Choose "Test mode" and click "Get started".
 
 You can go through these steps again later: open "Settings", then "About WikiManitas", and click "Show the welcome screens again".
@@ -126,19 +126,19 @@ Made a mistake after all? Click "Revert" and then "Yes, revert on Wikipedia". Yo
 
 The example corrects a spelling mistake: `definately` should be `definitely`. On a wiki in another language, choose a common mistake in that language.
 
-1. On the start screen, choose "Bot edits" and click "New task".
+1. On the start screen, choose "Tasks", and click "New task" and "Empty task".
 2. In "1. List", choose "Search" as the "Source" and type a mistake between quotation marks, such as `insource:"definately"`. Set "At most" to 10 and click "Get".
 3. Click "Choose edits". Under "Find and replace", click "Add rule". Enter `definately` at "Find" and `definitely` at "Replace with". Click "Save".
 4. Click "Start task". You go to "3. Review", where the proposals appear.
 5. Look at each difference. Click "Approve (test)" or "Reject".
 
-Read more in [Bot edits](bot-edits.md).
+Read more in [Tasks](tasks.md).
 
 ## New versions
 
 Once a day the app looks on GitHub for a newer version, and downloads it in the background. The start screen says when it is ready. It is installed when you close the app; with "Restart now" that happens right away. Your tasks and drafts stay.
 
-The first time that a newer version runs, the start screen says so. "What is new?" opens a list of what changed since the version you used before; "Close" takes the message away. You always find that list again in "Settings", under "About WikiManitas", or with "Search" (Ctrl+P). It is only in English.
+The first time that a newer version runs, the start screen says so, with the main changes in a few sentences. "Details" opens a list of everything that changed since the version you used before; × takes the message away. You always find that list again in "Settings", under "About WikiManitas", at "What is new?", or with "Search" (Ctrl+P). The list itself is only in English.
 
 - The app only installs a version that is signed with the key of the project. That way nobody can slip in another program.
 - It does not install while another window of WikiManitas is open, or while the computer shuts down. It tries again the next time.

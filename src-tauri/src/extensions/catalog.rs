@@ -181,26 +181,23 @@ async fn picture(http: &reqwest::Client, url: &str) -> String {
         _ => String::new(),
     }
 }
-/// The file of a user script on our list, the package with what it needs, and what it says about itself.
-async fn script(http: &reqwest::Client, id: &str, path: &str) -> Res<(Vec<u8>, Vec<u8>, Manifest)> {
+/// The package of a user script on our list with what it needs, and what it says about itself.
+async fn script(http: &reqwest::Client, id: &str, path: &str) -> Res<(Vec<u8>, Manifest)> {
     let url = Url::parse(&format!("{}{path}", site_or(SCRIPT_SITE))).map_err(|e| e.to_string())?;
     let (file, _) = get(http, url, MOST_ANSWER).await?;
-    let bytes = userscript::complete(file.clone()).await?;
+    let bytes = userscript::complete(file).await?;
     let m = manifest::read(&package::read(&bytes)?, &language())?;
     if m.id != id {
         return Err(damaged());
     }
-    Ok((file, bytes, m))
+    Ok((bytes, m))
 }
 async fn script_entry(
     http: &reqwest::Client,
     (id, path, page): (&str, &str, &str),
 ) -> Option<Entry> {
     // Without this site the rest of the catalog still works.
-    let (file, _, m) = script(http, id, path).await.ok()?;
-    let header = userscript::header(&file)?;
-    let icon = userscript::one(&header, "icon");
-    let icon = Some(icon).filter(|i| i.starts_with("data:image/") && i.len() < MOST_PICTURE);
+    let (_, m) = script(http, id, path).await.ok()?;
     Some(Entry {
         id: m.id,
         name: m.name,
@@ -211,7 +208,7 @@ async fn script_entry(
         rating: 0.0,
         site: "greasyfork.org",
         page: page.into(),
-        icon: icon.unwrap_or("").into(),
+        icon: m.icon,
         picture: String::new(),
         file: String::new(),
         hash: String::new(),
@@ -267,7 +264,7 @@ pub(crate) async fn extension_download(id: String) -> Res<Manifest> {
     let http = client()?;
     let keep = |bytes| *CHOSEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(bytes);
     if let Some((id, path, _)) = SCRIPTS.iter().find(|s| s.0 == id) {
-        let (_, bytes, m) = script(&http, id, path).await?;
+        let (bytes, m) = script(&http, id, path).await?;
         keep(bytes);
         return Ok(m);
     }
@@ -350,7 +347,7 @@ async fn newest(mine: Vec<Package>) -> Res<Vec<(Package, Package)>> {
     for (old, m) in mine {
         // Only its own file says which version a user script has.
         let r = if let Some((id, path, _)) = SCRIPTS.iter().find(|s| s.0 == m.id) {
-            script(&http, id, path).await.map(|(_, b, n)| (b, n))
+            script(&http, id, path).await
         } else if let Some(e) = list
             .iter()
             .find(|e| e.id == m.id && newer(&e.version, &m.version))
@@ -557,7 +554,7 @@ mod tests {
         for e in all.iter().take(2) {
             now.push(super::addon(&http, e).await.unwrap());
         }
-        let (_, bytes, m) = script(&http, SCRIPTS[0].0, SCRIPTS[0].1).await.unwrap();
+        let (bytes, m) = script(&http, SCRIPTS[0].0, SCRIPTS[0].1).await.unwrap();
         now.push((bytes, m));
         assert!(newest(now.clone()).await.unwrap().is_empty());
         let db = Db::open(std::path::Path::new(":memory:")).unwrap();

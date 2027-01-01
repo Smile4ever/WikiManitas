@@ -3,7 +3,7 @@
   import { call, say, shared } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
   import { replaceConfig } from './newtask.js';
-  import { DAYS, SOURCES, VALUES } from './Schedule.svelte';
+  import { DAYS, SOURCES, VALUES } from './Plan.svelte';
   let { p = $bindable(), wiki, busy = $bindable(false) } = $props();
   // The AI cannot choose these two; they are not kept with the conversation either.
   let publish = $state(false), sure = $state(false);
@@ -41,7 +41,7 @@
   </div>
   {#if p.every === 'week'}<div class="row">{#each DAYS as [n, day] (n)}<label class="checkrow"><input type="checkbox" value={n} bind:group={p.days} disabled={off} /> {day}</label>{/each}</div>{/if}
   {#if p.state === 'open'}
-    <label class="checkrow"><input type="radio" value={false} bind:group={publish} disabled={off} /> Keep them for me: I review them in Bot edits</label>
+    <label class="checkrow"><input type="radio" value={false} bind:group={publish} disabled={off} /> Keep them for me: I review them first</label>
     <label class="checkrow"><input type="radio" value={true} bind:group={publish} disabled={off} /> Publish by itself, with the bot account</label>
     {#if publish}
       <p class="muted">Edits with a warning still wait for you. A message on the talk page of the bot stops the work.</p>
@@ -49,7 +49,7 @@
     {/if}
   {/if}
   <p class="row">
-    {#if p.state === 'scheduled'}<span class="muted" aria-hidden="true">✓</span><button type="button" onclick={() => open('schedule')}>Scheduled tasks</button>
+    {#if p.state === 'scheduled'}<span class="muted" aria-hidden="true">✓</span><button type="button" onclick={() => open('workbench')}>Tasks</button>
     {:else if p.state === 'open'}<button class="main" disabled={off || !p.find || p.find === p.replace}>{now ? 'Start task' : 'Schedule'}</button><button type="button" disabled={busy} onclick={() => (p.state = 'refused')}>Do not use</button>
     {:else}<span class="muted">Not used</span><button type="button" onclick={() => (p.state = 'open')}>Change</button>{/if}
   </p>

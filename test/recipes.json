@@ -27,6 +27,13 @@
  {"id": "deadlinks", "values": {"category": "Bridges in London"}, "name": "Bridges in London",
   "source": {"kind": "category", "value": "Bridges in London", "spaces": [0], "depth": 0},
   "config": {"dead_links": true, "dead_links_plain": true}, "before": "Coffee", "after": "Coffee"},
+ {"id": "gone", "values": {"site": "http://www.MarchDB.net/", "until": "2012"}, "name": "marchdb.net",
+  "source": {"kind": "external_links", "value": "*.marchdb.net", "spaces": [0], "depth": 0},
+  "config": {"dead_links": true, "dead_links_plain": true, "gone_site": "marchdb.net", "gone_until": "2012"}, "before": "Coffee", "after": "Coffee"},
+ {"id": "archives", "values": {}, "name": "",
+  "source": {"kind": "search", "value": "insource:\"web.archive.org\" insource:/web\\.archive\\.org\\/web\\/[0-9]+\\/?(https?:\\/\\/web\\.archive\\.org|[] |}<])/", "spaces": [0], "depth": 0},
+  "config": {"fixes": ["archive_links"]},
+  "before": "[https://web.archive.org/web/2012/https://web.archive.org/web/2012/http://a.org x]", "after": "[https://web.archive.org/web/2012/http://a.org x]"},
  {"id": "disambiguation", "values": {"title": "Mercury"}, "name": "Mercury",
   "source": {"kind": "whatlinkshere", "value": "Mercury", "spaces": [0], "depth": 0},
   "config": {"dp": true, "dp_only": ["Mercury"]}, "before": "[[Mercury]]", "after": "[[Mercury]]"}

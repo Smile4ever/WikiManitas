@@ -6,6 +6,8 @@
 const _t = (s) => s;
 const CATEGORY = { id: 'category', name: _t('Category'), space: 14, example: 'Bridges in London' };
 const TEMPLATE = { id: 'template', name: _t('Template'), space: 10, example: 'Infobox bridge' };
+/** The name of a website as you can type or paste it: http://www.example.org/ is example.org. Empty if it is not one. */
+const siteOf = (s) => { const m = /^(?:https?:\/\/)?(?:\*\.)?(?:www\.)?([^\s/?#:*%"|<>[\]{}]+\.[^\s/?#:*%"|<>[\]{}.]+)\/?$/i.exec(s); return m ? m[1].toLowerCase() : ''; };
 const DEEPER = { id: 'deeper', name: _t('Also the subcategories'), check: true };
 
 /** How a word can be in a text: as typed, and with a capital at the start of a sentence. Gives [[wrong, right], …]. */
@@ -19,7 +21,7 @@ const whole = (s) => `${/^[\p{L}\p{N}]/u.test(s) ? '(?<![\\p{L}\\p{M}\\p{N}])' :
 const quoted = (s) => s.replaceAll('"', ' ').replace(/\s+/g, ' ').trim();
 
 /**
- * A field has `space` if it is a title in that namespace, `title` if it is another title, and `check` if you tick it.
+ * A field has `optional` if it may stay empty, `space` if it is a title in that namespace, `title` if it is another title, and `check` if you tick it.
  * `make` gets the values, and gives the `name` of the task, the `source` of its pages as the form in step 1 knows it, and what differs in its edits.
  * `named`: the name of the recipe comes in front of that of the task. One with `own` has a form of its own.
  */
@@ -65,6 +67,19 @@ export const RECIPES = [
     make: (v) => ({ name: v.category, source: { kind: 'category', value: v.category, depth: v.deeper ? 2 : 0 }, config: { dead_links: true, dead_links_plain: true } }),
   },
   {
+    id: 'gone', name: _t('A website is gone'), named: true,
+    what: _t('Finds the articles with a link to a website that is gone or has another owner now, and puts an archived version in its place. Also if something still responds there.'),
+    fields: [{ id: 'site', name: _t('Website'), example: 'example.org' }, { id: 'until', name: _t('Last year that the site was still good (optional)'), example: '2015', optional: true }],
+    make: (v) => ({ name: v.site, source: { kind: 'external_links', value: `*.${v.site}` }, config: { dead_links: true, dead_links_plain: true, gone_site: v.site, gone_until: v.until } }),
+  },
+  {
+    id: 'archives', name: _t('Repair broken archive links'), named: true,
+    what: _t('Finds links to the Wayback Machine with another archive link in them, a space in the address, or no address, and repairs them if that is certain. The others get a note.'),
+    fields: [],
+    // Another archive right behind the date, or no address at all.
+    make: () => ({ name: '', source: { kind: 'search', value: 'insource:"web.archive.org" insource:/web\\.archive\\.org\\/web\\/[0-9]+\\/?(https?:\\/\\/web\\.archive\\.org|[] |}<])/' }, config: { fixes: ['archive_links'] } }),
+  },
+  {
     id: 'disambiguation', name: _t('Resolve links to a disambiguation page'), named: true,
     what: _t('Finds the articles with a link to a disambiguation page. When reviewing, you choose the right page for each link.'),
     fields: [{ id: 'title', name: _t('Disambiguation page'), space: 0, example: 'Mercury' }],
@@ -72,7 +87,7 @@ export const RECIPES = [
   },
 ];
 
-const MISTAKES = { empty: _t('Enter a value first.'), sign: _t('A title cannot contain # < > [ ] { } or |.'), same: _t('The old and the new one are the same.'), parameter: _t('The name of a parameter cannot contain = { } or |.') };
+const MISTAKES = { empty: _t('Enter a value first.'), sign: _t('A title cannot contain # < > [ ] { } or |.'), same: _t('The old and the new one are the same.'), site: _t('Enter only the name of the website, such as example.org.'), year: _t('Enter a year with four digits.'), parameter: _t('The name of a parameter cannot contain = { } or |.') };
 /**
  * The task for what somebody filled in: { name, source, config }, or { error } if that cannot be right.
  * `names`: what comes before the title in this wiki, such as { 14: ['Catégorie'] }. It may be there or not.
@@ -89,10 +104,14 @@ export function taskOf(id, values, names = {}) {
       if (own) s = s.slice(own.length + 1).trim();
       if (/[#<>[\]{}|]/.test(s)) return { error: MISTAKES.sign };
     }
-    if (!s) return { error: MISTAKES.empty };
+    if (!s && !f.optional) return { error: MISTAKES.empty };
     v[f.id] = s;
   }
   if (id === 'parameter' && /[={}|]/.test(v.old + v.new)) return { error: MISTAKES.parameter };
+  if (id === 'gone') {
+    if (!(v.site = siteOf(v.site))) return { error: MISTAKES.site };
+    if (v.until && !/^(19|20)\d\d$/.test(v.until)) return { error: MISTAKES.year };
+  }
   if ('new' in v && v.old === v.new) return { error: MISTAKES.same };
   const t = r.make(v);
   return { ...t, name: t.name.slice(0, 80), source: { spaces: [0], depth: 0, ...t.source } };

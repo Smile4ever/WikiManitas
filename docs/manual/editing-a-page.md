@@ -46,7 +46,7 @@ Where there is room, the old text is on the left and the new text on the right. 
 
 **"Preview"** shows the page as it will look. On a wide screen, "Preview beside the text" puts the article next to your text. It updates by itself when you stop typing for a moment. Click a link there to open the page in a tab, or Ctrl+click to open it in your browser. Right-click a link for both choices and to copy it.
 
-**The summary** is optional. It describes the end result, not every step along the way. If you type something yourself, it stays. Empty the field to get a new suggestion at your next step. If you change something in one section only, you can tick "Name the section". The summary then starts with the name of that section, as on Wikipedia itself.
+**The summary** is optional. It compares your text with the page on the wiki, not with versions in between that you did not publish. If you undo or replace something, its description goes too. If you type something yourself, it stays. Empty the field to get a new suggestion at your next step. If you change something in one section only, you can tick "Name the section". The summary then starts with the name of that section, as on Wikipedia itself.
 
 ## Typing and formatting
 
@@ -246,9 +246,30 @@ The "Wikidata" button shows what is known about the subject, with date and sourc
 
 ## Asking the AI
 
-Click "Ask AI" and ask a question or give an instruction. The AI also knows the points to improve beside the text: ask what is left, or have it work on them. A point is ticked when you apply the edit for it, and if you ask, the AI ticks, opens or adds points itself. The conversation opens to the right of your text; in a narrow window it is above the text. Drag its edge to make it wider or narrower; the app remembers that. Double-click the edge for the normal width. Enter sends it, Shift+Enter starts a new line. You can refer to earlier questions, answers and edits. Above the field are some common questions, such as "What is missing from this article?"; one click asks them right away.
+Ask a question or give an instruction in the conversation beside your text. It is open right away when you open a page, if the window is wide enough; "Ask AI" closes and opens it. If you close it, it also stays closed on the next pages that you open, until you open it again. The AI also knows the points to improve beside the text: ask what is left, or have it work on them. A point is ticked when you apply the edit for it, and if you ask, the AI ticks, opens or adds points itself. The conversation is to the right of your text; in a narrow window it is above the text. Drag its edge to make it wider or narrower; the app remembers that. Double-click the edge for the normal width. Enter sends it, Shift+Enter starts a new line. You can refer to earlier questions, answers and edits. Above the field are some common questions, such as "What is missing from this article?"; one click asks them right away.
 
-**Fact check.** Click "Fact check this article." above the field, and the AI looks up on the web whether the claims in the article are true. That is something else than "Check source", which only looks at what the source in the footnote says. You read what is wrong, what it could not confirm and what it did not check, with links. If a source clearly contradicts the article, it proposes an edit with that source as a footnote. It does not check every sentence and can be wrong, so open the source before you apply an edit. The button is not there if "Searches per sentence" in "Settings" is 0.
+### Fact check and update
+
+Above the field is a row "Fact check and update" with ready-made instructions. One click starts one:
+
+| Button | What the AI does |
+|---|---|
+| "Fact check this article." | looks up on the web whether the claims that matter most are true |
+| "Fact check the selected text." | the same for what you selected, claim by claim. Select a sentence or paragraph first |
+| "Check names, dates and numbers." | only those, also in the infobox and tables, and whether they fit together |
+| "Check what is said about living people." | begins with what can harm somebody. It proposes to remove a harmful claim without a footnote if it finds no reliable source |
+| "Check the quotations at their source." | compares the words with the source, and looks who said them |
+| "Which sentences are outdated? Update them with a source." | looks up what has changed since, and proposes each newer fact with its date and source. To find outdated sentences in many articles at once, use [Outdated sentences](outdated-sentences.md) |
+| "Look for contradictions in the article." | compares the introduction, infobox, tables and text with each other and with Wikidata, without searching the web |
+| "Check whether the sources support the text." | only looks at the sources that are in the article. For one sentence, "Check source" shows both next to each other |
+
+How reliable this is depends on the model. Use one of the most capable ones for the best result: see [Choosing a model](using-ai.md#choosing-a-model).
+
+You read what is wrong, what it could not confirm and what it did not check, with links. If a source clearly contradicts the article, it proposes an edit with that source as a footnote. It does not check every sentence and can be wrong, so open the source before you apply an edit. If "Searches per sentence" in "Settings" is 0, only "Look for contradictions in the article." is there.
+
+[AI chat](using-ai.md#ai-chat) has fact checks for an article or a claim, can look for what is outdated in an article, and "Ask AI" in [Fighting vandalism](fighting-vandalism.md) has one for the change you are looking at.
+
+### What you do with the answer
 
 The AI never changes your text by itself. You see each edit separately, with the reason:
 
@@ -287,7 +308,7 @@ In both cases the app fills in the summary and shows you the difference first. Y
 
 Often nothing links to a new article yet. Click "Link from other articles" at the top. The app makes a task that finds articles that mention the title without a link, and that links the first mention. Headings, templates and existing links are left alone. Click "Get", have the proposals calculated and approve them one by one.
 
-At the top you also find "Talk", "Logs", "What links here", "Watch" and "Move, delete or protect". "Talk" opens the talk page [as a conversation](talk-pages.md). "Move, delete or protect" is explained in [Bot edits](bot-edits.md).
+At the top you also find "Talk", "Logs", "What links here", "Watch" and "Move, delete or protect". "Talk" opens the talk page [as a conversation](talk-pages.md). "Move, delete or protect" is explained in [Tasks](tasks.md#moving-deleting-and-protecting).
 
 ## Somebody else is editing the same page
 

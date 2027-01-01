@@ -1,6 +1,6 @@
 // The numbers of the core per week, ready for the chart and the table. A cell is { week, wiki, kind, state, n }.
-/** In this order, which is also the order of the colours. */
-export const KINDS = ['hand', 'task', 'five', 'sentence', 'vandalism', 'translation', 'wikidata'];
+/** In this order, which is also the order of the colours. "other" is what you did outside the app. */
+export const KINDS = ['hand', 'task', 'five', 'sentence', 'vandalism', 'translation', 'wikidata', 'other'];
 export const STATES = ['there', 'others', 'own', 'open'];
 /** More wikis than this become one: "other". */
 const WIKIS = 5;

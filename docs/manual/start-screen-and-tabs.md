@@ -18,7 +18,7 @@ This chapter also covers other wikis, languages and accounts.
 
 ## The start screen
 
-When it starts, the app asks "What do you want to do?" You see the parts of the app. Click one, or press its number. "[Five small things](five-small-things.md)" and "[Scheduled tasks](scheduled-tasks.md)" have no number.
+When it starts, the app asks "What do you want to do?" You see the parts of the app. Click one, or press its number. "[Five small things](five-small-things.md)" has no number.
 
 The start screen also has:
 
@@ -32,6 +32,17 @@ The start screen also has:
 - **"Trash"**: what you deleted, if there is anything in it. See [The trash](#the-trash).
 
 If you have no account yet, you also see "Log in".
+
+### Customize the start screen
+
+Click "Customize start screen" at the bottom of the start screen. You also find it in "Settings", under "General". Then:
+
+- Drag a section or a button to another place, or use ↑ and ↓. The numbers of the buttons follow your order.
+- × hides it. It goes to "Not on the start screen", where a click puts it back. Something that you hid still works, and you find it with [Search](#search).
+- At "Add a button for a task", choose one of your tasks or a ready-made task. The button of your own task says how many proposals wait for you, and then opens them. A task that is in the trash has no button; it is back when you restore the task.
+- "Restore defaults" puts everything back as it was.
+
+Everything is kept right away, for all your wikis and windows; "Close" or Esc goes back. "Edit a single page", reminders and messages, such as the one about a new version, always stay.
 
 ## Reminders
 
@@ -83,7 +94,7 @@ Only one long job can run at a time. If you start a second one, the app says "A 
 
 ← takes you to where you were before, → forward again. You also do this with Alt+← and Alt+→, with the side buttons of a mouse, and on a Mac with Cmd+[ and Cmd+].
 
-They go through the tabs you looked at. Within a tab, they also go through the pages and articles you opened there, and through the steps of a task in Bot edits. A tab that you closed is skipped; Ctrl+Shift+T opens it again. Going back undoes nothing: your texts stay as they are.
+They go through the tabs you looked at. Within a tab, they also go through the pages and articles you opened there, and through the steps of a task. A tab that you closed is skipped; Ctrl+Shift+T opens it again. Going back undoes nothing: your texts stay as they are.
 
 ### Customize the bar
 
@@ -115,7 +126,7 @@ A dot on a tab means that you changed something there that is not published yet.
 
 Right-click a tab for the menu:
 
-- **"Refresh"** (F5 or Ctrl+R) loads the screen again. In Bot edits, F5 calculates proposals, so use Ctrl+R there. A single page without unfinished edits is fetched from the wiki again. In Fighting vandalism, the changes are fetched again. Unfinished edits stay.
+- **"Refresh"** (F5 or Ctrl+R) loads the screen again. In a task, F5 calculates proposals, so use Ctrl+R there. A single page without unfinished edits is fetched from the wiki again. In Fighting vandalism, the changes are fetched again. Unfinished edits stay.
 - **"Duplicate"** opens a second tab in the same place. A page or article remains one whole: what you change in one tab also shows in the other. A task has only one tab; if you duplicate it, the list of tasks opens.
 - **"Move to new window"** gives the tab a window of its own. See [More windows](#more-windows).
 - **"Add to favourites"** keeps the tab in the menu under your name. See [Favourites](#favourites).
@@ -156,7 +167,7 @@ Press Ctrl+P or click "Search" and type a few letters. You find tabs, parts of t
 
 "Search" only finds what is already there. To begin something new, such as an article or an AI chat, use "Home" or the + for a new tab.
 
-Before you type, the list shows your open tabs. With the tabs at the side you see those already, so it starts with unfinished work and the parts of the app.
+Before you type, the list shows your open tabs. With the tabs at the side you see those already, so it starts with unfinished work and the parts of the app. What you took off "Continue" with × is not in that list either; type its name to find it.
 
 ## Opening links
 
@@ -208,7 +219,7 @@ Every part of the app works on every wiki, in the language of that wiki and with
 
 Good to know:
 
-- **Approval for a bot counts per wiki.** Bot edits on another wiki are only saved once you tick "My bot is approved here" in "Settings", under "Publish".
+- **Approval for a bot counts per wiki.** Tasks on another wiki are only saved once you tick "My bot is approved here" in "Settings", under "Publish".
 - **Summaries** that the app makes are in the language of the wiki: English, Dutch, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic, Indonesian, and 36 others. On a wiki in another language they are in a language that its readers understand, such as German on the Alemannic Wikipedia, or else in English. You can change that: see [Edit summaries in your language](settings.md#edit-summaries-in-your-language). When you revert vandalism, the app uses the standard text of that wiki.
 - **The risk score** for vandalism only exists for Wikipedias.
 
@@ -224,12 +235,12 @@ Click your name at the top right for a menu with your user page, talk page, cont
 
 ### More than one account
 
-If you also have a bot account, add it with "Add another account". Below the accounts you then choose which one to use for what:
+If you have both a normal account and a bot account, add the second one with "Add another account". Below the accounts you then choose which one to use for what:
 
 - **"Account for edits by hand"**: single pages, fighting vandalism and messages. Always without a bot flag.
-- **"Account for bot edits"**: tasks on many pages, and outdated sentences.
+- **"Account for tasks"**: tasks on many pages, and outdated sentences.
 
-A new account with a name ending in "bot" gets the bot edits; any other new account gets the edits by hand. The [emergency stop](safety-and-privacy.md#the-emergency-stop) only watches the account for bot edits.
+A new account with a name ending in "bot" gets the bot edits; any other new account gets the edits by hand. The [emergency stop](safety-and-privacy.md#the-emergency-stop) only watches the account for tasks.
 
 ### When logging in no longer works
 

@@ -416,7 +416,9 @@ pub async fn chat_ask(
     let look = async { Ok(missing_notes(&text, &known, local).await) };
     notes.extend(stoppable(&chat, look).await.unwrap_or_default());
     let (proposals, seen) = asked.result();
-    Ok(json!({"answer": answer, "proposals": proposals, "seen": seen, "notes": notes}))
+    Ok(
+        json!({"answer": answer, "proposals": proposals, "seen": seen, "notes": notes, "by": ai.answered_by()}),
+    )
 }
 
 /// Puts `text` below the heading, before the next one. The heading has to be there exactly once.

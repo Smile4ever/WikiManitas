@@ -141,7 +141,8 @@ CI makes a GitHub release by itself. To release:
 
 1. Raise the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` (CI refuses when they differ).
 2. In `CHANGELOG.md`, change the heading `## 0.12.0 (not released yet)` into `## 0.12.0 (2027-01-15)`.
-3. Get it onto `main` and push.
+3. Check that `src/newsummary.js` sums up this version in a few sentences. The start screen shows them once after the update, translated.
+4. Get it onto `main` and push.
 
 When the version is higher than the newest release tag (such as `0.12.0`, without a `v`) and the changelog no longer says *not released yet*, a push to `main` creates the release, with that version's changelog section as its text. Any other push only builds.
 
@@ -188,7 +189,7 @@ To register a version:
 3. Copy the **client application key**. The secret is not needed.
 4. Put the key in `CLIENT_ID`, and log in under *Accounts* in a build of your own.
 
-This flow has been tested against a simulated wiki, not yet against Wikimedia itself. On wikis outside Wikimedia it uses `rest.php` next to `api.php`, and needs a client ID from that wiki.
+This flow has been tested against a simulated wiki and against Wikimedia itself. On wikis outside Wikimedia it uses `rest.php` next to `api.php`, and needs a client ID from that wiki.
 
 Each account keeps its client ID and refresh token in the keychain. Wikimedia replaces the refresh token every time it is used, so `accounts.rs` saves the new one at once.
 
@@ -269,7 +270,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `fiveai.rs` | the AI works those out, and the app checks its answers |
 | `help.rs` | "AI, help me!": answers with the manual, which is built in. A new page in `docs/manual/` also goes in its list, and a new screen in `about` |
 | `archive.rs` | the AI's tool for archive links; Claude Code, Codex and GitHub Copilot start the app themselves with `--archive-tool` to use it over MCP |
-| `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there. Extensions for pages: `web.rs` serves their documents, `web.js` is what they get as `browser`, `shell.js` is the frame around a preview, `userscript.rs` makes such an extension from a user script, and `src/webext.svelte.js` does what they ask. `catalog.rs` has the list for the catalog and gets the rest from addons.mozilla.org |
+| `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there. Extensions for pages: `web.rs` serves their documents, `web.js` is what they get as `browser`, `shell.js` is the frame around a preview, `userscript.rs` makes such an extension from a user script, `wikiscripts.rs` makes one from the scripts in your `common.js`, which `wikiscripts.js` runs, and `src/webext.svelte.js` does what they ask. `catalog.rs` has the list for the catalog and gets the rest from addons.mozilla.org |
 | `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |
 | `carried.rs` | which preferences go along in a backup for another place, as an explicit list; other settings stay out |
 | `db.rs` | SQLite; raise `SCHEMA` when a table changes, and convert older databases there |

@@ -20,7 +20,7 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 |---|---|
 | "AI, help me!" | explain how something works in WikiManitas |
 | AI chat | answer questions about pages, talk pages and users, and propose messages, edits and lists |
-| Bot edits | carry out an instruction on each page, choose a meaning for links to disambiguation pages, write a rule to find and replace from your description, estimate the risks of rules |
+| Tasks | carry out an instruction on each page, choose a meaning for links to disambiguation pages, write a rule to find and replace from your description, estimate the risks of rules |
 | Making lists | write a query for Quarry from your description |
 | Fighting vandalism | judge and explain a change, and answer questions about it |
 | Watchlist | sort changes by what you should check first, and tick pages you could stop following |
@@ -51,6 +51,8 @@ Choose "AI chat" on the start screen, and ask your question. The AI looks things
 - "What does this user usually edit, and has anybody warned them before?"
 - "Which articles link to Coffee and still mention the old name?"
 
+Under "Fact check and update" are ready-made questions: fact check an article, find out what is outdated in it, or ask whether a claim is true and which reliable source says so. Type the title or the claim behind it. See [Fact check and update](editing-a-page.md#fact-check-and-update).
+
 **What it can read.** Pages, talk pages and guidelines, the history of a page, the changes in an edit, users and their contributions, search results, links to a page, categories, logs and Wikidata. This works on every Wikimedia wiki. While it works, you see what it is looking at. Afterwards you find the list under "What the AI looked at", with links, so you can check it.
 
 **Web pages.** The AI can search the web and read the pages it finds, and also an address that you give or that is in a footnote. It also reads PDF files, but not those with only scanned pages. It cannot read pages behind a login, pages that only appear with JavaScript, or sites that refuse the app. It should tell you when it could not read something. If "Searches per sentence" in the settings is 0, it does not search the web and reads no web pages.
@@ -66,7 +68,7 @@ Choose "AI chat" on the start screen, and ask your question. The AI looks things
 | "New title for a page" | change the title or the reason, click "Move" and confirm |
 | "Change on Wikidata" | check the statement, label or description, change it if you like, then click "Save". Removing a statement asks you to confirm |
 
-**Find and replace, now or later.** Ask for example "Replace http://old.example/page with https://new.example/page everywhere, now" or "Do that every night at 3". This becomes a [scheduled task](scheduled-tasks.md). The edits wait for you in Bot edits, unless you choose "Publish by itself", which needs a bot account with a bot flag; the AI cannot choose that for you. The text is replaced exactly as it is written, and links to a web archive stay as they are. This is not there on Android.
+**Find and replace, now or later.** Ask for example "Replace http://old.example/page with https://new.example/page everywhere, now" or "Do that every night at 3". This becomes a [task that starts by itself](scheduled-tasks.md). The edits wait for you in the task, unless you choose "Publish by itself", which needs a bot account with a bot flag; the AI cannot choose that for you. The text is replaced exactly as it is written, and links to a web archive stay as they are. This is not there on Android.
 
 "Do not use" puts a proposal aside. The AI remembers what you did with its proposals for the rest of the conversation. In test mode, no message is posted.
 
@@ -74,7 +76,15 @@ Choose "AI chat" on the start screen, and ask your question. The AI looks things
 
 You can have several conversations at once, each in its own tab. "Ask AI" in the editor can look things up and make the same proposals, and "Ask AI" in Fighting vandalism starts a conversation about that change.
 
-**Going on later.** The app keeps every conversation, with the proposals, your changes to them and what you decided. You can close the app and go on later, without asking the AI again.
+### Which AI answers
+
+Above the input field you see which AI and which model get your next question, such as "AI: Claude Sonnet 5.6, via Claude Code". "Change" opens the settings.
+
+Below each answer you see which model gave it. That can be another one: when a free model of OpenRouter is too busy, when the Anthropic API takes over from Claude Code, or when you changed the model since. With "Auto", you see which model Copilot chose, if Copilot says so. Answers from before version 0.23.0 do not have this line. It is also there in "AI, help me!", in the editor and with a new article.
+
+### Going on later
+
+The app keeps every conversation, with the proposals, your changes to them and what you decided. You can close the app and go on later, without asking the AI again.
 
 - The start screen shows conversations with proposals that still wait for you, under "Continue".
 - A new AI chat shows "Earlier conversations", also those about a page. Click one to go on, or "Delete" to put it in the trash.
@@ -88,7 +98,7 @@ The AI can look up at most 30 things per question. If it needs more, it answers 
 ## Edits with AI text
 
 - The app reminds you wherever you can take over something from the AI: AI makes mistakes, so check everything yourself before you publish.
-- The edit summary of an edit with AI text ends with `#AI`, also behind a summary you typed yourself. If you undo the AI text, the hashtag goes too. Others can then find such edits.
+- The edit summary of an edit with AI text gets `#AI` at the end, before the name of the app, also behind a summary you typed yourself. If you undo the AI text, the hashtag goes too. Others can then find such edits.
 
 ## Working without AI
 
@@ -96,32 +106,20 @@ In "Settings", under "AI", choose "No AI: hide everything that uses it" and clic
 
 ## Choosing a route
 
-Set this in "Settings", under "AI".
+Set this in "Settings", under "AI". The routes that are free to start come first. A new user starts with GitHub Copilot, and on Android with OpenRouter. If you already used the app, your choice stays as it was.
 
 | Route | What it costs |
 | --- | --- |
-| Claude Code | a paid Claude subscription |
-| Codex | a paid ChatGPT subscription, Plus or higher |
 | GitHub Copilot | every Copilot plan, also the free one, up to the limit of that plan |
-| Anthropic API, OpenAI API | you pay for what you use. The list of models shows the prices |
 | OpenRouter | nothing with a free model; with the others you pay for what you use |
 | Ollama | nothing, but good models need a powerful computer |
+| Claude Code | a paid Claude subscription |
+| Codex | a paid ChatGPT subscription, Plus or higher |
+| Anthropic API, OpenAI API | you pay for what you use. The list of models shows the prices |
 
-**"Claude Code on this computer (paid Claude subscription needed)"**
+The app finds Copilot, Claude Code and Codex by itself. If it doesn't, open "Advanced" and fill in the path, such as "Path to GitHub Copilot".
 
-1. Install Claude Code. This is a separate program by Anthropic.
-2. Run `claude auth login` in a terminal.
-3. Click "Check again" in the app. You see the version and how you are logged in.
-
-The app finds the program by itself. If it doesn't, fill in "Path to Claude Code". The app does not see your login details.
-
-**"Codex on this computer (paid ChatGPT subscription needed, Plus or higher)"**
-
-1. Install Codex. This is a separate program by OpenAI.
-2. Run `codex login` in a terminal.
-3. Click "Check again" in the app. You see the version and how you are logged in.
-
-With the free ChatGPT plan, Codex only works in OpenAI's own app, so not here. When you reach the limit of your subscription, the app says so and stops; no API takes over. The app does not see your login details. This route is new and was tested with a simulated service, so check the first answers well.
+### Free to start
 
 **"GitHub Copilot on this computer (every Copilot plan, also the free one)"**
 
@@ -133,17 +131,9 @@ With "Auto", Copilot chooses the model. With the free plan, that is the only cho
 
 The app does not see your login details, and does not use your own settings, instructions and MCP servers of Copilot. If you are logged in to GitHub's own program `gh`, Copilot can use that login too. This route is new and was tested with a simulated service, so check the first answers well.
 
-**"Anthropic API, with your own key (you pay for what you use)"**
-
-Make a key at Anthropic and enter it at "Anthropic API key". You pay for what you use. API credit from your Claude subscription works with a key from the linked Console organisation.
-
-**"OpenAI API, with the models behind ChatGPT and your own key (you pay for what you use)"**
-
-Make a key at OpenAI and enter it at "OpenAI API key". You pay for what you use. A ChatGPT subscription is not enough: OpenAI charges for the API separately. This route is new and was tested with a simulated service, so check the first answers well.
-
 **"OpenRouter, log in with your browser (free to start, models of many makers)"**
 
-OpenRouter is one service for models of many makers. This is the easiest way to start without a subscription:
+OpenRouter is one service for models of many makers. This is the easiest way if you do not want to install anything:
 
 1. Click "Connect to OpenRouter". Your browser opens.
 2. Log in there, or create a free account. For the free model you do not have to pay anything.
@@ -168,11 +158,41 @@ Your questions stay on your computer, unless you choose a model with "cloud" in 
 
 The app turns off the long thinking of such models where it can, because that can take many minutes.
 
-Both routes are new. OpenRouter was tested with a simulated service, not with a real account, and Ollama with a small model, so check the first answers well.
+OpenRouter and Ollama are both new here. OpenRouter was tested with a simulated service, not with a real account, and Ollama with a small model, so check the first answers well.
+
+### With a paid subscription
+
+**"Claude Code on this computer (paid Claude subscription needed)"**
+
+1. Install Claude Code. This is a separate program by Anthropic.
+2. Run `claude auth login` in a terminal.
+3. Click "Check again" in the app. You see the version and how you are logged in.
+
+The app does not see your login details.
+
+**"Codex on this computer (paid ChatGPT subscription needed, Plus or higher)"**
+
+1. Install Codex. This is a separate program by OpenAI.
+2. Run `codex login` in a terminal.
+3. Click "Check again" in the app. You see the version and how you are logged in.
+
+With the free ChatGPT plan, Codex only works in OpenAI's own app, so not here. When you reach the limit of your subscription, the app says so and stops; no API takes over. The app does not see your login details. This route is new and was tested with a simulated service, so check the first answers well.
+
+### Pay for what you use
+
+**"Anthropic API, with your own key (you pay for what you use)"**
+
+Make a key at Anthropic and enter it at "Anthropic API key". You pay for what you use. API credit from your Claude subscription works with a key from the linked Console organisation.
+
+**"OpenAI API, with the models behind ChatGPT and your own key (you pay for what you use)"**
+
+Make a key at OpenAI and enter it at "OpenAI API key". You pay for what you use. A ChatGPT subscription is not enough: OpenAI charges for the API separately. This route is new and was tested with a simulated service, so check the first answers well.
 
 **Claude Code and the Anthropic API together:** with "Continue via the API when a limit is reached (paid or from your credit)", the API takes over when Claude Code reaches its limit. This is off by default.
 
 ## Choosing a model
+
+**The model decides how reliable the AI is.** For fact checks, updates and judging sources, use one of the most capable models you can get, such as Claude Opus, Claude Fable or GPT-6.3 Astra. Free, fast and small models are fine for trying things out and for simple work, but expect them to miss more and to be wrong more often. "Auto" in Copilot chooses for you, and that need not be the best model. Even the best model makes mistakes, so always open the source.
 
 | Model | Description in the app |
 |---|---|
@@ -233,7 +253,7 @@ What you would otherwise repeat in every question, you write once in "Settings",
 - Write "percent" in full.
 - Never change the text of a quotation.
 
-They go along with every question about that wiki, in every part of the app, and also with an AI instruction in Bot edits. A ✓ shows which wikis have them. Keep them short: they count as usage each time, and the AI follows a few clear agreements better than a long list. It can still make mistakes, so keep checking.
+They go along with every question about that wiki, in every part of the app, and also with an AI instruction in a task. A ✓ shows which wikis have them. Keep them short: they count as usage each time, and the AI follows a few clear agreements better than a long list. It can still make mistakes, so keep checking.
 
 An agreement cannot give the AI more rights. It still only makes proposals, and the app still checks quotations and links.
 

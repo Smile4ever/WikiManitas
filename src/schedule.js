@@ -26,9 +26,6 @@ export function rulesOf(rules, before = []) {
 }
 export const nameOf = (rules) => { const r = rules.find((x) => x.find); return r ? `${r.find} → ${r.door}`.slice(0, 80) : ''; };
 
-/** Can the rules of this task be changed in the form? Not the long one that the app made for a web address. */
-export const simpleRules = (config, plan) => !!config?.rules.length && config.rules.length <= 10 && plan.source !== 'address' && !config.rules.some((r) => r.find.startsWith('(?<![\\w/?&]'));
-
 /** A source as it is shown: without "quarry:", and not longer than a line. */
 export function shownValue(plan) {
   if (plan.source === 'address') return plan.change ? `${plan.change.old} → ${plan.change.new}` : '';

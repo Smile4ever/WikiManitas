@@ -1,4 +1,5 @@
 //! Edit rules in the style of AutoWikiBrowser. Pure text in, text out: no network.
+pub mod archives;
 pub mod categories;
 pub mod examples;
 pub mod fixes;
@@ -85,6 +86,10 @@ pub struct Task {
     pub dead_links: bool,
     /// Also plain external links and footnotes with only an address.
     pub dead_links_plain: bool,
+    /// Only the links to this website, such as example.org: it is gone, also if something still responds there.
+    pub gone_site: String,
+    /// The last year that the website was still good, or empty.
+    pub gone_until: String,
     /// Give the AI examples of what you rejected or adjusted before.
     pub ai_learn: bool,
     pub templates: Vec<templates::Action>,
@@ -298,6 +303,7 @@ impl Drop for Temporary {
 pub const EVERYWHERE: &[&str] = &[
     "external_link",
     "web_address",
+    "archive_links",
     "html_marks",
     "entities",
     "link_code",
@@ -346,6 +352,8 @@ impl Default for Task {
             append: String::new(),
             dead_links: false,
             dead_links_plain: false,
+            gone_site: String::new(),
+            gone_until: String::new(),
             ai_learn: true,
             templates: vec![],
             files: vec![],
@@ -532,6 +540,9 @@ fn corrections(t: &Task, title: &Title, u: &mut Outcome) {
         } else {
             apply_fix(f.id, &u.text, title.0)
         };
+        if f.id == "archive_links" {
+            u.notes.extend(archives::notes(&u.text, &updated));
+        }
         if updated != u.text {
             u.actions.push(f.short.into());
             u.causes.push(format!("Correction: {}", f.short));

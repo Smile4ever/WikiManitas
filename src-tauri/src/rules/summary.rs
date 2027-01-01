@@ -86,6 +86,21 @@ pub fn with_ai(s: &str) -> String {
     format!("{} {AI_TAG}", s.trim_end()).trim().into()
 }
 
+/// Names the app at the end of a summary, so that others can see what an edit was made with. None if it has to stay as it is:
+/// the app is in it already, or there is no room and the wiki would cut it off.
+pub fn with_app(s: &str) -> Option<String> {
+    let s = s.trim();
+    if s.contains("WikiManitas") {
+        return None;
+    }
+    let named = if s.is_empty() {
+        "via WikiManitas".to_string()
+    } else {
+        format!("{s} via WikiManitas")
+    };
+    (named.chars().count() <= 500).then_some(named)
+}
+
 /// The summary of a task on a page. `language` is that of the wiki: the app's own descriptions follow it.
 pub fn summary(t: &Task, title: &str, actions: &[String], language: &str) -> String {
     at(&t.host);

@@ -141,6 +141,8 @@ pub struct Wiki {
     bearer: Option<String>,
     /// What saving does to the watchlist.
     watch: String,
+    /// Name the app in the summary of what is saved.
+    named: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -249,6 +251,22 @@ fn only_reads(params: &[(&str, &str)]) -> bool {
         && !params.iter().any(|(k, _)| *k == "token")
 }
 
+/// The summary or reason of a request that saves something, with the name of the app. An empty one of a revert stays
+/// empty: then the wiki writes which edit it was.
+fn named(params: &[(&str, &str)]) -> Option<(&'static str, String)> {
+    let has = |k: &str| params.iter().find(|x| x.0 == k).map(|x| x.1);
+    let key = match has("action")? {
+        "edit" | "wbeditentity" => "summary",
+        "move" | "delete" | "protect" => "reason",
+        _ => return None,
+    };
+    let text = has(key)?;
+    if text.trim().is_empty() && has("undo").is_some() {
+        return None;
+    }
+    crate::rules::summary::with_app(text).map(|t| (key, t))
+}
+
 /// What the wiki answered. The body is only there if it succeeded.
 struct Answer {
     status: reqwest::StatusCode,
@@ -291,6 +309,7 @@ impl Wiki {
             api: api.into(),
             bearer: None,
             watch: "preferences".into(),
+            named: false,
         })
     }
     /// The same, for an account that logged in through the browser. `login` is not needed then.
@@ -307,6 +326,11 @@ impl Wiki {
         self
     }
 
+    pub fn naming(mut self, on: bool) -> Self {
+        self.named = on;
+        self
+    }
+
     async fn question(&self, params: &[(&str, &str)], post: bool) -> Res<Value> {
         let mut p: Vec<(&str, &str)> = vec![("format", "json"), ("formatversion", "2")];
         // Only edits of pages wait when the wiki lags behind, because a task can make many of them.
@@ -315,6 +339,12 @@ impl Wiki {
             p.push(("maxlag", "5"));
         }
         p.extend_from_slice(params);
+        let named = if self.named { named(params) } else { None };
+        if let Some((key, text)) = &named {
+            for x in p.iter_mut().filter(|x| x.0 == *key) {
+                x.1 = text;
+            }
+        }
         const LAST: u64 = 4;
         let reading = !post || only_reads(params);
         let (began, stops) = (Instant::now(), STOPS.load(SeqCst));

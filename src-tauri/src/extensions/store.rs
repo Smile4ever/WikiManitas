@@ -18,9 +18,10 @@ pub fn slot(id: &str) -> i64 {
 }
 
 /// Where an extension for pages can work: previews, a change on the watchlist, the other screens of the app, and fields with text.
-const PLACES: [&str; 4] = ["previews", "changes", "screens", "fields"];
-/// Until you choose: only where it sees a page of the wiki, which is what you read before you installed it.
-const USUAL: &str = r#"["previews","changes"]"#;
+/// It always works where it sees a page of the wiki, and in the menu of a field, where it gets what you selected when you choose something of it.
+const ALWAYS: [&str; 3] = ["previews", "changes", "fields"];
+/// Only if you allow it: there it notices what you click and press.
+const SCREENS: &str = "screens";
 
 pub struct Installed {
     pub id: String,
@@ -44,12 +45,21 @@ pub fn all(db: &Db) -> Res<Vec<Installed>> {
                 package: r.get(1)?,
                 on: r.get(2)?,
                 log: r.get(3)?,
-                places: serde_json::from_str(places.as_deref().unwrap_or(USUAL))
-                    .unwrap_or_default(),
+                places: everywhere(places.as_deref().unwrap_or("[]")),
             })
         })
         .map_err(f)?;
     r.collect::<Result<_, _>>().map_err(f)
+}
+/// The places, with what you chose. Older versions also kept the other places there.
+fn everywhere(chosen: &str) -> Vec<String> {
+    let chosen: Vec<String> = serde_json::from_str(chosen).unwrap_or_default();
+    let screens = chosen.iter().any(|p| p == SCREENS).then_some(SCREENS);
+    ALWAYS
+        .into_iter()
+        .chain(screens)
+        .map(String::from)
+        .collect()
 }
 /// The package of an extension that is switched on, and what it stored.
 pub fn fetch(db: &Db, id: &str) -> Res<(Vec<u8>, Value)> {
@@ -123,12 +133,9 @@ pub fn switch(db: &Db, id: &str, on: bool) -> Res<()> {
     .map_err(f)?;
     Ok(())
 }
-/// Keeps where you let an extension work.
-pub fn place(db: &Db, id: &str, places: &[String]) -> Res<()> {
-    let known: Vec<&str> = PLACES
-        .into_iter()
-        .filter(|p| places.iter().any(|x| x == p))
-        .collect();
+/// Keeps whether an extension may also work on the screens of the app.
+pub fn place(db: &Db, id: &str, screens: bool) -> Res<()> {
+    let known: Vec<&str> = screens.then_some(SCREENS).into_iter().collect();
     db.0.execute(
         "UPDATE extension SET places=?2 WHERE id=?1",
         (id, serde_json::json!(known).to_string()),
@@ -189,12 +196,12 @@ mod tests {
         let db = Db::open(std::path::Path::new(":memory:")).unwrap();
         install(&db, "a@b", b"old").unwrap();
         keep(&db, "a@b", &json!({"n": 1})).unwrap();
-        place(&db, "a@b", &["fields".into()]).unwrap();
+        place(&db, "a@b", true).unwrap();
         switch(&db, "a@b", false).unwrap();
         assert!(renew(&db, "a@b", b"old", b"new").unwrap());
         let x = all(&db).unwrap().remove(0);
         assert_eq!((x.package.as_slice(), x.on), (&b"new"[..], false));
-        assert_eq!(x.places, ["fields"]);
+        assert!(x.places.contains(&"screens".to_string()));
         switch(&db, "a@b", true).unwrap();
         assert_eq!(fetch(&db, "a@b").unwrap().1, json!({"n": 1}));
         // Another file was installed meanwhile, or it was removed.
@@ -207,20 +214,19 @@ mod tests {
         let db = Db::open(std::path::Path::new(":memory:")).unwrap();
         install(&db, "a@b", b"zip").unwrap();
         let places = || all(&db).unwrap().remove(0).places;
-        assert_eq!(places(), ["previews", "changes"]);
-        let choose = |p: &[&str]| {
-            let p: Vec<String> = p.iter().map(|p| p.to_string()).collect();
-            place(&db, "a@b", &p).unwrap();
-        };
-        choose(&["fields", "elsewhere", "previews"]);
+        assert_eq!(places(), ALWAYS);
+        place(&db, "a@b", true).unwrap();
         // A newer version stays where the old one was.
         install(&db, "a@b", b"new").unwrap();
-        assert_eq!(places(), ["previews", "fields"]);
-        choose(&[]);
-        assert!(places().is_empty());
+        assert_eq!(places(), ["previews", "changes", "fields", "screens"]);
+        place(&db, "a@b", false).unwrap();
+        assert_eq!(places(), ALWAYS);
+        // From before there was only one choice.
+        assert_eq!(everywhere(r#"["screens"]"#).len(), 4);
+        assert_eq!(everywhere(r#"["previews"]"#), ALWAYS);
         // After removing it, the choice is gone too.
         remove(&db, "a@b").unwrap();
         install(&db, "a@b", b"zip").unwrap();
-        assert_eq!(places(), ["previews", "changes"]);
+        assert_eq!(places(), ALWAYS);
     }
 }

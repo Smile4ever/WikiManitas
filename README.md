@@ -13,7 +13,7 @@ Everything WikiManitas can do is listed in [docs/features.md](docs/features.md);
 How to do it, step by step, is in the [manual](docs/manual/index.md).
 Want to work on WikiManitas itself? See [docs/development.md](docs/development.md).
 
-> **Early version:** so far WikiManitas has only been tested against a simulated Wikipedia and Wikidata. Start in test mode, then publish one small edit and check it.
+> **Early version:** its maker has published almost 1,000 edits with WikiManitas, but few others have used it yet. Start in test mode, then publish one small edit and check it.
 
 ## Installing
 
@@ -32,7 +32,7 @@ WikiManitas starts with four short steps. You can skip the account and AI, and t
 
 1. **Language.**
 2. **Log in to Wikipedia.** WikiManitas opens *Special:BotPasswords* for you; make a bot password there and enter it. If you have a bot, add that account too: then bot edits go out under the bot, and single pages, reverts and messages under your own name. The button at the top right shows who you are logged in as. Its menu has your own pages, and takes you to the settings to switch accounts.
-3. **AI, if you want it.** Either install [Claude Code](https://claude.com/claude-code) and log in there with `claude auth login` (paid Claude subscription), or install [Codex](https://developers.openai.com/codex/cli) and log in with `codex login` (ChatGPT Plus or higher), or install [GitHub Copilot CLI](https://github.com/features/copilot/cli) and log in with `copilot login` (every Copilot plan), or connect to [OpenRouter](https://openrouter.ai) with your browser, or enter your own API key from Anthropic or OpenAI, or use a model on your own computer with [Ollama](https://ollama.com). OpenRouter is the easiest way to start: it has a free model. Then choose a model.
+3. **AI, if you want it.** Free to start: install [GitHub Copilot CLI](https://github.com/features/copilot/cli) and log in with `copilot login` (every Copilot plan, also the free one), or connect to [OpenRouter](https://openrouter.ai) with your browser, which has free models and needs no installation, or use a model on your own computer with [Ollama](https://ollama.com). With a paid subscription: install [Claude Code](https://claude.com/claude-code) and log in there with `claude auth login`, or install [Codex](https://developers.openai.com/codex/cli) and log in with `codex login` (ChatGPT Plus or higher). Or enter your own API key from Anthropic or OpenAI. Then choose a model.
 4. **Test mode or publishing.** Test mode publishes nothing. Switch at any time with the button at the top right.
 
 After that it asks what you want to do; each part opens in a tab. Later, the start screen also lists the tasks and pages you can continue with.
@@ -45,13 +45,14 @@ Passwords and keys are kept in your system's own keychain, not in WikiManitas's 
 
 F1 shows the shortcuts of the screen you are in. Ctrl+T opens a new tab. Ctrl+P goes to any tab, task, setting or page. Drag tabs to reorder them; right-click one to refresh, duplicate or close it, or to put all tabs in a column at the side.
 
-### Bot edits
+### Tasks
 
-You work in tasks: a list of pages with the edits you want to make to them. *Bot edits* opens with all your tasks; make a new one or continue with an old one.
+You work in tasks: a list of pages with the edits you want to make to them. *Tasks* opens with all of them; make a new one or continue with an old one.
 
 1. *List*: collect pages from a category, a search, a template, your watchlist, Wikidata, Quarry, a problem list on a wiki page, a database dump and more. Or paste titles.
 2. *Edits*: find and replace, categories, templates, files, dead links, clean-up, or an instruction for the AI.
-3. *Review*: approve, change or reject each proposal. Your unfinished changes are kept when you close the app.
+3. *Run*: start the task yourself, or have it start by itself at set times.
+4. *Review*: approve, change or reject each proposal. Your unfinished changes are kept when you close the app.
 
 Everything you published is in the *Log*, with a button to revert it.
 
@@ -93,7 +94,7 @@ Or open a whole item, and change its names, statements, sources and links.
 
 WikiManitas works on every Wikimedia wiki. It starts on the English Wikipedia: choose a wiki per tab, or another default wiki in Settings. Corrections, citation templates, dead links, edit summaries, translations and labels on Wikidata follow the language and the customs of that wiki. The app knows those of 14 big Wikipedias, and learns those of any other wiki from fifty of its articles. What it is not sure of, it leaves out.
 
-Bot edits on another wiki are only saved once you confirm that your bot has permission there.
+Tasks on another wiki are only saved once you confirm that your bot has permission there.
 
 ### AI-generated text
 

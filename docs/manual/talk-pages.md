@@ -12,7 +12,9 @@
 
 Every topic is a line with the number of comments, the number of people and the last activity. Click it to open or close it. A reply is further to the right than what it answers, with the name of the writer and the time above it.
 
-- What others wrote since your last visit is marked "New". Those topics are open already. The first time you visit a page, nothing is marked.
+The three topics with the latest activity are open already. What is above the first topic, such as a template with links to the archives, is at the top of the page.
+
+- What others wrote since your last visit is marked "New". The first time you visit a page, nothing is marked.
 - "Order": the latest activity first, or as on the page.
 - "Search on this page" looks at the subjects, the names and the text.
 - "Only what is new" hides the rest.

@@ -338,13 +338,14 @@ pub async fn single_help(
     } else {
         b.reason.strip_prefix("No change. AI: ").unwrap_or("")
     };
+    let by = round.ai.as_ref().map(Assistant::answered_by);
     let points = round.chat.as_ref().map(|c| c.points_changed());
     let new_summary = round.chat.as_ref().map(|c| c.new_summary());
     let (proposals, seen) = round
         .chat
         .map_or_else(Default::default, crate::chat::Asked::result);
     Ok(
-        json!({"points": points, "new_summary": new_summary, "proposals": proposals, "seen": seen, "answer": answer, "edits": b.ai_edits, "actions": b.u.actions, "text": b.u.text, "changed": b.u.text != p.text && b.status == "ready", "summary": b.summary, "substantive": b.u.substantive, "notes": b.u.notes, "reason": b.reason}),
+        json!({"by": by, "points": points, "new_summary": new_summary, "proposals": proposals, "seen": seen, "answer": answer, "edits": b.ai_edits, "actions": b.u.actions, "text": b.u.text, "changed": b.u.text != p.text && b.status == "ready", "summary": b.summary, "substantive": b.u.substantive, "notes": b.u.notes, "reason": b.reason}),
     )
 }
 

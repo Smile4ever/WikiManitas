@@ -15,11 +15,11 @@ You see the latest 500. Search to find older ones. Click a title to open the pag
 
 Click "Revert" at the end of a line and confirm with "Yes, revert". You cannot do this in test mode, and it only works if later edits are not in the way. You cannot revert a new article here.
 
-To revert a whole task, go to that task: see [Bot edits](bot-edits.md).
+To revert a whole task, go to that task: see [Tasks](tasks.md).
 
 ## Edits that somebody else undid
 
-If somebody undid one of your edits, the log says so. At the top you see how many there are among the latest 200. "Show only these" shows just those edits. Look at them regularly: one of your rules may be wrong. A task that saves automatically [stops by itself](bot-edits.md#when-others-undo-the-edits) when this happens several times.
+If somebody undid one of your edits, the log says so. At the top you see how many there are among the latest 200. "Show only these" shows just those edits. Look at them regularly: one of your rules may be wrong. A task that saves automatically [stops by itself](tasks.md#when-others-undo-the-edits) when this happens several times.
 
 ## What is not in the log?
 
@@ -34,11 +34,23 @@ Edits by IABot and messages on talk pages. Pages you moved, deleted or protected
 - "Look up what was undone" asks the wikis which of your edits are still there. It looks up 1000 edits at a time, the newest first; click again for older ones. The app remembers the answer. An edit that you undid yourself is counted apart.
 - "Not known" are edits you did not look up yet, and edits on pages that no longer exist.
 
+### Your other edits
+
+The app only knows what you published with it. Click "Get my other edits" to add what you did elsewhere, such as on the website of Wikipedia. The app then asks every Wikimedia wiki where your accounts have edits, and changes nothing there.
+
+- It gets the edits of all your accounts that are in the app, in the last 52 weeks. With very many edits, the first time can take a few minutes. You can stop it; the next time it goes on from there.
+- They are under "Other edits". With "Per wiki" they count with their wiki. Untick "Include other edits" to see only the edits from this app.
+- From then on, the app gets the new ones by itself when you open this screen. The screen says until when they are included.
+- Messages that you posted with this app, and edits that only undo another edit of yours, are also under "Other edits": for the wiki, those are edits too.
+- Edits on pages that were deleted since are missing, because the wiki does not show them in your contributions.
+- On a wiki that does not belong to Wikimedia, the app only asks that wiki itself.
+
 What does it count?
 
-- Only what you published from this app, from what is stored on this computer. The screen says since which day. Edits in test mode, and edits you made elsewhere, are not included. The same goes for [what is not in the log](#what-is-not-in-the-log).
+- What you published from this app, from what is stored on this computer. The screen says since which day. Edits in test mode are not included.
+- Edits you made elsewhere only after you clicked ["Get my other edits"](#your-other-edits).
 - Until version 0.22, the app kept only the last edit of each page that you edited by hand. If you used an older version, earlier weeks can therefore show too few edits. The screen says until which day.
-- An edit that you revert in the app stays one edit, under "Undone by you".
+- An edit that you revert in the app stays one edit, under "Undone by you". With your other edits included, the revert itself is one of those.
 
 ## Exporting
 
