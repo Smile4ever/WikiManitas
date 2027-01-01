@@ -1,7 +1,8 @@
 //! Makes a footnote from only a web address, DOI, ISBN or PMID. Wikimedia's Citoid service looks up the source;
 //! which template and parameters belong to it is something each wiki has laid down itself.
 use crate::{
-    customs, db::Settings, source, sources, state::AppState, templatehelp, wiki::Wiki, Res,
+    customs, db::Settings, rules::samerefs, source, sources, state::AppState, templatehelp,
+    wiki::Wiki, Res,
 };
 use regex::Regex;
 use serde::Serialize;
@@ -63,14 +64,32 @@ pub(crate) fn same(url: &str) -> String {
     host.to_lowercase() + path
 }
 
+lazy!(ADDRESS, r#"https?://[^\s|\]<>{}"]+"#);
+/// A name for a footnote: the site of its first address, such as "bbc".
+pub(crate) fn site_of(note: &str) -> Option<String> {
+    let own = |m: &regex::Match| !crate::links::is_archive(m.as_str());
+    let all = || ADDRESS.find_iter(note);
+    let m = all().find(own).or_else(|| all().next())?;
+    let u = Url::parse(m.as_str()).ok()?;
+    let host = u.host_str()?.trim_start_matches("www.").to_string();
+    // "en" and "news" in front of the name say little.
+    let mut parts: Vec<&str> = host.split('.').collect();
+    while parts.len() > 2
+        && parts[1].len() > 2
+        && !["com", "org", "net", "gov", "edu", "gob", "gouv"].contains(&parts[1])
+        && (parts[0].len() < 3 || ["news", "web", "mobile", "edition"].contains(&parts[0]))
+    {
+        parts.remove(0);
+    }
+    Some(parts[0].to_string()).filter(|h| h.chars().any(char::is_alphabetic))
+}
+
 pub fn known(text: &str, what: &[String]) -> Option<Known> {
     static NOTE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(?is)<ref\b([^>/]*(?:/[^>/]+)*)>(.*?)</ref\s*>").unwrap());
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"(?i)\bname\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'/>]+))"#).unwrap()
     });
-    static ADDRESS: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"https?://[^\s|\]<>{}"]+"#).unwrap());
     let what: Vec<String> = what
         .iter()
         .map(|w| same(w))
@@ -94,19 +113,7 @@ pub fn known(text: &str, what: &[String]) -> Option<Known> {
         let name = n.iter().skip(1).flatten().next()?.as_str().to_string();
         return Some(Known { name, at: None });
     }
-    let host = ADDRESS
-        .find(&c[2])
-        .and_then(|m| {
-            Url::parse(m.as_str()).ok()?.host_str().map(|h| {
-                h.trim_start_matches("www.")
-                    .split('.')
-                    .next()
-                    .unwrap_or("")
-                    .to_string()
-            })
-        })
-        .filter(|h| h.chars().any(char::is_alphabetic))
-        .unwrap_or("bron".into());
+    let host = site_of(&c[2]).unwrap_or("bron".into());
     let taken: Vec<String> = NAME
         .captures_iter(text)
         .filter_map(|n| {
@@ -428,6 +435,31 @@ pub async fn cite(
 #[tauri::command]
 pub fn cite_known(text: String, what: Vec<String>) -> Option<Known> {
     known(&text, &what)
+}
+
+#[derive(Serialize)]
+pub struct Merged {
+    /// Empty if there is nothing to merge.
+    text: String,
+    summary: String,
+    substantive: bool,
+    /// Footnotes that become a short reference.
+    merged: usize,
+}
+/// The text with footnotes that say the same merged into one. The user looks at it first.
+#[tauri::command]
+pub fn cite_merge(state: State<'_, AppState>, wiki: String, text: String) -> Res<Merged> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    let language = settings.wikilanguage();
+    let word = if language == "nl" { "bron" } else { "source" };
+    let out = samerefs::merge(&text, word);
+    let same = out == text;
+    Ok(Merged {
+        merged: samerefs::merged(&text, &out),
+        summary: crate::rules::phrases::translate("merged duplicate references", language),
+        substantive: true,
+        text: if same { String::new() } else { out },
+    })
 }
 
 /// An external link in the running text, such as "a [https://… conversation] with". That belongs in a footnote.

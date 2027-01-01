@@ -250,7 +250,8 @@
     addEventListener('click', click);
     addEventListener('auxclick', click);
     addEventListener('contextmenu', (e) => {
-      if (e.shiftKey || e.defaultPrevented) return;
+      // What is in a field for a password is for nobody.
+      if (e.shiftKey || e.defaultPrevented || e.target.type === 'password') return;
       const text = String(getSelection()), image = e.target.closest?.('img')?.src, under = link(e);
       const media = e.target.closest?.('video, audio'), field = e.target.closest?.('textarea, input:not([type=button], [type=submit], [type=checkbox], [type=radio]), [contenteditable]');
       const a = under && !under.getAttribute('href').startsWith('#') ? under : null;

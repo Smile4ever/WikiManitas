@@ -146,6 +146,7 @@ pub async fn five_ai(
     things: Vec<Thing>,
 ) -> Res<Vec<Advice>> {
     let _busy = state.start()?;
+    let _work = crate::running::long(crate::running::Kind::Ai);
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     let ai = claimcheck::assistant(&settings, &state)?;
     report(&app, "AI is working out the improvements".into(), 0, 0);

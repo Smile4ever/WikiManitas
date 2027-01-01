@@ -5,6 +5,8 @@
 - [Step by step](#step-by-step)
 - [Draft, difference and preview](#draft-difference-and-preview)
 - [Typing and formatting](#typing-and-formatting)
+- [Editing one section](#editing-one-section)
+- [Tables](#tables)
 - [The visual editor](#the-visual-editor)
 - [Find and replace](#find-and-replace)
 - [Checking the text](#checking-the-text)
@@ -40,6 +42,8 @@ If the page is a redirect, the page it leads to opens, as on Wikipedia. "Redirec
 
 **"Difference"** shows what you changed. Click a single change to undo only that one, or a line number to go to that line.
 
+Where there is room, the old text is on the left and the new text on the right. With long paragraphs it can be easier to have the new line below the old one: click "Side by side" above the difference to turn that off or on. The app remembers it for every difference. In a narrow window or panel the new line is always below the old one.
+
 **"Preview"** shows the page as it will look. On a wide screen, "Preview beside the text" puts the article next to your text. It updates by itself when you stop typing for a moment. Click a link there to open the page in a tab, or Ctrl+click to open it in your browser. Right-click a link for both choices and to copy it.
 
 **The summary** is optional. It describes the end result, not every step along the way. If you type something yourself, it stays. Empty the field to get a new suggestion at your next step. If you change something in one section only, you can tick "Name the section". The summary then starts with the name of that section, as on Wikipedia itself.
@@ -52,6 +56,31 @@ If the page is a redirect, the page it leads to opens, as on Wikipedia. "Redirec
 - **"Go to section"** appears when the text has at least three headings.
 - **Colours:** templates, links, footnotes, headings and comments each have their own colour. You can turn this off in "Settings", under "General". Above 300,000 characters there are no colours, so that typing stays smooth.
 - **Undo:** Ctrl+Z, also after using one of the tools.
+
+## Editing one section
+
+Choose a section under "Edit one section". The text field then shows only that section, with its subsections. "Introduction" is everything above the first heading. Choose another section in the same list, or click "Show the whole page" to go back.
+
+- Only the view is smaller. The draft, "Difference", "Preview", "Check text" and publishing work with the whole page, so a footnote that is defined in another section is not reported as a mistake.
+- The edit summary starts with the name of the section. You can switch that off with "Name the section".
+- "Find and replace", "Clean up markup", "Repair dead links" and "Wikify" only look at the section. If cleaning up would change footnotes that other sections use too, nothing is applied and you get a message.
+- If a tool changes something outside the section, such as a list of footnotes at the end of the page, you see the whole page again, with a note.
+- Ctrl+Z goes back to the moment you opened the section, not further. In "Difference" you can undo every change.
+
+## Tables
+
+Put the cursor in a table and click "Table". The table opens as a grid. If the cursor is not in a table, you get a new one, which goes below the line of the cursor.
+
+1. Click a cell and type. You write wikitext, so links, templates and footnotes work as usual. Enter goes to the next row, Tab to the next cell, and Shift+Enter starts a new line.
+2. With the buttons for "Row" and "Column" you insert, move and delete the row or column of that cell, or make it a header. You can also add a caption, and let readers sort the table.
+3. Click "Put in the text". Ctrl+Z takes the whole change back at once. "Undo" in the grid takes back one step.
+
+**From a spreadsheet:** copy the cells there and paste them in a cell of the grid. They fill the cells to the right and below, and the table grows if needed. In a new, empty table the first row becomes the header.
+
+- What you did not change stays exactly as it was: styles, merged cells, comments, and the way the rows are written. A `|` that you type in a cell becomes `&#124;`, because otherwise it would start a new cell.
+- The app refuses a table that it cannot edit safely: one with another table in it, one of which templates make the rows or cells, or one with mistakes in the markup. Edit it in the text or in the visual editor. For a table in a table, put the cursor in the inner one.
+- Sometimes merged cells are in the way of moving a row or column. Then nothing happens and you get a message.
+- The grid stays open while you look at the difference, but it is not part of your draft. Put it in the text before you close the tab or the app. You cannot publish while it has changes that are not in the text.
 
 ## The visual editor
 
@@ -132,7 +161,19 @@ The app looks up the title, author and date and fills in the template your wiki 
 - If the page cannot be read, the app asks you for the title.
 - If the text has footnotes that are only an address, you see how many. "Complete these" completes them all in one go. What cannot be read stays as it is.
 
-The details come from Citoid, the Wikimedia service that the visual editor uses too.
+### The same footnote more than once
+
+If the article has footnotes with exactly the same content, "Footnote" says how many. Click "Merge identical footnotes" to see the difference, and "Apply" if you agree. The first one then gets a name and the others become a short reference to it, such as `<ref name="bbc" />`.
+
+- An existing name is used again. Otherwise the app takes the name of the site, or the author and the year, such as `Smith2001`. Names such as `:0` make way for a readable one, if there is one.
+- Footnotes that differ in anything, such as the page number or the day you looked at the source, stay apart. Only spaces and line breaks don't count.
+- Footnotes in different groups stay apart. So do short ones such as "Smith, p. 4", and "ibid.", because what they refer to depends on their place.
+- If all copies are in infoboxes or other templates, they stay as they are: the app cannot know whether the template shows them.
+- One name with two different footnotes is a mistake that you have to solve yourself; "Check text" shows it.
+
+**Some wikis don't want you to change the style of citing in an article** without agreement, or only for this. Look at the customs of your wiki first. The same correction can be part of a [task](choosing-edits.md#standard-corrections), where it is off until you choose it, and it is also in "Clean up markup".
+
+The details of a new footnote come from Citoid, the Wikimedia service that the visual editor uses too.
 
 ## Does the source say this?
 
@@ -143,6 +184,14 @@ Put the cursor in a sentence with a footnote and click "Check source". You see t
 - If the page is gone, you see the archived copy from the footnote or the Wayback Machine, and the app says so.
 - A book, a page behind a login or a scan cannot be read. The app then says why.
 - If the source is in another language, few or no words match. Look for names and numbers yourself.
+
+### Text that looks copied
+
+If a sentence is nearly the same as its source, the app says "This sentence looks like the text of the source" and shows both passages next to each other. It does this without AI, with the text it reads anyway. It only looks at long rows of the same words; quotations, names, titles and lists don't count.
+
+**It is a reason to look, not proof.** The source may have a free licence, or may have copied Wikipedia. If neither is the case, write it in your own words. No message does not mean that nothing was copied either: a translation, for example, is not found.
+
+### What it does not do
 
 The app changes nothing in your text, and does not say whether a sentence is *true*: only what its source says.
 
@@ -238,7 +287,7 @@ In both cases the app fills in the summary and shows you the difference first. Y
 
 Often nothing links to a new article yet. Click "Link from other articles" at the top. The app makes a task that finds articles that mention the title without a link, and that links the first mention. Headings, templates and existing links are left alone. Click "Get", have the proposals calculated and approve them one by one.
 
-At the top you also find "Talk", "Logs", "What links here", "Watch" and "Move, delete or protect". That last one is explained in [Bot edits](bot-edits.md).
+At the top you also find "Talk", "Logs", "What links here", "Watch" and "Move, delete or protect". "Talk" opens the talk page [as a conversation](talk-pages.md). "Move, delete or protect" is explained in [Bot edits](bot-edits.md).
 
 ## Somebody else is editing the same page
 

@@ -211,6 +211,31 @@ fn the_log_shows_one_kind() {
     );
 }
 #[test]
+fn the_whole_log_goes_into_the_table() {
+    let d = tables();
+    d.0.execute_batch("INSERT INTO task(id,name,config,wiki) VALUES(1,'T','{}','en.wikipedia.org');
+            INSERT INTO page(task_id,title,status,summary,changed,new_revision,account) VALUES(1,'=Coffee; \"x\"','reverted','@é','2026-01-02 10:00:00',7,'Ann');
+            INSERT INTO publication(translation,title,summary,time) VALUES(-1,'Q1','label','2026-01-01 10:00:00');
+            WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM n WHERE x<700) INSERT INTO page(task_id,title,status,changed) SELECT 1,'Tea '||x,'published','2025-01-01 10:00:00' FROM n").unwrap();
+    let home = "en.wikipedia.org";
+    let table =
+        |find: &str, kind: &str| log_table(&lines(&d.0, home, find, kind, -1).unwrap(), home);
+    assert_eq!(log_lines(&d.0, home, "", "").unwrap().len(), 500);
+    let all = table("", "");
+    assert_eq!(all.lines().count(), 703);
+    assert_eq!(
+        all.lines().take(3).collect::<Vec<_>>(),
+        [
+            "\u{feff}time_utc;wiki;title;type;summary;revision;account;reverted",
+            r#""2026-01-02 10:00:00";"en.wikipedia.org";"'=Coffee; ""x""";"edit";"'@é";"7";"Ann";"yes""#,
+            r#""2026-01-01 10:00:00";"www.wikidata.org";"Q1";"wikidata";"label";"";"";"no""#
+        ]
+    );
+    // The search and the type count here too.
+    assert_eq!(table("tea 70", "page").lines().count(), 3);
+    assert_eq!(table("tea", "wikidata").lines().count(), 1);
+}
+#[test]
 fn recently_published_has_wikidata_too() {
     let d = tables();
     d.0.execute_batch("INSERT INTO task(id,name,config,wiki,single) VALUES(1,'T','{}','en.wikipedia.org',0),(2,'','{}','en.wikipedia.org',1),(3,'','{}','nl.wikipedia.org',1);
@@ -614,4 +639,24 @@ fn a_task_on_another_wiki() {
     assert!(has(&de, "dates") && has(&de, "ref_list") && !has(&de, "refs_after"));
     let other = on("en.wiktionary.org");
     assert!(has(&other, "dates") && !has(&other, "ref_list") && !has(&other, "links"));
+}
+#[test]
+fn says_why_nothing_changed() {
+    use super::compute::unchanged;
+    let hits = "Skipped 2 hits in protected text.";
+    assert_eq!(unchanged("", &[], "", ""), "No change needed");
+    assert_eq!(unchanged("", &[], "", hits), format!("No change. {hits}"));
+    assert_eq!(
+        unchanged("", &[], "1 links checked.", hits),
+        format!("No change. 1 links checked. {hits}")
+    );
+    assert_eq!(
+        unchanged("", &[], "Not checked: a.be", hits),
+        format!("No change. Not checked: a.be. {hits}")
+    );
+    assert_eq!(
+        unchanged("fine", &["note".into()], "", hits),
+        "No change. AI: fine"
+    );
+    assert_eq!(unchanged("", &["note".into()], "", hits), "No change. note");
 }

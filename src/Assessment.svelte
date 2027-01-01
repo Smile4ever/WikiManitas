@@ -1,7 +1,7 @@
 <script>
   import { asis, tm } from './i18n.js';
   import { onMount, tick, untrack } from 'svelte';
-  import { aiOn, shared, say, call, inField, letter } from './shared.svelte.js';
+  import { aiOn, shared, say, call, inField, keyName, letter } from './shared.svelte.js';
   import { open, tabs } from './tabs.svelte.js';
   import PageFinder from './PageFinder.svelte';
   import TitleInput from './TitleInput.svelte';
@@ -112,7 +112,7 @@
   const left = (title) => tabs.list.find((t) => t.kind === 'page' && t.wiki === tab.wiki && t.name === title && t.s.points?.length)?.s.points.filter((p) => !p.ready).length;
   function onkey(e) {
     if (step !== 'improve' || !row || inField(e)) return;
-    const k = e.key.toLowerCase();
+    const k = keyName(e);
     const by = { arrowdown: 1, arrowup: -1 }[k] ?? (letter(e, 'jk') ? (k === 'j' ? 1 : -1) : 0);
     if (by) {
       const seen = showDone ? [...work, ...done] : work, n = seen.findIndex((r) => r.title === s.chosen) + by;

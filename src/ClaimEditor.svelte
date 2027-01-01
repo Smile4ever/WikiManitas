@@ -12,7 +12,7 @@
   let main = $state(null), extra = $state(null), at = $state(-1), more = $state(null);
   async function empty(p, input = '') {
     const e = await call('wd_property', { wiki, p, language });
-    return e && { p, name: e.name, datatype: e.datatype, kind: 'value', input, label: '', language: '', unit: '', unit_name: '', julian: false, editable: true, keep: '', text: '' };
+    return e && { p, name: e.name, datatype: e.datatype, kind: 'value', input, label: '', language: '', unit: '', unit_name: '', julian: null, editable: true, keep: '', text: '' };
   }
   async function start(x) { edit.main = (await empty(x.id)) ?? null; main = null; }
   async function qualify(x) { const s = await empty(x.id); extra = null; if (s) edit.qualifiers.push(s); }

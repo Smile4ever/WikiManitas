@@ -79,6 +79,13 @@ class App:
             time.sleep(.15)
         s.shot("error-" + TEST); raise AssertionError(f"waited in vain for: {what}\n" + s.js("return document.body.innerText")[:2500])
     def text(s, t, **k): s.wait("document.body.innerText.includes(%s)" % json.dumps(t), t, **k)
+    def until(s, true, what, timeout=25):
+        """Like wait, for what is not on the screen, such as what the app keeps."""
+        end = time.time() + timeout
+        while time.time() < end:
+            if true(): return
+            time.sleep(.15)
+        s.shot("error-" + TEST); raise AssertionError(f"waited in vain for: {what}\n" + s.js("return document.body.innerText")[:2500])
     def unfold(s): s.js("document.querySelectorAll('details').forEach(d=>d.open=true)")
     def click(s, t):
         # What is folded has no visible text.
@@ -963,18 +970,34 @@ def reviewing():
     # points stay with the tab and survive a restart
     time.sleep(.6); http("DELETE", a.u); time.sleep(1); a.start(); a.wait("!!document.querySelector('.tab[data-active=true]')", "the tabs are back"); a.tab("Brugge"); a.text(f"Still open: {n - 1}"); a.text("Netjes is een waardeoordeel."); a.close()
 
+# What a bot password looks like, and pasting a text in the field for the username.
+SECRET = "secret" * 6
+PASTE = "const d=new DataTransfer();d.setData('text/plain',arguments[0]);document.querySelector('input[placeholder^=Name]').dispatchEvent(new ClipboardEvent('paste',{clipboardData:d,bubbles:true,cancelable:true}))"
+
+def login_later():
+    """Without an account: look around first, and log in at the moment you want to publish. What you typed stays."""
+    a = App(begin=None, user="", welcomed=False, language="en"); a.click("Next"); a.text("Look around first, or log in?"); a.fill("Look around first", True); a.click("Next"); a.text("Step 3 of 3"); a.click("Get started"); a.text("What do you want to do?")
+    a.newtab("Edit a single page"); a.fill("Title or address", "Damme"); a.click("Open page"); a.fill("New text of the page", "Mine."); a.click("Test mode"); a.click("Start publishing"); a.wait("!!document.querySelector('dialog[open]')", "the login"); a.shot("w6-login")
+    mode = lambda: json.loads(a.db("select value from setting where key='all'")[0][0])["testmode"]
+    a.click("Not now"); a.wait("!document.querySelector('dialog[open]')", "closed"); assert mode() is True
+    a.click("Start publishing"); a.wait("!!document.querySelector('dialog[open]')", "the login again"); a.js(PASTE, f"Jan@app {SECRET}"); a.js("[...document.querySelectorAll('dialog .login button')].find(b=>b.innerText==='Log in').click()")
+    a.wait("!document.querySelector('dialog[open]') && document.querySelector('header .mode').ariaChecked === 'false'", "publishing"); assert mode() is False and a.js("return document.querySelector('textarea.mono').value") == "Mine." and a.edits() == []; a.close()
+
 def welcome():
     """The welcome screens: language, account, AI model and test mode; then switching accounts and mode from the header."""
-    a = App(begin=None, user="", welcomed=False, language=""); a.wait("document.querySelectorAll('.languages button').length===20", "languages"); a.shot("w1-language"); a.click("Nederlands"); a.text("Stap 2 van 4")
-    a.click("Vorige"); a.click("English"); a.text("Log in to Wikipedia"); a.shot("w2-account")
-    a.fill("Username", "Jan"); a.fill("App password", "secret"); a.click("Log in"); a.text("Use a bot password")
-    a.fill("Username", "Jan@app"); a.fill("App password", "fout"); a.click("Log in"); a.text("Login failed")
-    a.fill("App password", "secret"); a.click("Log in"); a.text("Logged in"); a.click("Next")
+    a = App(begin=None, user="", welcomed=False, language=""); a.wait("document.querySelectorAll('.languages button').length===20", "languages"); a.shot("w1-language"); a.click("Nederlands"); a.text("Stap 2 van 3")
+    a.click("Vorige"); a.click("English"); a.text("Look around first, or log in?"); a.shot("w2-choice"); a.fill("Log in now", True); a.text("You don't need a bot."); a.text("Edit existing pages"); a.shot("w2-account")
+    a.fill("Username", "Jan"); a.fill("App password", "secret"); a.click("Log in"); a.text("That looks like your normal username."); assert a.js("return document.querySelector('input[type=password]').value") == ""
+    a.fill("Username", "Jan@app"); a.fill("App password", "secret"); a.click("Log in"); a.text("That is not a bot password")
+    a.fill("App password", "fout" * 8); a.click("Log in"); a.text("Login failed")
+    # The text of the page on Wikipedia fills in both fields.
+    a.js(PASTE, f"The new password to log in with Jan@app is {SECRET}. (For old bots you can also use Jan as username and app@{SECRET} as password.)"); a.text("Both fields are filled in."); assert a.js("return document.querySelector('input[placeholder^=Name]').value") == "Jan@app"
+    a.click("Log in"); a.text("Logged in"); a.click("Next")
     a.js("[...document.querySelectorAll('label')].find(l=>l.innerText.includes('OpenAI API, with')).querySelector('input').click()"); a.wait("[...document.querySelectorAll('option')].some(o=>o.text.includes('GPT-6.2 Sol'))", "GPT-6.2 Sol"); a.text("A ChatGPT subscription is not enough"); a.shot("w3-openai"); a.js("[...document.querySelectorAll('label')].find(l=>l.innerText.includes('Claude Code on')).querySelector('input').click()"); a.wait("[...document.querySelectorAll('option')].some(o=>o.text.includes('Claude Sonnet'))", "Claude Sonnet")
     a.fill("Model", "claude-opus-5-6"); a.shot("w3-ai"); a.click("Next"); a.text("Try first or publish"); a.shot("w4-mode"); a.click("Get started"); a.text("What do you want to do?")
     s = lambda: json.loads(a.db("select value from setting where key='all'")[0][0]); i = s(); print(i)
     assert (i["language"], i["model"], i["price_in"], i["testmode"], i["user"], i["mainuser"]) == ("en", "claude-opus-5-6", 4, True, "Jan@app", "Jan@app")
-    a.click("Jan"); a.text("Talk page"); a.click("Switch accounts or log out"); a.click("Add another account"); a.fill("Username", "JanBot@app"); a.fill("App password", "secret"); a.click("Log in"); a.text("JanBot@app"); a.shot("w5-accounts")
+    a.click("Jan"); a.text("Talk page"); a.click("Switch accounts or log out"); a.click("Add another account"); a.fill("Username", "JanBot@app"); a.fill("App password", SECRET); a.click("Log in"); a.text("JanBot@app"); a.shot("w5-accounts")
     i = s(); assert (i["user"], i["mainuser"]) == ("JanBot@app", "Jan@app")
     a.click("Test mode"); a.click("Start publishing"); a.wait("document.querySelector('header .mode').ariaChecked === 'false'", "publishing"); assert s()["testmode"] is False
     a.newtab("Bot edits"); a.wait("document.querySelector('.account').innerText==='JanBot'", "bot account in the header")
@@ -1167,6 +1190,88 @@ def handled():
     time.sleep(1); http("DELETE", a.u); time.sleep(1); a.start(); a.wait("!!document.querySelector('.tab[data-active=true]')", "the tabs are back"); home(); a.text("What do you want to do?"); assert "Gent" not in listed()
     a.tab("Gent"); a.wait("!!document.querySelector('textarea.mono')", "field"); assert "nieuwe tekst" in a.js("return document.querySelector('textarea.mono').value"); a.fill(field, "Een andere tekst."); time.sleep(2); home()
     a.wait("[...document.querySelectorAll('.work bdi')].some(b=>b.innerText==='Gent')", "Gent is back"); a.close()
+HEADS = {"description": "What is this about, in a few words?", "meaning": "Which one is meant here?", "orphan": "No other article leads here", "deadlink": "This source is gone", "markup": "Something is wrong in this line"}
+SMALL = {"description": "Kleinstad", "meaning": "Zonnestelsel", "orphan": "Dorpskern", "deadlink": "Veerpont", "markup": "Hangbrug"}
+def kept_round(a):
+    """The round of five small things as the app keeps it, or nothing."""
+    r = a.db("select value from setting where key like 'five %'"); return json.loads(r[0][0]) if r and r[0][0] else {}
+def restart_five(a):
+    a.until(lambda: '"five"' in (a.db("select value from setting where key='tabs'") or [("",)])[0][0], "the tab is kept"); http("DELETE", a.u); time.sleep(1); a.start(); a.wait("!!document.querySelector('.tab[data-active=true]')", "the tabs are back"); a.tab("Five small things")
+def five_things():
+    """Five small things: each is looked at and saved in test mode or skipped, the round survives a restart, and Stop clears it."""
+    a = App(begin="Five small things", testmode=True); body = lambda: a.js("return document.body.innerText")
+    shown = lambda: next((k for k, h in HEADS.items() if h in a.js("return [...document.querySelectorAll('h2')].map(h=>h.innerText.trim())")), None)
+    def find(): a.fill("Subject", "kleine dingen"); a.click("Find five"); a.until(shown, "the first one", timeout=60)
+    # Stop: nothing is left of the round, and nothing counts as done.
+    find(); a.until(lambda: len(kept_round(a).get("list") or []) == 5, "the round is kept"); assert {x["kind"]: x["title"] for x in kept_round(a)["list"]} == SMALL, kept_round(a)
+    a.click("Stop"); a.text("Choose a subject you like."); a.until(lambda: not kept_round(a).get("list"), "the round is cleared"); assert a.db("select * from small") == []
+    find(); handled = []
+    save = lambda: a.click("Save (test)")
+    def description(): a.text("Er wonen 900 mensen."); a.fill("Description", "stad in het oosten"); save()
+    def meaning(): a.js("document.querySelector('input[name=meaning][value=\"Mercurius (planeet)\"]').click()"); a.text("What changes"); save()
+    def orphan(): a.text("Oude molenweg"); a.text("What changes"); a.click("Skip")
+    def deadlink(): a.text("The saved copy"); a.text("What changes"); a.click("Skip")
+    def markup():
+        a.text("Bold text is not closed on this line."); a.fill("The line", "Een '''hangbrug''' is een brug die aan kabels hangt."); a.text("The mistake is gone.")
+        a.click("Preview"); a.wait("!!document.querySelector('iframe')?.srcdoc", "preview"); a.shot("f1-line"); save()
+    for _ in SMALL:
+        a.until(lambda: shown() not in (None, *handled), "the next one"); kind = shown(); a.text(SMALL[kind])
+        if len(handled) == 2:
+            a.until(lambda: kept_round(a).get("nr") == 2, "the place in the round is kept"); restart_five(a); a.until(shown, "the round is back"); assert shown() == kind, (shown(), kind, handled); a.text(SMALL[kind])
+        {"description": description, "meaning": meaning, "orphan": orphan, "deadlink": deadlink, "markup": markup}[kind](); handled.append(kind)
+    a.text("That was the last one"); a.text("You tried these in test mode"); a.shot("f2-end"); t = body(); assert all((SMALL[k] in t) == (k not in ("orphan", "deadlink")) for k in SMALL), t
+    a.until(lambda: len(a.db("select * from small")) == 5, "all five are remembered"); assert a.db("select title from small where rev is not null") == [] and a.edits() == [], a.edits()
+    texts = dict(a.db("select title,updated from page")); assert "[[Mercurius (planeet)|Mercurius]]" in texts["Zonnestelsel"] and texts["Hangbrug"].startswith("Een '''hangbrug''' is"), texts
+    # What you did or skipped does not come back.
+    a.click("Five more"); a.text("Nothing found.", timeout=60); a.close()
+def five_ai():
+    """The AI works out five small things; ticks and changes survive a restart without asking again, and only what has a tick is saved."""
+    a = App(begin="Five small things", testmode=True); find = "[...document.querySelectorAll('li')].filter(l=>l.querySelector('bdi')&&l.querySelector('input[type=checkbox]'))"; asked = lambda: len(http("GET", MOCK + "/routes"))
+    ticks = lambda: dict(a.js("return " + find + ".map(l=>[l.querySelector('bdi').innerText.trim(),l.querySelector('input[type=checkbox]').checked])"))
+    tick = lambda title: a.js("[..." + find + "].find(l=>l.querySelector('bdi').innerText.trim()===arguments[0]).querySelector('input[type=checkbox]').click()", title)
+    value = lambda title, field: a.js("return [..." + find + "].find(l=>l.querySelector('bdi').innerText.trim()===arguments[0]).querySelector(arguments[1]).value", title, field)
+    a.fill("Subject", "vier dingen"); a.click("Find five with AI"); a.text("The AI is not sure.", timeout=120); a.shot("f3-ai"); given = {"Kleinstad": True, "Zonnestelsel": True, "Dorpskern": False, "Hangbrug": True}
+    a.until(lambda: ticks() == given, "what the AI is sure of has a tick"); assert value("Kleinstad", "input:not([type=checkbox])") == "stad in het oosten" and value("Zonnestelsel", "select") == "Mercurius (planeet)" and "'''hangbrug'''" in value("Hangbrug", "textarea")
+    # You do not agree with everything.
+    tick("Zonnestelsel"); tick("Dorpskern"); a.fill("Description", "plaats in het oosten"); mine = {**given, "Zonnestelsel": False, "Dorpskern": True}; a.until(lambda: ticks() == mine, "your ticks")
+    def saved(): r = kept_round(a); m = r.get("marks") or []; return {x["title"]: y["on"] for x, y in zip(r.get("list") or [], m)} == mine and "plaats in het oosten" in [y["choice"] for y in m]
+    a.until(saved, "your ticks are kept"); n = asked(); restart_five(a); a.until(lambda: ticks() == mine, "your ticks are back"); assert value("Kleinstad", "input:not([type=checkbox])") == "plaats in het oosten" and asked() == n, "nothing was asked again"
+    a.click("Save (test)"); a.text("That was the last one"); a.text("You tried these in test mode"); t = a.js("return document.body.innerText"); assert all((x in t) == on for x, on in mine.items()), t
+    texts = dict(a.db("select title,updated from page")); assert "De [[Oude molenweg]] loopt" in texts["Dorpskern"] and "'''hangbrug''' is" in texts["Hangbrug"] and "Zonnestelsel" not in texts and a.edits() == [], texts
+    a.click("Done"); a.text("Choose a subject you like."); a.until(lambda: not kept_round(a).get("list"), "the round is cleared"); a.close()
+def context_menu():
+    """Right-click: Copy on selected text, the menu of a link, the ordinary menu in a field and with Shift, and nothing of the browser elsewhere."""
+    a = App(begin="Five small things"); a.text("Choose a subject you like."); items = lambda: a.js("return [...document.querySelectorAll('.menu [role=menuitem]')].map(b=>b.innerText.trim())")
+    # The real clipboard only takes something after a real click, and the driver has none for the right button. So this looks at what the app hands over.
+    a.js("Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:(t)=>{window.COPIED=t;return Promise.resolve()}}})")
+    def right(at, **more):
+        """Right-clicks. True if the menu of the browser stays away."""
+        return a.js("const e=" + at + ",r=e.getBoundingClientRect(),o={bubbles:true,cancelable:true,button:2,clientX:r.left+3,clientY:r.top+3,...arguments[0]};e.dispatchEvent(new PointerEvent('pointerdown',o));return !e.dispatchEvent(new MouseEvent('contextmenu',o))", more)
+    def choose(what): a.until(lambda: what in items(), "in the menu: " + what); a.js("[...document.querySelectorAll('.menu [role=menuitem]')].find(b=>b.innerText.trim()===arguments[0]).click()", what); a.wait("!document.querySelector('.menu')", "the menu is closed")
+    def copied(what, text): a.js("window.COPIED=null"); choose(what); a.wait("window.COPIED!==null", "something is copied"); assert a.js("return window.COPIED") == text, a.js("return window.COPIED")
+    def shut(): a.js("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); a.wait("!document.querySelector('.menu')", "the menu is closed")
+    text = "[...document.querySelectorAll('.screen p')].find(p=>p.innerText.startsWith('Choose a subject you like.'))"; field = "document.querySelector('.screen form input')"
+    select = lambda at, doc="document": a.js(f"document.activeElement?.blur();const s={doc}.getSelection();s.selectAllChildren({at});return String(s)")
+    was = select(text); assert was.startswith("Choose a subject you like."), was
+    assert right(text); a.until(lambda: "Copy" in items(), "Copy on selected text"); a.shot("m1-copy"); copied("Copy", was)
+    select(text); assert not right(text, shiftKey=True) and items() == [], "Shift gives the ordinary menu"
+    # An empty part, and a field with and without a link in it.
+    a.js("getSelection().removeAllRanges()"); assert right("document.querySelector('.screen section')"), "no menu of the browser"; assert "Copy" not in items(), items(); shut()
+    a.fill("Subject", "treinen"); assert not right(field) and items() == [], "a field keeps the ordinary menu"
+    a.fill("Subject", "[[Gent]]"); assert right(field); a.until(lambda: "Open link in new tab" in items(), "the menu of a link"); copied("Copy link", "[[Gent]]")
+    # In the preview of an article.
+    a.newtab("Edit a single page"); a.fill("Title or address", "Brugge"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); a.onkey("v")
+    doc = "document.querySelector('iframe[srcdoc]').contentDocument"; bold = doc + ".querySelector('b')"; link = doc + ".querySelector('a[href=\"/wiki/Gent\"]')"
+    a.wait(f"!!document.querySelector('iframe[srcdoc]')?.contentDocument?.querySelector('a[href=\"/wiki/Gent\"]') && {doc}.readyState==='complete'", "the article")
+    # Some versions of WebKit give no events from a document without scripts; there the app leaves the preview alone (see followLinks).
+    if a.js(f"let heard=false;const d={doc};d.addEventListener('wm-test',()=>{{heard=true}});d.dispatchEvent(new Event('wm-test'));return heard"):
+        a.wait(doc + ".documentElement.hasAttribute('data-links')", "the preview gets the clicks")
+        assert select(bold, doc) == "Brugge"; assert right(bold); a.shot("m2-preview"); copied("Copy", "Brugge")
+        select(bold, doc); assert not right(bold, shiftKey=True) and items() == [], "Shift gives the ordinary menu"
+        a.js(doc + ".getSelection().removeAllRanges()"); assert right(link); a.until(lambda: "Open link in new tab" in items(), "the menu of a link"); copied("Copy link", "[[Gent]]")
+        assert right(link); choose("Open link in new tab"); a.wait("[...document.querySelectorAll('.tab .name')].some(b=>b.innerText.trim()==='Gent')", "the page of the link")
+    else: assert not WINDOWS; print("This WebKit gives no events from a preview, so the menu there was not tested.")
+    a.close()
 def userscript():
     """A user script from the catalog patrols and thanks on the watchlist, only after a key, and thanks once for each edit."""
     a = App(begin=None, testmode=False); http("GET", MOCK + "/patrol"); a.click("Settings"); a.click("Extensions"); a.text("Install from a file"); a.click("Catalog"); a.text("About Firepatrol"); a.text("View on greasyfork.org"); a.shot("z9-script")
@@ -1215,7 +1320,7 @@ def pages_extension():
         x, y = a.js("const r=document.querySelector('.screen').getBoundingClientRect();return [Math.round(r.right-40),Math.round(r.bottom-80)]"); time.sleep(1); a.mouse(x, y, 1); a.wait("![...document.querySelectorAll('.tab .name')].some(b=>b.innerText.trim()==='Settings')", "Settings closed")
     a.close(); del env["WIKIMANITAS_EXTENSION"]; os.remove(package)
 
-TESTS = [automatic, docshots, parity, comfort, editor, toolbar, chatting, chat_names, keeping, updates, extensions, pages_extension, catalog, userscript, handled, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, software, planned, at_login, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, docshots, parity, comfort, editor, toolbar, chatting, chat_names, keeping, updates, extensions, pages_extension, catalog, userscript, handled, five_things, five_ai, context_menu, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, software, planned, at_login, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, login_later, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 

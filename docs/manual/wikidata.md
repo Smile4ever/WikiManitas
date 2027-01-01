@@ -8,6 +8,7 @@
 - [Comparing with the infobox](#comparing-with-the-infobox)
 - [Adding a statement](#adding-a-statement)
 - [Opening a whole item](#opening-a-whole-item)
+  - [Choosing coordinates on a map](#choosing-coordinates-on-a-map)
 - [New software versions](#new-software-versions)
 - [Putting values into an article](#putting-values-into-an-article)
 - [Conflicts and reverting](#conflicts-and-reverting)
@@ -72,7 +73,7 @@ A source is required, except for images, "instance of", the official website and
 
 If there is already a different value, the app asks whether you are sure: "Add anyway". For a new number with a date you can tick "This is the current value: give it priority". The old value stays.
 
-For coordinates, dates before 1583, numbers with another unit and more qualifiers, [open the whole item](#opening-a-whole-item).
+For a date before 1583 you can choose the calendar below the field. For coordinates, numbers with another unit and more qualifiers, [open the whole item](#opening-a-whole-item).
 
 ## Opening a whole item
 
@@ -92,15 +93,34 @@ You can see and change everything about an item: the names in every language, th
 ![Changing a statement: value, rank, qualifiers and sources](../screenshots/item-statement.png)
 
 - The rank "Preferred" means that this is the current or best value. "Deprecated" is for a value that a source gives but that is wrong. Don't remove an old value that was right: give the new one "Preferred".
-- Write a date as `1950-05-03`, `1950-05` or `1950`. For a date before 1583 you can choose the Julian calendar.
+- Write a date as `1950-05-03`, `1950-05` or `1950`. Vaguer is possible too: `1950s`, `19th century` or `2nd millennium`.
+- For a date before our era, write `44 BC`, `15 March 44 BC` or `7th century BC`. `-44` also means 44 BC, as on Wikidata. Forms in other large languages work too, such as `44 v.Chr.`, `XIXe siècle` and `siglo VII a. C.`
+- Below such a date you see how the app reads it, with the first and last year of a decade or century. `1900s` is the decade, 1900 to 1909; for the hundred years, write `20th century`.
+- Before 1583 the app takes the Julian calendar, as Wikidata does. Untick "Julian calendar" if the source uses the Gregorian one.
 - Write a number without a separator for thousands: `265086` or `12.5`.
-- Write coordinates as `51.0536, 3.7253`.
+- Write coordinates as `51.0536, 3.7253`, or click ["Choose on a map"](#choosing-coordinates-on-a-map).
 
 **Pages on wikis.** Here you link the page of each wiki, for example `dewiki` and "London".
 
 Every "Save" is an edit of its own, which you can revert from the [Log](log.md). In test mode nothing is saved, and what you typed stays.
 
-Only on Wikidata itself: decades and centuries, dates before our era, lexemes, merging items, and making an item that does not belong to an article.
+### Choosing coordinates on a map
+
+"Choose on a map" is below the field for coordinates.
+
+1. Move the map by dragging it, and zoom with the wheel, two fingers or the buttons. With the keyboard you use the arrows, `+` and `-`. To start near a place, type the title of an article about it and click "Go there".
+2. Click the exact place. With the keyboard, `Enter` chooses the middle of the map.
+3. Click "Use this place". Nothing is saved yet.
+
+The more you zoom in, the more decimals the coordinates get. So zoom in far for a statue, and less for a city.
+
+In the editor you find the same button under ["Template"](editing-a-page.md#template-help), for `{{coord}}` and for an infobox with coordinates. It leaves alone what the app does not understand, such as degrees and minutes in separate parameters.
+
+The map comes from OpenStreetMap, and only when you open it: see [What goes to whom?](safety-and-privacy.md#what-goes-to-whom)
+
+### What is not possible
+
+Only on Wikidata itself: dates vaguer than a millennium, lexemes, merging items, and making an item that does not belong to an article.
 
 ## New software versions
 
@@ -141,7 +161,7 @@ You can revert an edit to an existing item from the [Log](log.md).
 
 ## What can go wrong?
 
-- **"This date is unreadable."** Write for example 1950-05-03, 1950-05 or 1950. A date in words works too, such as 3 May 1950, if the app knows the months in the language of the wiki.
+- **"This date is unreadable."** Write for example 1950-05-03, 1950-05, 1950, 1950s, 19th century or 44 BC. A date in words works too, such as 3 May 1950, if the app knows the months in the language of the wiki.
 - **"This number is unreadable."** Write for example 265086 or 12.5, without a sign for thousands. If it can mean two things in the language of the wiki, the app asks.
 - **"This is already on Wikidata".** There is nothing to do.
 - **"The query took too long or failed."** Make the conditions stricter or lower the maximum.

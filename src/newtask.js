@@ -3,7 +3,7 @@ import { open } from './tabs.svelte.js';
 import { t as _t } from './i18n.js';
 
 /** A rule as the core knows it, with only the differences given. */
-export const rule = (r) => ({ find: '', door: '', regex: false, casesensitive: true, on: true, minor: false, once: false, problem_note: '', asif_contains: '', asif_not_contains: '', in_template: '', repeat: 1, after: false, sub: [], ...r });
+export const rule = (r) => ({ find: '', door: '', regex: false, casesensitive: true, on: true, minor: false, once: false, problem_note: '', asif_contains: '', asif_not_contains: '', in_template: '', protect: '', repeat: 1, after: false, sub: [], ...r });
 
 /**
  * A task that replaces exactly this text. Addresses, links and templates are normally protected, so when it is about
@@ -11,16 +11,27 @@ export const rule = (r) => ({ find: '', door: '', regex: false, casesensitive: t
  */
 export const replaceConfig = (find, door) => ({ rules: [rule({ find, door })], protecting: !/:\/\/|\bwww\.|[\w-]\.[a-z]{2,}(\/|$)|[[\]{}|<>=]/i.test(find) });
 
-/** Makes a task for bot edits with one rule, and opens it with a search for the pages filled in. */
-export async function taskWith(wiki, name, r, search) {
+/**
+ * Makes a task for bot edits with one rule, and opens it with a search for the pages filled in.
+ * With `fill` it opens at the rule, where you still have to say what comes instead. `more` is what else the task needs.
+ */
+export async function taskWith(wiki, name, r, search, { fill = false, ...more } = {}) {
   const id = await call('task_new', { wiki, name, config: null });
   const task = id === undefined ? undefined : (await call('tasks', { wiki }))?.find((x) => x.id === id);
   if (!task) return;
-  const errors = await call('task_save', { id, name, config: { ...task.config, rules: [rule(r)] } });
+  const errors = await call('task_save', { id, name, config: { ...task.config, ...more, rules: [rule(r)] } });
   if (!errors) return;
-  open('workbench', { task: id, step: 'list', search }, name, wiki);
+  open('workbench', fill ? { task: id, step: 'rules', search, fill } : { task: id, step: 'list', search }, name, wiki);
   if (errors.length) say(errors.join(' '), true);
-  else say(_t('A new task with this rule. Get the pages, and check each edit before you publish it.'));
+  else if (!fill) say(_t('A new task with this rule. Get the pages, and check each edit before you publish it.'));
+}
+
+/** The search for pages with exactly this text. */
+export const searchText = (find) => `insource:"${find.replaceAll('"', ' ').trim()}"`;
+/** A task to replace this text. An empty "Replace with" removes the text, so the rule is off until you fill that in or switch it on yourself. */
+export function replaceEverywhere(wiki, find) {
+  const { rules: [r], protecting } = replaceConfig(find, '');
+  return taskWith(wiki, `${find} → …`.slice(0, 80), { ...r, on: false }, searchText(find), { fill: true, protecting });
 }
 
 const escaped = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');

@@ -241,6 +241,7 @@ pub(crate) fn recent(conversation: Vec<Value>) -> Vec<Value> {
 #[tauri::command]
 pub async fn single_help(
     app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     wiki: String,
     title: String,
@@ -285,6 +286,8 @@ pub async fn single_help(
     } else {
         None
     };
+    let _work =
+        (ai.is_some()).then(|| crate::running::beside(crate::running::Kind::Ai, webview.label()));
     // The AI can then also answer questions about what others changed.
     let history = if ai.is_some() {
         Some(super::past::page_history(&w, &title).await)

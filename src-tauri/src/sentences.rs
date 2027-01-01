@@ -28,6 +28,7 @@ pub(crate) fn counts(state: State<AppState>, wiki: String) -> Res<HashMap<String
 #[tauri::command]
 pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>, wiki: String) -> Res<String> {
     let _busy = state.start()?;
+    let _work = crate::running::long(crate::running::Kind::Sentences);
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     let (host, choice, local) = (
         settings.host(),
@@ -195,6 +196,7 @@ pub(crate) async fn make_proposals(
     wiki: String,
 ) -> Res<String> {
     let _busy = state.start()?;
+    let _work = crate::running::long(crate::running::Kind::Sentences);
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     let host = settings.host();
     let ai = Assistant::new(&settings, &state.workdir)?;
@@ -336,7 +338,16 @@ pub(crate) async fn approve(
             }
         }
     }
-    state.db().save(&it)?;
+    let db = state.db();
+    db.save(&it)?;
+    if it.status == "published" {
+        db.0.execute(
+            "UPDATE item SET account=?2 WHERE id=?1",
+            rusqlite::params![it.id, crate::preferences::account(&settings)],
+        )
+        .map_err(crate::db::db_error)?;
+    }
+    drop(db);
     Ok(it)
 }
 

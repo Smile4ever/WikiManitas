@@ -2,7 +2,7 @@
   import { asis, nl, tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
-  import { aiOn, shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
+  import { aiOn, askLogin, shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
   import { previewPage } from './preview.js';
   import Preview from './Preview.svelte';
   import LivePreview from './LivePreview.svelte';
@@ -58,6 +58,8 @@
   let busy = $state(false);
   let field = $state();
   let marks = $state.raw();
+  // The table that is open as a grid.
+  let table = $state.raw(null);
   let bar = $state();
   let conversation = $state();
   $effect(() => { const place = { part, question, where, page, summary: ownSummary ? summary : undefined }; untrack(() => { if (tab.s.id) tab.s = { id: tab.s.id, ...place }; }); });
@@ -268,6 +270,7 @@
     summary = a.ai ? tagged(s) : s;
   });
   async function place() {
+    if (table?.steps.length) { example = ''; say('Put the table in the text or close it first.', true); return; }
     busy = true;
     await save();
     const r = await call('article_publish', { id: a.id, sandbox: where === 'sandbox', page: where === 'page' ? page : null, summary });
@@ -304,7 +307,7 @@
         </div>
       {:else if example}<Preview html={example} title={a.title} look="in-article" />
       {:else}
-        <Toolbar bind:this={bar} {field} bind:text={a.text} bind:summary bind:marks title={a.title} help ai={false} />
+        <Toolbar bind:this={bar} {field} bind:text={a.text} bind:summary bind:marks title={a.title} help ai={false} bind:table />
         <div class="pair" class:together>
         <WikiText grow {marks} bind:field bind:value={a.text} aria-label="Article text" lang={language} dir={dutch ? undefined : 'auto'} spellcheck="true" placeholder="Write wikitext here, or ask for a proposal on the right." />
         {#if together}<LivePreview html={live} title={a.title} />{/if}
@@ -384,7 +387,7 @@
     {:else}<button class="main" disabled={busy || !a.text.trim() || !target || (where === 'article' && !a.checked && !redirect)} onclick={place}>{a.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>{/if}
     {#if a.placed[target]}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: target, view: true })}>View</button>{/if}
     {#if a.placed[a.title]}<button onclick={() => open('wikidata', { text: a.title, rows: [], show: 'all' })}>Link on Wikidata</button><button title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo(tab.wiki, a.title)}>Link from other articles</button>{/if}
-    <span class="muted">{#if where === 'sandbox' && !a.account}Log in to publish this in your sandbox.{:else if target}Becomes {target}{/if}</span>
+    <span class="muted">{#if where === 'sandbox' && !a.account}<button class="link" onclick={async () => { if (await askLogin()) a.account = shared.accounts.find((x) => x.hand)?.name ?? ''; }}>Log in to publish this in your sandbox.</button>{:else if target}Becomes {target}{/if}</span>
   </footer>
   </div>
 {:else if !tab.s.id}

@@ -1,4 +1,4 @@
-//! What you delete in the app stays in the trash for 30 days: tasks, drafts of articles, translations, schedules and conversations.
+//! What you delete in the app stays in the trash for 30 days: tasks, drafts of articles, translations, schedules, sets of rules and conversations.
 //! It stays where it was, with a line here that hides it, so that putting it back is complete. Only conversations have
 //! a table of their own (`chat_trash`), because a page can have several there.
 use crate::db::{db_error, Db};
@@ -10,7 +10,7 @@ use tauri::State;
 
 #[derive(Serialize)]
 pub struct Deleted {
-    /// task, article, translation, schedule or chat.
+    /// task, article, translation, schedule, ruleset or chat.
     kind: String,
     id: i64,
     name: String,
@@ -45,6 +45,7 @@ impl Db {
                UNION ALL SELECT x.kind,a.id,a.title,a.wiki,x.deleted FROM trash x JOIN article a ON x.kind='article' AND a.id=x.item
                UNION ALL SELECT x.kind,v.id,coalesce(nullif(v.title,''),v.source),v.wiki,x.deleted FROM trash x JOIN translation v ON x.kind='translation' AND v.id=x.item
                UNION ALL SELECT x.kind,s.id,t.name,t.wiki,x.deleted FROM trash x JOIN schedule s ON x.kind='schedule' AND s.id=x.item JOIN task t ON t.id=s.task_id AND t.single IN (0,4)
+               UNION ALL SELECT x.kind,r.id,r.name,'',x.deleted FROM trash x JOIN ruleset r ON x.kind='ruleset' AND r.id=x.item
                UNION ALL SELECT 'chat',id,title,wiki,deleted FROM chat_trash
              ) ORDER BY deleted DESC,id DESC").map_err(db_error)?;
         let r = q
@@ -120,6 +121,7 @@ fn erase(c: &Connection, kind: &str, id: i64) -> Res<()> {
             "DELETE FROM section WHERE translation=?1",
             "DELETE FROM translation WHERE id=?1",
         ],
+        "ruleset" => &["DELETE FROM ruleset WHERE id=?1"],
         _ => &[],
     };
     for q in all {

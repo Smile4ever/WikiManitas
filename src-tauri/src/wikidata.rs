@@ -1,7 +1,7 @@
 //! Wikidata: read an item's data, use it in wikitext, make lists and fill in labels in the language of the wiki.
 use crate::{
     assistant::Assistant, customs, db::Settings, progress::report, state::AppState, translate,
-    wdlang, wiki::Wiki, Res,
+    wdlang, wdtime::When, wiki::Wiki, Res,
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -318,7 +318,10 @@ pub fn raw(d: &Value) -> String {
     let w = &d["value"];
     match d["type"].as_str().unwrap_or("") {
         "wikibase-entityid" => w["id"].as_str().unwrap_or("").into(),
-        "time" => time_raw(w),
+        // The 7th century is another value than the year 700.
+        "time" => When::of(w)
+            .filter(When::coarse)
+            .map_or_else(|| time_raw(w), |t| t.plain()),
         "quantity" => w["amount"]
             .as_str()
             .unwrap_or("")
@@ -802,6 +805,19 @@ pub fn question(text: &str, host: &str, max: usize) -> Res<String> {
 }
 
 /// Titles on this wiki from a Wikidata query. The result may contain articles or items.
+/// The pages of these items on one wiki. Items without one are left out.
+pub async fn on_site(w: &Wiki, ids: &[String], site: &str) -> Res<Vec<String>> {
+    let e = entities(w, ids, "sitelinks", site, "en").await?;
+    Ok(ids
+        .iter()
+        .filter_map(|q| {
+            e.get(q)?["sitelinks"][site]["title"]
+                .as_str()
+                .map(String::from)
+        })
+        .collect())
+}
+
 pub async fn list(settings: &Settings, text: &str, max: usize) -> Res<Vec<String>> {
     let (site, host) = (site(settings), settings.real_host());
     let v = client(settings)?
@@ -828,15 +844,7 @@ pub async fn list(settings: &Settings, text: &str, max: usize) -> Res<Vec<String
     }
     if titles.is_empty() && !ids.is_empty() {
         ids.truncate(max);
-        let e = entities(&client(settings)?, &ids, "sitelinks", &site, "en").await?;
-        titles = ids
-            .iter()
-            .filter_map(|q| {
-                e.get(q)?["sitelinks"][&site]["title"]
-                    .as_str()
-                    .map(String::from)
-            })
-            .collect();
+        titles = on_site(&client(settings)?, &ids, &site).await?;
     }
     titles.retain(|t| seen.insert(t.clone()));
     titles.truncate(max);

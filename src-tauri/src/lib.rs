@@ -10,18 +10,23 @@ mod macros;
 pub mod autostart;
 pub mod backup;
 pub mod browser;
+mod carried;
 pub mod crash;
 mod days;
 pub mod db;
 pub mod extensions;
 mod family;
 mod keychain;
+pub mod maptiles;
 pub mod messages;
 pub mod opening;
 pub mod power;
 pub mod preferences;
 pub mod progress;
+mod running;
 pub mod state;
+#[cfg(desktop)]
+mod status;
 pub mod trash;
 pub mod update;
 pub mod window;
@@ -30,6 +35,7 @@ pub mod window;
 pub mod accounts;
 pub mod archive;
 pub mod cite;
+pub mod grants;
 pub mod history;
 pub mod iabot;
 pub mod images;
@@ -41,6 +47,7 @@ pub mod quarry;
 pub mod release;
 pub mod wditem;
 pub mod wdlang;
+pub mod wdtime;
 pub mod wdwrite;
 pub mod wiki;
 pub mod wikidata;
@@ -54,6 +61,7 @@ pub mod claude_code;
 pub mod claude_limit;
 pub mod codex;
 pub mod conversations;
+pub mod copied;
 pub mod copilot;
 pub mod followai;
 pub mod ollama;
@@ -61,6 +69,7 @@ mod openai;
 pub mod openrouter;
 pub mod quarryai;
 pub mod risk;
+pub mod rulewrite;
 
 // Bot edits: tasks, rules and lists
 pub mod awb;
@@ -71,6 +80,7 @@ pub mod dumpsearch;
 pub mod habits;
 pub mod inline;
 pub mod listtools;
+pub mod pagesets;
 pub mod problemlist;
 pub mod program;
 pub mod rules;
@@ -102,9 +112,14 @@ pub mod fiveai;
 pub mod follow;
 pub mod help;
 pub mod ideas;
+pub mod reminder;
 pub mod sentences;
+pub mod talk;
+pub mod talktext;
 pub mod translate;
 pub mod vandal;
+pub mod vandalfilter;
+pub mod vandaluser;
 pub mod versions;
 pub mod wikify;
 
@@ -228,6 +243,8 @@ pub fn run() {
             workbench::schedule::watch(app.handle().clone());
             #[cfg(desktop)]
             opening::started(app.handle(), &map);
+            #[cfg(desktop)]
+            status::watch(app.handle().clone(), &map);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -285,10 +302,14 @@ pub fn run() {
             state::stopswitch,
             state::stopswitch_reset,
             update::app_version,
+            update::news,
+            update::news_seen,
             update::update_check,
             update::update_install,
             window::tabs,
+            window::window_busy,
             window::window_close,
+            window::window_work,
             window::tabs_save,
             window::window_find,
             window::window_keys,
@@ -302,8 +323,11 @@ pub fn run() {
             accounts::account_remove,
             accounts::account_use,
             accounts::accounts,
+            grants::account_missing,
+            grants::grant_names,
             cite::cite,
             cite::cite_known,
+            cite::cite_merge,
             cite::outside_links,
             cite::outside_notes,
             history::page_history,
@@ -318,6 +342,11 @@ pub fn run() {
             iabot::iabot_show,
             images::images_find,
             pageaction::page_action,
+            talk::talk_draft,
+            talk::talk_load,
+            talk::talk_look,
+            talk::talk_place,
+            talk::talk_seen,
             table::table_load,
             table::table_look,
             quarry::quarry_look,
@@ -329,6 +358,9 @@ pub fn run() {
             wditem::wd_link,
             wditem::wd_names,
             wditem::wd_whole,
+            maptiles::map_place,
+            maptiles::map_tile,
+            wdtime::wd_time,
             wdwrite::wd_add,
             wdwrite::wd_candidates,
             wdwrite::wd_compare,
@@ -357,11 +389,15 @@ pub fn run() {
             conversations::chat_restore,
             conversations::chat_save,
             conversations::chats,
+            reminder::reminder_done,
+            reminder::reminder_save,
+            reminder::reminders,
             trash::trash,
             trash::trash_delete,
             trash::trash_empty,
             trash::trash_restore,
             risk::rule_risk,
+            rulewrite::rule_write,
             // Bot edits: tasks, rules and lists
             dumpsearch::choose_dump,
             dumpsearch::dump_search,
@@ -382,12 +418,22 @@ pub fn run() {
             templatepage::template_uses,
             websearch::websearch_open,
             websearch::websearch_take,
+            workbench::address::address_task,
             workbench::approve::page_approve,
             workbench::compute::example,
             workbench::compute::page_text,
             workbench::compute::rule_check,
+            workbench::compute::rule_examples,
             workbench::compute::trial,
             workbench::export::exportfile,
+            workbench::figures::figures,
+            workbench::figures::figures_look,
+            workbench::groups::group_approve,
+            workbench::groups::group_pages,
+            workbench::groups::group_put_back,
+            workbench::groups::group_reject,
+            workbench::groups::groups,
+            workbench::groups::page_causes,
             workbench::list::list_build,
             workbench::list::list_combine,
             workbench::list::list_filter,
@@ -400,6 +446,7 @@ pub fn run() {
             workbench::list::list_talk,
             workbench::list::pages_again,
             workbench::log::log,
+            workbench::log::log_export,
             workbench::log::published_last,
             workbench::page::link_settle,
             workbench::page::open_page,
@@ -420,6 +467,17 @@ pub fn run() {
             workbench::revert::log_undone,
             workbench::revert::page_revert,
             workbench::revert::task_revert,
+            workbench::sample::task_checks,
+            workbench::sample::trial_close,
+            workbench::sample::trial_start,
+            workbench::undone::undone_seen,
+            workbench::rulesets::ruleset,
+            workbench::rulesets::ruleset_delete,
+            workbench::rulesets::ruleset_export,
+            workbench::rulesets::ruleset_import,
+            workbench::rulesets::ruleset_rename,
+            workbench::rulesets::ruleset_save,
+            workbench::rulesets::rulesets,
             workbench::schedule::schedule_account,
             workbench::schedule::schedule_now,
             workbench::schedule::schedule_on,
@@ -536,6 +594,7 @@ pub fn run() {
             follow::patrol,
             follow::watch_changes,
             follow::watch_diff,
+            follow::watch_everywhere,
             follow::watch_remove,
             follow::watch_seen,
             follow::watch_state,
@@ -557,6 +616,9 @@ pub fn run() {
             vandal::vandal_undo,
             vandal::vandal_user,
             vandal::vandal_view,
+            vandalfilter::vandal_tags,
+            vandaluser::vandal_by,
+            vandaluser::vandal_past,
             visual::visual_edit,
             visual::visual_merge,
             visual::visual_show,
@@ -566,6 +628,7 @@ pub fn run() {
         .run(|_app, _event| {
             #[cfg(desktop)]
             if let tauri::RunEvent::Exit = _event {
+                status::end();
                 update::install::at_exit(_app);
             }
             // macOS gives an address to the app that is open, and not as an argument.

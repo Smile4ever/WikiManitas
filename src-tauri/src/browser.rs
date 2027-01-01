@@ -1,5 +1,4 @@
 //! Opening pages in the user's browser.
-use crate::preferences::account;
 use crate::state::AppState;
 use crate::Res;
 use crate::{quarry, update};
@@ -17,29 +16,14 @@ pub(crate) fn open_address(
     source: Option<String>,
 ) -> Res<()> {
     use tauri_plugin_opener::OpenerExt;
-    let from = state
-        .stopswitch
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .map(|n| n.wiki.clone())
-        .filter(|_| what == "talk")
-        .unwrap_or_default();
-    let settings = state.db().settings()?.for_wiki(if what == "dumps" {
-        wiki.as_deref().unwrap_or("")
-    } else {
-        &from
-    })?;
+    let wiki = wiki.filter(|_| what == "dumps").unwrap_or_default();
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
     let mut u = url::Url::parse(&settings.api_url.replace("api.php", "index.php"))
         .map_err(|_| "Invalid API address")?;
     match what.as_str() {
-        "talk" => {
-            u.query_pairs_mut()
-                .append_pair("title", &format!("User talk:{}", account(&settings)));
-        }
         "botpasswords" => {
             u.query_pairs_mut()
-                .append_pair("title", "Special:BotPasswords");
+                .append_pair("title", &bot_passwords(source.as_deref().unwrap_or("")));
         }
         "dumps" => {
             u = url::Url::parse(&format!("https://dumps.wikimedia.org/{}/", settings.site()))
@@ -61,6 +45,13 @@ pub(crate) fn open_address(
     app.opener()
         .open_url(u.as_str(), None::<&str>)
         .map_err(|e| e.to_string())
+}
+
+/// The page to make or change the password of one app; with its name behind it, that is filled in already.
+fn bot_passwords(app: &str) -> String {
+    // The wiki refuses a longer name.
+    let app = Some(app.trim()).filter(|a| !a.is_empty() && a.len() <= 32);
+    format!("Special:BotPasswords/{}", app.unwrap_or("WikiManitas"))
 }
 
 /// The address of an edit. The wiki only needs the number, but with the title you can see which page it is about.
@@ -248,6 +239,18 @@ mod tests {
             format!("{base}?title=Gent&diff=12&oldid=9")
         );
         assert_eq!(u("", None), format!("{base}?diff=12"));
+    }
+    #[test]
+    fn the_page_for_a_bot_password_has_the_name_of_the_app() {
+        assert_eq!(super::bot_passwords(""), "Special:BotPasswords/WikiManitas");
+        assert_eq!(
+            super::bot_passwords("my app"),
+            "Special:BotPasswords/my app"
+        );
+        assert_eq!(
+            super::bot_passwords(&"x".repeat(33)),
+            "Special:BotPasswords/WikiManitas"
+        );
     }
     #[test]
     fn a_report_has_the_message_and_no_path_of_the_user() {

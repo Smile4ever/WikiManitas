@@ -159,8 +159,8 @@ pub(super) fn store_task(
     // Compared as tasks: a task stored by an older version lacks newer fields, and renaming it must not undo the calculation.
     let old = serde_json::from_str::<Task>(&old)
         .ok()
-        .and_then(|t| serde_json::to_value(t).ok());
-    let other = old != serde_json::from_str::<Value>(&updated).ok();
+        .and_then(|t| serde_json::to_value(t.without_examples()).ok());
+    let other = old != serde_json::to_value(config.clone().without_examples()).ok();
     if other && running {
         return Err("Wait until the running task is finished, or stop it first.".into());
     }
@@ -230,6 +230,9 @@ pub fn fixes(state: State<AppState>, wiki: String) -> Res<Vec<Value>> {
 #[tauri::command]
 pub fn importfile(text: String) -> Res<Value> {
     if let Ok(v) = serde_json::from_str::<Value>(&text) {
+        if let Some((name, set)) = super::rulesets::from_file(&v) {
+            return Ok(json!({"name": name, "set": set}));
+        }
         let mut t: Task = serde_json::from_value(v["config"].clone())
             .map_err(|_| "This JSON file is not a WikiManitas task.")?;
         // A file from somebody else must never be able to start a program here.

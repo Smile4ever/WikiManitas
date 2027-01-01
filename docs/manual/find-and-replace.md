@@ -3,12 +3,16 @@
 **What is it for?** A rule finds a piece of text and puts something else in its place, on every page of your task. This chapter starts simply and ends with 22 tested examples.
 
 - [Your first rule](#your-first-rule)
+- [Replacing selected text everywhere](#replacing-selected-text-everywhere)
 - [The options of a rule](#the-options-of-a-rule)
 - [Protected text](#protected-text)
 - [Regular expressions, step by step](#regular-expressions-step-by-step)
 - [Cheat sheet](#cheat-sheet)
 - [Twenty-two recipes](#twenty-two-recipes)
 - [Subrules](#subrules)
+- [Examples with a rule](#examples-with-a-rule)
+- [Rule sets](#rule-sets)
+- [Having the AI write a rule](#having-the-ai-write-a-rule)
 - [Estimating risks with AI](#estimating-risks-with-ai)
 - [Find and replace in the editor](#find-and-replace-in-the-editor)
 - [What can go wrong?](#what-can-go-wrong)
@@ -24,6 +28,18 @@
 5. Click "Save".
 
 You can add as many rules as you like. They run from top to bottom, each on the result of the one before. Use ↑ to move a rule up and × to remove it. The tick box in front switches a rule off for a while. Once you have more than fifty rules, "Find a rule" appears.
+
+## Replacing selected text everywhere
+
+Do you see a mistake while you read, for example in a preview? Select it, right-click it and choose "Replace everywhere…". The app makes a task with that text in "Find", and puts the cursor in "Replace with".
+
+1. Fill in what it should be. Until then the rule is off, so that it removes nothing by accident. Do you want to remove the text? Then leave "Replace with" empty and tick the box in front of the rule.
+2. Click "Save", and then "Get pages". A search for the text is filled in already. Nothing is fetched before you click.
+3. Check each proposal, as in every task.
+
+The rule looks for exactly this text in the wikitext. If there is a link, a footnote or bold text in the middle of what you selected, the wikitext looks different, so select a shorter piece. For more than one line, or more than 250 characters, "Replace everywhere…" is not in the menu.
+
+In the editor, use "Find and replace" and ["On other pages too"](editing-a-page.md#find-and-replace) instead.
 
 ## The options of a rule
 
@@ -42,8 +58,10 @@ The rest is under "More":
 | "Repeat at most this many times" | run the rule again on its own result, 1 to 50 times. It stops by itself when nothing changes any more |
 | "Only if the text contains this" | otherwise the rule does nothing |
 | "Not if the text contains this" | if this is there, the rule does nothing |
+| "Templates, footnotes, link targets, files, quotes and URLs" | whether this rule leaves them alone. Normally "As for the task". See [Protected text](#protected-text) |
 | "Only after all other steps of the task" | for example, to tidy up what another step leaves behind |
 | "Description for the summary" | appears in the edit summary instead of "old → new" |
+| "Add example", "Add text that must stay" | see [Examples with a rule](#examples-with-a-rule) |
 
 The two conditions use the same "Regex" and "Case sensitive" settings as the rule itself. If the rule is limited to a template, they only look inside that template.
 
@@ -56,11 +74,28 @@ The app skips any hit that so much as touches a protected part. Tables, categori
 Does your rule need to work in exactly those places?
 
 - **In a template:** enter the template under "More". The protection then does not apply inside that template, and the rest of the page stays safe.
-- **In links, web addresses or footnotes:** clear the tick box. This applies to all rules of the task, so check every proposal carefully.
+- **In links, web addresses, footnotes or everywhere:** click "More" at that rule and choose "Change them too" at "Templates, footnotes, link targets, files, quotes and URLs". The other rules stay careful. Check every proposal of this rule.
+- **With all rules of the task:** clear the tick box.
 
-"Leave archive links alone" stands below it and is also on by default. An address such as `https://web.archive.org/web/2009/http://www.example.org/page` holds the old address of the page. If you replace that old address everywhere, the archive link would no longer work. With this box ticked, only the other links change, also with the first box cleared. A hit that touches an archive link is skipped entirely, so clear this box too if you want to change or remove archive links themselves.
+The other way round works too: with the box cleared, "Leave alone" protects these parts for one rule. In a rule for one template, "Leave alone" protects what is inside that template, such as footnotes, links and other templates.
+
+A [subrule](#subrules) does what the rule above it does, unless you choose something else there.
+
+"Leave archive links alone" stands below it and is also on by default. An address such as `https://web.archive.org/web/2009/http://www.example.org/page` holds the old address of the page. If you replace that old address everywhere, the archive link would no longer work. With this box ticked, only the other links change, also with the first box cleared. A hit that touches an archive link is skipped entirely, so clear this box too if you want to change or remove archive links themselves. This box always applies to all rules of the task.
 
 Comments, `<nowiki>`, source code and formulas are never touched, even with the box cleared.
+
+Do you only want to replace one web address? "Replace a web address" under "Ready-made tasks" makes the list and the rule for you: see the [recipe](recipes.md#18-replacing-a-web-address-everywhere).
+
+### Why did a rule do nothing?
+
+"Try out rules" tells you what was left alone, and so does the reason of a page that was skipped because nothing changed:
+
+- "Skipped 3 hits in protected text.": the rule would have changed three places, but they touch a protected part.
+- "Left 2 hits in archive links alone.": the same for links to a web archive.
+- "Found 4 hits with other upper or lower case.": no rule changed anything, but the text is there with other capitals. Clear "Case sensitive" if you want those too. The app only looks for this with plain text, not with "Regex".
+
+Places in comments and code are not counted.
 
 ## Regular expressions, step by step
 
@@ -675,13 +710,55 @@ A subrule only works on what the rule above it found. This lets you limit a repl
 1. Rule 1, with "Regex": find `(?s)== Sources ==.*?(?=\n==|\z)`. Leave "Replace with" empty.
 2. Click "More" and then "Subrule for 1".
 3. Subrule 1.1, with "Regex": find `(?m)^- ` and replace with `* `.
-4. Clear the tick box "Leave templates, footnotes, link targets, files, quotes and URLs alone". There are nearly always links or templates under "Sources", and a hit that touches anything protected would otherwise be skipped entirely.
+4. Under "More" of rule 1, choose "Change them too" at "Templates, footnotes, link targets, files, quotes and URLs". There are nearly always links or templates under "Sources", and a hit that touches anything protected would otherwise be skipped entirely.
 
-Subrules work without protection inside the text that was found, so check such proposals extra carefully.
+Subrules work without protection inside the text that was found, so check such proposals extra carefully. To protect templates, links and footnotes there, choose "Leave alone" under "More" of the subrule.
 
 If a rule has subrules and "Replace with" is empty, the text that was found stays. Only the subrules change anything in it.
 
 If you leave "Find" empty as well, the rule is a **group**: the subrules work on the whole page, but only if the conditions of the group are met. That way you only have to write a condition once.
+
+## Examples with a rule
+
+A small change to a rule can break what worked before. With examples you notice that right away.
+
+1. Click "More" at the rule.
+2. Click "Add example". Enter a piece of wikitext under "This text", and under "Should become" what the whole piece must be after the rules. Leave that empty if everything in it has to disappear.
+3. Click "Add text that must stay" for a text that looks like it, but must not change.
+
+The app checks all examples again whenever you change a rule of the task. They go through all find and replace rules of the task, in order, and with the protection of the task. Other edits, such as standard corrections, do not take part. Examples of a rule that is switched off are not checked.
+
+If an example fails, you see the result and often the reason below that rule. "Another rule causes this" means that the rule is right on its own, but another one changes the text too. At the top, next to "Save" and "Start task", you see how many fail. That is only a warning: you can save and start anyway.
+
+Examples are saved with the task and with a [rule set](#rule-sets), and are in the file when you click "Export". Adding an example changes nothing on a page, so proposals you already have stay.
+
+Data that is filled in per page, such as `%%wikidata:P569%%`, is not filled in for an example.
+
+## Rule sets
+
+Do you use the same rules in several tasks? Click "Rule sets" below the rules.
+
+- **Keep rules:** enter a name under "Save the rules of this task as a set" and click "Save". All rules go along, also those that are switched off, with their subrules, conditions, protection and examples. If there is already a set with that name, the button says "Replace this set", and the old set goes to the trash.
+- **Use them:** click "Add to this task" at a set. The task gets a copy of the rules, below the ones it has. Click "Save" to keep them. What you change in the task stays out of the set, and the other way round.
+- **"Rename"** and **"Remove"**: a set you remove stays in the [trash](start-screen-and-tabs.md#the-trash) for 30 days. Tasks that use its rules keep them.
+- **"Export"** and **"Import set"**: a JSON file, for a colleague or another computer. "Import rules or task" can read such a file too.
+
+A rule keeps the protection it had. Did it leave templates and footnotes alone because its task did, and does this task not do that? Then the copy gets "Leave alone" under "More", and the other way round. Only "Leave archive links alone" applies to a whole task: the app tells you if that is off here and was on for the set.
+
+A set is the same on every wiki. It only holds rules, never a program or a module.
+
+## Having the AI write a rule
+
+You know what should change, but not how to write the rule? Click "Have the AI write a rule" and describe it, such as "write 12km as 12 km, but not in web addresses". Then click "Write rule".
+
+The AI writes a rule with an explanation and examples. The app does not take its word for it:
+
+1. It checks whether the rule is valid and runs the examples. If something is wrong, the AI gets one chance to repair it.
+2. It tries the rule on at most twenty pages from your list and shows what would change there. The AI does not get to see those pages.
+
+Look at the changes, and click "Use this rule" if they are right. Only then the rule is added to your task, with its examples, and only "Save" keeps it. Nothing is changed on the wiki. If you see a yellow line that the rule also changes templates, footnotes and links, check its proposals extra carefully.
+
+If one rule cannot do what you ask, the AI says so. An example that is still wrong is marked; you can use the rule anyway and adjust it. With "No AI" in the settings, the button is not there.
 
 ## Estimating risks with AI
 
@@ -711,7 +788,7 @@ You can also find and replace in the [editor](editing-a-page.md) (Ctrl+F). It wo
 
 - **"Rule '...' is not a valid regular expression".** This message appears while you type. Usually a bracket is missing, or a character needs `\` in front of it.
 - **"Rule '...' is too heavy for this page".** The pattern tries too many possibilities. Replace `.*` with something more precise, such as `[^\n]*` or `[^{}]*`.
-- **The rule does nothing.** Is the text in a template, link or footnote? See [Protected text](#protected-text). Also check "Case sensitive", and `^` and `$` without `(?m)`.
+- **The rule does nothing.** "Try out rules" often says why. Is the text in a template, link or footnote? See [Protected text](#protected-text). Also check "Case sensitive", and `^` and `$` without `(?m)`.
 - **The rule does too much.** Add `\b`, or a condition under "More".
 - **The rule keeps changing something on every page.** If the result matches again, for example `a` → `aa`, every round makes another change. Set "Repeat at most this many times" to 1.
 - **A pattern from AWB does not work.** Some features of .NET do not exist here. See [Coming from AutoWikiBrowser](coming-from-autowikibrowser.md).

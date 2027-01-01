@@ -1,9 +1,12 @@
 //! Tasks with a page list, rules and a queue: the part that replaces AutoWikiBrowser.
 //! Pages are computed in advance; saving only happens per page, after a click by the user.
+pub mod address;
 pub mod ai;
 pub mod approve;
 pub mod compute;
 pub mod export;
+pub mod figures;
+pub mod groups;
 pub mod list;
 pub mod log;
 pub mod page;
@@ -12,6 +15,8 @@ pub mod problems;
 pub mod queue;
 pub mod removed;
 pub mod revert;
+pub mod rulesets;
+pub mod sample;
 pub mod schedule;
 pub mod single;
 pub mod software;
@@ -20,6 +25,7 @@ pub mod tasks;
 #[cfg(test)]
 mod tests;
 pub mod typos;
+pub mod undone;
 use crate::db::db_error;
 use crate::rules::{self, Task};
 use crate::{customs, state::AppState, Res};

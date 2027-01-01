@@ -498,13 +498,14 @@ impl Source {
             &settings.site(),
         )
     }
+    /// The pages, how many rows had none, and how many days old the result is.
     /// Checks first that the run is complete: Quarry also hands out half a table.
     pub async fn fetch(
         &self,
         wiki: &Wiki,
         settings: &Settings,
         page: &str,
-    ) -> Res<(Vec<Row>, usize)> {
+    ) -> Res<(Vec<Row>, usize, i64)> {
         let about = self.info(wiki, settings).await?;
         if about
             .tables
@@ -524,7 +525,8 @@ impl Source {
                 }
             ))
             .await?;
-        rows(&v, page, settings.other.is_some(), &settings.real_host())
+        let (found, lost) = rows(&v, page, settings.other.is_some(), &settings.real_host())?;
+        Ok((found, lost, about.days))
     }
 }
 
@@ -584,7 +586,8 @@ pub fn quarry_sql(
         sql(&kind, bare(&category, &names), &value, year)?,
     ))
 }
-fn bare<'a>(s: &'a str, names: &[String]) -> &'a str {
+/// The name of a category without its namespace, of which `names` are the names.
+pub(crate) fn bare<'a>(s: &'a str, names: &[String]) -> &'a str {
     let s = s.trim();
     s.split_once(':')
         .filter(|x| {

@@ -75,7 +75,7 @@
   let top = $state();
   async function add(g) {
     if (!free()) return;
-    tab.s.edit = { claim: '', mark: '', main: g ? { p: g.p, name: g.name, datatype: g.datatype, kind: 'value', input: '', label: '', language: '', unit: '', unit_name: '', julian: false, editable: true, keep: '', text: '' } : null, rank: 'normal', qualifiers: [], references: [] };
+    tab.s.edit = { claim: '', mark: '', main: g ? { p: g.p, name: g.name, datatype: g.datatype, kind: 'value', input: '', label: '', language: '', unit: '', unit_name: '', julian: null, editable: true, keep: '', text: '' } : null, rank: 'normal', qualifiers: [], references: [] };
     began = JSON.stringify(tab.s.edit);
     await tick(); top?.scrollIntoView({ block: 'nearest' }); top?.querySelector('input')?.focus();
   }

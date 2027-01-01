@@ -67,6 +67,8 @@ pub struct Settings {
     pub stopswitch: bool,
     /// Single letters as shortcuts while reviewing.
     pub letters: bool,
+    /// Shortcuts that the user changed: the action and its keys; an empty list is off. The names are in src/keys.js.
+    pub shortcuts: BTreeMap<String, Vec<String>>,
     /// Keep the computer and the screen on while a task runs.
     pub awake: bool,
     /// Colours for templates, links and footnotes in wikitext.
@@ -150,6 +152,7 @@ impl Default for Settings {
             pause: 5,
             stopswitch: true,
             letters: true,
+            shortcuts: BTreeMap::new(),
             awake: true,
             colours: true,
             vertical_tabs: false,
@@ -590,12 +593,20 @@ pub fn mark(text: &str) -> String {
 /// Version of the tables. Raise it when they change, and convert older databases in `open`.
 const SCHEMA: i64 = 3;
 
-/// Columns that came later: where an extension works, and the title that the AI proposes. Without a new number for the
+/// Columns that came later: where an extension works, the title that the AI proposes, who published something, the trial
+/// of a task (sample.rs) and its edits that others undid (undone.rs). Without a new number for the
 /// tables, because older versions can go on with these.
 fn later_columns(c: &Connection) -> Res<()> {
     for (table, column, kind) in [
         ("extension", "places", "TEXT"),
         ("message", "title", "TEXT NOT NULL DEFAULT ''"),
+        ("page", "account", "TEXT NOT NULL DEFAULT ''"),
+        ("item", "account", "TEXT NOT NULL DEFAULT ''"),
+        ("vandal", "account", "TEXT NOT NULL DEFAULT ''"),
+        ("publication", "account", "TEXT NOT NULL DEFAULT ''"),
+        ("task", "sample", "TEXT NOT NULL DEFAULT ''"),
+        ("task", "undone", "TEXT NOT NULL DEFAULT ''"),
+        ("page", "sample", "INTEGER NOT NULL DEFAULT 0"),
     ] {
         let there: bool = c
             .query_row(
@@ -647,6 +658,7 @@ const TABLES: &str = "PRAGMA trusted_schema=OFF; PRAGMA journal_mode=WAL;
                dp TEXT NOT NULL DEFAULT '[]', sequence INTEGER NOT NULL DEFAULT 0, causes TEXT NOT NULL DEFAULT '[]', adjusted INTEGER NOT NULL DEFAULT 0, computed TEXT NOT NULL DEFAULT '', reject_reason TEXT NOT NULL DEFAULT '', draft TEXT NOT NULL DEFAULT '', source_row TEXT NOT NULL DEFAULT '', problem_note TEXT NOT NULL DEFAULT '', from_list INTEGER NOT NULL DEFAULT 0, is_list INTEGER NOT NULL DEFAULT 0, UNIQUE(task_id, title));
              CREATE INDEX IF NOT EXISTS page_status ON page(task_id, status, id);
              CREATE INDEX IF NOT EXISTS page_order ON page(task_id, sequence, id);
+             CREATE INDEX IF NOT EXISTS page_causes ON page(task_id, status, causes);
              CREATE TABLE IF NOT EXISTS usage(day TEXT NOT NULL DEFAULT (date('now','localtime')), route TEXT NOT NULL, model TEXT NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL, find INTEGER NOT NULL, cost REAL NOT NULL);
              CREATE TABLE IF NOT EXISTS typolist(title TEXT PRIMARY KEY, rules TEXT NOT NULL, count INTEGER NOT NULL, refreshed TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS translation(id INTEGER PRIMARY KEY, language TEXT NOT NULL, source TEXT NOT NULL, rev INTEGER NOT NULL, title TEXT NOT NULL, existing TEXT NOT NULL DEFAULT '', wikidata TEXT NOT NULL DEFAULT '', losses TEXT NOT NULL DEFAULT '{}', categories TEXT NOT NULL DEFAULT '[]', placed TEXT NOT NULL DEFAULT '{}',
@@ -666,12 +678,16 @@ const TABLES: &str = "PRAGMA trusted_schema=OFF; PRAGMA journal_mode=WAL;
              CREATE TABLE IF NOT EXISTS chat(key TEXT PRIMARY KEY, wiki TEXT NOT NULL, name TEXT NOT NULL, page INTEGER NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL DEFAULT '', turns TEXT NOT NULL, open INTEGER NOT NULL DEFAULT 0, changed TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
              CREATE TABLE IF NOT EXISTS chat_trash(id INTEGER PRIMARY KEY, key TEXT NOT NULL, wiki TEXT NOT NULL, name TEXT NOT NULL, page INTEGER NOT NULL, title TEXT NOT NULL, about TEXT NOT NULL, turns TEXT NOT NULL, open INTEGER NOT NULL, changed TEXT NOT NULL, deleted TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
              CREATE TABLE IF NOT EXISTS trash(kind TEXT NOT NULL, item INTEGER NOT NULL, deleted TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(kind,item));
+             CREATE TABLE IF NOT EXISTS ruleset(id INTEGER PRIMARY KEY, name TEXT NOT NULL, config TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS claim(key TEXT PRIMARY KEY, verdict TEXT NOT NULL, made TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
              CREATE TABLE IF NOT EXISTS small(id INTEGER PRIMARY KEY, wiki TEXT NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, rev INTEGER, made TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
              CREATE TABLE IF NOT EXISTS schedule(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL UNIQUE, plan TEXT NOT NULL, ai INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1, next INTEGER);
              CREATE TABLE IF NOT EXISTS run(id INTEGER PRIMARY KEY, schedule_id INTEGER NOT NULL, started TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, finished TEXT, state TEXT NOT NULL DEFAULT 'running', account TEXT NOT NULL DEFAULT '', total INTEGER NOT NULL DEFAULT 0,
                saved INTEGER NOT NULL DEFAULT 0, ready INTEGER NOT NULL DEFAULT 0, skipped INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0, text TEXT NOT NULL DEFAULT '');
              CREATE INDEX IF NOT EXISTS run_s ON run(schedule_id, id);
+             CREATE TABLE IF NOT EXISTS reminder(id INTEGER PRIMARY KEY, wiki TEXT NOT NULL, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', due TEXT NOT NULL, done TEXT);
+             CREATE TABLE IF NOT EXISTS tally(wiki TEXT NOT NULL, rev INTEGER NOT NULL, title TEXT NOT NULL, kind TEXT NOT NULL, time TEXT NOT NULL, own INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(wiki,rev));
+             CREATE TABLE IF NOT EXISTS fate(wiki TEXT NOT NULL, rev INTEGER NOT NULL, state TEXT NOT NULL, looked TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(wiki,rev));
              CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);";
 impl Db {
     pub fn open(path: &std::path::Path) -> Res<Self> {
@@ -731,6 +747,7 @@ impl Db {
                 .map_err(db_error)?;
         }
         db.purge(false)?;
+        crate::workbench::figures::begin(&db)?;
         Ok(db)
     }
     /// Whoever used the app without ever saving a setting was on the Dutch Wikipedia, and stays there.

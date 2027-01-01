@@ -2,7 +2,7 @@
 #[cfg(desktop)]
 pub mod install;
 
-use crate::{state::AppState, Res};
+use crate::{db::Db, state::AppState, Res};
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -11,7 +11,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 #[cfg(desktop)]
 use tauri::Emitter;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, State};
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 
@@ -73,7 +73,7 @@ pub struct Updates {
     #[cfg(desktop)]
     ready: Mutex<Option<tauri_plugin_updater::Update>>,
     downloading: AtomicBool,
-    /// This is the first time that this version runs, after an older one.
+    /// This is the first time that this version runs, after an older one, and nobody closed the notice about it yet.
     fresh: AtomicBool,
 }
 #[cfg(desktop)]
@@ -92,8 +92,17 @@ pub struct Status {
     step: &'static str,
     /// Installing this version was tried before, and did not work.
     tried: bool,
-    current: &'static str,
+}
+
+/// Which version ran before the last update; empty when there was none.
+const BEFORE: &str = "version_before";
+/// What the interface needs to tell what is new.
+#[derive(Serialize)]
+pub struct News {
+    /// Say it on the start screen.
     fresh: bool,
+    current: &'static str,
+    before: String,
 }
 
 /// Remembers which version ran last. Belongs to the start of the app.
@@ -101,10 +110,41 @@ pub fn started(app: &AppHandle) {
     #[cfg(desktop)]
     install::clean(app);
     let state = app.state::<AppState>();
-    let last = state.db().value("version").ok().flatten();
-    let fresh = last.is_some_and(|v| newer(CURRENT, &v));
+    let fresh = ran(&state.db(), CURRENT);
     app.state::<Updates>().fresh.store(fresh, SeqCst);
-    let _ = state.db().set_value("version", CURRENT);
+}
+/// Keeps that this version ran. Says whether it is newer than the one before; a new installation has none before it.
+fn ran(db: &Db, now: &str) -> bool {
+    let last = db.value("version").ok().flatten().unwrap_or_default();
+    let fresh = newer(now, &last);
+    if fresh {
+        let _ = db.set_value(BEFORE, &last);
+    }
+    let _ = db.set_value("version", now);
+    fresh
+}
+/// After a backup is put back: it can be from an older version, but that is no update.
+pub fn put_back(db: &Db, before: Option<String>) {
+    let _ = db.set_value("version", CURRENT);
+    let _ = db.set_value(BEFORE, &before.unwrap_or_default());
+}
+/// The version before the last update, to keep while a backup is put back.
+pub fn before(db: &Db) -> Option<String> {
+    db.value(BEFORE).ok().flatten()
+}
+
+#[tauri::command]
+pub fn news(state: State<AppState>, updates: State<Updates>) -> News {
+    News {
+        fresh: updates.fresh.load(SeqCst),
+        current: CURRENT,
+        before: before(&state.db()).unwrap_or_default(),
+    }
+}
+/// You read what is new, or closed the notice.
+#[tauri::command]
+pub fn news_seen(updates: State<Updates>) {
+    updates.fresh.store(false, SeqCst);
 }
 
 fn status(app: &AppHandle, version: String) -> Res<Status> {
@@ -124,8 +164,6 @@ fn status(app: &AppHandle, version: String) -> Res<Status> {
     let step = "manual";
     Ok(Status {
         tried: !version.is_empty() && tried.as_ref() == Some(&version),
-        fresh: updates.fresh.load(SeqCst),
-        current: CURRENT,
         version,
         step,
     })
@@ -202,7 +240,23 @@ pub fn app_version() -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::newer;
+    use super::*;
+    #[test]
+    fn tells_what_is_new_once() {
+        let db = Db::open(std::path::Path::new(":memory:")).unwrap();
+        // A new installation, and the same version again.
+        assert!(!ran(&db, "0.21.0") && !ran(&db, "0.21.0"));
+        assert_eq!(before(&db), None);
+        assert!(ran(&db, "0.22.0") && !ran(&db, "0.22.0"));
+        assert_eq!(before(&db).as_deref(), Some("0.21.0"));
+        // An older version again is not news.
+        assert!(!ran(&db, "0.21.0"));
+        // A backup from an older version is no update either.
+        db.set_value("version", "0.1.0").unwrap();
+        put_back(&db, Some("0.20.0".into()));
+        assert!(!ran(&db, CURRENT));
+        assert_eq!(before(&db).as_deref(), Some("0.20.0"));
+    }
     #[test]
     fn compares_versions() {
         assert!(newer("0.10.0", "0.9.9") && newer("v1.0.0", "0.12.0") && newer("0.12.1", "0.12.0"));

@@ -421,7 +421,7 @@ const LOGO = `data:image/svg+xml,${encodeURIComponent(logo)}`;
 const tabIcon = (t) => {
   const own = t.kind === 'extension' && onPages().find((y) => y.id === t.s.id)?.page;
   if (own) return own.action?.icon || own.sidebar?.icon || LOGO;
-  if (['start', 'settings', 'log', 'trash', 'iabot', 'chat', 'extension'].includes(t.kind)) return LOGO;
+  if (['start', 'settings', 'log', 'figures', 'trash', 'news', 'iabot', 'chat', 'extension'].includes(t.kind)) return LOGO;
   return `https://${['item', 'wikidata', 'versions'].includes(t.kind) ? 'www.wikidata.org' : hostOf(t.wiki)}/favicon.ico`;
 };
 /** When you were last on a tab: id -> time. */

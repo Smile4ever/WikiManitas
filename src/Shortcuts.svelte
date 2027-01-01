@@ -1,18 +1,32 @@
 <script>
-  let { letters } = $props();
-  const GROUPS = [
-    ['Everywhere', [['Ctrl+T', 'New tab'], ['Ctrl+N', 'New window'], ['Ctrl+W', 'Close tab'], ['Ctrl+1–9', 'To that tab'], ['Ctrl+Tab, Ctrl+Shift+Tab', 'Next or previous tab'], ['Ctrl+P, Ctrl+Shift+A', 'Search tabs, tasks, settings and pages'], ['Ctrl+S', 'Save changes, without publishing'], ['F5, Ctrl+R', 'Refresh tab'], ['Ctrl++, Ctrl+-, Ctrl+0', 'Zoom in, zoom out, normal size'], ['Ctrl+Shift+Page Up, Page Down', 'Move tab'], ['Ctrl+Shift+T', 'Reopen closed tab'], ['Alt+←, Alt+→', 'Back, forward'], ['F1, ?', 'This overview'], ['Esc', 'Leave an input field']]],
-    ['Bot edits', [['Alt+1–4', 'List, Edits, Review, Insight'], ['F5', 'Calculate proposals']]],
-    ['Review', [['Ctrl+Enter', 'Approve, also while typing'], ['Arrow up, down', 'Previous or next'], ['Ctrl+Z', 'Put back what you just rejected'], ['Ctrl+F', 'Search in the text you are editing']]],
-    ['In the text', [['Ctrl+B', 'Bold'], ['Ctrl+I', 'Italic'], ['Ctrl+K', 'Link to a page'], ['[[, {{', 'Suggests titles while you type'], ['Ctrl+Shift+K', 'Footnote'], ['Ctrl+Z', 'Undo']]],
-  ];
-  const LETTERS = [['G', 'Approve'], ['B', 'Edit'], ['A', 'Reject'], ['V', 'Preview'], ['D', 'Difference (single page)'], ['H', 'History'], ['J, K', 'Next, previous'], ['T', 'Revert (vandalism)'], ['O', 'All right (vandalism, assessing)']];
+  import { asis, tm } from './i18n.js';
+  import { PHONE } from './phone.js';
+  import { ACTIONS, isSingle, MAC, shownKeys } from './keys.js';
+  import { keysFor } from './shared.svelte.js';
+  import { open } from './tabs.svelte.js';
+  import { view } from './Settings.svelte';
+  let { letters, close } = $props();
+  // The keys you can change come from keys.js. These stay as they are.
+  const here = (s) => (MAC ? s.replaceAll(asis('Ctrl'), asis('Cmd')) : s);
+  const FIXED = {
+    all: [[here('Ctrl+1–9'), 'To that tab'], ['Ctrl+Tab, Ctrl+Shift+Tab', 'Next or previous tab'], [here('Ctrl+Shift+Page Up, Page Down'), 'Move tab'], [here('Ctrl++, Ctrl+-, Ctrl+0'), 'Zoom in, zoom out, normal size'], ['F1, ?', 'This overview'], ['Esc', 'Leave an input field']],
+    work: [['Alt+1–4', 'List, Edits, Review, Insight']],
+    review: [['↑, ↓', 'Previous or next'], [here('Ctrl+Z'), 'Put back what you just rejected']],
+    text: [['[[, {{', 'Suggests titles while you type'], [here('Ctrl+Z'), 'Undo']],
+  };
+  const GROUPS = [['all', 'Everywhere'], ['work', 'Bot edits'], ['review', 'Review'], ['text', 'In the text'], ['letters', 'Single letters']];
+  const groups = $derived(GROUPS.map(([group, name]) => {
+    const own = ACTIONS.filter((a) => a.group === group && !(PHONE && a.id === 'newwindow')).map((a) => [keysFor(a.id).filter((k) => letters || !isSingle(k)).map((k) => shownKeys(k)).join(', '), tm(a.name)]);
+    return [group, name, [...own.filter(([k]) => k), ...(FIXED[group] ?? [])]];
+  }).filter((g) => g[2].length));
+  function change() { view.section = 'keys'; open('settings'); close(); }
 </script>
 
 <section aria-label="Shortcuts">
-  {#each letters ? [...GROUPS, ['Single letters', LETTERS]] : GROUPS as [name, rows]}
-    <div><h2>{name}</h2><dl class:wide={rows === LETTERS}>{#each rows as [k, w]}<dt><kbd>{k}</kbd></dt><dd>{w}</dd>{/each}</dl></div>
+  {#each groups as [group, name, rows] (group)}
+    <div><h2>{name}</h2><dl class:wide={group === 'letters'}>{#each rows as [k, w]}<dt><kbd>{k}</kbd></dt><dd>{w}</dd>{/each}</dl></div>
   {/each}
+  {#if !PHONE}<p><button onclick={change}>Change shortcuts</button></p>{/if}
 </section>
 
 <style>
@@ -21,5 +35,6 @@
   dl { display: grid; grid-template-columns: max-content auto; gap: 3px 12px; margin: 0; }
   .wide { grid-template-columns: repeat(2, max-content auto); }
   dd { margin: 0; }
+  p { margin: 0; flex-basis: 100%; }
   kbd { font: inherit; font-weight: 600; }
 </style>

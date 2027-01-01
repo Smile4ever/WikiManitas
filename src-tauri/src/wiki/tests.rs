@@ -44,3 +44,111 @@ fn layout_of_the_wiki() {
         "a{b:url(https://ar.wikipedia.org/w/i.svg)}c{d:url(\"https://u.org/i\")}<\\/style>"
     );
 }
+/// A wiki that drops the connection for the first `lost` requests, half an answer for every second one, and then answers `last`.
+/// Counts the requests.
+async fn shaky(lost: usize, last: &'static str) -> (Wiki, std::sync::Arc<AtomicU32>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let s = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = format!("http://{}/w/api.php", s.local_addr().unwrap());
+    let asked = std::sync::Arc::new(AtomicU32::new(0));
+    let count = asked.clone();
+    tokio::spawn(async move {
+        while let Ok((mut c, _)) = s.accept().await {
+            let (mut all, mut part) = (vec![], [0u8; 4096]);
+            loop {
+                let n = c.read(&mut part).await.unwrap_or(0);
+                all.extend_from_slice(&part[..n]);
+                let text = String::from_utf8_lossy(&all).to_lowercase();
+                let whole = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+                    let size = head
+                        .lines()
+                        .find_map(|l| l.strip_prefix("content-length: "));
+                    body.len() >= size.map_or(0, |x| x.parse().unwrap())
+                });
+                if n == 0 || whole {
+                    break;
+                }
+            }
+            // A connection that the client opened and never used.
+            if all.is_empty() {
+                continue;
+            }
+            let n = count.fetch_add(1, SeqCst) as usize;
+            let answer = match n {
+                n if n >= lost => last,
+                n if n % 2 == 1 => "HTTP/1.1 200 OK\r\ncontent-length: 99\r\n\r\n{\"que",
+                _ => "",
+            };
+            let _ = c.write_all(answer.as_bytes()).await;
+            let _ = c.shutdown().await;
+        }
+    });
+    (Wiki::new(&api, "").unwrap(), asked)
+}
+const FINE: &str =
+    "HTTP/1.1 200 OK\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"good\":1} ";
+
+// One test, because "Stop" counts for every request in this process.
+#[tokio::test]
+async fn a_lost_connection() {
+    let ask = [("action", "query")];
+    let edit = [("action", "edit"), ("text", "x"), ("token", "t")];
+    // Reading goes on by itself, whichever way the question is sent.
+    for post in [false, true] {
+        let (w, asked) = shaky(3, FINE).await;
+        assert_eq!(w.question(&ask, post).await.unwrap()["good"], 1);
+        assert_eq!(asked.load(SeqCst), 4);
+    }
+    // But not for ever.
+    let (w, asked) = shaky(99, FINE).await;
+    assert!(w.question(&ask, false).await.is_err());
+    assert_eq!(asked.load(SeqCst), 4);
+    // What may have been processed is sent once, also when only the answer is lost.
+    for lost in [1, 2] {
+        let (w, asked) = shaky(lost, FINE).await;
+        if lost == 2 {
+            let _ = w.question(&[("action", "login")], true).await;
+        }
+        let before = asked.load(SeqCst);
+        assert!(w.question(&edit, true).await.is_err());
+        assert_eq!(asked.load(SeqCst), before + 1);
+    }
+    // Nobody listens at all.
+    let gone = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = format!("http://{}/w/api.php", gone.local_addr().unwrap());
+    drop(gone);
+    let r = Wiki::new(&api, "").unwrap().question(&ask, false).await;
+    assert_eq!(r.unwrap_err(), NO_CONNECTION);
+    // "Stop" ends the wait, and an earlier one does not count.
+    let (w, asked) = shaky(
+        0,
+        "HTTP/1.1 429 X\r\nretry-after: 50\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+    )
+    .await;
+    stop_waiting();
+    let began = Instant::now();
+    let (r, ()) = tokio::join!(w.question(&ask, false), async {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        stop_waiting();
+    });
+    assert!(r.is_err() && asked.load(SeqCst) == 1);
+    let took = began.elapsed();
+    assert!(took > Duration::from_millis(350) && took < Duration::from_secs(20));
+}
+#[test]
+fn only_what_cannot_change_anything_is_sent_again() {
+    assert!(only_reads(&[("action", "query"), ("meta", "tokens")]));
+    assert!(only_reads(&[("action", "wbgetentities"), ("ids", "Q1")]));
+    for a in [
+        "edit",
+        "login",
+        "move",
+        "purge",
+        "thank",
+        "wbeditentity",
+        "echomarkread",
+    ] {
+        assert!(!only_reads(&[("action", a)]), "{a}");
+    }
+    assert!(!only_reads(&[("action", "query"), ("token", "t")]) && !only_reads(&[]));
+}

@@ -6,7 +6,10 @@
 - [Managing tasks](#managing-tasks)
 - [Calculating proposals](#calculating-proposals)
 - [Reviewing a proposal](#reviewing-a-proposal)
+- [Approving identical changes together](#approving-identical-changes-together)
 - [Saving automatically](#saving-automatically)
+- [A trial first](#a-trial-first)
+- [When others undo the edits](#when-others-undo-the-edits)
 - [Reverting](#reverting)
 - [Insight](#insight)
 - [Moving, deleting and protecting](#moving-deleting-and-protecting)
@@ -32,6 +35,7 @@ There is also **"Insight"**, which shows what worked well. Press Alt+1 to Alt+4 
 This part of the app opens with "Tasks": for each task you see the first pages, the number of pages and how many are waiting for your review. Click a task to open it.
 
 - **New:** click "New task". The task is named after its first source, such as "Category: Bridges". Click the title to rename it, also while a task runs. A name you typed yourself stays.
+- **Ready-made tasks:** correct a spelling mistake, replace a web address or an image, rename a category or a template parameter, and more. You fill in two or three fields, and the app makes the task with its list and its edits. See [Recipes](recipes.md#ready-made-tasks).
 - **Import:** takes over a task from somebody else (`.json`), an AutoWikiBrowser settings file (`.xml`) or a text file (`.txt`).
 - **Remove:** the task goes to the [trash](start-screen-and-tabs.md#the-trash) for 30 days, with its pages and proposals. What you published with it stays in the log. Only a task that is running cannot be removed: stop it first.
 - **Back to the list:** click "All tasks".
@@ -101,16 +105,36 @@ Under "Show" you tick which pages are in the list. You can tick several at once;
 | "Skipped" | not changed, with the reason |
 | "Error" | something went wrong, with the message |
 
+- "Changed by" keeps only the pages that one rule or part changed, such as "Rule: definately → definitely" or "Spelling list", with the number of pages for each. These are the same names as in [Insight](#insight). It works together with "Show" and the search field.
 - With more than eight pages you get a search field. A list shows at most 500 pages.
 - Is there no proposal to review, such as with "Skipped"? "Edit" opens the page in the editor in a tab of its own, so you can solve it yourself. The page stays in this list.
 - "Recalculate all" puts all pages that you ticked back in the queue, except what is approved, published or reverted. Useful after you change your rules.
 - "Export log" puts a table (`.csv`) with all the pages you handled in your downloads folder.
 
+## Approving identical changes together
+
+With the same replacement on 700 pages, you only have to judge it once. Click "Group identical changes" above the list. The app puts the proposals that remove and add exactly the same text together, the largest group first. Where it is on the page, how often, and the text around it do not matter. For each group you see the number of pages and every change, with the text around it on one page as the example.
+
+| What do you want? | Do this |
+|---|---|
+| See some of the pages first | "Look at the pages". The list then holds only this group, and you review as usual. "Back to the groups" brings you back. |
+| It is right everywhere | "Approve all", and confirm. The button names the number of pages and the account. |
+| It is wrong everywhere | "Reject". "Put back" below the list, or Ctrl+Z, undoes that for the whole group. |
+
+- **Never in a group:** pages with a warning, a draft, a change by you, an edit or a remark by the AI, or links to disambiguation pages. You review those one by one. Below the groups you see how many there are.
+- A change that only one page has, or one that is too long to show completely, is not in a group either.
+- The app saves the pages one by one, just like when you approve them yourself: with the pause between two edits, the emergency stop and a check for edit conflicts. After three errors in a row it stops. You can click "Pause" or "Stop" at any time.
+- Just before each page is saved, the app checks whether its proposal is still the one you approved. If not, it stays for you to review.
+- In test mode nothing is published.
+- With "Changed by" or a search, the groups hold only those pages.
+
+> The same change can be right on one page and wrong on another, for example in a quotation or a name. Look at some pages of a large group first.
+
 ## Saving automatically
 
 Once you trust your rules, you don't have to approve every page yourself.
 
-> Review a number of proposals yourself first. Most wikis only allow automatic edits by approved bot accounts.
+> Review a number of proposals yourself first, for example with [a trial](#a-trial-first). Most wikis only allow automatic edits by approved bot accounts.
 
 1. Fill in how many pages you want to go up to.
 2. Click "Save automatically". You see which account will be used.
@@ -123,7 +147,7 @@ This is how it works:
 - The pause between two edits and the emergency stop apply here too.
 - "Pause" waits before the next page, until you click "Go on".
 - "Stop" stops at once, even during the pause.
-- After three errors in a row the app stops by itself.
+- After three errors in a row the app stops by itself. It also stops when [others undo the edits](#when-others-undo-the-edits).
 - If Wikipedia cannot be reached for a while, the app tries again every minute for half an hour.
 - In test mode nothing is published, so you can first see what would happen.
 
@@ -131,7 +155,32 @@ This is how it works:
 
 While it is running, choose under "When this is finished": "Do nothing", "Put the computer to sleep" or "Shut down the computer". At the end you have sixty seconds to cancel. If you stopped it yourself, or something went wrong, the computer stays on. Keep the tab open, otherwise nothing happens.
 
-On Windows the computer and the screen stay on while a task is running. You can turn that off in "Settings", under "General". On macOS and Linux you arrange this yourself.
+The computer and the screen stay on while a task is running. You can turn that off in "Settings", under "General". On Linux it depends on your desktop: see [Settings](settings.md#general).
+
+## A trial first
+
+A trial shows how good your rules are before you let the app save the rest.
+
+1. Click "Trial first", next to "Save automatically".
+2. Fill in how many pages you want. The default is 10, the maximum 100.
+3. Click "Start trial". The app chooses pages at random from the ones that wait, and calculates proposals until it has that many. The order of your list stays the same. Pages without a change go to "Skipped", as always.
+4. Review them like any other proposal. In the list they say "Trial.", and "Next page of the trial" takes you to one.
+
+After the last one you see how many were right at once, changed or rejected. A page that you reverted counts as rejected. Then you choose:
+
+- **"Save the rest automatically":** goes on with all other pages, at most 1000, after you confirm.
+- **"Look at the edits":** you see this if something was not right. The same mistake can be on the other pages.
+- **"Close":** puts the result away. You go on reviewing as before.
+
+A trial is only advice: "Save automatically" also works without one. If you change the edits of the task, the trial no longer counts and you can start a new one. The next round does not start by itself while a trial is on the screen. You can close the app during a trial and go on later.
+
+## When others undo the edits
+
+While a task saves automatically, the app looks whether others undid its edits: at the start, and then every five minutes. It asks about the latest 200 edits of the task from the past thirty days. When three or more were undone, the task stops, because one of your rules may be wrong. Edits that you undid yourself do not count, in the app or on the wiki with one of the accounts in "Settings".
+
+In step 3 you then see those edits, with who undid them and why. Look at "View change" and "History", and change the edits in step 2 if necessary. Until you click "I have looked: it may go on", the task saves nothing automatically. After that these edits no longer count; three new ones stop the task again.
+
+If the wiki does not answer, the task goes on and the app looks again later. In test mode it does not look, because nothing is published.
 
 ## Reverting
 
@@ -157,7 +206,7 @@ Above each page there are links: "Page", "Logs", "What links here" and "Watch". 
 
 "Reason for the log" is required for deleting and protecting, and optional for moving. Click "Carry out" and confirm.
 
-This happens on the wiki right away, with your account for edits by hand. In test mode nothing happens. Only administrators can delete and protect, and your bot password or your permission through the browser must include that right.
+This happens on the wiki right away, with your account for edits by hand. In test mode nothing happens. Only administrators can delete and protect, and only with a bot password that includes that right: the login through the browser does not have it.
 
 ## Starting a task at a set time
 

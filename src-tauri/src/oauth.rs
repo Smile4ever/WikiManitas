@@ -14,12 +14,9 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use url::Url;
 
-/// Client ID of WikiManitas on Meta-Wiki, where everybody can see it. The secret that came with it is not needed here
+/// Client ID of WikiManitas on Meta-Wiki, approved for all Wikimedia wikis, where everybody can see it. The secret that came with it is not needed here
 /// and may never be in the code: see docs/development.md.
 const CLIENT_ID: &str = "a58bd41c0230a112b806c6e058dc4740";
-/// Until an administrator on Meta-Wiki approves the registration, only its owner can log in with it. So a released app does
-/// not offer it yet. Make this `true` once the registration is approved.
-const APPROVED: bool = cfg!(debug_assertions);
 const META: &str = "https://meta.wikimedia.org";
 /// Part after the name in the login of such an account. A bot password can never look like this.
 const MARK: &str = "@@oauth";
@@ -39,7 +36,7 @@ pub fn client(settings: &Settings) -> String {
     let own = settings.oauth_client.trim();
     if !own.is_empty() {
         own.into()
-    } else if APPROVED && base(&settings.api_url).is_ok_and(|b| b.starts_with(META)) {
+    } else if base(&settings.api_url).is_ok_and(|b| b.starts_with(META)) {
         CLIENT_ID.into()
     } else {
         // Another wiki does not know our registration.
@@ -418,6 +415,21 @@ mod tests {
             "https://notwikipedia.org/w/rest.php"
         );
         assert!(base("https://wiki.example/other").is_err());
+    }
+    #[test]
+    fn every_wikimedia_wiki_has_the_login_through_the_browser() {
+        let of = |api: &str, own: &str| {
+            client(&Settings {
+                api_url: api.into(),
+                oauth_client: own.into(),
+                ..Default::default()
+            })
+        };
+        assert_eq!(of("https://en.wikipedia.org/w/api.php", ""), CLIENT_ID);
+        assert_eq!(of("https://nl.wiktionary.org/w/api.php", " "), CLIENT_ID);
+        // Another wiki does not know it; there you need a registration of your own.
+        assert_eq!(of("https://wiki.example/w/api.php", ""), "");
+        assert_eq!(of("https://wiki.example/w/api.php", "abc"), "abc");
     }
     #[test]
     fn the_first_sentence_is_the_title() {

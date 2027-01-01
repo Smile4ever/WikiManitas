@@ -171,6 +171,19 @@ pub(super) async fn build(
         }
         return combine(state, id, &t, &mode);
     }
+    if kind == "petscan" || kind == "pagepile" {
+        let stop = || state.stop.load(SeqCst);
+        let p = crate::pagesets::get(&settings, &kind, &value, most, stop).await?;
+        if mode != "add" && stop() {
+            return Err("Stopped. The list did not change.".into());
+        }
+        if mode != "add" && (p.more || p.titles.len() >= max) {
+            return Err(format!(
+                "The source has at least {max} pages. Raise the maximum to compare correctly."
+            ));
+        }
+        return Ok(combine(state, id, &p.titles, &mode)? + &p.says());
+    }
     if kind == "typos" {
         let typos = super::queue::spelling_list(app, state, &settings, &value).await?;
         if typos.is_empty() {

@@ -15,7 +15,7 @@
     if (off || p.find === p.replace) return;
     busy = true;
     // Better to hear now that there is no bot account than when the task starts.
-    if (shared.inst?.testmode || (await call('schedule_account', { wiki })) !== undefined) {
+    if (!publish || shared.inst?.testmode || (await call('schedule_account', { wiki })) !== undefined) {
       const { find, replace, source, value: from, every, time, date, days, hours, pages } = $state.snapshot(p);
       const plan = { every: now ? 'once' : every, now, time, date, days, hours, pages: pages || 0, publish, again: false, source, value: value ? from : '' };
       const id = await call('schedule_save', { task: null, wiki, name: p.name.trim() || `${find} → ${replace}`.slice(0, 80), config: replaceConfig(find, replace), plan, software: false });

@@ -16,7 +16,7 @@
 <p class="who"><strong dir="auto">{account.name}</strong> <span class="muted">{hostOf(wiki)}</span></p>
 <ul>
   <li><button onclick={() => read(asis(`User:${account.name}`))}><span>User page</span><span class="muted">Opens in your browser</span></button></li>
-  <li><button onclick={() => read(asis(`User talk:${account.name}`))}><span>Talk page</span><span class="muted">Opens in your browser</span></button></li>
+  <li><button onclick={() => go(() => open('talk', { title: asis(`User talk:${account.name}`) }, asis(`User talk:${account.name}`), wiki))}>Talk page</button></li>
   <li><button onclick={() => read(asis(`Special:Contributions/${account.name}`))}><span>Contributions</span><span class="muted">Opens in your browser</span></button></li>
   <li><button onclick={() => go(() => open('watchlist'))}>Watchlist</button></li>
 </ul>

@@ -1,11 +1,14 @@
 <script>
+  import { typingIn } from './section.js';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { call, say } from './shared.svelte.js';
   import { asis, tm } from './i18n.js';
+  import { pagediff } from './pagediff.js';
+  import Diff from './Diff.svelte';
   import { tabWiki } from './tabs.svelte.js';
   // Makes a footnote from an address or number, and completes footnotes that are only an address.
-  let { field, text, write, added, close, given = '' } = $props();
+  let { field, text, write, added, close, merge, given = '' } = $props();
   const wiki = tabWiki();
   const NO_TITLE = 'The page could not be read. Enter the title yourself.';
   const selected = untrack(() => text.slice(field.selectionStart, field.selectionEnd).trim());
@@ -21,11 +24,21 @@
   onDestroy(() => (alive = false));
   // The end of the text before the cursor, so that you see where the footnote goes.
   let end = $state(untrack(() => field.selectionEnd));
-  const watch = () => { if (document.activeElement === field) end = field.selectionEnd; };
+  const watch = () => { if (typingIn(field)) end = field.selectionEnd; };
   const before = $derived(text.slice(Math.max(0, end - 50), end).split('\n').at(-1));
   const inside = (i) => /<ref\b[^>/]*(?:\/[^>/]+)*>(?:(?!<\/ref)[^])*$/i.test(text.slice(0, i));
   const BARE = /<ref\b([^>/]*(?:\/[^>/]+)*)>\s*\[?\s*(https?:\/\/[^\s\]|<>{}]+)\s*\]?\s*<\/ref\s*>/gi;
   const bare = $derived([...new Map([...text.matchAll(BARE)].map((m) => [m[0], { old: m[0], named: m[1], url: m[2] }])).values()]);
+
+  // Footnotes that say the same, as the text would be with one of each. It is only a proposal until you apply it.
+  let same = $state.raw(null);
+  let looking = $state(false);
+  $effect(() => {
+    const before = text;
+    const h = setTimeout(() => invoke('cite_merge', { wiki, text: before }).then((r) => { if (alive && text === before) same = r.merged ? { ...r, before } : null; }, () => {}), 350);
+    return () => clearTimeout(h);
+  });
+  const rows = $derived(looking && same ? pagediff(same.before, same.text) : []);
 
   async function insert() {
     if (busy || !what.trim()) return;
@@ -89,6 +102,14 @@
     <p>{#if busy === 'all'}Completing footnotes: {done} of {bare.length}{:else}Footnotes with only an address: {bare.length}{/if}
       {#if busy === 'all'}<button onclick={() => (busy = '')}>Stop</button>{:else}<button disabled={!!busy} onclick={complete}>Complete these</button>{/if}</p>
   {/if}
+  {#if same}
+    <p>Footnotes that repeat another one: {same.merged} <button aria-expanded={looking} disabled={!!busy} onclick={() => (looking = !looking)}>Merge identical footnotes</button></p>
+    {#if looking}
+      <p class="muted">The first one gets a name, and the others refer to it. Some wikis want to keep the style of citing that an article has.</p>
+      <div class="changes"><Diff {rows} /></div>
+      <p><button class="main" disabled={!!busy || same.before !== text} onclick={() => { if (merge(same, same.before)) looking = false; }}>Apply</button> <button onclick={() => (looking = false)}>Cancel</button></p>
+    {/if}
+  {/if}
 </section>
 
 <style>
@@ -96,4 +117,5 @@
   form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
   .wide { flex: 1; min-width: 240px; }
   p { margin: 8px 0 0; }
+  .changes { max-height: 300px; overflow-y: auto; }
 </style>

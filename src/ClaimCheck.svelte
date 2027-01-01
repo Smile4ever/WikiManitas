@@ -1,4 +1,5 @@
 <script>
+  import { typingIn } from './section.js';
   import { invoke } from '@tauri-apps/api/core';
   import { onMount, tick, untrack } from 'svelte';
   import { aiOn, shared } from './shared.svelte.js';
@@ -64,7 +65,7 @@
   // Follows the cursor, once it stands still.
   let wait;
   function moved() {
-    if (document.activeElement !== field) return;
+    if (!typingIn(field)) return;
     clearTimeout(wait);
     wait = setTimeout(() => alive && look(), 350);
   }
@@ -92,6 +93,10 @@
         <p>{#if source.title}<strong><bdi>{source.title}</bdi></strong>{/if} <OpenUrl url={source.url} /></p>
         {#if source.archived}<p class="muted">This is an archived copy, because the page itself could not be read.</p>{/if}
         {#if source.missing.length}<p class="error">Numbers that are not in the source: {source.missing.join(', ')}</p>{/if}
+        {#if source.copied}<div class="copied">
+            <p><strong>This sentence looks like the text of the source.</strong> That can be fine: the source may have a free licence, or may have copied Wikipedia itself. If not, write it in your own words.</p>
+            <div class="two"><div><h4>In the article</h4><blockquote lang={languageOf(wiki)} dir="auto">{source.copied.yours}</blockquote></div><div><h4>In the source</h4><blockquote lang={source.language || undefined} dir="auto">{source.copied.theirs}</blockquote></div></div>
+          </div>{/if}
         {#if source.best === null}<p>No words of this sentence were found in the source. It may be in another language.</p>{/if}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <div class="lines" bind:this={box} tabindex="0" role="region" aria-label="Text of the source" lang={source.language || undefined} dir="auto">
@@ -125,6 +130,10 @@
   .lines p { margin: 0 0 6px; }
   .best { border-inline-start: 3px solid var(--accent); padding-inline-start: 8px; }
   mark { color: inherit; background: var(--choose); border-radius: 2px; }
+  .copied { margin-top: 10px; padding: 2px 12px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--warning); }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0 16px; }
+  h4 { font-size: 13px; margin: 8px 0 0; }
+  .two blockquote { margin-top: 3px; }
   .missing { background: var(--dropped); }
   .verdict { margin-top: 10px; padding: 9px 12px; border: 1px solid var(--edge); border-inline-start-width: 4px; border-radius: 6px; background: var(--surface); }
   .verdict.yes { border-inline-start-color: var(--accent); }

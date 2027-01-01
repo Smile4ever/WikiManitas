@@ -164,7 +164,6 @@ First choose what kind of subject this is, for example human or municipality.
 You cannot revert this edit here. Do it on Wikidata itself.
 Wikidata did not confirm the revert. Check the history of the item.
 {0}: the revert failed, perhaps because of later edits. {1}
-Dates before 1583 are better added on Wikidata itself, with the right calendar.
 Choose an item from the list.
 This property needs a unit. Add it on Wikidata itself.
 This is not a web address.
@@ -735,7 +734,7 @@ Fill in what should happen on each page.
 This task solves links to disambiguation pages, and there you choose yourself. Have the proposals kept for you.
 This scheduled task no longer exists.
 First log in with your bot account in Settings, under Accounts.
-{0} has no bot flag on {1}. Scheduled tasks only work with an approved bot account.
+{0} has no bot flag on {1}. A task that publishes by itself needs an approved bot account.
 The app was closed during this run.
 The app made a mistake during this run.
 Paused, because it failed three times in a row.
@@ -750,3 +749,55 @@ The app added this version before, and it was removed.
 Check first how Wikidata writes this version.
 The app is not sure that this is the right program.
 Save it yourself once, and the next versions go by themselves.
+{0} pages published.
+Not approved: {0}.
+Approving: {0}
+Your settings changed in the meantime. Confirm it once more.
+This is not a full web address: {0}. It starts with http:// or https:// and has no spaces.
+The old and the new address are the same.
+The new address starts with the old one, so the task would change it again every time. Untick the longer addresses.
+No article has a link to this address.
+Skipped {0} hits in protected text.
+Left {0} hits in archive links alone.
+Found {0} hits with other upper or lower case.
+Find and replace changed nothing. {0}
+The backup of {0} is back, with the preferences. What you had before is in the list of backups.
+{0} edits of this task were undone by others.
+Look at them before it goes on.
+This task may save automatically again.
+This wiki does not answer.
+Choose a day after today.
+Looking up edits on {0}
+{0} edits looked up.
+{0} undone by others.
+No answer from {0}.
+This is not the number or the address of a list on PagePile.
+This is not the PSID or the address of a query on PetScan.
+PetScan could not run this query. Try it there, or try again later.
+PetScan could not run this query: {0}
+PagePile has no list with the number {0}, or its pages are no longer there.
+PetScan cannot be reached.
+PagePile cannot be reached.
+This list is too large. Make the query stricter.
+The source has more; the app took the first {0}.
+Left out {0} items on Wikidata without a page on this wiki.
+This list is for {0}, and this task works on {1}. Make a list for {2}, or one with items on Wikidata.
+This result is {0} days old. Run the query again on Quarry for a current list.
+Enter a name for the set first.
+There is already a set with this name.
+This set no longer exists.
+This file is not a set of rules.
+Enter a username.
+{0} is not a user on this wiki.
+The category {0} has no articles, or does not exist.
+This category is so large that older changes on your watchlist can be missing.
+You are logged in. Now click the button again.
+Write a message first.
+This comment is no longer on the page. It may have been changed or moved to an archive. Your text is kept.
+The app cannot tell where this answer belongs. Open the page in the editor and reply there.
+This comment is on another page, which is shown here. Reply there.
+Wikipedia gave no clear answer. Look at the page before you post again: your message may be there already.
+The map cannot be reached.
+This day does not exist in this calendar.
+This date is unreadable. Write for example 1950-05-03, 1950-05, 1950, 1950s, 19th century or 44 BC.
+This sentence looks like the text of the source "{0}", which has: {1}

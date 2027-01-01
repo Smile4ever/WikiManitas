@@ -7,14 +7,19 @@
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
   import ClaudeLimit from './ClaudeLimit.svelte';
-  import { shared, say, saving, settled, runCommand, call, inField, digit, letter, isApproveKey } from './shared.svelte.js';
+  import { shared, say, saving, settled, runCommand, call, inField, digit, isKey, keyName, letter, isApproveKey, isSaveKey } from './shared.svelte.js';
   import { tabs, NAMES, choose as chooseTab, closetab, open } from './tabs.svelte.js';
   import List from './List.svelte';
   import Rules from './Rules.svelte';
   import PageDetail from './PageDetail.svelte';
   import Insight from './Insight.svelte';
+  import Groups from './Groups.svelte';
   import Confirm from './Confirm.svelte';
   import TrashLink from './TrashLink.svelte';
+  import Recipes from './Recipes.svelte';
+  import Trial from './Trial.svelte';
+  import Undone from './Undone.svelte';
+  import { verdict } from './trial.js';
   let { tab: given } = $props();
   // The property follows the visible tab; this screen belongs to one tab, also after a wait.
   const tab = untrack(() => given);
@@ -28,6 +33,10 @@
   let name = $state('');
   let config = $state(null);
   let dirty = $state(false);
+  // The ready-made tasks instead of the list of tasks: 'all' of them, or the form of one. Before 0.22 a tab had `address`.
+  let recipe = $state(begin.recipe ?? (begin.address ? 'address' : ''));
+  // Where the pages of a ready-made task came from, for the form in step 1.
+  let source = $state.raw(null);
   async function revertAll() {
     await runCommand('task_revert', { id: taskId });
     chosen = null; await load();
@@ -36,9 +45,14 @@
   let shown = $state(begin.shown ?? [begin.filter ?? 'ready']);
   const statuses = $derived(FILTERS.map(([k]) => k).filter((k) => shown.includes(k)));
   const nameOf = (status) => FILTERS.find(([k]) => k === status)?.[1] ?? '';
+  // Only the pages that this rule or other part changed; and which parts there are, with their number of pages.
+  let cause = $state(''), causes = $state.raw([]);
+  // The overview of identical changes, and the group of which you look at the pages.
+  let grouping = $state(false), group = $state.raw(null);
+  function ungroup() { cause = ''; grouping = false; group = null; }
   function tickStatus(k, on) { shown = on ? [...shown, k] : shown.filter((x) => x !== k); loadRows(); }
   /** What is ready must be in the list; what else you ticked stays. */
-  const showReady = () => { if (!shown.includes('ready')) shown = ['ready']; };
+  const showReady = () => { ungroup(); if (!shown.includes('ready')) shown = ['ready']; };
   let rows = $state([]);
   let chosen = $state(null);
   let page = $state.raw(null);
@@ -51,7 +65,7 @@
   $effect(() => {
     if (!loaded) return;
     const kept = untrack(() => dirty && tab.s.unsaved);
-    tab.s = { task: taskId, step, shown: [...shown], chosen, ...(kept ? { unsaved: kept } : {}) };
+    tab.s = { task: taskId, step, shown: [...shown], chosen, cause, ...(begin.fill && taskId === begin.task && { fill: true, search: begin.search }), ...(kept ? { unsaved: kept } : {}), ...(recipe && !taskId && { recipe }) };
     tab.name = taskId ? name || tab.name : NAMES.workbench;
   });
   // Edits you did not save stay with the tab, also when the app closes.
@@ -63,9 +77,10 @@
     return () => clearTimeout(h);
   });
   const tally = $derived(task?.counts ?? {});
+  const inGroups = $derived(grouping && tally.ready > 0);
   const total = $derived(Object.values(tally).reduce((a, b) => a + b, 0));
   // Is there anything the task would do on a page?
-  const edits = $derived(!!config && (config.rules.some((r) => r.find || r.sub.length) || config.templates.length > 0 || config.dead_links || config.dead_links_plain || config.dp || (config.module_on && !!config.module.trim())
+  const edits = $derived(!!config && (config.rules.some((r) => r.on && (r.find || r.sub.length)) || config.templates.length > 0 || config.dead_links || config.dead_links_plain || config.dp || (config.module_on && !!config.module.trim())
     || [config.fixes, config.category_added, config.category_removed, config.cat_replace, config.files, config.unlink].some((x) => x.some((y) => y.trim()))
     || [config.prepend, config.append, config.typo_page, config.ai_instruction, config.program].some((x) => x.trim())));
   let calculating = $state(false);
@@ -78,7 +93,7 @@
     if (!r) return;
     tasks = r;
     if (!loaded && tasks.some((t) => t.id === begin.task)) {
-      choose(begin.task); chosen = begin.chosen ?? null;
+      choose(begin.task); chosen = begin.chosen ?? null; cause = begin.cause ?? '';
       if (begin.unsaved) { name = begin.unsaved.name; config = begin.unsaved.config; dirty = true; }
     }
     else if (!tasks.some((t) => t.id === taskId)) choose(null);
@@ -88,7 +103,8 @@
     await loadRows();
   }
   function choose(id) {
-    taskId = id; typed = null; dirty = false; chosen = null; page = null;
+    if (id !== taskId) ungroup();
+    taskId = id; typed = null; dirty = false; chosen = null; page = null; checks = {}; trying = false;
     const t = tasks.find((x) => x.id === id);
     name = t?.name ?? ''; config = t ? structuredClone($state.snapshot(t.config)) : null;
   }
@@ -146,6 +162,8 @@
     if ((await call('task_delete', { id })) === undefined && shared.error) return;
     say('The task is in the trash for 30 days.'); await load();
   }
+  // Examples with the rules that do not come out right. A warning: you can save and start anyway.
+  let failed = $state(0);
   // Goes up when the edits are read again, so that the form starts afresh.
   let round = $state(0);
   let making = $state(false);
@@ -162,6 +180,11 @@
     // A tab is one task, so the task that is open here keeps its tab.
     if (taskId) { open('workbench', { task: id, step: to }, NAMES.workbench, tab.wiki); return; }
     await load(); choose(id); step = to; await loadRows();
+  }
+  /** The form of a ready-made task made one, perhaps with its pages already. */
+  async function ready(id, from = null) {
+    recipe = ''; source = from && { task: id, ...from };
+    await load(); choose(id); step = 'list'; await loadRows();
   }
   /** A new task from a file: the step with the edits reads it, and says what it took over. */
   let incoming = $state.raw(null);
@@ -194,17 +217,26 @@
   }
   async function exportfile(what) { const r = await call('exportfile', { id: taskId, what }); if (r) say(r); }
 
+  // How the trial of this task went, and its edits that others undid if those stopped it.
+  let checks = $state.raw({});
+  let trying = $state(false);
+  const trial = $derived(checks.trial);
   async function loadRows() {
     if (!taskId) { rows = []; return; }
-    const [t, f] = [taskId, statuses];
-    const r = await call('pages', { id: t, statuses: f, find: long ? find : '' });
-    if (!r || t !== taskId || f.join() !== statuses.join()) return;
+    const [t, f, c, g] = [taskId, statuses, cause, group];
+    const [r, parts, now] = await Promise.all([g ? call('group_pages', { id: t, pages: g.pages }) : call('pages', { id: t, statuses: f, find: long ? find : '', cause: c }), call('page_causes', { id: t, statuses: f }), call('task_checks', { id: t })]);
+    if (t === taskId) checks = now ?? {};
+    if (!r || t !== taskId || f.join() !== statuses.join() || c !== cause || g !== group) return;
+    causes = parts ?? [];
+    // Everything in the group is handled, or nothing is left of what this part changed.
+    if (g && !r.length) { await toGroups(); return; }
+    if (c && parts && !parts.some(([n]) => n === c)) { cause = ''; await loadRows(); return; }
     rows = r;
     const er = r.some((x) => x.id === chosen);
     if (!er || page?.id !== chosen) await show(er ? chosen : r[0]?.id ?? null);
   }
   // The list holds at most 500 pages; in a longer one the core does the searching.
-  const MOST = 500, inList = $derived(statuses.reduce((n, k) => n + (tally[k] ?? 0), 0)), long = $derived(inList > MOST);
+  const MOST = 500, inList = $derived(group ? rows.length : cause ? causes.find(([n]) => n === cause)?.[1] ?? 0 : statuses.reduce((n, k) => n + (tally[k] ?? 0), 0)), long = $derived(inList > MOST);
   // Of what is ticked, only this can be calculated once more.
   const redo = $derived(statuses.filter((k) => ['ready', 'skipped', 'error', 'rejected'].includes(k) && tally[k]));
   let hunt;
@@ -212,9 +244,9 @@
     clearTimeout(hunt);
     if (!long) return;
     hunt = setTimeout(async () => {
-      const [t, f, w] = [taskId, statuses, find];
-      const r = await call('pages', { id: t, statuses: f, find: w });
-      if (r && t === taskId && f.join() === statuses.join() && w === find) rows = r;
+      const [t, f, w, c] = [taskId, statuses, find, cause];
+      const r = await call('pages', { id: t, statuses: f, find: w, cause: c });
+      if (r && t === taskId && f.join() === statuses.join() && w === find && c === cause && !group) rows = r;
     }, 250);
   }
   async function show(id) {
@@ -223,11 +255,27 @@
     const p = await call('page', { id });
     if (chosen === id) page = p ?? null;
   }
+  /** The page you were working on closes first, so that your changes are kept as a draft and stay out of the groups. */
+  async function toGroups() { page = null; group = null; grouping = true; await tick(); await loadRows(); }
+  async function pick(id) { await show(id); grouping = false; }
+  async function look(g) { group = g; grouping = false; chosen = null; page = null; await loadRows(); }
+  async function approveGroup(g) {
+    const fine = await work('group_approve', false, { group: { key: g.key, pages: g.pages, user: shared.inst?.user ?? '', testmode: !!shared.inst?.testmode } });
+    await load();
+    if (fine && !shared.stopped) goOn();
+  }
+  async function rejectGroup(g) {
+    const ids = await call('group_reject', { id: taskId, key: g.key, pages: g.pages });
+    if (!ids) return;
+    rejected = ids.length ? { task: taskId, ids, title: `${ids.length} pages` } : null;
+    say(`${ids.length} pages rejected.`);
+    await load(); goOn();
+  }
   /** Runs a command for this task. Also after you left the tab and came back, it shows that this task is busy. */
-  async function work(cmd, quiet) {
+  async function work(cmd, quiet, more = {}) {
     if (shared.busy) return false;
     shared.working = taskId;
-    try { return await runCommand(cmd, { id: taskId, target: target || 25 }, quiet); } finally { shared.working = null; }
+    try { return await runCommand(cmd, { id: taskId, target: target || 25, ...more }, quiet); } finally { shared.working = null; }
   }
   const planned = $derived(!!task && shared.scheduled?.task === taskId);
   // How far this task is, when it is busy: at a set time, or because you started it.
@@ -242,7 +290,17 @@
     if (page?.status !== 'ready') chosen = null;
     await load();
   }
-  const autoNote = $derived(['Pages with a warning stay for you to review.',
+  /** The trial before saving automatically: some pages at random, to review like the others. */
+  async function tryOut(n) {
+    if (dirty && !(await save())) return;
+    showReady(); find = ''; trying = false; calculating = true;
+    await work('trial_start', false, { target: n });
+    calculating = false; chosen = null;
+    await load();
+    if (trial?.open.length) await show(trial.open[0]);
+  }
+  async function endTrial() { await call('trial_close', { id: taskId }); await load(); }
+  const autoNote = $derived([verdict(trial, dirty) === 'look' && 'Not everything was right. Look at the edits in step 2 first: the same mistake can be on the other pages.', 'Pages with a warning stay for you to review.',
     !shared.inst?.testmode && `These edits are made by ${(shared.inst?.user ?? '').split('@')[0]}.`,
     !shared.inst?.testmode && !shared.inst?.botflag && 'They get no bot flag. Most wikis only allow automatic edits by approved bot accounts.'].filter(Boolean).join(' '));
   // What the computer does once everything is saved, and the seconds until then.
@@ -253,12 +311,12 @@
     return () => clearTimeout(h);
   });
   /** Saves without review what follows from rules alone. Pages with a warning stay. */
-  async function autosave() {
+  async function autosave(n) {
     if (dirty && !(await save())) return;
     showReady(); chosen = null; auto = true;
     // The page you were looking at first keeps your changes as a draft.
     await tick();
-    const fine = await work('autosave');
+    const fine = await work('autosave', false, { target: n });
     auto = false;
     await load();
     // After an error or Stop it stays on, so that you see what happened.
@@ -269,10 +327,10 @@
     step = edits ? 'reviewing' : 'rules';
     if (canGoOn()) preparing();
   }
-  const canGoOn = () => edits && !tally.ready && tally.waiting && !shared.busy && !shared.scheduled && !ai;
+  const canGoOn = () => edits && !tally.ready && tally.waiting && !shared.busy && !shared.scheduled && !ai && !(trial && !config.dp);
   /** You handled the last proposal: the next round starts by itself. The message about your last page stays. */
   let gone = false;
-  function goOn() { if (!gone && step === 'reviewing' && shown.includes('ready') && !dirty && !find && canGoOn()) preparing(true); }
+  function goOn() { if (!gone && step === 'reviewing' && shown.includes('ready') && !dirty && !find && !cause && canGoOn()) preparing(true); }
   // Which rows of the list you see.
   let find = $state('');
   const seen = $derived(rows.filter((r) => `${r.title} ${r.actions.join(' ')} ${tm(r.reason)}`.toLowerCase().includes(find.trim().toLowerCase())));
@@ -302,8 +360,13 @@
   // The proposal you rejected last, to put it back after a slip.
   let rejected = $state.raw(null);
   async function putBack() {
-    const { id } = rejected;
+    const { id = null, ids, task } = rejected;
     rejected = null;
+    if (ids) {
+      if ((await call('group_put_back', { id: task, pages: ids })) === undefined && shared.error) return;
+      say(''); await load();
+      return;
+    }
     if ((await call('page_status', { id, status: 'ready', reason: '' })) === undefined && shared.error) return;
     showReady(); find = ''; chosen = id; say('');
     await load();
@@ -324,18 +387,17 @@
     const n = digit(e);
     const ctrl = (e.ctrlKey || e.metaKey) && !e.altKey;
     if (e.altKey && !e.ctrlKey && !e.metaKey && n >= 1 && n <= 4) { step = ['list', 'rules', 'reviewing', 'insight'][n - 1]; e.preventDefault(); return; }
-    if (ctrl && e.key.toLowerCase() === 's') { e.preventDefault(); if (dirty && !e.repeat) save(); return; }
-    // F5 would otherwise reload the window.
-    if (e.key === 'F5') { e.preventDefault(); if (!shared.busy && !shared.scheduled && tally.waiting && !e.repeat) preparing(); return; }
+    if (isSaveKey(e)) { e.preventDefault(); if (dirty) save(); return; }
+    if (isKey(e, 'calculate')) { e.preventDefault(); if (!shared.busy && !shared.scheduled && tally.waiting && !e.repeat) preparing(); return; }
     if (step !== 'reviewing') return;
     if (isApproveKey(e)) { e.preventDefault(); detail?.onkey('g'); return; }
     if (ctrl && e.key.toLowerCase() === 'z' && rejected && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); putBack(); return; }
     if (inField(e)) return;
-    const k = e.key.toLowerCase();
+    const k = keyName(e);
     const d = { arrowdown: 1, arrowup: -1 }[k] ?? (letter(e, 'jk') ? (k === 'j' ? 1 : -1) : 0);
     if (d) {
       const v = seen[Math.min(seen.length - 1, Math.max(0, seen.findIndex((r) => r.id === chosen) + d))];
-      if (v) show(v.id).then(tick).then(() => document.querySelector('.row[aria-current=true]')?.focus());
+      if (v) pick(v.id).then(tick).then(() => document.querySelector('.row[aria-current=true]')?.focus());
     } else if (letter(e, 'gabvh')) detail?.onkey(k);
     else return;
     e.preventDefault();
@@ -357,9 +419,10 @@
 
 {#snippet fileButton()}<label class="file">Import<input type="file" accept=".xml,.json,.txt" aria-label="Import a task or AWB settings" title="Import a task or AWB settings" onchange={fromFile} /></label>{/snippet}
 {#if !loaded}<p></p>
+{:else if !task && recipe}<Recipes wiki={tab.wiki} bind:which={recipe} made={ready} />
 {:else if !task && tasks.length}
   <section class="tasks">
-    <header><h2>Tasks</h2><span class="space"></span>{@render fileButton()}<button class="main" onclick={() => updated(false)}>New task</button></header>
+    <header><h2>Tasks</h2><span class="space"></span><button onclick={() => (recipe = 'all')}>Ready-made tasks</button>{@render fileButton()}<button class="main" onclick={() => updated(false)}>New task</button></header>
     <ul>{#each tasks as t (t.id)}
       {@const n = Object.values(t.counts).reduce((a, b) => a + b, 0)}
       <li><button class="open" onclick={() => enter(t.id)}>
@@ -373,7 +436,7 @@
   <section class="empty">
     <h2>Start with a task</h2>
     <p>A task is a list of pages with the edits you want to make to them. You see every change before it is saved.</p>
-    <p class="first"><button class="main" onclick={() => updated(false)}>New task</button>{@render fileButton()}</p>
+    <p class="first"><button class="main" onclick={() => updated(false)}>New task</button><button onclick={() => (recipe = 'all')}>Ready-made tasks</button>{@render fileButton()}</p>
     <p class="muted">Coming from AutoWikiBrowser? Import your settings file.</p>
     <p><TrashLink after={tasks} /></p>
   </section>
@@ -408,7 +471,7 @@
   {/if}
 
   {#if step === 'list'}
-    <div class="role"><List search={task.id === begin.task ? begin.search : ''} {task} {tasks} reload={listed} {edits} next={toReview} start={edits && tally.waiting && !tally.ready && !live ? () => preparing() : null} stored={async () => { if (dirty) await save(); return !dirty; }} view={(k) => { shown = [k]; chosen = null; find = ''; step = 'reviewing'; loadRows(); }} /></div>
+    <div class="role"><List search={task.id === begin.task ? begin.search : ''} source={source?.task === task.id ? source : null} {task} {tasks} reload={listed} {edits} next={toReview} start={edits && tally.waiting && !tally.ready && !live ? () => preparing() : null} stored={async () => { if (dirty) await save(); return !dirty; }} view={(k) => { ungroup(); shown = [k]; chosen = null; find = ''; step = 'reviewing'; loadRows(); }} /></div>
   {:else if step === 'insight'}
     <div class="role insight"><h2>What works well in this task?</h2><Insight data={insight} /></div>
   {:else if step === 'rules'}
@@ -421,12 +484,13 @@
         {:else if tally.waiting && !live}<button class="main" title="First you get proposals. Nothing is published until you approve it." disabled={shared.busy || !!shared.scheduled} onclick={() => preparing()}>Start task</button>
         {:else}<button class="main" onclick={() => (step = 'reviewing')}>Continue to reviewing</button>{/if}
       {/if}
+      {#if failed}<span class="caution failed" role="status">Examples that fail: {failed}</span>{/if}
       {#if dirty}<Confirm label="Discard changes" yes="Yes, discard my changes" action={() => { incoming = null; choose(taskId); round += 1; }} />{/if}
       <button onclick={() => updated(true)}>Copy</button>
       {#if !PHONE}<button onclick={() => exportfile('task')} disabled={dirty}>Export</button>{/if}
       <button title="It stays in the trash for 30 days. What you published stays in the log." onclick={dropped}>Remove</button>
     </div>
-    <div class="role">{#key `${taskId} ${round}`}<Rules id={taskId} {listed} {incoming} taken={() => (incoming = null)} wiki={tab.wiki} first={task.first} summaries={[...new Set(tasks.map((t) => t.config.summary.trim()).filter(Boolean))]} bind:config vies={() => (dirty = true)} />{/key}</div>
+    <div class="role">{#key `${taskId} ${round}`}<Rules id={taskId} {listed} {incoming} taken={() => (incoming = null)} wiki={tab.wiki} first={task.first} fill={!!begin.fill && taskId === begin.task} summaries={[...new Set(tasks.map((t) => t.config.summary.trim()).filter(Boolean))]} bind:config bind:failed vies={() => (dirty = true)} />{/key}</div>
   {:else}
     <div class="bar swipe">
       <button class:main={edits && !live} disabled={shared.busy || !!shared.scheduled || !tally.waiting} onclick={() => preparing()}>Calculate proposals</button>
@@ -435,29 +499,40 @@
       {#if ai}<ClaudeLimit />{/if}
       {#if edits && !ai && !config.dp}{#key taskId}<Confirm label="Save automatically" yes={shared.inst?.testmode ? `Yes: approve up to ${target} pages in test mode` : `Yes: save up to ${target} pages without review`}
         note={autoNote}
-        disabled={shared.busy || !!shared.scheduled || !(tally.waiting || tally.ready)} action={autosave} />{/key}{/if}
+        disabled={shared.busy || !!shared.scheduled || !(tally.waiting || tally.ready)} action={() => autosave()} />{/key}
+        <button aria-expanded={trying} disabled={shared.busy || !!shared.scheduled || !tally.waiting} onclick={() => (trying = !trying)}>Trial first</button>{/if}
       <span class="space"></span>
       <!-- The log lists what happened to the pages; there is nothing in it while they all wait. -->
       {#if !PHONE && total > (tally.waiting ?? 0)}<button onclick={() => exportfile('log')}>Export log</button>{/if}
     </div>
+    {#if checks.undone?.length && !live}<Undone task={taskId} wiki={tab.wiki} edits={checks.undone} done={load} />{/if}
+    {#if (trying || trial) && !live && !calculating && edits && !ai && !config.dp}{@const rest = Math.min(1000, (tally.waiting ?? 0) + (tally.ready ?? 0))}
+      <Trial {trial} {dirty} {rest} bind:asking={trying} disabled={shared.busy || !!shared.scheduled} noneWaiting={!tally.waiting} start={tryOut} show={(id) => { showReady(); find = ''; loadRows().then(() => show(id)); }} look={() => (step = 'rules')}
+        save={() => autosave(rest)} yes={shared.inst?.testmode ? `Yes: approve up to ${rest} pages in test mode` : `Yes: save up to ${rest} pages without review`} note={autoNote} close={endTrial} />{/if}
     <main class="split" {@attach fromTop(page?.id)}>
       <nav aria-label="Pages">
+        {#if group}<p class="all"><button onclick={toGroups}>Back to the groups</button></p>{:else}
         <div class="show" role="group" aria-label="Show"><span class="muted">Show</span>
           {#each FILTERS.filter(([k]) => k === 'ready' || shown.includes(k) || tally[k]) as [k, n] (k)}<label class="checkrow"><input type="checkbox" value={k} checked={shown.includes(k)} onchange={(e) => tickStatus(k, e.currentTarget.checked)} /> <span>{n} ({tally[k] ?? 0})</span></label>{/each}
         </div>
-        {#if redo.length}<p class="all">{#key redo.join()}<Confirm label={`Recalculate all (${redo.reduce((n, k) => n + tally[k], 0)})`} yes={'Yes, put them back in the queue'} disabled={shared.busy || !!shared.scheduled} action={again} />{/key}</p>{/if}
+        {#if causes.length > 1 || cause}<label class="by"><span class="muted">Changed by</span><select value={cause} onchange={(e) => { cause = e.currentTarget.value; loadRows(); }}><option value="">All rules and parts</option>{#each causes as [c, n] (c)}<option value={c}>{tm(c)} ({n})</option>{/each}</select></label>{/if}
+        {#if shown.includes('ready') && (tally.ready > 1 || inGroups) && !auto}<p class="all"><button aria-pressed={inGroups} onclick={() => (inGroups ? pick(chosen) : toGroups())}>Group identical changes</button></p>{/if}
+        {/if}
+        {#if redo.length && !cause && !group}<p class="all">{#key redo.join()}<Confirm label={`Recalculate all (${redo.reduce((n, k) => n + tally[k], 0)})`} yes={'Yes, put them back in the queue'} disabled={shared.busy || !!shared.scheduled} action={again} />{/key}</p>{/if}
         {#if rows.length > 8 || find}<input class="find" aria-label="Search in these pages" placeholder="Search in these pages" bind:value={find} oninput={search} />{/if}
         {#if long && !find}<p class="all muted">{rows.length} of {inList}</p>{/if}
         <ul>{#each seen as r (r.id)}
-          <li><button class="row" data-page={r.title} aria-current={r.id === chosen} onclick={() => show(r.id)}><strong dir="auto">{r.title}</strong><span class="muted">{statuses.length > 1 ? nameOf(r.status) + '. ' : ''}{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
+          <li><button class="row" data-page={r.title} aria-current={!inGroups && r.id === chosen} onclick={() => pick(r.id)}><strong dir="auto">{r.title}</strong><span class="muted">{statuses.length > 1 ? nameOf(r.status) + '. ' : ''}{trial?.open.includes(r.id) ? 'Trial' + '. ' : ''}{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. ` : ''}{r.actions.join('; ') || tm(r.reason)}</span></button></li>
         {/each}</ul>
         {#if rejected}<p class="passed"><button title={rejected.title} onclick={putBack}>Put back: {rejected.title}</button></p>{/if}
         <!-- Below the list, away from what you click all the time. One page has its own button; a search would hide what else is reverted. -->
-        {#if shown.includes('published') && tally.published > 1 && !find}<div class="all undo">{#key taskId}<Confirm danger label={`Revert everything (${tally.published})`} yes={`Yes: revert all ${tally.published} on Wikipedia`} typed={tally.published} disabled={shared.busy || !!shared.scheduled || shared.inst?.testmode} action={revertAll} />{/key}</div>{/if}
+        {#if shown.includes('published') && tally.published > 1 && !find && !cause && !group}<div class="all undo">{#key taskId}<Confirm danger label={`Revert everything (${tally.published})`} yes={`Yes: revert all ${tally.published} on Wikipedia`} typed={tally.published} disabled={shared.busy || !!shared.scheduled || shared.inst?.testmode} action={revertAll} />{/key}</div>{/if}
       </nav>
       {#if auto}
         <section class="empty"><h2>Saving automatically</h2><p class="muted">You can stop at any time. What was saved is under Published, where you can also revert it.</p>
           {#if !PHONE}<label>When this is finished<select bind:value={after}><option value="">Do nothing</option><option value="sleep">Put the computer to sleep</option><option value="shutdown">Shut down the computer</option></select></label>{/if}{#if after}<p class="muted">Keep this tab open, otherwise the computer stays on.</p>{/if}</section>
+      {:else if inGroups}
+        <Groups id={taskId} {cause} {find} ready={tally.ready} note={autoNote} approve={approveGroup} reject={rejectGroup} {look} open={pick} />
       {:else if page}
         {#key page}<PageDetail bind:this={detail} p={page} {approve} {modify} {reverting} {proposed} />{/key}
       {:else}
@@ -497,7 +572,7 @@
   .outcome { display: flex; flex-wrap: wrap; gap: 8px; }
   .tasks { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 26px; border-top: 1px solid var(--edge); }
   .tasks > * { max-width: 760px; }
-  .tasks header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  .tasks header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
   .tasks h2 { font-size: 20px; }
   .tasks ul { margin-top: 14px; padding: 0; border: 1px solid var(--edge); border-radius: 8px; overflow: hidden; }
   .tasks li + li { border-top: 1px solid var(--edge); }
@@ -529,6 +604,9 @@
   .show { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 9px 12px; font-size: 13px; }
   .show > .muted { flex-basis: 100%; }
   .show label { gap: 6px; }
+  .all button[aria-pressed='true'] { border-color: var(--accent); font-weight: 600; }
+  .by { display: grid; gap: 4px; padding: 0 9px 8px; font-size: 13px; }
+  .by select { width: 100%; min-width: 0; }
   .undo { border-top: 1px solid var(--edge); }
   ul { list-style: none; margin: 0; padding: 0 6px 12px; overflow-y: auto; flex: 1; }
   .row { width: 100%; text-align: start; border-color: transparent; background: none; display: flex; flex-direction: column; padding: 6px 10px; }
@@ -540,8 +618,9 @@
   @container screen (max-width: 900px) { .right { order: 1; } .steps { order: 2; } main { grid-template-columns: 200px minmax(0, 1fr); } }
   @container screen (max-width: 600px) { .steps { width: 100%; gap: 2px; overflow-x: auto; scrollbar-width: none; } .steps button { flex: 1 0 auto; padding-inline: 5px; } .numbers { text-align: start; } .tasks .open { flex-wrap: wrap; gap: 2px 16px; } .what { flex-basis: 170px; } .what > strong { white-space: normal; } .name input { width: 100%; } .empty, .tasks { padding: 20px 16px; } }
   .off { display: flex; gap: 16px; align-items: center; padding: 10px 20px; background: var(--dropped); } .off h2 { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .failed { padding: 4px 9px; border-radius: 6px; font-size: 14px; }
   .empty { padding: 44px; max-width: 560px; }
   .empty h2 { font-size: 20px; margin-bottom: 6px; }
   .empty p { margin-top: 8px; }
-  .first { display: flex; gap: 10px; align-items: center; } .first label, .tasks header label { font-size: 15px; }
+  .first { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; } .first label, .tasks header label { font-size: 15px; }
 </style>

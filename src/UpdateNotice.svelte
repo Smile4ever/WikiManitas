@@ -22,8 +22,6 @@
     {#if update.step === 'ready' || update.step === 'available'}<button type="button" disabled={busy || shared.busy || shared.saving > 0} onclick={install}>{busy ? 'Busy' : update.step === 'ready' ? 'Restart now' : 'Install now'}</button>{/if}
     <button class="link" type="button" onclick={() => call('open_address', { what: 'release' })}>View it on GitHub</button>
   </p>
-{:else if update?.fresh}
-  <p class="block" role="status">WikiManitas is now version {update.current}. <button class="link" type="button" onclick={() => call('open_address', { what: 'release' })}>What is new?</button></p>
 {/if}
 
 <style>

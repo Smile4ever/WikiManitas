@@ -49,6 +49,7 @@ fn wrong(sql: &str) -> Option<String> {
 /// Writes a query from a description. With `sql` it changes that one; with `source` it repairs what failed there.
 #[tauri::command]
 pub async fn quarry_write(
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     wiki: String,
     chat: String,
@@ -62,6 +63,7 @@ pub async fn quarry_write(
     let home = state.db().settings()?;
     let settings = home.for_wiki(&wiki)?;
     let ai = Assistant::new(&settings, &state.workdir)?;
+    let _work = crate::running::beside(crate::running::Kind::Ai, webview.label());
     let reader = Wiki::new(&settings.api_url, &settings.user)?;
     let database = format!("{}_p", settings.site());
     let tools = Toolbox::reading(Reading::of(&home, &settings)).limited(&settings);

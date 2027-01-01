@@ -1,5 +1,6 @@
 //! Edit rules in the style of AutoWikiBrowser. Pure text in, text out: no network.
 pub mod categories;
+pub mod examples;
 pub mod fixes;
 pub mod importing;
 pub mod pattern;
@@ -7,6 +8,7 @@ pub mod phrases;
 mod phrases_further;
 mod phrases_more;
 pub mod replace;
+pub mod samerefs;
 pub mod skip;
 pub mod summary;
 #[cfg(test)]
@@ -44,11 +46,16 @@ pub struct Rule {
     pub once: bool,
     /// Works after everything else in the task, instead of before it.
     pub after: bool,
+    /// Whether it leaves templates, footnotes and the like alone: "yes", "no", or "" for what the task or the rule above it says.
+    pub protect: String,
     /// Repeat as long as something changes.
     #[serde(deserialize_with = "number")]
     pub repeat: u32,
     /// Rules that only work on the text that was found.
     pub sub: Vec<Rule>,
+    /// What should come out of a text, to check the rule while you write it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub examples: Vec<examples::Example>,
 }
 
 /// An emptied field in the screen gives null, and somebody can type 2.5 or -1.
@@ -317,6 +324,14 @@ pub const EVERYWHERE: &[&str] = &[
     "english_dates",
 ];
 
+impl Task {
+    /// What the task does: an example changes nothing on a page, so proposals and a trial stay right.
+    pub fn without_examples(mut self) -> Self {
+        self.rules.iter_mut().for_each(|r| r.examples.clear());
+        self
+    }
+}
+
 impl Default for Task {
     fn default() -> Self {
         Self {
@@ -384,6 +399,8 @@ pub struct Outcome {
     /// More changed than layout or minor rules.
     pub substantive: bool,
     pub notes: Vec<String>,
+    /// Hits of find and replace that were left alone. No note: that would hold up saving automatically.
+    pub skipped: replace::Skipped,
 }
 
 pub struct Title<'a>(pub &'a str);
@@ -472,21 +489,6 @@ lazy!(
 
 lazy!(ADDRESS, r"(?i)https?://[^\s\]|<>}]+");
 
-lazy!(
-    REF,
-    r#"(?is)<ref(?:\s+name\s*=\s*("[^"]*"|'[^']*'|[^\s"'>/]+))?\s*>(.*?)</ref\s*>"#
-);
-
-lazy!(
-    REFNAME,
-    r#"(?i)<ref\s+name\s*=\s*("[^"]*"|'[^']*'|[^\s"'>/]+)"#
-);
-
-lazy!(
-    REFBLOK,
-    r"(?is)<references\b[^>]*[^/>]?>.*?</references\s*>"
-);
-
 impl Outcome {
     /// One step of the work: counts only if the text changed.
     fn step(&mut self, updated: String, action: String, cause: &str) {
@@ -503,10 +505,7 @@ impl Outcome {
 
 fn spelling(typos: &[Rule], title: &Title, u: &mut Outcome) {
     let mut spelling = vec![];
-    let guard = Guard {
-        strict: true,
-        archives: true,
-    };
+    let guard = Guard::new(true, true);
     for r in typos {
         if let Ok((updated, n, first)) = apply_rule(&u.text, r, title, guard) {
             // If the "error" is in the title itself, it is probably a name.

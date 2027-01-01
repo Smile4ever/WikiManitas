@@ -5,6 +5,7 @@
   import { call, shared, say } from './shared.svelte.js';
   import { language, tm } from './i18n.js';
   import { tabWiki } from './tabs.svelte.js';
+  import DateNote from './DateNote.svelte';
   import ItemPicker from './ItemPicker.svelte';
   // `begin` comes from the comparison: { p, article, q, sources }. `sources` are all web sources in the footnotes.
   let { id, begin = {}, sources = [], ready, close } = $props();
@@ -14,6 +15,7 @@
   let item = $state(null);
   let value = $state(untrack(() => begin.article ?? ''));
   let when = $state('');
+  let julian = $state(null);
   let choice = $state(untrack(() => begin.sources?.[0]?.url ?? ''));
   let own = $state({ url: '', title: '' });
   let busy = $state(false);
@@ -29,7 +31,7 @@
     const source = choice === '+' ? own : list.find((b) => b.url === choice) ?? { url: '', title: '' };
     busy = true; clash = '';
     try {
-      const m = await invoke('wd_add', { wiki, id, p: e.p, value: e.datatype === 'wikibase-item' ? (item?.id ?? '') : value, when, sourceUrl: source.url, sourceTitle: source.title, also, priority: also && priority });
+      const m = await invoke('wd_add', { wiki, id, p: e.p, value: e.datatype === 'wikibase-item' ? (item?.id ?? '') : value, when, sourceUrl: source.url, sourceTitle: source.title, also, priority: also && priority, julian });
       say(m); ready();
     } catch (x) { if (String(x).startsWith('There is already another value')) clash = String(x); else say(x, true); }
     busy = false;
@@ -42,8 +44,8 @@
   {:else if e}
     <p><strong>{e.name}</strong> <span class="muted">{e.p}</span></p>
     {#if e.datatype === 'wikibase-item'}<ItemPicker label="Value" bind:chosen={item} begin={begin.q ? '' : begin.article ?? ''} />
-    {:else}<label>{e.unit ? `Value in ${e.unit}` : 'Value'}<input bind:value={value} placeholder={EXAMPLE[e.datatype] ?? ''} required /></label>{/if}
-    {#if e.datatype === 'quantity'}<label>Valid on (optional)<input bind:value={when} placeholder="2024-01-01" /></label>{/if}
+    {:else}<label>{e.unit ? `Value in ${e.unit}` : 'Value'}<input bind:value={value} placeholder={EXAMPLE[e.datatype] ?? ''} required /></label>{#if e.datatype === 'time'}<DateNote {value} {wiki} bind:julian />{/if}{/if}
+    {#if e.datatype === 'quantity'}<label>Valid on (optional)<input bind:value={when} placeholder="2024-01-01" /></label><DateNote value={when} {wiki} calendar={false} />{/if}
     <label>Source<select bind:value={choice}><option value="">{e.source_needed ? 'Choose a source' : 'No source'}</option>{#each list as b}<option value={b.url}>{b.title || b.url}</option>{/each}<option value="+">Other address</option></select></label>
     {#if choice === '+'}<label>Address of a source<input type="url" bind:value={own.url} required /></label><label>Title<input bind:value={own.title} /></label>
     {:else if choice}<p class="muted address">{choice}</p>{/if}

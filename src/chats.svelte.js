@@ -17,6 +17,12 @@ export function chatOf(wiki, name, own = false, about = null) {
   }
   return chats[key];
 }
+/** A new conversation that begins with this text in the input field. Gives its number. */
+export function beginChat(wiki, draft) {
+  const name = crypto.randomUUID();
+  chatOf(wiki, name, true).draft = draft;
+  return name;
+}
 /** The conversation about the app itself, behind "AI, help me!". It goes with you to every tab, and is gone when you close the app. */
 export function helpChat() {
   chats.help ??= { key: 'help', wiki: '', name: 'help', page: false, about: null, open: false, busy: false, draft: '', turns: [], loaded: true };

@@ -4,7 +4,8 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { shared, say, call, isSaveKey } from './shared.svelte.js';
   import { pagediff } from './pagediff.js';
-  import { sectionOf } from './summary.js';
+  import { anchor, sectionOf } from './summary.js';
+  import { fieldAt, inside, marksIn } from './section.js';
   import { phrase } from './phrases.js';
   import { hasCategory, languageOf } from './wiki.js';
   import { undoRow } from './diff.js';
@@ -23,6 +24,7 @@
   import CategoryField from './CategoryField.svelte';
   import Confirm from './Confirm.svelte';
   import PageActions from './PageActions.svelte';
+  import Remind from './Remind.svelte';
   let { p, approve, modify, reverting, single = false, againOpen, differs, typed, points = $bindable(), proposed } = $props();
   const oldDraft = untrack(() => { try { return p.drafttext ? JSON.parse(p.drafttext) : null; } catch { return null; } });
   let reason = $state('');
@@ -196,15 +198,16 @@
   // The section in front of the summary, as on Wikipedia itself. The choice is remembered.
   let named = $state(localStorage.getItem('section') === '1');
   let section = $state('');
-  $effect(() => { const t = text; if (!single) return; const h = setTimeout(() => (section = sectionOf(p.old, t)), 300); return () => clearTimeout(h); });
+  $effect(() => { const t = text; if (!single) return; const h = setTimeout(() => (section = changed(t)), 300); return () => clearTimeout(h); });
   // One proposal of a task under your own name instead of the bot's, when those are two accounts.
   const me = $derived(single || trial ? null : shared.accounts.find((a) => a.hand && !a.bot)?.name);
   const ok = (byHand) => {
     if (!can || dropped) return;
+    if (table?.steps.length) { view = 'editing'; say('Put the table in the text or close it first.', true); return; }
     // If publishing is refused, the last letters you typed are there as well.
     save(draft());
     dropped = true;
-    const k = single && named && !summary.startsWith('/*') ? sectionOf(p.old, text) : '';
+    const k = single && named && !summary.startsWith('/*') ? changed(text) : '';
     approve(p, text, k ? asis(`/* ${k} */ ${summary}`).slice(0, 500) : summary, minor, computed, byHand === true);
   };
   async function saveKey(e) {
@@ -236,7 +239,7 @@
     await tick();
     view = 'diff';
   }
-  let acting = $state(false), watched = $state(false);
+  let acting = $state(false), reminding = $state(false), watched = $state(false);
   $effect(() => { if (single && p.old) invoke('watch_state', { wiki: p.wiki, title: p.title }).then((r) => (watched = r), () => {}); });
   async function watch() { const r = await call('page_action', { wiki: p.wiki, title: p.title, action: { what: watched ? 'unwatch' : 'watch' } }); if (r) { watched = !watched; say(r); } }
   /** The rules once more, on what you made of the text. */
@@ -249,6 +252,22 @@
   const link = (what) => call('open_page', { id: p.id, what });
   let bar = $state();
   let marks = $state.raw();
+  // The table that is open as a grid, also while you look at the difference.
+  let table = $state.raw(null);
+  // One section: the field shows a part of the text, and everything else here goes on with the whole of it.
+  let cut = $state.raw(null);
+  const part = $derived(inside(cut, text));
+  const tools = $derived(field && part ? fieldAt(field, part.from) : field);
+  // As on the wiki, the summary of such an edit begins with the section. You can switch that off.
+  $effect(() => { if (cut) named = true; });
+  /** The section for the summary. */
+  function changed(t) {
+    const was = cut && inside(cut, t) && inside(cut, p.old), one = sectionOf(p.old, t);
+    if (one || !was || t === p.old) return one;
+    // More than one subsection of it.
+    const line = (x) => x.slice(cut.head.length).split('\n', 1)[0];
+    return line(p.old) === line(t) ? anchor(cut.name) : '';
+  }
   /** Takes back one change. The rows follow after a moment, so a second click in between must not hit another line. */
   let shown = '';
   function undoChange(r, n) {
@@ -294,12 +313,14 @@
     <p class="muted" class:links={single}>
       {p.actions.join('; ')}{p.actions.length ? '.' : ''}
       <button class="link" onclick={() => link('page')}>Page</button>
-      {#if single && !p.title.includes(':')}<button class="link" onclick={() => openTab('page', { title: asis(`Talk:${p.title}`) }, asis(`Talk:${p.title}`))}>Talk</button>{#if p.old}{' '}<button class="link" title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo(p.wiki, p.title)}>Link from other articles</button>{/if}{/if}
+      {#if single}<button class="link" onclick={() => openTab('talk', { title: p.title.includes(':') ? p.title : asis(`Talk:${p.title}`) }, p.title, p.wiki)}>Talk</button>{#if p.old && !p.title.includes(':')}{' '}<button class="link" title="Finds articles that mention this title without a link, and makes a task to add those links" onclick={() => linksTo(p.wiki, p.title)}>Link from other articles</button>{/if}{/if}
       {#if p.old}<button class="link" onclick={() => link('logs')}>Logs</button> <button class="link" onclick={() => link('links')}>What links here</button> <button class="link" onclick={watch}>{watched ? 'Unwatch' : 'Watch'}</button>
         <button class="link" aria-expanded={acting} onclick={() => (acting = !acting)}>Move, delete or protect</button>{/if}
+      {#if single}<button class="link" aria-expanded={reminding} onclick={() => (reminding = !reminding)}>Remind me</button>{/if}
       {#if p.new_revision}<button class="link" onclick={() => link('edit')}>View change</button>{/if}
     </p>
     {#if acting}<PageActions title={p.title} wiki={p.wiki} close={() => (acting = false)} />{/if}
+    {#if reminding}<Remind title={p.title} wiki={p.wiki} close={() => (reminding = false)} />{/if}
     {#if p.problem_note}<p class="block problem"><strong>Problem:</strong> {p.problem_note}</p>{/if}
     {#if restored && open}<p class="block">Your earlier edits have been restored. <button class="link" onclick={begin}>Discard</button> <button class="link" onclick={() => (restored = false)}>Close</button></p>{/if}
     {#if p.reject_reason}<p class="block">Rejected: {p.reject_reason}</p>{/if}
@@ -314,9 +335,10 @@
 
     {#if view === 'editing'}
       {#if !single && text !== p.old}<p><button onclick={rules}>Apply the rules again</button></p>{/if}
-      <Toolbar bind:this={bar} {field} bind:text bind:summary bind:marks title={p.title} original={single ? p.old : undefined} old={p.old} help={single} bind:todo={points} side={chatWidth > 0} bind:talking />
+      <Toolbar bind:this={bar} field={tools} bind:text bind:summary bind:marks title={p.title} original={single ? p.old : undefined} old={p.old} help={single} bind:todo={points} side={chatWidth > 0} bind:talking bind:table bind:cut parts={single} />
       <div class="pair" class:together>
-      <WikiText rows={single ? 24 : 18} grow={single} {marks} bind:field bind:value={text} aria-label="New text of the page" lang={language} dir={language === 'nl' ? undefined : 'auto'} spellcheck="true" />
+      <!-- Another field for another section, so that Ctrl+Z never brings back a text that was somewhere else. -->
+      {#key cut}<WikiText rows={single ? 24 : 18} grow={single} marks={part ? marksIn(cut, marks) : marks} bind:field bind:value={() => (part ? text.slice(part.from, part.until) : text), (t) => (text = part ? cut.head + t + cut.tail : t)} aria-label="New text of the page" lang={language} dir={language === 'nl' ? undefined : 'auto'} spellcheck="true" />{/key}
       {#if together}<LivePreview html={live} title={p.title} />{/if}
       </div>
     {:else if view === 'example'}

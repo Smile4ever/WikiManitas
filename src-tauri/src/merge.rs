@@ -2,7 +2,7 @@
 use std::ops::Range;
 
 /// For each part of `a`, which part of `b` is the same one. None if the texts differ too much to compare quickly.
-fn same(a: &[&str], b: &[&str]) -> Option<Vec<Option<usize>>> {
+pub(crate) fn same(a: &[&str], b: &[&str]) -> Option<Vec<Option<usize>>> {
     let mut out = vec![None; a.len()];
     let head = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let tail = a[head..]
@@ -73,7 +73,7 @@ fn same(a: &[&str], b: &[&str]) -> Option<Vec<Option<usize>>> {
     Some(out)
 }
 
-fn words(t: &str) -> Vec<&str> {
+pub(crate) fn words(t: &str) -> Vec<&str> {
     let mut v = vec![];
     let mut begin = 0;
     let mut last = false;

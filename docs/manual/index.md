@@ -28,9 +28,10 @@ The numbers are those on the start screen. The parts without a number are there 
 | 6 | [Wikidata](wikidata.md) | linking, labels, descriptions and statements |
 | 7 | [Outdated sentences](outdated-sentences.md) | updating sentences with words such as "currently" or "will in 2009" |
 | 8 | [Watchlist](watchlist.md) | changes on the pages you follow, and your notifications |
+| | [Talk pages](talk-pages.md) | reading a talk page as a conversation, and replying in ordinary text |
 | 9 | [AI chat](using-ai.md#ai-chat) | questions about pages, talk pages and users, with proposals |
 | | [Five small things](five-small-things.md) | small improvements with an explanation, also if you never edited before |
-| | [Scheduled tasks](scheduled-tasks.md) | work that the AI or a script does at a set time, with your bot account |
+| | [Scheduled tasks](scheduled-tasks.md) | work that the app, the AI or a script does for you, now or at a set time |
 | | [Log](log.md) | viewing and reverting what you published |
 | | [The trash](start-screen-and-tabs.md#the-trash) | putting back what you deleted |
 

@@ -163,9 +163,18 @@ fn decade(language: &str, y: i32) -> Option<String> {
         _ => return None,
     })
 }
-fn roman(mut n: i32) -> String {
+pub(crate) fn roman(mut n: i32) -> String {
     let mut out = String::new();
-    for (value, letters) in [(10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")] {
+    for (value, letters) in [
+        (90, "XC"),
+        (50, "L"),
+        (40, "XL"),
+        (10, "X"),
+        (9, "IX"),
+        (5, "V"),
+        (4, "IV"),
+        (1, "I"),
+    ] {
         while n >= value {
             out += letters;
             n -= value;
@@ -173,8 +182,7 @@ fn roman(mut n: i32) -> String {
     }
     out
 }
-fn century(language: &str, y: i32) -> Option<String> {
-    let n = (y - 1) / 100 + 1;
+fn ordinal(n: i32) -> String {
     let ending = match (n % 100, n % 10) {
         (11..=13, _) => "th",
         (_, 1) => "st",
@@ -182,9 +190,27 @@ fn century(language: &str, y: i32) -> Option<String> {
         (_, 3) => "rd",
         _ => "th",
     };
+    format!("{n}{ending}")
+}
+fn millennium(language: &str, y: i32) -> Option<String> {
+    let n = (y - 1) / 1000 + 1;
+    Some(match language {
+        "nl" => format!("{n}e millennium"),
+        "en" => format!("{} millennium", ordinal(n)),
+        "de" => format!("{n}. Jahrtausend"),
+        "fr" => format!("{}{} millénaire", roman(n), if n == 1 { "er" } else { "e" }),
+        "es" => format!("{} milenio", roman(n)),
+        "it" => format!("{} millennio", roman(n)),
+        "pl" => format!("{} tysiąclecie", roman(n)),
+        "ru" => format!("{} тысячелетие", roman(n)),
+        _ => return None,
+    })
+}
+fn century(language: &str, y: i32) -> Option<String> {
+    let n = (y - 1) / 100 + 1;
     Some(match language {
         "nl" => format!("{n}e eeuw"),
-        "en" => format!("{n}{ending} century"),
+        "en" => format!("{} century", ordinal(n)),
         "de" => format!("{n}. Jahrhundert"),
         "fr" => format!("{}{} siècle", roman(n), if n == 1 { "er" } else { "e" }),
         "es" => format!("siglo {}", roman(n)),
@@ -218,7 +244,7 @@ fn before_era(language: &str) -> Option<(&'static str, &'static str)> {
         _ => return None,
     })
 }
-/// A moment in words. `precision` is that of Wikidata: 11 is a day, 10 a month, 9 a year, 8 a decade and 7 a century.
+/// A moment in words. `precision` is that of Wikidata: 11 is a day, 10 a month, 9 a year, 8 a decade, 7 a century and 6 a millennium.
 /// `None`: the app does not know how this language writes it. An empty text: too vague to show.
 pub fn time(language: &str, date: (i32, u32, u32), precision: i64, bc: bool) -> Option<String> {
     let (y, m, d) = date;
@@ -236,9 +262,10 @@ pub fn time(language: &str, date: (i32, u32, u32), precision: i64, bc: bool) -> 
         11 if valid(d) => full(language, date)?,
         10 if valid(1) => month(language, y, m)?,
         9..=11 => year(language, y),
-        8 | 7 if bc && language != "nl" => String::new(),
+        8 if y < 10 => String::new(),
         8 => decade(language, y).unwrap_or_default(),
         7 => century(language, y).unwrap_or_default(),
+        6 => millennium(language, y).unwrap_or_default(),
         _ if language == "nl" => format!("circa {y}"),
         _ => String::new(),
     };
@@ -892,6 +919,11 @@ mod tests {
         assert_eq!(t("ar", 1985, 8, false), "");
         assert_eq!(t("ja", 44, 9, true), "紀元前44年");
         assert_eq!(t("de", 44, 9, true), "44 v. Chr.");
+        assert_eq!(t("fr", 700, 7, true), "VIIe siècle av. J.-C.");
+        assert_eq!(t("ja", 700, 7, true), "紀元前7世紀");
+        assert_eq!(t("en", 44, 8, true), "40s BC");
+        assert_eq!(t("nl", 1001, 6, false), "2e millennium");
+        assert_eq!(t("sv", 1001, 6, false), "");
     }
     #[test]
     fn numbers_per_language() {

@@ -1,8 +1,10 @@
 //! The log of everything that was published.
+use super::export::{csv_field, save};
 use crate::db::db_error;
 use crate::{state::AppState, Res};
+use rusqlite::params;
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 #[derive(Serialize)]
 pub struct Logline {
@@ -16,6 +18,9 @@ pub struct Logline {
     rev: Option<i64>,
     /// Empty on the home wiki.
     pub(super) wiki: String,
+    /// Who published it; empty for what is older than version 0.22.
+    #[serde(skip)]
+    account: String,
 }
 
 /// Everything that went from the app to Wikipedia, newest first; `kind` limits it to one type. Edits by IABot are not in it.
@@ -23,6 +28,57 @@ pub struct Logline {
 pub fn log(state: State<AppState>, find: String, kind: String) -> Res<Vec<Logline>> {
     let db = state.db();
     log_lines(&db.0, &db.settings()?.host(), &find, &kind)
+}
+
+/// All of it as a table in the downloads folder, and not only the lines on the screen.
+#[tauri::command(async)]
+pub fn log_export(
+    app: AppHandle,
+    state: State<AppState>,
+    find: String,
+    kind: String,
+) -> Res<String> {
+    // The rest of the app waits for the database, so writing the file comes after it.
+    let (home, rows) = {
+        let db = state.db();
+        let home = db.settings()?.host();
+        let rows = lines(&db.0, &home, &find, &kind, -1)?;
+        (home, rows)
+    };
+    save(&app, "log", "csv", &log_table(&rows, &home))
+}
+pub(super) fn log_table(rows: &[Logline], home: &str) -> String {
+    let mut out =
+        "\u{feff}time_utc;wiki;title;type;summary;revision;account;reverted\n".to_string();
+    for r in rows {
+        let time = r.time.replace('T', " ");
+        let wiki = match r.kind.as_str() {
+            "wikidata" => "www.wikidata.org",
+            _ if r.wiki.is_empty() => home,
+            _ => &r.wiki,
+        };
+        let kind = match r.kind.as_str() {
+            "page" => "edit",
+            "sentence" => "outdated sentence",
+            "translation" => "new article",
+            other => other,
+        };
+        let line = [
+            time.trim_end_matches('Z'),
+            wiki,
+            &r.title,
+            kind,
+            &r.summary,
+            &r.rev.map_or(String::new(), |x| x.to_string()),
+            &r.account,
+            if r.reverted { "yes" } else { "no" },
+        ]
+        .map(csv_field)
+        .join(";");
+        out += &line;
+        out.push('\n');
+    }
+    out
 }
 
 /// A page or item that you published last, for the start screen.
@@ -69,14 +125,24 @@ pub(super) fn log_lines(
     find: &str,
     kind: &str,
 ) -> Res<Vec<Logline>> {
+    lines(c, here, find, kind, 500)
+}
+/// A `limit` of -1 gives everything.
+pub(super) fn lines(
+    c: &rusqlite::Connection,
+    here: &str,
+    find: &str,
+    kind: &str,
+    limit: i64,
+) -> Res<Vec<Logline>> {
     let mut q = c.prepare(
-        "SELECT * FROM (SELECT 'page' AS kind,id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id) FROM page WHERE status IN ('published','reverted') AND task_id NOT IN (SELECT id FROM task WHERE single=4)
-         UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,wiki FROM item WHERE status IN ('published','reverted')
-         UNION ALL SELECT 'vandalism',rev,title,summary,time,decision='undone',updated,wiki FROM vandal WHERE decision IN ('reverted','undone')
-         UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,reverted,rev,CASE WHEN translation=-1 THEN '' ELSE wiki END FROM publication)
-         WHERE instr(lower(title||' '||summary),lower(?1))>0 AND ?2 IN ('',kind) ORDER BY time DESC LIMIT 500").map_err(db_error)?;
+        "SELECT * FROM (SELECT 'page' AS kind,id,title,summary,changed AS time,status='reverted',new_revision,(SELECT wiki FROM task WHERE task.id=task_id),account FROM page WHERE status IN ('published','reverted') AND task_id NOT IN (SELECT id FROM task WHERE single=4)
+         UNION ALL SELECT 'sentence',id,title,summary,changed,status='reverted',revision,wiki,account FROM item WHERE status IN ('published','reverted')
+         UNION ALL SELECT 'vandalism',rev,title,summary,time,decision='undone',updated,wiki,account FROM vandal WHERE decision IN ('reverted','undone')
+         UNION ALL SELECT CASE WHEN translation=-1 THEN 'wikidata' ELSE 'translation' END,id,title,summary,time,reverted,rev,CASE WHEN translation=-1 THEN '' ELSE wiki END,account FROM publication)
+         WHERE instr(lower(title||' '||summary),lower(?1))>0 AND ?2 IN ('',kind) ORDER BY time DESC LIMIT ?3").map_err(db_error)?;
     let r = q
-        .query_map([find.trim(), kind], |r| {
+        .query_map(params![find.trim(), kind, limit], |r| {
             Ok(Logline {
                 kind: r.get(0)?,
                 id: r.get(1)?,
@@ -89,6 +155,7 @@ pub(super) fn log_lines(
                     .get::<_, Option<String>>(7)?
                     .filter(|w| w != here)
                     .unwrap_or_default(),
+                account: r.get(8)?,
             })
         })
         .map_err(db_error)?

@@ -62,7 +62,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 
 - "Remove space between punctuation and footnote"
 - "Footnotes after the full stop or comma" ³
-- "Merge identical footnotes"
+- "Merge identical footnotes": only if everything is the same, also the page number. [How it chooses](editing-a-page.md#the-same-footnote-more-than-once)
 - "Add a list of footnotes if the page has footnotes without one" ² ³
 - "Citation templates: remove empty double parameters, complete www. addresses"
 - "English dates in citation templates: 3 May 2009 becomes 2009-05-03" ³

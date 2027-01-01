@@ -31,6 +31,7 @@ pub async fn list_choose(
     preserve: bool,
 ) -> Res<String> {
     let _busy = state.start()?;
+    let _work = crate::running::long(crate::running::Kind::Kept);
     let settings = workbench::settings_for_task(&state, id)?;
     let rows = waiting(&state, id)?;
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
@@ -63,6 +64,7 @@ pub async fn list_choose(
 #[tauri::command]
 pub async fn list_targets(state: State<'_, AppState>, id: i64) -> Res<String> {
     let _busy = state.start()?;
+    let _work = crate::running::long(crate::running::Kind::Kept);
     let settings = workbench::settings_for_task(&state, id)?;
     let rows = waiting(&state, id)?;
     let to = Wiki::new(&settings.api_url, &settings.user)?
@@ -81,6 +83,7 @@ pub fn list_last(state: State<AppState>, id: i64) -> Res<()> {
 #[tauri::command]
 pub async fn list_purge(app: AppHandle, state: State<'_, AppState>, id: i64) -> Res<String> {
     let _busy = state.start()?;
+    let _work = crate::running::long(crate::running::Kind::Kept);
     let settings = workbench::settings_for_task(&state, id)?;
     let titles: Vec<String> = waiting(&state, id)?.into_iter().map(|r| r.1).collect();
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;

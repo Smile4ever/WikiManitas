@@ -156,73 +156,6 @@ impl Wiki {
         Ok((g("user"), g("comment")))
     }
 
-    /// Newest edits in articles that are still at the top of the history, without bots.
-    /// With `watchlist` only pages you watch; you have to be logged in for that.
-    /// `patrol` also asks which ones wait for a patroller, which only a patroller may know.
-    pub async fn recent_edits(
-        &self,
-        max: usize,
-        watchlist: bool,
-        patrol: bool,
-    ) -> Res<Vec<crate::vandal::Edit>> {
-        let max = max.to_string();
-        let prop = "title|ids|sizes|flags|user|timestamp|comment".to_string();
-        let v = if watchlist {
-            let prop = prop + if patrol { "|patrol" } else { "" };
-            self.own(
-                &[
-                    ("action", "query"),
-                    ("list", "watchlist"),
-                    ("wltype", "edit"),
-                    ("wlnamespace", "0"),
-                    ("wlshow", "!bot"),
-                    ("wlprop", &prop),
-                    ("wllimit", &max),
-                ],
-                crate::vandal::NO_WATCHLIST,
-            )
-            .await?
-        } else {
-            let prop = prop + if patrol { "|patrolled" } else { "" };
-            self.read(&[
-                ("action", "query"),
-                ("list", "recentchanges"),
-                ("rctype", "edit"),
-                ("rcnamespace", "0"),
-                ("rcshow", "!bot"),
-                ("rctoponly", "1"),
-                ("rcprop", &prop),
-                ("rclimit", &max),
-            ])
-            .await?
-        };
-        Ok(v["query"][if watchlist {
-            "watchlist"
-        } else {
-            "recentchanges"
-        }]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|r| {
-            let t = |k: &str| r[k].as_str().unwrap_or("").to_string();
-            Some(crate::vandal::Edit {
-                title: r["title"].as_str()?.into(),
-                rev: r["revid"].as_i64()?,
-                user: r["user"].as_str().filter(|u| !u.is_empty())?.into(),
-                without_account: r["anon"].as_bool().unwrap_or(false)
-                    || r["temp"].as_bool().unwrap_or(false),
-                changes: None,
-                time: t("timestamp"),
-                summary: t("comment"),
-                diff: r["newlen"].as_i64().unwrap_or(0) - r["oldlen"].as_i64().unwrap_or(0),
-                risk: None,
-                unpatrolled: r["unpatrolled"] == true,
-            })
-        })
-        .collect())
-    }
-
     pub async fn editcounts(
         &self,
         names: &[String],
@@ -431,6 +364,7 @@ impl Wiki {
                     diff: size(n) - size(n + 1),
                     risk: None,
                     unpatrolled: false,
+                    tags: vec![],
                 })
             })
             .collect())

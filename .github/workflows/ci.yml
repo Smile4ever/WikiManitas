@@ -41,7 +41,7 @@ jobs:
         working-directory: src-tauri
       - run: npm ci
       - run: npm run i18n
-      - run: node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js test/templatedata.test.js test/calls.test.js test/marked.test.js test/five.test.js test/bar.test.js test/help.test.js test/improve.test.js test/subject.test.js
+      - run: node --test test/*.test.js
       - run: npm run build
       - run: cargo test --lib
         working-directory: src-tauri
@@ -94,6 +94,44 @@ jobs:
         if: failure()
         with:
           name: screenshots
+          path: shots
+
+  # The same tests on Windows, where the app has another WebView. They are new here: a failure is shown with this job and
+  # stops nothing, neither the run nor a release. Without tauri-driver: test/driver-windows.mjs does its work.
+  screens-windows:
+    name: Screen tests (Windows)
+    needs: check
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+      - run: npm install -g @anthropic-ai/claude-code@2.1.356
+      - run: npm ci
+      - run: npm run quick
+      # Its own limit, shorter than that of the job: then the screenshots are still kept.
+      - name: Run the tests
+        shell: bash
+        timeout-minutes: 60
+        env:
+          SHOTS: shots
+          ONLY_ERRORS: 1
+          PYTHONUTF8: 1
+        run: |
+          mkdir -p shots
+          python test/e2e.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: screenshots-windows
           path: shots
 
   # Decides whether this push becomes a release: a push to main whose version is

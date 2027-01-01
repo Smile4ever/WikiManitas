@@ -5,6 +5,7 @@ use crate::{
     db::Settings,
     state::AppState,
     wdlang,
+    wdtime::{self, When, JULIAN},
     wdwrite::{check_source, date, edit, entity, equal, read, snak, without_source},
     wikidata::{self, client, is_item, named, text},
     Res,
@@ -20,9 +21,9 @@ const CHANGED: &str =
     "Somebody changed this on Wikidata in the meantime. Nothing was overwritten. Load the item again.";
 /// The names of items and properties are fetched fifty at a time; a large item mentions thousands.
 const MOST_NAMES: usize = 800;
+pub(crate) const UNREADABLE: &str =
+    "This date is unreadable. Write for example 1950-05-03, 1950-05, 1950, 1950s, 19th century or 44 BC.";
 const ENTITY: &str = "http://www.wikidata.org/entity/";
-const GREGORIAN: &str = "http://www.wikidata.org/entity/Q1985727";
-const JULIAN: &str = "http://www.wikidata.org/entity/Q1985786";
 
 // ---------------------------------------------------------------- reading
 
@@ -42,7 +43,8 @@ pub struct Shown {
     language: String,
     unit: String,
     unit_name: String,
-    julian: bool,
+    /// Only if the calendar matters.
+    julian: Option<bool>,
     editable: bool,
     hash: String,
 }
@@ -168,17 +170,15 @@ fn shown(s: &Value, labels: &Labels, language: &str) -> Shown {
             x.editable = ["wikibase-item", "wikibase-property"].contains(&x.datatype.as_str());
         }
         "time" => {
-            x.julian = v["calendarmodel"] == JULIAN;
-            // A decade or a century, or before our era: only Wikidata itself has a field for that.
-            x.editable = v["precision"]
-                .as_i64()
-                .is_some_and(|p| (9..=11).contains(&p))
-                && v["time"].as_str().is_some_and(|t| t.starts_with('+'));
-            x.input = if x.editable {
-                format!("{:0>4}", wikidata::time_raw(v))
-            } else {
-                String::new()
-            };
+            let when = When::of(v);
+            let julian = v["calendarmodel"] == JULIAN;
+            x.julian = (julian || when.is_some_and(|w| w.early())).then_some(julian);
+            x.input = when.map_or(String::new(), |w| w.plain());
+            // What the app would not read back as the same is only for Wikidata itself, such as millions of years.
+            x.editable = wdtime::read(&x.input).is_some();
+            if let Some(w) = when.filter(|w| w.coarse() || w.bc) {
+                x.text = w.words(language);
+            }
         }
         "quantity" => {
             x.input = string(&v["amount"]).trim_start_matches('+').into();
@@ -380,8 +380,9 @@ pub struct Input {
     language: String,
     #[serde(default)]
     unit: String,
+    /// Empty: the calendar that Wikidata would take.
     #[serde(default)]
-    julian: bool,
+    julian: Option<bool>,
     /// The hash of the value that was there, if the user did not touch it.
     #[serde(default)]
     keep: String,
@@ -431,13 +432,8 @@ pub(crate) fn day(s: &str) -> Option<(i32, u32, u32)> {
     let (y, m, d) = (n(1)? as i32, n(2)?, n(3)?);
     crate::days::of(y, m.max(1), d.max(1)).map(|_| (y, m, d))
 }
-fn moment(s: &str, julian: bool) -> Res<Value> {
-    let (y, m, d) =
-        day(s).ok_or("This date is unreadable. Write for example 1950-05-03, 1950-05 or 1950.")?;
-    let precision = 9 + i32::from(m > 0) + i32::from(d > 0);
-    Ok(
-        json!({"time": format!("+{y:04}-{m:02}-{d:02}T00:00:00Z"), "timezone": 0, "before": 0, "after": 0, "precision": precision, "calendarmodel": if julian { JULIAN } else { GREGORIAN }}),
-    )
+fn moment(s: &str, julian: Option<bool>) -> Res<Value> {
+    wdtime::read(s).ok_or(UNREADABLE)?.value(julian)
 }
 fn place(s: &str) -> Res<Value> {
     let bad = "These coordinates are unreadable. Write for example 51.5055, -0.0754.";
@@ -807,7 +803,7 @@ mod tests {
             "mainsnak": {"snaktype": "value", "property": "P1082", "hash": "h0", "datatype": "quantity",
                 "datavalue": {"type": "quantity", "value": {"amount": "+265086", "unit": "1", "upperBound": "+265090"}}},
             "qualifiers": {
-                "P585": [{"snaktype": "value", "property": "P585", "hash": "h1", "datatype": "time", "datavalue": {"type": "time", "value": {"time": "+2024-01-01T00:00:00Z", "precision": 11, "calendarmodel": GREGORIAN}}}],
+                "P585": [{"snaktype": "value", "property": "P585", "hash": "h1", "datatype": "time", "datavalue": {"type": "time", "value": {"time": "+2024-01-01T00:00:00Z", "precision": 11, "calendarmodel": "http://www.wikidata.org/entity/Q1985727"}}}],
                 "P459": [{"snaktype": "somevalue", "property": "P459", "hash": "h2", "datatype": "wikibase-item"}]},
             "qualifiers-order": ["P585", "P459"],
             "references": [{"hash": "r", "snaks": {"P854": [{"snaktype": "value", "property": "P854", "hash": "h3", "datatype": "url", "datavalue": {"type": "string", "value": "https://stad.gent"}}]}, "snaks-order": ["P854"]}]})
@@ -907,7 +903,15 @@ mod tests {
             v("time", "3 mei 1950").unwrap()["time"],
             "+1950-05-03T00:00:00Z"
         );
-        assert_eq!(moment("0843", true).unwrap()["calendarmodel"], JULIAN);
+        assert_eq!(moment("0843", Some(true)).unwrap()["calendarmodel"], JULIAN);
+        assert_eq!(
+            moment("0843", Some(false)).unwrap()["calendarmodel"],
+            "http://www.wikidata.org/entity/Q1985727"
+        );
+        assert_eq!(
+            v("time", "44 BC").unwrap(),
+            json!({"time": "-0044-00-00T00:00:00Z", "timezone": 0, "before": 0, "after": 0, "precision": 9, "calendarmodel": JULIAN})
+        );
         assert!(v("time", "1950-02-31").is_err() && v("time", "about 1950").is_err());
         let g = v("globe-coordinate", "51.0536, -3.72").unwrap();
         assert_eq!(
@@ -923,6 +927,26 @@ mod tests {
         assert_eq!(v("commonsMedia", "File:A_b.jpg").unwrap(), "A b.jpg");
         assert!(v("url", "javascript:alert(1)").is_err() && v("wikibase-item", "Gent").is_err());
         assert!(v("wikibase-lexeme", "L1").is_err() && v("string", " ").is_err());
+    }
+    #[test]
+    fn dates_that_can_be_changed() {
+        let x = |t: &str, p: i64| {
+            let s = json!({"snaktype": "value", "property": "P571", "hash": "h", "datatype": "time", "datavalue": {"type": "time", "value": {"time": t, "precision": p, "calendarmodel": JULIAN}}});
+            let x = shown(&s, &Labels::new(), "nl");
+            (x.text, x.input, x.editable, x.julian)
+        };
+        let all = |t: &str, i: &str| (t.to_string(), i.to_string(), true, Some(true));
+        assert_eq!(
+            x("-0753-04-21T00:00:00Z", 11),
+            all("21 april 753 v.Chr.", "21 April 753 BC")
+        );
+        assert_eq!(x("+0650-00-00T00:00:00Z", 7), all("7e eeuw", "7th century"));
+        assert_eq!(
+            x("-0040-00-00T00:00:00Z", 8),
+            all("jaren 40 v.Chr.", "40s BC")
+        );
+        assert_eq!(x("+0843-00-00T00:00:00Z", 9), all("843", "0843"));
+        assert!(!x("-65000000-00-00T00:00:00Z", 3).2);
     }
     #[test]
     fn names_in_one_language() {

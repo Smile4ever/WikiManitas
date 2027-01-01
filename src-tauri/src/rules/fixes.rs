@@ -1,12 +1,9 @@
 //! Standard corrections. `FIXES` lists them for the interface, `apply_fix` does the work.
 use super::categories::{cat_link, cat_re, file_name};
-use super::{
-    ADDRESS, BOLD, CODED, COLON, ENTITY, ISBN, MISSPELT, OWN, REF, REFBLOK, REFNAME, TWICE,
-};
+use super::{ADDRESS, BOLD, CODED, COLON, ENTITY, ISBN, MISSPELT, OWN, TWICE};
 use crate::{customs, scan, sources, templates, wikidate};
 use regex::{Captures, Regex};
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::sync::LazyLock;
 
 pub struct Fix {
@@ -714,74 +711,11 @@ fn duplicate_cat(t: &str) -> String {
     out
 }
 
-/// Merges footnotes with exactly the same content. Footnotes with a group are left alone.
+/// Merges footnotes with the same content.
 pub(super) fn duplicate_refs(t: &str) -> String {
-    let m = scan::edit_mask(t, false);
-    let blocks: Vec<_> = REFBLOK.find_iter(t).map(|x| x.range()).collect();
-    let plain = |s: &str| s.trim_matches(['"', '\'']).to_string();
-    let names: HashSet<String> = REFNAME.captures_iter(t).map(|c| plain(&c[1])).collect();
     // Other wikis than the Dutch one get an English word.
-    let word = if super::HERE.with(|h| h.borrow().is_some()) {
-        "source"
-    } else {
-        "Bron"
-    };
-    let mut fresh = (1..)
-        .map(|i| format!("{word}{i}"))
-        .filter(|n| !names.contains(n));
-    let mut groups: Vec<(String, Vec<(std::ops::Range<usize>, Option<String>)>)> = vec![];
-    let mut known: HashMap<String, usize> = HashMap::new();
-    for c in REF.captures_iter(t) {
-        let g = c.get(0).unwrap();
-        let content = c[2].trim().to_string();
-        let low = content.to_lowercase();
-        if m[g.start()]
-            || blocks.iter().any(|b| b.contains(&g.start()))
-            || content.chars().count() < 15
-            || low.starts_with("idem")
-            || low.starts_with("ibid")
-        {
-            continue;
-        }
-        let e = (g.range(), c.get(1).map(|n| plain(n.as_str())));
-        match known.get(&content) {
-            Some(n) => groups[*n].1.push(e),
-            None => {
-                known.insert(content.clone(), groups.len());
-                groups.push((content, vec![e]));
-            }
-        }
-    }
-    let mut modify = vec![];
-    for (content, spots) in groups.into_iter().filter(|g| g.1.len() > 1) {
-        let name = spots[0]
-            .1
-            .clone()
-            .or_else(|| spots.iter().find_map(|p| p.1.clone()))
-            .unwrap_or_else(|| fresh.next().unwrap());
-        if name.contains('"') {
-            continue;
-        }
-        modify.push((
-            spots[0].0.clone(),
-            format!("<ref name=\"{name}\">{content}</ref>"),
-        ));
-        for (r, n) in &spots[1..] {
-            // Another name may be in use elsewhere.
-            if n.as_ref().is_none_or(|n| *n == name) {
-                modify.push((r.clone(), format!("<ref name=\"{name}\" />")));
-            }
-        }
-    }
-    if modify.len() < 2 {
-        return t.into();
-    }
-    modify.sort_by_key(|w| std::cmp::Reverse(w.0.start));
-    let mut out = t.to_string();
-    for (r, n) in modify {
-        out.replace_range(r, &n);
-    }
-    out
+    let here = super::HERE.with(|h| h.borrow().is_some());
+    super::samerefs::merge(t, if here { "source" } else { "Bron" })
 }
 
 pub(super) fn sorting(t: &str) -> String {

@@ -4,7 +4,7 @@ The pages you follow on Wikipedia, what changed on them, and your notifications.
 
 ![The watchlist: the pages that changed on the left, the difference and a preview on the right](../screenshots/watchlist.png)
 
-You have to be logged in. The app shows the watchlist of the account for edits by hand, on the wiki of the tab.
+You have to be logged in. The app shows the watchlist of the account for edits by hand, on the wiki of the tab. You can also see the changes of [all your wikis](#all-your-wikis-in-one-list) together.
 
 ## Changes
 
@@ -25,7 +25,16 @@ Pages that you edited last yourself are not in the list. Moves, deletions and pr
 - **"Thank"** thanks the last editor, in public. The app asks you to confirm only the first time. You can do it once for each edit; after that the button says "✓ Thanked".
 - **"Mark as patrolled"** tells everybody that the edits you see have been checked, marks the page as seen and goes to the next one. See [Patrolling](fighting-vandalism.md#patrolling).
 - **"Unwatch"** takes the page off your watchlist.
+- **"Remind me"** brings the page back to your attention on a later day. See [Reminders](start-screen-and-tabs.md#reminders).
 - **"Mark all as seen"** does that for the whole watchlist, also for pages your choices hide.
+
+### All your wikis in one list
+
+Do you follow pages on more than one wiki? Choose "All my wikis" at the top, next to the period. You then see the changes of your default wiki and of all the [other wikis](start-screen-and-tabs.md#other-wikis) in your list, newest first, with the wiki next to each page.
+
+Everything works as in the list of one wiki, and happens on the wiki of the page: "Seen", "Edit", "Thank", "Unwatch" and the rest. "Mark all as seen" does that on every wiki in the list with something new.
+
+If a wiki does not answer, or you cannot log in there, the others are still shown. A line above the list says which wiki is missing and why. Notifications and followed pages stay per wiki.
 
 ### Too much to read? Let the AI sort it
 

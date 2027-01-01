@@ -1,6 +1,6 @@
 <script module>
-  import { PHONE, WINDOWS } from './phone.js';
-  export const SECTIONS = [['general', 'General'], ['accounts', 'Accounts'], ['publish', 'Publish'], ['sentences', 'Outdated sentences'], ['ai', 'AI'], ['storage', 'Storage'], ...(PHONE ? [] : [['extensions', 'Extensions'], ['catalog', 'Catalog']]), ['advanced', 'Advanced'], ['about', 'About WikiManitas']];
+  import { PHONE } from './phone.js';
+  export const SECTIONS = [['general', 'General'], ['accounts', 'Accounts'], ['publish', 'Publish'], ['sentences', 'Outdated sentences'], ['ai', 'AI'], ['storage', 'Storage'], ...(PHONE ? [] : [['keys', 'Shortcuts'], ['extensions', 'Extensions'], ['catalog', 'Catalog']]), ['advanced', 'Advanced'], ['about', 'About WikiManitas']];
   // The open section; also set by a link that opens Settings at the right place.
   export const view = $state({ section: 'general' });
   // Changes that were not saved yet when you left this screen. In memory only, because keys can be among them.
@@ -17,21 +17,23 @@
   import Confirm from './Confirm.svelte';
   import { open } from './tabs.svelte.js';
   import Customs from './Customs.svelte';
+  import Keys from './Keys.svelte';
   import Wording from './Wording.svelte';
   import Report from './Report.svelte';
   import ExtensionSettings from './ExtensionSettings.svelte';
   import { loadCatalog } from './extensions.svelte.js';
   import Fold from './Fold.svelte';
   import { keyOf, priced } from './models.js';
+  import { ofWindow, putKept } from './carried.js';
   import UpdateNotice from './UpdateNotice.svelte';
   import AiChoice from './AiChoice.svelte';
   import Agreements from './Agreements.svelte';
   import ClaudeLimit from './ClaudeLimit.svelte';
   import { languageOf, isWikimedia } from './wiki.js';
-  import { shared, checkUpdate, isSaveKey } from './shared.svelte.js';
+  import { askLogin, shared, checkUpdate, isSaveKey } from './shared.svelte.js';
   let { inst, say, stored } = $props();
   // Test mode and the accounts change at once, also outside this screen.
-  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs', 'versions_daily', 'extensions_update', 'toolbar', 'toolbar_off'];
+  const AT_ONCE = ['testmode', 'user', 'mainuser', 'accounts', 'welcomed', 'vertical_tabs', 'versions_daily', 'extensions_update', 'toolbar', 'toolbar_off', 'shortcuts'];
   const start = () => ({ i: $state.snapshot(inst), cats: inst.categories.join('\n'), words: inst.words.join('\n'), key: '' });
   // Only what you changed yourself is put back: the rest may have been changed elsewhere.
   const begin = untrack(() => { const b = start(); return kept ? { ...b, ...kept, i: { ...b.i, ...kept.i } } : b; });
@@ -62,8 +64,10 @@
   let backups = $state([]), which = $state('');
   const fetchBackups = async () => { backups = await invoke('backups'); which = backups[0]?.name ?? ''; };
   /** Everything on the screen comes from the database, so the window starts again. */
-  const restore = (name, file) => call(async () => { sessionStorage.setItem('said', await invoke('backup_restore', { name, file })); location.reload(); return ''; });
-  let foreign = $state('');
+  const restore = (name, file, preferences = false) => call(async () => { sessionStorage.setItem('said', await invoke('backup_restore', { name, file, preferences })); if (preferences) putKept(localStorage, foreign.window); location.reload(); return ''; });
+  // A backup from a file { path, preferences, window }, and whether to take its preferences too.
+  let foreign = $state.raw(null), along = $state(true);
+  const PARTS = { general: 'General', publish: 'Publish', sentences: 'Outdated sentences', agreements: 'Agreements with the AI', wikis: 'Other wikis', wording: 'Edit summaries', favourites: 'Favourites', snippets: 'Your own pieces of text' };
   const size = (n) => (n / 1048576).toLocaleString(LOCALE, { maximumFractionDigits: 1 });
   const number = (n) => Number(n).toLocaleString(LOCALE);
   // The catalog takes a few seconds, so it starts before you open it.
@@ -88,7 +92,7 @@
 
   async function save() {
     if (key) { await invoke('secret_set', { name: keyOf(i.ai_route), value: key }); key = ''; }
-    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, versions_daily, extensions_update, toolbar, toolbar_off, ...rest } = $state.snapshot(i);
+    const { testmode, user, mainuser, accounts, welcomed, vertical_tabs, versions_daily, extensions_update, toolbar, toolbar_off, shortcuts, ...rest } = $state.snapshot(i);
     await invoke('save_settings', { updated: { ...rest, categories: rules(cats), words: rules(words) } });
     if (i.language !== inst.language) return location.reload();
     await Promise.all([refresh(), stored()]);
@@ -102,6 +106,8 @@
     busy = false;
   }
   const change = (updated) => call(async () => { await invoke('save_settings', { updated }); await stored(); return 'Settings saved.'; });
+  /** Publishing needs an account. */
+  async function mode(box) { const testmode = box.checked; if (testmode || (await askLogin())) change({ testmode }); else box.checked = true; }
   const wipe = () => call(async () => { await invoke('secret_set', { name: keyOf(i.ai_route), value: '' }); await refresh(); return 'Deleted.'; });
   let version = $state('');
   invoke('app_version').then((v) => (version = v));
@@ -128,14 +134,14 @@
           <label>App language
             <select bind:value={i.language}><option value="">System language</option>{#each LANGUAGES as [k, n]}<option value={k} lang={k}>{n}</option>{/each}</select>
           </label>
-          <label class="checkrow"><input type="checkbox" bind:checked={i.letters} /> Single letters as shortcuts (G approves, A rejects)</label>
+          <label class="checkrow"><input type="checkbox" bind:checked={i.letters} /> Single letters as shortcuts</label>
           <label class="checkrow"><input type="checkbox" bind:checked={i.colours} /> Colours in wikitext</label>
           <label class="checkrow"><input type="checkbox" checked={inst.vertical_tabs} onchange={(e) => change({ vertical_tabs: e.currentTarget.checked })} /> Show the tabs in a column at the side</label>
           {#if !PHONE}<label class="checkrow"><input type="checkbox" checked={!!atLogin} disabled={busy || atLogin === null} onchange={(e) => { const on = e.currentTarget.checked; call(async () => { try { await invoke('autostart_set', { on }); } finally { atLogin = on; await lookAtLogin(); } return 'Settings saved.'; }); }} /> <span>Open WikiManitas when I log in to my computer{#if atLogin === null}{' '}<span class="muted">This only works in the installed app.</span>{/if}</span></label>{/if}
           {#if FIRST}<p><button type="button" onclick={() => (shared.customizing = true)}>Customize toolbar</button></p>{/if}
           {#if !PHONE}<label class="checkrow"><input type="checkbox" checked={localStorage.getItem('notify') !== '0'} onchange={(e) => localStorage.setItem('notify', e.currentTarget.checked ? '' : '0')} /> Show a notification when a task has finished</label>{/if}
           <label class="checkrow"><input type="checkbox" checked={localStorage.getItem('sound') === '1'} onchange={(e) => localStorage.setItem('sound', e.currentTarget.checked ? '1' : '')} /> Play a sound when a task has finished</label>
-          {#if WINDOWS}<label class="checkrow"><input type="checkbox" bind:checked={i.awake} /> Keep the computer and the screen on while a task runs</label>{/if}
+          {#if !PHONE}<label class="checkrow"><input type="checkbox" bind:checked={i.awake} /> Keep the computer and the screen on while a task runs</label>{/if}
         </fieldset>
       </div>
       <div data-section="accounts" hidden={view.section !== 'accounts'}>
@@ -147,7 +153,7 @@
       <div data-section="publish" hidden={view.section !== 'publish'}>
         <fieldset>
           <legend>Publish</legend>
-          <label class="checkrow"><input type="checkbox" checked={inst.testmode} onchange={(e) => change({ testmode: e.currentTarget.checked })} /> Test mode: do not publish approved proposals</label>
+          <label class="checkrow"><input type="checkbox" checked={inst.testmode} onchange={(e) => mode(e.currentTarget)} /> Test mode: do not publish approved proposals</label>
           <label class="checkrow"><input type="checkbox" bind:checked={i.botflag} /> Mark edits as bot edits</label>
           <p class="muted">Only turn this on if your bot approval also covers this kind of edit.</p>
           <label>Minimum number of seconds between two edits<input type="number" min="0" max="300" bind:value={i.pause} required /></label>
@@ -231,11 +237,22 @@
           {#if backups.length}<label>Backup<select bind:value={which}>{#each backups as b}<option value={b.name}>{asis(`${b.time} (${size(b.size)} MB)`)}</option>{/each}</select></label>
             <p class="row"><Confirm label="Put this backup back" yes="Yes, replace what I have now" note="What you have now becomes a backup too, so you can go back." disabled={busy || !which} action={() => restore(which, false)} /></p>
           {:else}<p class="muted">There is no backup yet. The first one is made shortly after the start.</p>{/if}
-          {#if !PHONE}<p class="row"><button type="button" disabled={busy} onclick={() => call(async () => await invoke('backup_save'))}>Save a backup elsewhere</button>
-            <button type="button" disabled={busy} onclick={() => call(async () => { foreign = (await invoke('backup_choose')) ?? ''; return ''; })}>Use a backup from a file</button></p>{/if}
-          {#if foreign}<p dir="auto">{foreign}</p><p class="row"><Confirm label="Put this backup back" yes="Yes, replace what I have now" note="Your settings stay as they are, and programs and modules in tasks are switched off." disabled={busy} action={() => restore(foreign, true)} /></p>{/if}
+          {#if !PHONE}<p class="row"><button type="button" disabled={busy} onclick={() => call(async () => await invoke('backup_save', { window: ofWindow(localStorage) }))}>Save a backup elsewhere</button>
+            <button type="button" disabled={busy} onclick={() => call(async () => { foreign = await invoke('backup_choose'); along = true; return ''; })}>Use a backup from a file</button></p>{/if}
+          {#if foreign}<p dir="auto">{foreign.path}</p>
+            <p class="muted">Your tasks, drafts and log are replaced by those in the file. Programs and modules in tasks, extensions and schedules are switched off.</p>
+            {#if foreign.preferences.length}<label class="checkrow"><input type="checkbox" bind:checked={along} disabled={busy} /> <span>Take over the preferences too: {foreign.preferences.map((p) => PARTS[p]).join(', ')}</span></label>
+              <p class="muted">Only for a file of your own. Test mode, your accounts, your default wiki and the choice of AI stay as they are here.</p>
+            {:else}<p class="muted">There are no preferences in this file.</p>{/if}
+            <p class="row"><Confirm label="Put this backup back" yes="Yes, replace what I have now" note="What you have now becomes a backup too, so you can go back." disabled={busy} action={() => restore(foreign.path, true, along && foreign.preferences.length > 0)} /></p>{/if}
         </fieldset>
       </div>
+      {#if !PHONE}<div data-section="keys" hidden={view.section !== 'keys'}>
+        <fieldset>
+          <legend>Shortcuts</legend>
+          {#if view.section === 'keys'}<Keys own={inst.shortcuts} letters={inst.letters} {busy} change={(shortcuts) => change({ shortcuts })} />{/if}
+        </fieldset>
+      </div>{/if}
       {#if !PHONE}<div data-section="extensions" hidden={view.section !== 'extensions'}>
         <fieldset>
           <legend>Extensions</legend>
@@ -264,6 +281,7 @@
         <fieldset>
           <legend>About WikiManitas</legend>
           <p class="marker"><img src={logo} width="72" height="72" alt="" /><span><strong>WikiManitas</strong><span class="muted">handy tools for Wikipedia editors</span><span>Version {version}</span></span></p>
+          <button type="button" onclick={() => open('news')}>What is new?</button>
           <button type="button" disabled={busy} onclick={() => change({ welcomed: false })}>Show the welcome screens again</button>
           <label class="checkrow"><input type="checkbox" bind:checked={i.updates} /> Look on GitHub once a day for a newer version</label>
           {#if !PHONE}<label class="checkrow"><input type="checkbox" bind:checked={i.auto_update} disabled={!i.updates} /> Install a newer version by itself when I close the app</label>
@@ -283,8 +301,8 @@
         </fieldset>
       </div>
     </div>
-    <!-- Accounts change at once: there is nothing to save, unless you changed something in another section. -->
-    {#if changed || view.section !== 'accounts'}<footer><button class="main" disabled={busy || !changed}>Save</button>{#if changed}<span role="status">Not saved yet.</span><button type="button" class="link" disabled={busy} onclick={reset}>Discard</button>{/if}</footer>{/if}
+    <!-- Accounts and shortcuts change at once: there is nothing to save, unless you changed something in another section. -->
+    {#if changed || !['accounts', 'keys'].includes(view.section)}<footer><button class="main" disabled={busy || !changed}>Save</button>{#if changed}<span role="status">Not saved yet.</span><button type="button" class="link" disabled={busy} onclick={reset}>Discard</button>{/if}</footer>{/if}
   </form>
 </div>
 

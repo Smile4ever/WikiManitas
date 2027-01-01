@@ -6,11 +6,14 @@ pub mod login;
 pub mod pages;
 pub mod save;
 pub mod services;
+pub mod talk;
 #[cfg(test)]
 mod tests;
+pub mod vandal;
 use reqwest::Client;
 use serde_json::Value;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
+use std::time::{Duration, Instant};
 
 pub type Res<T> = Result<T, String>;
 
@@ -181,6 +184,7 @@ pub fn unreachable(e: reqwest::Error) -> String {
     }
 }
 
+const UNREADABLE: &str = "Unreadable answer from Wikipedia";
 pub const NO_CONNECTION: &str = "No connection to Wikipedia. Check your internet connection.";
 
 pub struct Facts {
@@ -197,6 +201,60 @@ pub struct Imported {
     pub revision: i64,
     /// Nobody but the importer changed the page since.
     pub untouched: bool,
+}
+
+/// How often "Stop" was clicked. Counted, so that an earlier click does not touch what begins later.
+static STOPS: AtomicU32 = AtomicU32::new(0);
+/// Requests that only read no longer wait for another attempt.
+pub fn stop_waiting() {
+    STOPS.fetch_add(1, SeqCst);
+}
+/// Waits before another attempt. False if somebody clicked "Stop" since there were `stops`.
+async fn wait(time: Duration, stops: u32) -> bool {
+    let end = Instant::now() + time;
+    while STOPS.load(SeqCst) == stops {
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return true;
+        }
+        tokio::time::sleep(left.min(Duration::from_millis(100))).await;
+    }
+    false
+}
+
+/// When the connection drops, a request that only reads is sent again after so many milliseconds. Short: what saves
+/// by itself has its own, longer waits for when Wikipedia is gone for a while.
+const AGAIN: [u64; 3] = if cfg!(test) {
+    [20, 40, 60]
+} else {
+    [500, 1500, 3000]
+};
+/// But not when it already took this long, such as when the wiki does not answer at all.
+const IN_TIME: Duration = Duration::from_secs(15);
+
+/// A POST that only reads, because its question is too long for an address. What is not here could change something.
+fn only_reads(params: &[(&str, &str)]) -> bool {
+    const READS: [&str; 7] = [
+        "query",
+        "parse",
+        "expandtemplates",
+        "templatedata",
+        "compare",
+        "wbgetentities",
+        "wbsearchentities",
+    ];
+    params
+        .iter()
+        .any(|(k, v)| *k == "action" && READS.contains(v))
+        && !params.iter().any(|(k, _)| *k == "token")
+}
+
+/// What the wiki answered. The body is only there if it succeeded.
+struct Answer {
+    status: reqwest::StatusCode,
+    /// How long the wiki asks to wait, in seconds.
+    wait: Option<u64>,
+    body: Vec<u8>,
 }
 
 impl Wiki {
@@ -258,30 +316,36 @@ impl Wiki {
         }
         p.extend_from_slice(params);
         const LAST: u64 = 4;
+        let reading = !post || only_reads(params);
+        let (began, stops) = (Instant::now(), STOPS.load(SeqCst));
+        let mut again = AGAIN.iter();
         for attempt in 0..=LAST {
-            let r = if post {
-                self.http.post(&self.api).form(&p)
-            } else {
-                self.http.get(&self.api).query(&p)
+            let r = loop {
+                let (e, lost) = match self.send(&p, post).await {
+                    Ok(r) => break r,
+                    Err(e) => e,
+                };
+                // An edit may have been processed although the answer never came, so that is never sent again.
+                let time = again
+                    .next()
+                    .filter(|_| lost && reading && began.elapsed() < IN_TIME);
+                let Some(time) = time else { return Err(e) };
+                if !wait(Duration::from_millis(*time), stops).await {
+                    return Err(e);
+                }
             };
-            let r = match &self.bearer {
-                Some(t) => r.bearer_auth(t),
-                None => r,
-            };
-            let r = r.send().await.map_err(unreachable)?;
-            let waiting = r
-                .headers()
-                .get("retry-after")
-                .and_then(|h| h.to_str().ok()?.parse().ok())
-                .unwrap_or(2 + attempt * 3)
-                .min(60);
-            let status = r.status();
+            let waiting = Duration::from_secs(r.wait.unwrap_or(2 + attempt * 3).min(60));
+            let status = r.status;
             // We do not repeat a POST with a server error: it may have been processed after all.
             if status.as_u16() == 429 || (status.is_server_error() && !post) {
                 if attempt == LAST {
                     break;
                 }
-                tokio::time::sleep(Duration::from_secs(waiting)).await;
+                if !reading {
+                    tokio::time::sleep(waiting).await;
+                } else if !wait(waiting, stops).await {
+                    break;
+                }
                 continue;
             }
             if status.as_u16() == 401 && self.bearer.is_some() {
@@ -290,10 +354,7 @@ impl Wiki {
             if !status.is_success() {
                 return Err(format!("Wikipedia returned HTTP {status}"));
             }
-            let v: Value = r
-                .json()
-                .await
-                .map_err(|_| "Unreadable answer from Wikipedia".to_string())?;
+            let v: Value = serde_json::from_slice(&r.body).map_err(|_| UNREADABLE)?;
             // The access token is no longer valid; nothing was done, so it can be tried again with a new one.
             if self.bearer.is_some() && v["error"]["code"] == "mwoauth-invalid-authorization" {
                 return Err(SESSION_EXPIRED.into());
@@ -302,12 +363,38 @@ impl Wiki {
                 if attempt == LAST {
                     break;
                 }
-                tokio::time::sleep(Duration::from_secs(waiting)).await;
+                tokio::time::sleep(waiting).await;
                 continue;
             }
             return Ok(v);
         }
         Err("Wikipedia is overloaded; try again later".into())
+    }
+
+    /// Sends a request once. An error comes with whether the connection was lost, so that it can be sent again.
+    async fn send(&self, p: &[(&str, &str)], post: bool) -> Result<Answer, (String, bool)> {
+        let r = if post {
+            self.http.post(&self.api).form(p)
+        } else {
+            self.http.get(&self.api).query(p)
+        };
+        let r = match &self.bearer {
+            Some(t) => r.bearer_auth(t),
+            None => r,
+        };
+        let r = r.send().await.map_err(|e| {
+            let lost = !e.is_builder() && !e.is_redirect();
+            (unreachable(e), lost)
+        })?;
+        let (status, wait) = (r.status(), r.headers().get("retry-after"));
+        let wait = wait.and_then(|h| h.to_str().ok()?.parse().ok());
+        let body = if status.is_success() {
+            let all = r.bytes().await.map_err(|_| (UNREADABLE.into(), true))?;
+            all.to_vec()
+        } else {
+            vec![]
+        };
+        Ok(Answer { status, wait, body })
     }
 
     async fn read(&self, params: &[(&str, &str)]) -> Res<Value> {

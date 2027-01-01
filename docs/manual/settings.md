@@ -8,6 +8,7 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 - [Outdated sentences](#outdated-sentences)
 - [AI](#ai)
 - [Storage](#storage)
+- [Shortcuts](#shortcuts)
 - [Extensions](#extensions)
 - [Advanced](#advanced)
 - [About WikiManitas](#about-wikimanitas)
@@ -18,14 +19,14 @@ Open them with the button at the top right, or find one with Ctrl+P. Choose a gr
 |---|---|---|
 | "Default wiki" | the wiki on which every new tab starts | en.wikipedia.org |
 | "App language" | twenty languages, or "System language" | system |
-| "Single letters as shortcuts (G approves, A rejects)" | turn this off if you hit keys by accident | on |
+| "Single letters as shortcuts" | such as G to approve and A to reject. Turn this off if you hit keys by accident. You can also [choose other keys](shortcuts.md#your-own-shortcuts) | on |
 | "Colours in wikitext" | colour for templates, links and footnotes | on |
 | "Show the tabs in a column at the side" | | off |
 | "Open WikiManitas when I log in to my computer" | handy with the [daily look for software versions](wikidata.md#new-software-versions). It is a setting of your system, so you can also switch it off there | off |
 | "Customize toolbar" | choose the buttons in the bar at the top; see [Customize the bar](start-screen-and-tabs.md#customize-the-bar) | |
-| "Show a notification when a task has finished" | from your system, with the result. Only when you are in another program, and for jobs of more than five seconds that you did not stop yourself. For a scheduled task it always comes | on |
+| "Show a notification when a task has finished" | from your system, with the result. Only when you are in another program, and for jobs of more than five seconds that you did not stop yourself. For a scheduled task it always comes. Also turns the notification of a [reminder](start-screen-and-tabs.md#reminders) on or off | on |
 | "Play a sound when a task has finished" | only for jobs of more than five seconds that you did not stop yourself | off |
-| "Keep the computer and the screen on while a task runs" | only on Windows. During a pause the computer may go to sleep. A laptop still sleeps when you close it, if Windows is set that way | on |
+| "Keep the computer and the screen on while a task runs" | not on Android. During a pause the computer may go to sleep. A laptop still sleeps when you close it, if your system is set that way. On Linux it works through systemd or GNOME: on some desktops the screen can still go off, and putting the computer to sleep yourself can be refused while a task runs | on |
 
 ## Accounts
 
@@ -83,6 +84,10 @@ Here you see how large the database is.
 - **"Delete old texts"** removes the full text of pages you finished more than 30 days ago. The log and reverting keep working; you just no longer see the difference in the app.
 - **"Open the trash"** shows what you deleted in the last 30 days. See [The trash](start-screen-and-tabs.md#the-trash).
 - **Backups:** see [Backups](safety-and-privacy.md#backups).
+
+## Shortcuts
+
+Here you choose other keys for what the app does, or switch a shortcut off. A change counts at once, in every window. See [Your own shortcuts](shortcuts.md#your-own-shortcuts). Not on Android.
 
 ## Extensions
 
@@ -198,6 +203,7 @@ Leave this alone unless you know why you are changing it.
 ## About WikiManitas
 
 - the version number
+- "What is new?": what changed in the [newest versions](getting-started.md#new-versions)
 - "Show the welcome screens again"
 - "Look on GitHub once a day for a newer version" (on by default)
 - "Check now"

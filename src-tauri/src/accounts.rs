@@ -308,15 +308,18 @@ pub fn account_oauth_stop(state: State<AppState>) {
     state.login.lock().unwrap_or_else(|e| e.into_inner()).take();
 }
 
-/// Can the app log in with this account right now?
-#[tauri::command]
-pub async fn account_check(state: State<'_, AppState>, login: String) -> Res<()> {
-    let settings = state.db().settings()?;
-    let settings = Settings {
+/// The settings, but for work with this account.
+pub(crate) fn as_account(settings: Settings, login: String) -> Settings {
+    Settings {
         main: login == settings.mainuser.trim(),
         user: login,
         ..settings
-    };
+    }
+}
+/// Can the app log in with this account right now?
+#[tauri::command]
+pub async fn account_check(state: State<'_, AppState>, login: String) -> Res<()> {
+    let settings = as_account(state.db().settings()?, login);
     state.logged_in(&settings).await.map(|_| ())
 }
 

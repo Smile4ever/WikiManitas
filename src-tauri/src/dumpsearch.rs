@@ -50,6 +50,7 @@ pub(crate) async fn dump_search(
     question: dump::Question,
 ) -> Res<String> {
     let _busy = s.start()?;
+    let _work = crate::running::long(crate::running::Kind::Kept);
     let mut settings = s.db().settings()?;
     let here = settings.for_wiki(&wiki)?;
     if let Some(site) = dumped_wiki(&question.path).filter(|d| task.is_none() && *d != here.site())

@@ -404,22 +404,27 @@ impl Wiki {
     /// The AI drafted the text: see `talk_post`.
     pub async fn new_section(&self, title: &str, heading: &str, text: &str) -> Res<()> {
         let summary = format!("/* {heading} */ {}", crate::rules::summary::AI_TAG);
+        self.section(title, heading, text, Some(&summary)).await
+    }
+    /// The same. Without a summary the wiki writes its own, with the heading in it.
+    pub async fn section(
+        &self,
+        title: &str,
+        heading: &str,
+        text: &str,
+        summary: Option<&str>,
+    ) -> Res<()> {
         let token = self.token("csrf").await?;
-        let v = self
-            .question(
-                &[
-                    ("action", "edit"),
-                    ("title", title),
-                    ("section", "new"),
-                    ("sectiontitle", heading),
-                    ("summary", &summary),
-                    ("text", text),
-                    ("assert", "user"),
-                    ("token", &token),
-                ],
-                true,
-            )
-            .await?;
+        let mut q = vec![
+            ("action", "edit"),
+            ("title", title),
+            ("section", "new"),
+            ("sectiontitle", heading),
+            ("text", text),
+        ];
+        q.extend(summary.map(|s| ("summary", s)));
+        q.extend([("assert", "user"), ("token", token.as_str())]);
+        let v = self.question(&q, true).await?;
         if v["edit"]["result"] == "Success" {
             return Ok(());
         }

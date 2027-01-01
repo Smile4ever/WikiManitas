@@ -30,6 +30,23 @@ Don't use a bare `cargo build` for this: the interface isn't built in then.
 
 After `npm run quick` and `npm run release`, `old-builds.mjs` removes old builds: `src-tauri/target` in other copies of WikiManitas in the temporary folder of your computer, and `wikimanitas-old*.exe` in this copy. It keeps a build that was used in the last hour or whose app is still open, and never touches copies elsewhere. `node old-builds.mjs --dry-run` only says what would go.
 
+### Restarting the app after a build
+
+```
+npm run quick && npm run restart
+```
+
+`restart.mjs` replaces the app that is open by the build in `src-tauri/target/debug/`, and loses nothing. While it is open, the app keeps a small file `running/<process>.json` in its data folder: the process, the program, the version, since when it runs, and whether it is busy and with what kind of work. It has no names of pages, tasks or accounts, and goes away when the app ends (`status.rs`).
+
+- **Something is running:** the script says what, closes nothing and stops with an error. Try again later.
+- **Nothing is running:** it closes the windows in the usual way, never by force, waits until the app is gone, starts the new build and checks that its window reacts. If work begins at the last moment, the app asks its own question and the script does not start anything.
+- **The app cannot say it**, because it is older than 0.22.0 or has another data folder (`WIKIMANITAS_DATA`): the script closes nothing. Look in the app yourself, and use `npm run restart -- --close-unknown` if nothing is running there.
+- **More than one copy is open:** close the ones you don't need, or use `--all`.
+
+`--dry-run` only says what would happen, and `--exe=<file>` starts another build. Closing only works on Windows; on macOS and Linux, close the app yourself first.
+
+Work that `AppState::start` doesn't know of, such as a new command that asks the AI, needs a line with `running::beside`. Otherwise the app closes without asking.
+
 ## Building
 
 ```
@@ -76,17 +93,19 @@ cd src-tauri && cargo fmt --check               # layout of the Rust code; witho
 cd src-tauri && cargo test --lib                # backend tests
 cd src-tauri && cargo clippy -- -D warnings     # Rust lints
 npm run i18n                                    # every text translated
-node --test test/diff.test.js test/markdown.test.js test/texts.test.js test/pattern.test.js test/handled.test.js test/pointed.test.js test/shortcut.test.js test/templatedata.test.js test/calls.test.js test/marked.test.js test/five.test.js test/bar.test.js test/help.test.js test/improve.test.js test/subject.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with, what is in the bar at the top, the form for a template, names and calls that do not exist, names of buttons in the help of the AI, names of conversations
+node --test test/*.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with, what is in the bar at the top, the form for a template, names and calls that do not exist, names of buttons in the help of the AI, names of conversations
 npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 ```
 
 The last one operates the real app against a simulated Wikipedia, Wikidata and AI (`test/mock_server.py`); nothing is sent to the real ones. On Linux it needs `tauri-driver`, `WebKitWebDriver` and `claude` in the PATH; on Windows only Node.js and `claude`: there `npm run quick`, then `python test/e2e.py`. macOS has no driver. Names after `e2e.py` run only those tests. `SHOTS=folder python3 test/e2e.py docshots` makes the screenshots in `docs/screenshots/`.
 
-The screen tests run up to four at the same time, each in a process of its own with its own ports and data folder, so another run can go on beside it. Each run first removes the data folders of earlier runs that were not used in the last hour. `JOBS=1` runs them one after the other, `JOBS=2` helps when the computer is short of memory. A new test goes in the list `TESTS`, the longest ones first. In a test, use `MOCK` for the address of the simulated server, never a fixed port.
+The screen tests run up to four at the same time, each in a process of its own with its own ports and data folder, so another run can go on beside it. Each run first removes the data folders of earlier runs that were not used in the last hour. `JOBS=1` runs them one after the other, `JOBS=2` helps when the computer is short of memory. A new test goes in the list `TESTS`, the longest ones first. In a test, use `MOCK` for the address of the simulated server, never a fixed port. Wait with `wait` or `text` for the screen, and with `until` for what the app keeps, rather than a fixed time.
+
+The search of "Five small things" also runs without a window against the simulated wiki. Start `python3 test/mock_server.py 8099`, set `WIKIMANITAS_TEST=1`, `WIKIMANITAS_WIKIDATA=http://127.0.0.1:8099/wd`, `WIKIMANITAS_ARCHIVE=http://127.0.0.1:8099/archief`, `FIVE=http://127.0.0.1:8099/w/api.php` and `FIVE_ABOUT="kleine dingen"`, and run `cargo test --lib five::tests::live -- --ignored --nocapture`. It must print one of each kind.
 
 `src-tauri/src/robust.rs` sends random, broken and long wikitext through everything that reads or changes it. `ROBUST=30000 cargo test --lib robust -- --nocapture` does that thoroughly, in a few minutes, and prints what is slow.
 
-CI (`.github/workflows/ci.yml`) runs all of these on every push, and builds the app for Windows, macOS, Linux and Android. When a screen test fails, its screenshots are under *Artifacts* with the run.
+CI (`.github/workflows/ci.yml`) runs all of these on every push, and builds the app for Windows, macOS, Linux and Android. When a screen test fails, its screenshots are under *Artifacts* with the run. The screen tests run on Linux and on Windows; the job *Screen tests (Windows)* is new and never makes a run fail, so look at it yourself.
 
 The job *Known vulnerabilities* in CI runs `npm audit` and `cargo audit`. It never blocks a build, so look at it before a release. The actions in the workflow are fixed to a commit; Dependabot proposes newer ones once a month (`.github/dependabot.yml`).
 
@@ -113,6 +132,8 @@ The result of 28 December 2026, with the standard model:
 **No person judged these 200:** Claude read the sources and wrote down its verdicts before it saw those of the AI in the app. That is not independent. With 28 times "yes" the test is also small. Somebody who judges them again makes it worth more.
 
 The texts of the sources are not in `test/claims.json`, because of copyright.
+
+`cargo test --lib copied_claims -- --ignored --nocapture` looks in the same sources for sentences that look copied (`copied.rs`), without AI. On 1 January 2027 it read 126 of them and reported none; the longest row of the same words was 9. So it says something about false alarms, not about what is missed.
 
 ### Releasing
 
@@ -152,7 +173,7 @@ The app logs in with OAuth 2.0. WikiManitas is registered on Meta-Wiki: its key 
 
 **The secret that came with it may never be in the code, in Git or in the app.** Anyone can read what is in an installed app, so WikiManitas is a public client that uses PKCE, and does not need the secret. Keep it outside this folder. `.gitignore` refuses the usual names, as a last resort.
 
-Until an OAuth administrator approves the registration, only its owner can log in this way. So a released version does not offer it: `APPROVED` in the same file is only true in a build for development. Make it `true` once the [registration](https://meta.wikimedia.org/wiki/Special:OAuthListConsumers) is approved. The permissions of a registration cannot change afterwards: for more, register a new version and replace the key.
+The [registration](https://meta.wikimedia.org/wiki/Special:OAuthListConsumers/view/a58bd41c0230a112b806c6e058dc4740) was approved on 1 January 2027, so every build offers this login on all Wikimedia wikis. Until a new registration is approved, only its owner can log in with it: replace the key only after that. The permissions of a registration cannot change afterwards: for more, register a new version and replace the key.
 
 To register a version:
 
@@ -163,9 +184,9 @@ To register a version:
    - **Client is confidential:** off. Anyone can read a secret in an installed app, so the app uses PKCE instead.
    - **OAuth flow:** the one where users log in and give permission (*authorization code*), not client credentials. An older form asks for the grant types instead: choose *Authorization code* and *Refresh token*. Without refresh tokens, users have to log in again every few hours, so the app refuses.
    - **Applicable project:** all projects.
-   - **Permissions:** high-volume (bot) access, edit existing pages, edit protected pages, create/edit/move pages, patrol changes to pages, rollback changes to pages, view and edit your watchlist, and read your notifications. These are the same as for a bot password. Administrators who want to delete or protect pages in the app also need those two permissions.
+   - **Permissions:** high-volume (bot) access, edit existing pages, edit protected pages, create/edit/move pages, patrol changes to pages, rollback changes to pages, view and edit your watchlist, and read your notifications. These are the same as for a bot password. The approved registration has no permission to delete or protect pages, so administrators need a bot password for that.
 3. Copy the **client application key**. The secret is not needed.
-4. Put the key in `CLIENT_ID`, and log in under *Accounts* in a build for development.
+4. Put the key in `CLIENT_ID`, and log in under *Accounts* in a build of your own.
 
 This flow has been tested against a simulated wiki, not yet against Wikimedia itself. On wikis outside Wikimedia it uses `rest.php` next to `api.php`, and needs a client ID from that wiki.
 
@@ -175,19 +196,21 @@ Each account keeps its client ID and refresh token in the keychain. Wikimedia re
 
 New here? Read [architecture.md](architecture.md) first: it follows one click through the code and has recipes for the most common changes. [extensions-plan.md](extensions-plan.md) explains the choices behind extensions, and what may come later. [dream-plan.md](dream-plan.md) is about where WikiManitas could go in the long run.
 
-The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the text field for wikitext: an ordinary text field with a layer of colours under it, made by `highlight.js`. `phone.js` says whether the app runs on Android. The backend is in `src-tauri/src/`:
+The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the text field for wikitext: an ordinary text field with a layer of colours under it, made by `highlight.js`. `mask.js` covers what is not markup of the page itself (comments, templates, links); `wikitable.js` reads and writes tables with it, and `section.js` is the view on one section. `phone.js` says whether the app runs on Android. The backend is in `src-tauri/src/`:
 
 | File | Contents |
 |---|---|
 | `lib.rs` | the start of the app, the list of modules and the list of commands the interface can call |
 | `state.rs`, `progress.rs`, `macros.rs` | what the whole app shares while it runs; telling how far a long task is; `lazy!` for patterns |
+| `running.rs`, `status.rs` | what is running now, for the question on closing (`window.rs`) and for `restart.mjs` |
 | `preferences.rs`, `messages.rs`, `browser.rs` | settings, keychain, open tabs; messages on your talk page; opening links in the browser |
 | `crash.rs`, `family.rs` | internal errors in a file, for a report; ending a program with everything it started. Start a program that can take long with `family::start`, not with `spawn` |
 | `accounts.rs` | Wikipedia accounts: logging in, switching, passwords in the keychain |
 | `keychain.rs` | the place of a password or key in the keychain of each system |
 | `days.rs` | today, reading a date, and a time on the clock of this computer. Use `days::read` for a date, not `parse`, which also takes a time behind it |
+| `grants.rs` | what the permissions are called on the wiki, and which ones a login still misses. `src/botpassword.js` reads a bot password from the text of the page that gives it |
 | `oauth.rs` | logging in through the browser: asking for permission and renewing it |
-| `workbench/` | tasks: `list.rs`, `compute.rs` (one proposal), `queue.rs` (a series, and saving automatically), `schedule.rs` (starting at a set time, and the runs), `approve.rs`, `revert.rs`, `log.rs`, `ai.rs` and more |
+| `workbench/` | tasks: `list.rs`, `compute.rs` (one proposal), `queue.rs` (a series, and saving automatically), `groups.rs` (approving identical changes together), `schedule.rs` (starting at a set time, and the runs), `approve.rs`, `revert.rs`, `log.rs`, `figures.rs` (edits per week), `ai.rs` and more |
 | `rules/` | text in, text out: `replace.rs`, `pattern.rs` (.NET patterns), `fixes.rs` (corrections), `categories.rs`, `skip.rs`, `importing.rs`, `summary.rs`, `phrases.rs` (summaries in the language of the wiki; those of the screens are in `src/phrases.js`) |
 | `tidy.rs` | more standard corrections, after the general fixes of AutoWikiBrowser |
 | `awb.rs` | reading an AutoWikiBrowser settings file |
@@ -198,19 +221,26 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `listtools.rs` | keeping or removing waiting pages, Check Wikipedia, links on a web page |
 | `websearch.rs` | a list from Google, Bing or DuckDuckGo: the user searches in a window, the app reads the links |
 | `visual.rs`, `visual.js` | the visual editor of the wiki in a window of its own, with the text from the app. The script in that window replaces every way to publish by giving the text back. It uses internals of VisualEditor, so if the button stops working, look there first |
+| `talk.rs`, `talktext.rs`, `wiki/talk.rs` | talk pages as a conversation: the commands and drafts; reading and answering in the wikitext itself, for wikis without DiscussionTools; and DiscussionTools. The screen is `Talk.svelte`, with each topic in a closed-off frame (`TalkFrame.svelte`, `talk.js`) |
 | `pageaction.rs` | move, delete, protect and watch; `page_move` in `workbench/single.rs` also takes along what you have open of a page |
 | `power.rs` | keeping the computer awake, sleep and shutdown, `--task` and `--start` |
 | `opening.rs` | pages that the browser sends with `wikimanitas://open?url=…`, also when the app is open already. Any website can use such an address: it may open a page and do nothing else |
+| `rules/examples.rs`, `workbench/rulesets.rs` | the examples with a rule, and which ones fail; rules kept under a name |
+| `rulewrite.rs` | a rule written by the AI from a description, tried on its examples and on pages from the list |
 | `risk.rs` | what can go wrong with find and replace: tries the rules, asks the AI, and checks its answer |
 | `templates.rs`, `templatehelp.rs` | templates and their parameters; help from TemplateData |
 | `disambig.rs` | links to disambiguation pages |
 | `dump.rs`, `dumpsearch.rs`, `bz2.rs` | searching a database dump, unpacking on all cores |
 | `problemlist.rs` | reading and ticking off problem lists |
 | `quarry.rs` | Quarry: reading results, making queries, and its window |
+| `pagesets.rs` | lists from PetScan and PagePile, for this wiki or with items on Wikidata |
 | `followai.rs` | the AI that sorts changes on the watchlist and ticks pages that can go |
 | `quarryai.rs` | a query for Quarry, written by the AI from a description, and what the app checks in it |
-| `vandal.rs` | recent changes, risk score, AI view, reverting |
+| `vandal.rs`, `wiki/vandal.rs` | recent changes, risk score, AI view, reverting |
+| `vandalfilter.rs` | the filters of "Fighting vandalism", and how far the app looks for changes that fit |
+| `vandaluser.rs` | the recent edits by one user, with consecutive ones together |
 | `follow.rs`, `wiki/follow.rs` | watchlist, notifications and patrolling |
+| `reminder.rs` | reminders with a page |
 | `links.rs`, `iabot.rs` | dead links and archived versions; InternetArchiveBot's window |
 | `sources.rs`, `wikidate.rs` | citation templates and their parameters per wiki; dates in the language of a wiki |
 | `wikify.rs` | what "Wikify" would work on, found without AI: months with a capital, HTML and Markdown, hardly any links |
@@ -241,6 +271,7 @@ The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the
 | `archive.rs` | the AI's tool for archive links; Claude Code, Codex and GitHub Copilot start the app themselves with `--archive-tool` to use it over MCP |
 | `extensions/` | extensions in the editor: `manifest.rs` and `package.rs` read one, `store.rs` keeps it, `host.rs` starts the app itself with `--extension-engine` for each run and ends it in time, `engine.rs` and `prelude.js` are what runs there. Extensions for pages: `web.rs` serves their documents, `web.js` is what they get as `browser`, `shell.js` is the frame around a preview, `userscript.rs` makes such an extension from a user script, and `src/webext.svelte.js` does what they ask. `catalog.rs` has the list for the catalog and gets the rest from addons.mozilla.org |
 | `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |
+| `carried.rs` | which preferences go along in a backup for another place, as an explicit list; other settings stay out |
 | `db.rs` | SQLite; raise `SCHEMA` when a table changes, and convert older databases there |
 | `update/` | looks for a newer version on GitHub; `install.rs` downloads it, checks the signature and installs it |
 

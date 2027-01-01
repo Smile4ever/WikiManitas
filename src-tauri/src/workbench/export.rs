@@ -8,7 +8,7 @@ use tauri::{AppHandle, Manager, State};
 pub(super) fn csv_field(v: &str) -> String {
     format!(
         "\"{}{}\"",
-        if v.starts_with(['=', '+', '-', '@']) {
+        if v.starts_with(['=', '+', '-', '@', '\t', '\r']) {
             "'"
         } else {
             ""
@@ -95,11 +95,6 @@ fn wikilist(state: &AppState, id: i64) -> Res<String> {
 /// Writes a task (JSON) or the log (CSV) to the Downloads folder and returns the path.
 #[tauri::command(async)]
 pub fn exportfile(app: AppHandle, state: State<AppState>, id: i64, what: String) -> Res<String> {
-    let map = app
-        .path()
-        .download_dir()
-        .or_else(|_| app.path().home_dir())
-        .map_err(|e| e.to_string())?;
     let (name, config): (String, String) = state
         .db()
         .0
@@ -107,17 +102,7 @@ pub fn exportfile(app: AppHandle, state: State<AppState>, id: i64, what: String)
             Ok((r.get(0)?, r.get(1)?))
         })
         .map_err(db_error)?;
-    let plain: String = name
-        .chars()
-        .map(|c| {
-            if c.is_alphanumeric() || c == '-' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .take(60)
-        .collect();
+    let plain = plain(&name);
     let (ext, content) = match what.as_str() {
         "log" => ("csv", log(&state, id)?),
         "titles" => (
@@ -135,6 +120,28 @@ pub fn exportfile(app: AppHandle, state: State<AppState>, id: i64, what: String)
             )
         }
     };
+    save(&app, &plain, ext, &content)
+}
+/// A name that can be part of the name of a file.
+pub(super) fn plain(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .take(60)
+        .collect()
+}
+/// Puts a file in the Downloads folder, next to what is already there, and says where it is.
+pub(super) fn save(app: &AppHandle, plain: &str, ext: &str, content: &str) -> Res<String> {
+    let map = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().home_dir())
+        .map_err(|e| e.to_string())?;
     std::fs::create_dir_all(&map).map_err(|e| e.to_string())?;
     let path = (0..)
         .map(|n| {

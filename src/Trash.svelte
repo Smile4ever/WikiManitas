@@ -8,7 +8,7 @@
   // Everything you deleted in the app, of every kind and every wiki, to put back.
   // null: still loading.
   let rows = $state.raw(null);
-  const KIND = { task: NAMES.workbench, article: NAMES.article, translation: NAMES.translation, schedule: NAMES.schedule, chat: NAMES.chat };
+  const KIND = { task: NAMES.workbench, article: NAMES.article, translation: NAMES.translation, schedule: NAMES.schedule, ruleset: 'Rule set', chat: NAMES.chat };
   const load = async () => { rows = (await call('trash')) ?? rows ?? []; };
   onMount(load);
   const when = (time) => new Date(time).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' });

@@ -357,6 +357,155 @@ fn protects_and_replaces() {
     );
     assert_eq!(u.text, "{{x|goed}} <nowiki>fout</nowiki>");
 }
+/// "Replace everywhere" begins with a rule without a replacement, which is off: it removes nothing.
+#[test]
+fn a_rule_that_is_off_does_nothing() {
+    let off = Rule {
+        on: false,
+        ..r("cofee", "", false)
+    };
+    let u = apply(&t(vec![off]), "A", "A cup of cofee.", &[]);
+    assert_eq!((u.text.as_str(), u.actions.len()), ("A cup of cofee.", 0));
+}
+#[test]
+fn protection_per_rule() {
+    let own = |protect: &str, r: Rule| Rule {
+        protect: protect.into(),
+        ..r
+    };
+    let go = |protecting: bool, rule: Rule, text: &str| {
+        let t = Task {
+            protecting,
+            ..t(vec![rule])
+        };
+        apply(&t, "A", text, &[]).text
+    };
+    let rule = || r("bad", "good", false);
+    let text = "bad {{x|bad}} <!-- bad --> https://web.archive.org/web/1/http://a.be/bad";
+    let safe = "good {{x|bad}} <!-- bad --> https://web.archive.org/web/1/http://a.be/bad";
+    let open = safe.replace("x|bad", "x|good");
+    // "" and anything unknown go by the task; archive links always do.
+    for (task, protect, out) in [
+        (true, "", safe),
+        (true, "?", safe),
+        (true, "no", &open),
+        (false, "", &open),
+        (false, "yes", safe),
+    ] {
+        assert_eq!(
+            go(task, own(protect, rule()), text),
+            out,
+            "{task} {protect}"
+        );
+        // A group gives it to its subrules.
+        let group = Rule {
+            sub: vec![rule()],
+            ..own(protect, r("", "", false))
+        };
+        assert_eq!(go(task, group, text), out, "group: {task} {protect}");
+        // A subrule goes before its group.
+        let group = Rule {
+            sub: vec![own("yes", rule())],
+            ..own(protect, r("", "", false))
+        };
+        assert_eq!(go(task, group, text), safe);
+    }
+    // In a template the text itself is free, also for a group. With "yes" that goes for what is in it.
+    let page = "bad {{x|bad|y={{z|bad}}<ref>bad</ref>}}";
+    let all = "bad {{x|good|y={{z|good}}<ref>good</ref>}}";
+    let some = "bad {{x|good|y={{z|bad}}<ref>bad</ref>}}";
+    for (protect, out) in [("", all), ("no", all), ("yes", some)] {
+        let inside = |r: Rule| Rule {
+            in_template: "x".into(),
+            ..own(protect, r)
+        };
+        assert_eq!(go(true, inside(rule()), page), out, "{protect}");
+        let group = inside(Rule {
+            sub: vec![rule()],
+            ..r("", "", false)
+        });
+        assert_eq!(go(true, group, page), out, "group: {protect}");
+    }
+    let group = Rule {
+        in_template: "x".into(),
+        sub: vec![own("yes", rule())],
+        ..r("", "", false)
+    };
+    assert_eq!(go(true, group, page), some);
+    // In a text that was found, subrules are free unless they say otherwise.
+    for (protect, out) in [("", "a good {{x|good}}"), ("yes", "a good {{x|bad}}")] {
+        let found = Rule {
+            sub: vec![own(protect, rule())],
+            ..own("no", r("a .*", "", true))
+        };
+        assert_eq!(go(true, found, "a bad {{x|bad}}"), out);
+    }
+    // Rules from before this option.
+    let earlier: Rule = serde_json::from_str(r#"{"find":"a"}"#).unwrap();
+    assert_eq!(earlier.protect, "");
+}
+#[test]
+fn says_which_hits_were_skipped() {
+    let run = |t: &Task, text: &str| {
+        let u = apply(t, "A", text, &[]);
+        (super::replace::why(t, "A", text, &u), u)
+    };
+    let one = |rule: Rule, text: &str| run(&t(vec![rule]), text).0;
+    let bad = || r("bad", "good", false);
+    let (says, u) = run(&t(vec![bad()]), "{{x|bad}} <ref>bad</ref> <!-- bad -->");
+    assert_eq!(says, "Skipped 2 hits in protected text.");
+    // It is no change and no warning.
+    assert!(u.actions.is_empty() && u.notes.is_empty() && u.causes.is_empty() && !u.substantive);
+    // Code, comments and hits that would stay the same do not count.
+    assert_eq!(one(bad(), "<!-- bad --> <nowiki>bad</nowiki>"), "");
+    assert_eq!(one(r("[Gg]ood", "good", true), "{{x|good}}"), "");
+    // Repeating does not count the same hits again, and what is left at the end counts.
+    let again = Rule {
+        repeat: 9,
+        ..r("aa", "a", false)
+    };
+    let (says, u) = run(&t(vec![again]), "aaaa {{x|aa}}");
+    assert_eq!(
+        (says.as_str(), u.text.as_str()),
+        ("Skipped 1 hits in protected text.", "a {{x|aa}}")
+    );
+    // Rules together, and subrules of a hit that was skipped.
+    let group = Rule {
+        sub: vec![bad(), r("worse", "better", false)],
+        ..r("", "", false)
+    };
+    assert_eq!(
+        one(group, "{{x|bad worse}}"),
+        "Skipped 2 hits in protected text."
+    );
+    let found = |s: &str| Rule {
+        sub: vec![r(s, "x", false)],
+        ..r("a.*", "", true)
+    };
+    assert_eq!(
+        one(found("b"), "a {{b}}"),
+        "Skipped 1 hits in protected text."
+    );
+    assert_eq!(one(found("c"), "a {{b}}"), "");
+    // Archive links.
+    let text = "{{x|http://a.be}} https://web.archive.org/web/1/http://a.be";
+    let link = || r("http://a.be", "http://b.be", false);
+    assert_eq!(
+        one(link(), text),
+        "Skipped 1 hits in protected text. Left 1 hits in archive links alone."
+    );
+    let free = Task {
+        protecting: false,
+        ..t(vec![link()])
+    };
+    assert_eq!(run(&free, text).0, "Left 1 hits in archive links alone.");
+    // Other capitals: only if there is nothing else to say, and only where the rule may work.
+    let other = "Found 1 hits with other upper or lower case.";
+    assert_eq!(one(bad(), "Bad {{x|Bad}}"), other);
+    assert_eq!(one(bad(), "bad Bad"), "");
+    assert_eq!(one(r("wiki", "Wiki", false), "A Wiki"), "");
+    assert_eq!(one(r("bad", "good", true), "Bad"), "");
+}
 #[test]
 fn leaves_archive_links_alone() {
     let old = "http://www.a.be/x.html";
@@ -977,4 +1126,26 @@ fn recipes_in_the_manual() {
         n += 1;
     }
     assert_eq!(n, 22);
+}
+/// The ready-made tasks of src/recipes.js: what the screen sends is a task, and it does what it says.
+#[test]
+fn ready_made_tasks() {
+    let all: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("../../../test/recipes.json")).unwrap();
+    for x in all {
+        let mut t: Task = serde_json::from_value(x["config"].clone()).unwrap();
+        t.spaces = Some(Spaces::new(&["Category".into()], &["File".into()]));
+        for r in &mut t.rules {
+            // As `rule` in src/newtask.js fills in the rest.
+            (r.on, r.casesensitive, r.repeat) = (true, true, 1);
+            assert!(errors(r, 0).is_empty(), "{x}");
+        }
+        // Nothing in an example that the core does not know.
+        let known = serde_json::to_value(Task::default()).unwrap();
+        for name in x["config"].as_object().unwrap().keys() {
+            assert!(known.get(name).is_some(), "{name}");
+        }
+        let u = apply(&t, "Example", x["before"].as_str().unwrap(), &[]);
+        assert_eq!(u.text, x["after"].as_str().unwrap(), "{}", x["id"]);
+    }
 }

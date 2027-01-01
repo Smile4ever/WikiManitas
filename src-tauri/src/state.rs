@@ -155,7 +155,8 @@ impl AppState {
             key,
             revision: rev,
             text: text.clone(),
-            wiki: settings.host(),
+            wiki: settings.tab(),
+            page: format!("User talk:{account}"),
         });
         Err(text)
     }
@@ -187,7 +188,10 @@ pub struct Stopswitch {
     pub(crate) key: String,
     pub(crate) revision: i64,
     pub(crate) text: String,
+    /// Empty for the default wiki.
     pub(crate) wiki: String,
+    /// The talk page.
+    pub(crate) page: String,
 }
 
 pub struct Busy<'a>(&'a AppState);
@@ -224,6 +228,7 @@ pub(crate) fn stopswitch_reset(state: State<AppState>) -> Res<()> {
 #[tauri::command]
 pub(crate) fn stop(state: State<AppState>) {
     state.stop.store(true, SeqCst);
+    crate::wiki::stop_waiting();
 }
 /// Lets the running task wait before its next page, or go on. Every window hears of it.
 #[tauri::command]

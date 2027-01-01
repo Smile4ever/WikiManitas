@@ -331,6 +331,49 @@ impl Wiki {
         Ok(out)
     }
 
+    /// Pages with one of these addresses, each page once. The wiki gives every address that starts with it; `wanted` chooses.
+    pub async fn with_address(
+        &self,
+        addresses: &[String],
+        protocol: &str,
+        spaces: &str,
+        wanted: impl Fn(&str) -> bool,
+        stop: impl Fn() -> bool,
+    ) -> Res<Vec<String>> {
+        let (mut seen, mut out) = (HashSet::new(), vec![]);
+        for address in addresses {
+            let mut further: Vec<(String, String)> = vec![];
+            while !stop() {
+                let mut q = vec![
+                    ("action", "query"),
+                    ("list", "exturlusage"),
+                    ("euquery", address),
+                    ("eunamespace", spaces),
+                    ("eulimit", "500"),
+                    ("euprop", "title|url"),
+                ];
+                if !protocol.is_empty() {
+                    q.push(("euprotocol", protocol));
+                }
+                q.extend(further.iter().map(|(a, b)| (a.as_str(), b.as_str())));
+                let v = self.read(&q).await?;
+                let rows = v["query"]["exturlusage"].as_array().into_iter().flatten();
+                for r in rows.filter(|r| r["url"].as_str().is_none_or(&wanted)) {
+                    if let Some(t) = r["title"].as_str() {
+                        if seen.insert(t.to_string()) {
+                            out.push(t.to_string());
+                        }
+                    }
+                }
+                further = continuation(&v);
+                if further.is_empty() {
+                    break;
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// Articles about a subject without a counterpart in the language `to`, out of the first `max` that the search finds.
     pub async fn without_counterpart(
         &self,

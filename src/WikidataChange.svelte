@@ -21,7 +21,7 @@
     if (!e) return null;
     const empty = EMPTY.includes(value), linked = e.datatype === 'wikibase-item';
     const input = empty || (linked && !/^Q\d+$/.test(value)) ? '' : value;
-    return { p: property, name: e.name, datatype: e.datatype, kind: empty ? value : 'value', input, label: linked && input ? await nameOf(input) : '', language: tongue, unit, unit_name: unit ? await nameOf(unit) : '', julian: false, editable: true, keep: '', text: '' };
+    return { p: property, name: e.name, datatype: e.datatype, kind: empty ? value : 'value', input, label: linked && input ? await nameOf(input) : '', language: tongue, unit, unit_name: unit ? await nameOf(unit) : '', julian: null, editable: true, keep: '', text: '' };
   }
   const kept = (s) => ({ ...s, keep: s.hash });
   async function load() {

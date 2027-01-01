@@ -10,9 +10,9 @@
   import Fold from './Fold.svelte';
   import TitleInput from './TitleInput.svelte';
   import { tabWiki } from './tabs.svelte.js';
-  let { task, tasks, reload, edits, next, start: startTask, view, stored, search = '' } = $props();
+  let { task, tasks, reload, edits, next, start: startTask, view, stored, search = '', source: from = null } = $props();
   const SOURCES = [
-    ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['wikidata', 'Query on Wikidata', ''], ['random', 'Random articles', ''], ['search', 'Search', 'For example insource:"currently"'],
+    ['category', 'Category', 'Name of the category'], ['problemlist', 'Problem list (wiki page)', ''], ['quarry', 'Query on Quarry', ''], ['petscan', 'Query on PetScan', 'PSID or address of the query'], ['pagepile', 'List on PagePile', 'Number or address of the list'], ['wikidata', 'Query on Wikidata', ''], ['random', 'Random articles', ''], ['search', 'Search', 'For example insource:"currently"'],
     ['template', 'Pages with a template', 'Name of the template'], ['whatlinkshere', 'Links to a page', 'Page title'],
     ['links', 'Links on a page', 'Page title'], ['redirects', 'Redirects to a page', 'Page title'], ['fileusage', 'Pages with a file', 'Name of the file'], ['external_links', 'External link', 'For example *.example.org'],
     ['contributions', 'Contributions of a user', 'Username'], ['prefix', 'Titles starting with', 'Start of the title'],
@@ -23,7 +23,7 @@
     ['users', 'Users', ''], ['new_files', 'New files', ''], ['random_redirects', 'Random redirects', ''], ['checkwiki', 'Errors from Check Wikipedia', ''], ['web', 'Links on any web page', ''], ['websearch', 'Google, Bing or DuckDuckGo', ''], ['recent', 'Recent changes', ''], ['dump', 'Database dump', ''], ['table', 'Table of your own (CSV)', ''], ['typos', 'Pages with likely spelling mistakes', ''],
   ];
   const GROUPS = [['By subject or title', ['category', 'search', 'title_search', 'prefix', 'random', 'all', 'without_langlinks', 'disambiguation', 'property']], ['By links and use', ['template', 'whatlinkshere', 'here_redirects', 'redirects', 'fileusage', 'external_links']], ['What is on a page', ['links', 'links_red', 'links_blue', 'page_categories', 'page_visible', 'page_hidden', 'page_files', 'page_templates']],
-    ['Lists and edits', ['problemlist', 'special', 'watchlist', 'contributions', 'updated', 'recent', 'protected', 'all_redirects', 'random_redirects', 'new_files', 'users', 'checkwiki', 'typos']], ['Queries and files', ['wikidata', 'quarry', 'table', 'dump', 'web', 'websearch']]];
+    ['Lists and edits', ['problemlist', 'special', 'watchlist', 'contributions', 'updated', 'recent', 'protected', 'all_redirects', 'random_redirects', 'new_files', 'users', 'checkwiki', 'typos']], ['Queries and files', ['wikidata', 'quarry', 'petscan', 'pagepile', 'table', 'dump', 'web', 'websearch']]];
   const SPACES = [[0, 'Articles'], [1, 'Talk'], [2, 'Users'], [4, 'Wikipedia'], [6, 'Files'], [10, 'Templates'], [12, 'Help'], [14, 'Categories'], [100, 'Portals'], [828, 'Modules']];
   const SPECIAL = [['Lonelypages', 'Orphaned pages'], ['Uncategorizedpages', 'Pages without category'], ['Deadendpages', 'Pages without links'], ['DoubleRedirects', 'Double redirects'], ['BrokenRedirects', 'Broken redirects'], ['Shortpages', 'Short pages'], ['Ancientpages', 'Pages not edited for a long time'], ['Longpages', 'Long pages'], ['Fewestrevisions', 'Pages with few edits'], ['Withoutinterwiki', 'Pages without links to other languages'],
     ['Wantedcategories', 'Wanted categories'], ['Wantedtemplates', 'Wanted templates'], ['Wantedfiles', 'Wanted files'], ['Unusedcategories', 'Unused categories'], ['Unusedtemplates', 'Unused templates'], ['Unusedimages', 'Unused files'],
@@ -36,7 +36,7 @@
   const FROM = ['all', 'all_redirects', 'protected', 'without_langlinks'];
   let talkToo = $state(false), pattern = $state('');
   const spacesNow = $derived([...new Set((v.spaces.length ? v.spaces : [0]).flatMap((n) => (talkToo ? [n, n | 1] : [n])))]);
-  let v = $state({ kind: untrack(() => search) ? 'search' : 'category', value: untrack(() => search), spaces: [0], max: 1000, depth: 0, mode: 'add' });
+  let v = $state({ kind: untrack(() => search) ? 'search' : 'category', value: untrack(() => search), spaces: [0], max: 1000, depth: 0, mode: 'add', ...untrack(() => from && { kind: from.kind, value: from.value, spaces: from.spaces, depth: from.depth }) });
   let combo = $state({ others: null, mode: 'keep' });
   let per = $state(500);
   const others = $derived(tasks.filter((t) => t.id !== task.id));
@@ -76,7 +76,7 @@
   const SEVERAL = ['category', 'template', 'whatlinkshere', 'links', 'redirects', 'fileusage', 'contributions', 'prefix', 'title_search', 'here_redirects', 'links_red', 'links_blue', 'page_categories', 'page_visible', 'page_hidden', 'page_files', 'page_templates'];
   async function one(cmd, t) { if ((await call(cmd, { id: t.id })) !== undefined) reload(); }
   async function talk(to) { if (await runCommand('list_talk', { id: task.id, talk: to })) reload(); }
-  const spaced = $derived(!['problemlist', 'wikidata', 'quarry', 'table', 'websearch'].includes(v.kind));
+  const spaced = $derived(!['problemlist', 'wikidata', 'quarry', 'petscan', 'pagepile', 'table', 'websearch'].includes(v.kind));
   let engine = $state('duckduckgo'), words = $state('');
   async function takeResults() { if (await runCommand('websearch_take', { id: task.id })) reload(words.trim() || source[1]); }
   let which = $state('spaces');
@@ -125,6 +125,7 @@
         <p class="muted">P27=Q145 finds that value, P31*=Q5 also subclasses, P18= finds articles without that property. This example gives British people without an image.</p>{/if}
       {#if source[2]}<label>{source[1]}{#if v.kind in TITLES}{#key v.kind}<TitleInput bind:value={v.value} {wiki} space={TITLES[v.kind]} several placeholder={source[2]} required />{/key}{:else}<input bind:value={v.value} placeholder={source[2]} required />{/if}</label>{/if}
       {#if FROM.includes(v.kind)}<label>Start at this title (optional)<input bind:value={v.value} /></label>{/if}
+      {#if v.kind === 'petscan' || v.kind === 'pagepile'}<p class="muted">You choose the namespaces there. Items on Wikidata become the pages of this wiki. The app refuses a list for another wiki.</p>{/if}
       {#if v.kind === 'users'}<label>Name starts with (optional)<input bind:value={v.value} /></label>{/if}
       {#if v.kind === 'checkwiki'}<label>Number of the error<input inputmode="numeric" bind:value={v.value} placeholder="16" required /></label>
         <p class="muted">The numbers are on checkwiki.toolforge.org.</p>{/if}

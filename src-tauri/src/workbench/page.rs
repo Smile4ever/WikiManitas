@@ -1,5 +1,6 @@
 //! One page on the review screen: reading it, notes, drafts and status.
 use super::compute::{along_program, dry};
+use super::groups::MATCHES;
 use super::COLS;
 use super::{row, settings_for_task, ListRow};
 use crate::db::{db_error, Settings};
@@ -104,16 +105,18 @@ pub fn page_draft(state: State<AppState>, id: i64, draft: String) -> Res<()> {
         .map_err(db_error)
 }
 
-/// At most 500 pages, one status after the other; `find` looks through all of them.
+/// At most 500 pages, one status after the other; `find` looks through all of them, and `cause` keeps those that one part changed.
 #[tauri::command]
 pub fn pages(
     state: State<AppState>,
     id: i64,
     statuses: Vec<String>,
     find: Option<String>,
+    cause: Option<String>,
 ) -> Res<Vec<ListRow>> {
     let db = state.db();
     let find = find.unwrap_or_default();
+    let cause = cause.unwrap_or_default();
     let mut all = vec![];
     for status in statuses {
         let order = if matches!(
@@ -126,12 +129,12 @@ pub fn pages(
         };
         let mut q =
         db.0.prepare(&format!(
-            "SELECT {COLS} FROM page WHERE task_id=?1 AND status=?2 AND instr(lower(title||' '||actions||' '||reason),lower(?3))>0 ORDER BY {order} LIMIT ?4"
+            "SELECT {COLS} FROM page WHERE task_id=?1 AND status=?2 AND {MATCHES} ORDER BY {order} LIMIT ?4"
         ))
         .map_err(db_error)?;
         let left = 500 - all.len() as i64;
         let r: Vec<ListRow> = q
-            .query_map(params![id, status, find.trim(), left], row)
+            .query_map(params![id, status, find.trim(), left, cause], row)
             .map_err(db_error)?
             .collect::<Result<_, _>>()
             .map_err(db_error)?;

@@ -11,7 +11,7 @@
   import { open } from './tabs.svelte.js';
   import { languageOf } from './wiki.js';
   import ClaudeLimit from './ClaudeLimit.svelte';
-  import { shared, say, runCommand, loadInst, inField, letter, isApproveKey } from './shared.svelte.js';
+  import { shared, say, runCommand, loadInst, inField, keyName, letter, isApproveKey } from './shared.svelte.js';
 
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
@@ -69,7 +69,7 @@
     if (isApproveKey(e)) { e.preventDefault(); detail?.onkey('g'); return; }
     if (e.key === 'F5') { e.preventDefault(); return; }
     if (inField(e)) return;
-    const k = e.key.toLowerCase();
+    const k = keyName(e);
     if (k === 'arrowdown' || (letter(e, 'j'))) shift(1);
     else if (k === 'arrowup' || letter(e, 'k')) shift(-1);
     else if (letter(e, 'gab')) detail?.onkey(k);

@@ -159,6 +159,7 @@ fn everything(t: &str) {
         &assessment::Known::default(),
     );
     source::readable(t);
+    crate::copied::find(t, &[t.into()], "");
     source::is_in_page(t, "Gent en meer");
     templates::file(t, "A.jpg", "B.jpg");
     templatehelp::from_code("A", t);

@@ -14,7 +14,8 @@ use crate::{
     wikidata, Res,
 };
 use rusqlite::{params, OptionalExtension};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use tauri::{AppHandle, State};
@@ -27,6 +28,8 @@ const ROUNDS: usize = 4;
 const SAME: usize = 2;
 /// Rounds in all, when the first ones did not give five.
 const LONGEST: usize = 10;
+/// Whether a search is going on, so that another window does not take it for one that was interrupted.
+static SEARCHING: AtomicBool = AtomicBool::new(false);
 /// Links that are visited in one round. Every one is a request to another website.
 const VISITS: usize = 40;
 /// Days after which an edit is no longer looked up.
@@ -60,6 +63,13 @@ pub struct Small {
     /// The line with the mistake, and what is wrong.
     pub line: String,
     pub remark: String,
+}
+
+/// One that is on your screen already.
+#[derive(Deserialize)]
+pub struct Known {
+    kind: String,
+    title: String,
 }
 
 struct Article {
@@ -181,38 +191,53 @@ struct Search<'a> {
     choices: tokio::sync::Mutex<HashMap<String, Vec<Choice>>>,
     /// Pages that are left alone: you worked on them, or skipped them.
     done: HashSet<String>,
+    /// The kinds you chose.
+    kinds: Vec<&'static str>,
     /// How many of one kind are useful.
     most: usize,
+    /// The first `known` are on your screen already, and only have a kind and a title here.
     found: Vec<Small>,
+    known: usize,
+    /// Keeps what there is so far, for when the app closes.
+    save: &'a (dyn Fn(&[Small]) + Sync),
 }
 impl Search<'_> {
     fn stopped(&self) -> bool {
         self.stop.load(SeqCst)
     }
+    fn add(&mut self, s: Small) {
+        self.found.push(s);
+        (self.save)(&five(&self.found, self.known));
+    }
     /// Whether another one of this kind is useful.
     fn wants(&self, kind: &str) -> bool {
-        !self.stopped() && self.found.iter().filter(|s| s.kind == kind).count() < self.most
+        !self.stopped()
+            && self.kinds.contains(&kind)
+            && self.found.iter().filter(|s| s.kind == kind).count() < self.most
     }
     fn free(&self, title: &str) -> bool {
         !self.done.contains(title) && !self.found.iter().any(|s| s.title == title)
     }
     /// One of each kind, or simply five once it has looked further than the first articles.
     fn enough(&self, round: usize) -> bool {
-        (round > 0 && five(&self.found).len() >= GOAL)
-            || KINDS
-                .iter()
-                .all(|k| self.found.iter().any(|s| s.kind == *k))
+        self.found.len() >= GOAL
+            && (round > 0
+                || self
+                    .kinds
+                    .iter()
+                    .all(|k| self.found.iter().any(|s| s.kind == *k)))
     }
     /// Articles where the rare kinds are more likely. The search engine may refuse this, and then there is only less to find.
     async fn likely(&self, subject: &str) -> Vec<String> {
         let mut out = vec![];
         let marked = match self.language {
+            _ if !self.kinds.contains(&"orphan") => "",
             "en" => "hastemplate:Orphan",
             "fr" => "hastemplate:Orphelin",
             _ => "",
         };
         // A link that is still open at the end of the line.
-        let open = if subject.is_empty() {
+        let open = if subject.is_empty() || !self.kinds.contains(&"markup") {
             ""
         } else {
             r"insource:/\[\[[^\[\]|]{2,40}\n/"
@@ -305,7 +330,7 @@ impl Search<'_> {
             if first.is_empty() {
                 continue;
             }
-            self.found.push(Small {
+            self.add(Small {
                 kind: "description".into(),
                 title: a.title.clone(),
                 context: first,
@@ -333,7 +358,7 @@ impl Search<'_> {
             }) else {
                 continue;
             };
-            self.found.push(Small {
+            self.add(Small {
                 kind: "meaning".into(),
                 title: a.title.clone(),
                 old: a.text.clone(),
@@ -378,7 +403,7 @@ impl Search<'_> {
                 if context.is_empty() {
                     continue;
                 }
-                self.found.push(Small {
+                self.add(Small {
                     kind: "orphan".into(),
                     title: a.title,
                     old: a.text,
@@ -400,7 +425,9 @@ impl Search<'_> {
     fn markups(&mut self, all: &[Article]) {
         for a in all {
             if self.wants("markup") && self.free(&a.title) {
-                self.found.extend(markup(a, self.language));
+                if let Some(s) = markup(a, self.language) {
+                    self.add(s);
+                }
             }
         }
     }
@@ -418,7 +445,7 @@ impl Search<'_> {
             else {
                 continue;
             };
-            self.found.push(Small {
+            self.add(Small {
                 kind: "deadlink".into(),
                 title: a.title.clone(),
                 old: a.text.clone(),
@@ -446,40 +473,78 @@ impl Search<'_> {
     /// Goes through the titles until there are five, or nothing is left to look at.
     async fn all(&mut self, titles: &[String], local: bool, tell: impl Fn(usize)) -> Res<()> {
         let parts: Vec<&[String]> = titles.chunks(50).take(LONGEST).collect();
-        let first = parts.len().min(ROUNDS);
-        // First five that differ. Then the same articles again and the next ones, now with more of one kind.
-        let plan = (0..first)
-            .map(|n| (n, SAME))
-            .chain((0..parts.len()).map(|n| (n, GOAL)));
+        let same = same(self.kinds.len());
         let mut failed = false;
-        for (step, (n, most)) in plan.enumerate() {
-            if self.stopped() || (most == GOAL && self.found.len() >= GOAL) {
+        for (step, r) in plan(parts.len(), self.kinds.len()).into_iter().enumerate() {
+            if self.stopped() || (!r.differ && self.found.len() >= GOAL) {
                 break;
             }
             tell(step);
-            self.most = most;
-            match self.round(parts[n], most == SAME, local).await {
+            self.most = if r.differ { same } else { GOAL };
+            match self.round(parts[r.part], r.visit, local).await {
                 // What was found before the wiki or the connection failed is still useful.
-                Err(e) if self.found.is_empty() => return Err(e),
+                Err(e) if self.found.len() == self.known => return Err(e),
                 Err(_) if failed => break,
                 r => failed = r.is_err(),
             }
-            if most == SAME && self.enough(n) {
+            if r.differ && self.enough(r.part) {
                 break;
             }
         }
         Ok(())
     }
 }
-/// One of each kind, then second ones, and so on until there are five.
-fn five(found: &[Small]) -> Vec<Small> {
+/// The kinds to look for, the easiest one first. Without a choice that is all of them.
+fn chosen(kinds: &[String]) -> Vec<&'static str> {
+    let on = |k: &&str| kinds.is_empty() || kinds.iter().any(|x| x == k);
+    let v: Vec<_> = KINDS.into_iter().filter(on).collect();
+    if v.is_empty() {
+        KINDS.into()
+    } else {
+        v
+    }
+}
+/// How many of one kind there may be at first: with fewer kinds more, or there would never be five.
+fn same(kinds: usize) -> usize {
+    SAME.max(GOAL.div_ceil(kinds.max(1)))
+}
+/// One look at a part of the titles.
+#[derive(Debug, PartialEq)]
+struct Look {
+    part: usize,
+    /// Whether the five have to differ still.
+    differ: bool,
+    /// Whether to visit the websites that the articles lead to.
+    visit: bool,
+}
+/// First five that differ. Then the same articles again and the next ones, now with more of one kind.
+fn plan(parts: usize, kinds: usize) -> Vec<Look> {
+    let first = parts.min(ROUNDS);
+    // With one kind there could be five at once, so a second look gives nothing new.
+    let from = if same(kinds) == GOAL { first } else { 0 };
+    let begin = (0..first).map(|part| Look {
+        part,
+        differ: true,
+        visit: true,
+    });
+    let more = (from..parts).map(|part| Look {
+        part,
+        differ: false,
+        // It takes long, and with all kinds the others fill the gap.
+        visit: part >= first && kinds < KINDS.len(),
+    });
+    begin.chain(more).collect()
+}
+/// One of each kind, then second ones, and so on until there are five. The first `known` count, but are left out.
+fn five(found: &[Small], known: usize) -> Vec<Small> {
     let mut turns: Vec<(usize, usize, &Small)> = vec![];
     for (k, kind) in KINDS.iter().enumerate() {
-        let of = found.iter().filter(|s| s.kind == *kind);
-        turns.extend(of.enumerate().map(|(turn, s)| (turn, k, s)));
+        let of = found.iter().enumerate().filter(|(_, s)| s.kind == *kind);
+        let new = of.enumerate().filter(|(_, (i, _))| *i >= known);
+        turns.extend(new.map(|(turn, (_, s))| (turn, k, s)));
     }
     turns.sort_by_key(|(turn, k, _)| (*turn, *k));
-    turns.truncate(GOAL);
+    turns.truncate(GOAL.saturating_sub(known));
     turns.sort_by_key(|(turn, k, _)| (*k, *turn));
     turns.into_iter().map(|(.., s)| s.clone()).collect()
 }
@@ -499,18 +564,32 @@ fn finished(db: &Db, host: &str) -> Res<HashSet<String>> {
 }
 
 /// Five small things about a subject, or about anything if it is empty. When you stop, you get what there is.
+/// With `known` it fills those up to five, and gives only the new ones. `ai`: whether you wanted the AI to work them out.
 #[tauri::command]
 pub async fn five_find(
     app: AppHandle,
     state: State<'_, AppState>,
     wiki: String,
     subject: String,
+    kinds: Vec<String>,
+    known: Vec<Known>,
+    ai: bool,
 ) -> Res<Vec<Small>> {
     let _busy = state.start()?;
+    let _work = crate::running::long(crate::running::Kind::Five);
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     let client = Wiki::new(&settings.api_url, &settings.user)?;
     let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
     let done = finished(&state.db(), &settings.host())?;
+    let kinds = chosen(&kinds);
+    let key = found_key(&state.db(), &wiki)?;
+    // An earlier search that was interrupted stays until this one finds something.
+    let save = |list: &[Small]| {
+        if !list.is_empty() {
+            let part = json!({"subject": subject.trim(), "kinds": kinds, "ai": ai, "list": list});
+            let _ = state.db().set_value(&key, &part.to_string());
+        }
+    };
     let mut s = Search {
         settings: &settings,
         wiki: &client,
@@ -518,8 +597,18 @@ pub async fn five_find(
         stop: &state.stop,
         choices: Default::default(),
         done,
+        kinds: kinds.clone(),
         most: SAME,
-        found: vec![],
+        known: known.len(),
+        found: known
+            .into_iter()
+            .map(|k| Small {
+                kind: k.kind,
+                title: k.title,
+                ..Default::default()
+            })
+            .collect(),
+        save: &save,
     };
     // Most searches end within the first rounds; a longer one gets a longer bar.
     let tell = |n: usize| {
@@ -527,24 +616,63 @@ pub async fn five_find(
         report(&app, "Looking for small things".into(), n, all)
     };
     tell(0);
-    let titles = s.titles(subject.trim()).await?;
-    s.all(&titles, local, tell).await?;
-    Ok(five(&s.found))
+    SEARCHING.store(true, SeqCst);
+    let r = async {
+        let titles = s.titles(subject.trim()).await?;
+        s.all(&titles, local, tell).await
+    }
+    .await;
+    SEARCHING.store(false, SeqCst);
+    r?;
+    Ok(five(&s.found, s.known))
 }
 
 /// The round you are in, as the screen wrote it; empty if there is none.
 fn round_key(db: &Db, wiki: &str) -> Res<String> {
     Ok(format!("five {}", db.settings()?.for_wiki(wiki)?.host()))
 }
-#[tauri::command]
-pub fn five_keep(state: State<AppState>, wiki: String, round: String) -> Res<()> {
-    let db = state.db();
-    db.set_value(&round_key(&db, &wiki)?, &round)
+/// What a search found that has not come to the screen yet.
+fn found_key(db: &Db, wiki: &str) -> Res<String> {
+    Ok(format!(
+        "five found {}",
+        db.settings()?.for_wiki(wiki)?.host()
+    ))
+}
+/// `searched`: what the last search found is in this round, so it need not be kept apart any longer.
+fn keep(db: &Db, wiki: &str, round: &str, searched: bool) -> Res<()> {
+    db.set_value(&round_key(db, wiki)?, round)?;
+    if searched {
+        db.set_value(&found_key(db, wiki)?, "")?;
+    }
+    Ok(())
 }
 #[tauri::command]
-pub fn five_kept(state: State<AppState>, wiki: String) -> Res<Option<String>> {
+pub fn five_keep(
+    state: State<AppState>,
+    wiki: String,
+    round: String,
+    searched: Option<bool>,
+) -> Res<()> {
+    keep(&state.db(), &wiki, &round, searched.unwrap_or(false))
+}
+/// What was kept of last time, both as JSON.
+#[derive(Serialize)]
+pub struct Kept {
+    round: Option<String>,
+    /// From a search that was interrupted.
+    found: Option<String>,
+}
+#[tauri::command]
+pub fn five_kept(state: State<AppState>, wiki: String) -> Res<Kept> {
     let db = state.db();
-    db.value(&round_key(&db, &wiki)?)
+    Ok(Kept {
+        round: db.value(&round_key(&db, &wiki)?)?,
+        found: if SEARCHING.load(SeqCst) {
+            None
+        } else {
+            db.value(&found_key(&db, &wiki)?)?
+        },
+    })
 }
 
 /// Remembers what you did with one: `published` gives the revision to look up later. Without that it was skipped, or only tried.
@@ -702,33 +830,120 @@ mod tests {
             title: title.into(),
             ..Default::default()
         };
-        let v = five(&[
-            s("markup", "a"),
-            s("markup", "b"),
-            s("meaning", "c"),
-            s("meaning", "d"),
-            s("description", "e"),
-            s("description", "f"),
-            s("orphan", "g"),
-        ]);
+        let v = five(
+            &[
+                s("markup", "a"),
+                s("markup", "b"),
+                s("meaning", "c"),
+                s("meaning", "d"),
+                s("description", "e"),
+                s("description", "f"),
+                s("orphan", "g"),
+            ],
+            0,
+        );
         assert_eq!(
             v.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(),
             ["e", "f", "c", "g", "a"]
         );
-        assert!(five(&[]).is_empty());
+        assert!(five(&[], 0).is_empty());
         // With only two kinds there are five too.
-        let v = five(&[
-            s("orphan", "a"),
-            s("description", "b"),
-            s("description", "c"),
-            s("orphan", "d"),
-            s("description", "e"),
-            s("description", "f"),
-        ]);
+        let v = five(
+            &[
+                s("orphan", "a"),
+                s("description", "b"),
+                s("description", "c"),
+                s("orphan", "d"),
+                s("description", "e"),
+                s("description", "f"),
+            ],
+            0,
+        );
         assert_eq!(
             v.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(),
             ["b", "c", "e", "a", "d"]
         );
+        // What you have already counts, and does not come again. Other kinds go first.
+        let v = five(
+            &[
+                s("description", "a"),
+                s("orphan", "b"),
+                s("description", "c"),
+                s("orphan", "d"),
+                s("markup", "e"),
+                s("description", "f"),
+            ],
+            2,
+        );
+        assert_eq!(
+            v.iter().map(|x| x.title.as_str()).collect::<Vec<_>>(),
+            ["c", "d", "e"]
+        );
+        assert!(five(&v, 3).is_empty());
+    }
+    #[test]
+    fn fewer_kinds_still_give_five() {
+        let of = |v: &[&str]| chosen(&v.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        assert_eq!(of(&[]), KINDS);
+        assert_eq!(of(&["unknown"]), KINDS);
+        assert_eq!(of(&["markup", "description"]), ["description", "markup"]);
+        for n in 1..=KINDS.len() {
+            assert!(same(n) * n >= GOAL);
+        }
+        // With all kinds: four looks with websites, and then all ten without.
+        let v = plan(LONGEST, 5);
+        assert_eq!(v.len(), ROUNDS + LONGEST);
+        assert!(v.iter().enumerate().all(|(i, r)| r.visit == (i < ROUNDS)));
+        // With one kind nothing is looked at twice, and the later articles are searched for dead links too.
+        let v = plan(LONGEST, 1);
+        assert_eq!(
+            v.iter().map(|r| r.part).collect::<Vec<_>>(),
+            (0..LONGEST).collect::<Vec<_>>()
+        );
+        assert!(v.iter().all(|r| r.visit));
+        assert_eq!(plan(2, 1).len(), 2);
+        assert!(plan(0, 5).is_empty());
+    }
+    #[test]
+    fn a_search_keeps_what_it_finds() {
+        let settings = Settings::default();
+        let wiki = Wiki::new(&settings.api_url, "").unwrap();
+        let stop = AtomicBool::new(false);
+        let kept = std::sync::Mutex::new(vec![]);
+        let save = |list: &[Small]| {
+            *kept.lock().unwrap() = list.iter().map(|s| s.title.clone()).collect::<Vec<_>>()
+        };
+        let mut s = Search {
+            settings: &settings,
+            wiki: &wiki,
+            language: "en",
+            stop: &stop,
+            choices: Default::default(),
+            done: HashSet::new(),
+            kinds: vec!["markup"],
+            most: GOAL,
+            known: 1,
+            found: vec![Small {
+                kind: "markup".into(),
+                title: "A".into(),
+                ..Default::default()
+            }],
+            save: &save,
+        };
+        let all = ["A", "B", "C"].map(|t| Article {
+            title: t.into(),
+            text: "This is '''bold text.".into(),
+        });
+        s.markups(&all);
+        assert_eq!(*kept.lock().unwrap(), ["B", "C"]);
+        assert!(s.wants("markup") && !s.wants("deadlink") && !s.enough(1));
+        // Of a kind that is off nothing is looked for.
+        s.kinds = vec!["deadlink"];
+        s.markups(&[Article {
+            title: "E".into(),
+            text: "This is '''bold text.".into(),
+        }]);
+        assert_eq!(s.found.len(), 3);
     }
     #[test]
     fn keeps_a_round_per_wiki() {
@@ -742,6 +957,15 @@ mod tests {
         db.set_value(&key, "a").unwrap();
         db.set_value(&key, "b").unwrap();
         assert_eq!(db.value(&key).unwrap().as_deref(), Some("b"));
+        // What a search found stays until it is in a round.
+        let found = found_key(&db, "").unwrap();
+        assert_ne!(found, key);
+        db.set_value(&found, "c").unwrap();
+        keep(&db, "", "", false).unwrap();
+        assert_eq!(db.value(&found).unwrap().as_deref(), Some("c"));
+        keep(&db, "", "d", true).unwrap();
+        assert_eq!(db.value(&found).unwrap().as_deref(), Some(""));
+        assert_eq!(db.value(&key).unwrap().as_deref(), Some("d"));
         // The settings themselves stay readable next to it.
         assert_eq!(db.settings().unwrap().host(), host);
     }
@@ -765,14 +989,19 @@ mod tests {
         );
     }
 
-    /// Reads a real wiki: FIVE is its server, and FIVE_ABOUT the subject.
+    /// Reads a real wiki: FIVE is its server, and FIVE_ABOUT the subject. Or test/mock_server.py, if FIVE is a whole address.
     #[tokio::test]
     #[ignore = "reads a real wiki and other websites"]
     async fn live() {
         let host = std::env::var("FIVE").unwrap();
+        let local = host.starts_with("http://127.0.0.1:");
         let settings = Settings {
-            api_url: format!("https://{host}/w/api.php"),
-            other: Some(crate::db::WikiChoice {
+            api_url: if local {
+                host.clone()
+            } else {
+                format!("https://{host}/w/api.php")
+            },
+            other: (!local).then(|| crate::db::WikiChoice {
                 language: host.split('.').next().unwrap().into(),
                 host: host.clone(),
                 ..Default::default()
@@ -788,18 +1017,21 @@ mod tests {
             stop: &stop,
             choices: Default::default(),
             done: HashSet::new(),
+            kinds: KINDS.into(),
             most: SAME,
+            known: 0,
             found: vec![],
+            save: &|_| {},
         };
         let subject = std::env::var("FIVE_ABOUT").unwrap_or_default();
         let titles = s.titles(&subject).await.unwrap();
         let begin = std::time::Instant::now();
-        s.all(&titles, false, |n| {
+        s.all(&titles, local, |n| {
             println!("round {n} after {:?}", begin.elapsed())
         })
         .await
         .unwrap();
-        for x in five(&s.found) {
+        for x in five(&s.found, 0) {
             println!(
                 "{} | {} | {} | {} {} {} {} | {:?}",
                 x.kind,

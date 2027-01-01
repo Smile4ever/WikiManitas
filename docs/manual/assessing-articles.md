@@ -60,6 +60,8 @@ In the editor the AI then proposes edits right away, in "Ask AI", for the points
 
 "Check the sources" is above the points in the editor, with the number of sentences that can be checked. The AI reads the source behind each one, and adds a point if the source says only a part of it or nothing of it. A message says how many could not be checked, for example because a page does not load. It takes a while and uses more of your allowance than other questions; "Stop" at the bottom keeps what was found so far. What was checked is remembered for 90 days.
 
+You also get a point if a sentence looks like the text of its source. "Check source" with that point shows both [next to each other](editing-a-page.md#text-that-looks-copied). Sources that were checked before version 0.22 are not looked at for this until their 90 days are over.
+
 A point is a reason to look, not proof of a mistake. See [Does the source say this?](editing-a-page.md#does-the-source-say-this)
 
 ## Working with the points

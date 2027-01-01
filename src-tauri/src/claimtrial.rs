@@ -219,3 +219,27 @@ async fn judge_claims() {
         }
     );
 }
+
+/// `cargo test --lib copied_claims -- --ignored --nocapture`: to see for yourself whether what looks copied is.
+#[tokio::test]
+#[ignore = "reads the sources of test/claims.json"]
+async fn copied_claims() {
+    let cases: Vec<Case> = serde_json::from_str(&std::fs::read_to_string(FILE).unwrap()).unwrap();
+    let all = each(cases, 12, |c| async move {
+        let r = read(&c.source).await.ok()?;
+        let found = copied::find(&c.sentence, &r.lines, &r.title);
+        Some((c, found))
+    })
+    .await;
+    let read: Vec<_> = all.into_iter().flatten().collect();
+    for (c, found) in &read {
+        if let Some(f) = found {
+            println!(
+                "{} | {}\n  yours:  {}\n  theirs: {}",
+                c.article, c.source.url, f.yours, f.theirs
+            );
+        }
+    }
+    let n = read.iter().filter(|x| x.1.is_some()).count();
+    println!("{n} of {} sources that could be read", read.len());
+}

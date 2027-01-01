@@ -3,10 +3,12 @@
 This chapter also covers other wikis, languages and accounts.
 
 - [The start screen](#the-start-screen)
+- [Reminders](#reminders)
 - [The bar at the top](#the-bar-at-the-top)
 - [Tabs](#tabs)
 - [Search](#search)
 - [Opening links](#opening-links)
+- [Selected text](#selected-text)
 - [Opening a page from your browser](#opening-a-page-from-your-browser)
 - [Other wikis](#other-wikis)
 - [Languages](#languages)
@@ -22,16 +24,34 @@ The start screen also has:
 
 - **"Wiki for this tab"**, at the top right next to "App language": the wiki this tab works on. See [Other wikis](#other-wikis).
 - **"Edit a single page"**, at the top: type a title or paste an address, and click "Open page". The app suggests titles while you type, here and in other places where you fill in a title.
+- **"Reminders"**: pages you wanted to look at again. See [Reminders](#reminders).
 - **"Continue"**: what is not finished yet. Tasks with proposals to review, unfinished pages, articles and translations, outdated sentences with a proposal, and conversations in which the AI proposed something you did not decide about yet. You see the first five; "Show all" shows the rest. If something is already open, you go to that tab. Done with something? × takes it off the list. Nothing is deleted, and it comes back when you work on it again or when something is added; "Undo" puts it back right away.
 - **"Recently published"**: the last pages you published on this wiki, and your last edits on Wikidata. Click one to work on it again. Edits from tasks on many pages are not here; the [log](log.md) has everything.
 - **"View or revert what you published"**: opens the [log](log.md).
+- **"Edits per week"**: [what you did in figures](log.md#edits-per-week).
 - **"Trash"**: what you deleted, if there is anything in it. See [The trash](#the-trash).
 
-If you have no account yet, you also see "Set up account".
+If you have no account yet, you also see "Log in".
+
+## Reminders
+
+Do you want to look at a page again later, for example when its protection is over or when somebody had time to answer? Click "Remind me" above the page in the editor or below a change on your [watchlist](watchlist.md), or right-click a link to the page. Choose "In a week", "In two weeks", "In a month" or a day of your own, and write what it is for if you like.
+
+From that day on, the page is on the start screen under "Reminders", on whichever wiki it is:
+
+- **"Open"** opens the page in the editor. The reminder stays until you click "Done".
+- **"Postpone"** chooses another day.
+- **"Done"** takes it off the list. "Undo" puts it back.
+
+"Coming reminders" shows the ones for later, which you can also change or take away.
+
+Reminders only work while WikiManitas is open: a closed app cannot warn you. The next time you open it, you see everything that came due in the meantime. If the app is open and you are working in another program, you also get a notification of your system, unless you turned that off in [Settings](settings.md#general). On Android there is no notification.
+
+Your reminders are stored on this computer, and go along in a [backup](safety-and-privacy.md#backups). Nobody else sees them.
 
 ## The trash
 
-What you delete in the app goes to the trash and stays there for 30 days, so the app does not ask whether you are sure. This goes for tasks, drafts of new articles, translations, schedules and conversations with the AI, on every wiki.
+What you delete in the app goes to the trash and stays there for 30 days, so the app does not ask whether you are sure. This goes for tasks, drafts of new articles, translations, schedules, rule sets and conversations with the AI, on every wiki.
 
 You open it with "Trash" on the start screen or below the list you deleted from, with "Search", or in "Settings" under "Storage".
 
@@ -53,7 +73,7 @@ If the page of a conversation has a newer one by the time you restore it, that o
 | "Settings" | see [Settings](settings.md) |
 | "Test mode", on or off | switch between trying and publishing |
 
-The app checks for messages after you log in, and every ten minutes after that. Click the envelope to see who wrote, and choose "Open talk page" or "Mark as read".
+The app checks for messages after you log in, and every ten minutes after that. Click the envelope to see who wrote, and choose "Open talk page" or "Mark as read". The talk page opens [as a conversation](talk-pages.md).
 
 Messages, errors and progress appear at the bottom of the window. During a long job you also find "Stop" there. If a job finishes while you are working in another program, the button on the taskbar asks for your attention and a notification says what came of it. The app can also play a sound: see [Settings](settings.md#general).
 
@@ -116,6 +136,14 @@ Press Ctrl+N for another window, for example to put two pages next to each other
 - Extensions that work in previews, and "Customize toolbar", are only in the first window.
 - Close the other windows before you put back a backup.
 
+### Closing the app
+
+If something is still running when you close the app, it asks first and says what: a task, a scheduled task, a search such as "Five small things", a question to the AI, an open visual editor or an edit that is being saved. "Close anyway" stops it. "Cancel" lets it go on; when it finishes, the question goes away and the app stays open.
+
+With more windows open, a task goes on when you close one of them. The window only asks when it waits for something that you would lose, such as an answer of the AI.
+
+If a window no longer responds, click the cross again after a few seconds: then it closes without asking.
+
 ### Favourites
 
 Click your name at the top right to find your favourite tabs. A favourite stays there when you close the tab: click it to open the tab again, or to go to it if it is still open. It also remembers the wiki.
@@ -138,9 +166,19 @@ Right-click a link in the text, in a difference, in a message or in a list:
 - **"Open link in new window"** opens it in a [new window](#more-windows) of WikiManitas.
 - **"Open link in web browser"** opens the link in your browser. Links to other websites and other wikis only open there.
 - **"Copy link"** puts the address on the clipboard.
+- **"Remind me"** sets a [reminder](#reminders) for a wiki page.
 - For a file name, such as `London.jpg` in an infobox, choose **"Open image in my browser"** or **"Copy file name"**. This also works when you have selected the name.
 
-Right-click selected text and choose **"Copy"** to put it on the clipboard. In a text field, on an image, or if you hold down Shift, you get the usual menu with copy and paste. In other places, such as on a button, a right-click does nothing. If you selected an address in a difference or a message, you can open it too.
+## Selected text
+
+Select text, for example in a preview, a difference or a message, and right-click it:
+
+- **"Copy"** puts it on the clipboard.
+- **"Search Wikipedia"** looks for it on the wiki of the tab. On another project it has the name of that project. The search list opens with the text filled in, and shows pages with a title that starts like that. The last line, "Search in web browser", looks for the text inside pages too.
+- **"Ask the AI about this"** opens a new [AI chat](using-ai.md) with the text in the input field. Type your question behind it; nothing is sent before you do that yourself. You don't see this if you chose to use no AI.
+- **"Replace everywhere…"** makes a task that replaces this text on all pages where it is. See [Replacing selected text everywhere](find-and-replace.md#replacing-selected-text-everywhere).
+
+In a text field, on an image, or if you hold down Shift, you get the usual menu with copy and paste. In other places, such as on a button, a right-click does nothing. If you selected an address in a difference or a message, you can open it too.
 
 ## Opening a page from your browser
 
@@ -182,7 +220,7 @@ Article text, summaries and messages to users are in the language of the wiki, w
 
 ## Accounts
 
-Click your name at the top right for a menu with your user page, talk page, contributions and watchlist, on the wiki of the tab you are in. The first three open in your browser, to read. To edit one of those pages, type its title in "Edit a single page" on the start screen. "Switch accounts or log out" takes you to the list of accounts in "Settings", under "Accounts". Without an account, or when logging in failed, the button at the top right opens that list right away. How to log in is explained in [Getting started](getting-started.md#logging-in-with-a-bot-password).
+Click your name at the top right for a menu with your user page, talk page, contributions and watchlist, on the wiki of the tab you are in. Your talk page opens [as a conversation](talk-pages.md). Your user page and contributions open in your browser, to read. To edit one of those pages, type its title in "Edit a single page" on the start screen. "Switch accounts or log out" takes you to the list of accounts in "Settings", under "Accounts". Without an account, or when logging in failed, the button at the top right opens that list right away. How to log in is explained in [Getting started](getting-started.md#logging-in-with-the-browser).
 
 ### More than one account
 
@@ -196,6 +234,10 @@ A new account with a name ending in "bot" gets the bot edits; any other new acco
 ### When logging in no longer works
 
 If your account shows an error, you have two buttons: "Check again" tries once more, and "New password" (or "Log in again" if you used the browser) lets you start over.
+
+### What a login may not do yet
+
+A bot password without all permissions shows "Not allowed yet" with what is missing, such as reading your notifications. Click "Open the page on Wikipedia", tick what you need and click "Update" there. Then click "Check again" in the app. Your password stays the same. The app only names what your account itself may do.
 
 ### Logging out
 

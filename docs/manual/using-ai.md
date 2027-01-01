@@ -20,7 +20,7 @@ AI is never required. Almost everything in WikiManitas works without it. The AI 
 |---|---|
 | "AI, help me!" | explain how something works in WikiManitas |
 | AI chat | answer questions about pages, talk pages and users, and propose messages, edits and lists |
-| Bot edits | carry out an instruction on each page, choose a meaning for links to disambiguation pages, estimate the risks of rules |
+| Bot edits | carry out an instruction on each page, choose a meaning for links to disambiguation pages, write a rule to find and replace from your description, estimate the risks of rules |
 | Making lists | write a query for Quarry from your description |
 | Fighting vandalism | judge and explain a change, and answer questions about it |
 | Watchlist | sort changes by what you should check first, and tick pages you could stop following |
@@ -66,7 +66,7 @@ Choose "AI chat" on the start screen, and ask your question. The AI looks things
 | "New title for a page" | change the title or the reason, click "Move" and confirm |
 | "Change on Wikidata" | check the statement, label or description, change it if you like, then click "Save". Removing a statement asks you to confirm |
 
-**Find and replace, now or later.** Ask for example "Replace http://old.example/page with https://new.example/page everywhere, now" or "Do that every night at 3". This becomes a [scheduled task](scheduled-tasks.md) with your bot account, so it needs the same bot flag. The edits wait for you in Bot edits, unless you choose "Publish by itself"; the AI cannot choose that for you. The text is replaced exactly as it is written, and links to a web archive stay as they are. This is not there on Android.
+**Find and replace, now or later.** Ask for example "Replace http://old.example/page with https://new.example/page everywhere, now" or "Do that every night at 3". This becomes a [scheduled task](scheduled-tasks.md). The edits wait for you in Bot edits, unless you choose "Publish by itself", which needs a bot account with a bot flag; the AI cannot choose that for you. The text is replaced exactly as it is written, and links to a web archive stay as they are. This is not there on Android.
 
 "Do not use" puts a proposal aside. The AI remembers what you did with its proposals for the rest of the conversation. In test mode, no message is posted.
 

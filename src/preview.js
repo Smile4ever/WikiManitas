@@ -45,7 +45,7 @@ export function followLinks(frame) {
     const doc = frame.contentDocument;
     if (!doc) return;
     const target = (e) => {
-      const a = e.target.closest?.('a[href], area[href]'), wiki = tabWiki();
+      const a = e.target.closest?.('a[href], area[href]'), wiki = frame.dataset.wiki ?? tabWiki();
       return a && { to: previewTarget(a.getAttribute('href'), wikiOrigin(wiki)), wiki };
     };
     const onSelection = (e) => { const s = doc.getSelection(); return !!String(s) && s.containsNode(e.target, true); };

@@ -11,6 +11,7 @@
 - [Problem list](#problem-list)
 - [Wikidata as a source](#wikidata-as-a-source)
 - [Quarry](#quarry)
+- [PetScan and PagePile](#petscan-and-pagepile)
 - [A table of your own](#a-table-of-your-own)
 - [Database dump](#database-dump)
 - [What can go wrong?](#what-can-go-wrong)
@@ -68,7 +69,7 @@ If the source finds more than your maximum, such a comparison would be wrong. Th
 | "Links to a page, also through redirects" | the same, including links that go through a redirect |
 | "Redirects to a page" | |
 | "Pages with a file" | where an image is used |
-| "External link" | pages with a web address, for example `*.example.org` |
+| "External link" | pages with a web address, for example `*.example.org`. To replace an address, [the app can make the list and the rule](recipes.md#18-replacing-a-web-address-everywhere) |
 
 ### "What is on a page"
 
@@ -100,6 +101,7 @@ If the source finds more than your maximum, such a comparison would be wrong. Th
 |---|---|
 | "Query on Wikidata" | [see below](#wikidata-as-a-source) |
 | "Query on Quarry" | [see below](#quarry) |
+| "Query on PetScan", "List on PagePile" | [see below](#petscan-and-pagepile) |
 | "Table of your own (CSV)" | [see below](#a-table-of-your-own) |
 | "Database dump" | [see below](#database-dump) |
 | "Links on any web page" | titles from any web page, for example the output of a tool. With a pattern you can extract something else: the first group in brackets is the title |
@@ -203,6 +205,21 @@ Good to know:
 - If the query belongs to somebody else, first click "Fork" on Quarry to get your own copy.
 - "Run again on Quarry" gets fresh data. The app warns you when a result is more than thirty days old.
 - If the query is not filled in, use "Copy query" and paste it yourself.
+
+## PetScan and PagePile
+
+[PetScan](https://petscan.toolforge.org/) is a tool that combines categories, templates, links and Wikidata. [PagePile](https://pagepile.toolforge.org/) keeps lists that other tools make.
+
+- **"Query on PetScan":** the PSID of a query that you ran there, or its whole address. The app runs the query again and takes the pages.
+- **"List on PagePile":** the number or the address of the list.
+
+Good to know:
+
+- You choose the namespaces there, not in the app.
+- A list with items on Wikidata becomes a list of the pages of this wiki. The app says how many items have no page here.
+- A list for another wiki is refused, because the same title is another page there.
+- The app takes at most the number under "At most", and says so if there is more.
+- PagePile does not keep the pages of every old list. Then the app says that they are no longer there.
 - The app refuses a result with more than 200,000 rows.
 - You can't tick off work as with a problem list.
 

@@ -1558,8 +1558,8 @@ pub async fn article_publish(
     db.0.execute("UPDATE article SET placed=?2 WHERE id=?1", params![id, map])
         .map_err(db_error)?;
     db.0.execute(
-        "INSERT INTO publication(translation,title,summary,rev,wiki) VALUES(0,?1,?2,?3,?4)",
-        params![target, summary.trim(), rev, settings.host()],
+        "INSERT INTO publication(translation,title,summary,rev,wiki,account) VALUES(0,?1,?2,?3,?4,?5)",
+        params![target, summary.trim(), rev, settings.host(), crate::preferences::account(&settings)],
     )
     .map_err(db_error)?;
     Ok(Published {

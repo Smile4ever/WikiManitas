@@ -1,27 +1,70 @@
 //! Find and replace: one rule on one text, with its conditions and subrules.
 use super::pattern::{compile, escape, extend, pattern};
 use super::summary::{describe, short};
-use super::{Outcome, Rule, Task, Title};
+use super::{Outcome, Rule, Task, Temporary, Title};
 use crate::{links, scan, templates};
+use std::cell::Cell;
+
+/// Hits that a rule would have changed, but that touch something it leaves alone. Code and comments do not count.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Skipped {
+    pub protected: usize,
+    pub archives: usize,
+}
 
 /// What rules leave alone, besides code and comments.
 #[derive(Clone, Copy)]
-pub(super) struct Guard {
+pub(super) struct Guard<'a> {
     /// Templates, footnotes, link targets, files, quotes and URLs.
     pub strict: bool,
     /// Links to a web archive.
     pub archives: bool,
+    /// The text is one template, which is not protected itself: only what is in it can be.
+    within: bool,
+    /// Where skipped hits are counted, if somebody wants to know.
+    seen: Option<&'a Cell<Skipped>>,
 }
-impl Guard {
-    /// Inside a template or a text that was found, only links to an archive stay protected.
+impl Guard<'_> {
+    pub fn new(strict: bool, archives: bool) -> Self {
+        Self {
+            strict,
+            archives,
+            within: false,
+            seen: None,
+        }
+    }
+    /// Inside a text that was found, only links to an archive stay protected, unless a subrule says otherwise.
     fn inside(self) -> Self {
         Self {
             strict: false,
+            within: false,
+            ..self
+        }
+    }
+    /// What this rule says itself goes before what it gets from the task or the rule above it.
+    fn of(self, r: &Rule) -> Self {
+        let own = match r.protect.as_str() {
+            "yes" => Some(true),
+            "no" => Some(false),
+            _ => None,
+        };
+        // A rule for a template is about that template, so there the protection of the task is off.
+        let within = !r.in_template.trim().is_empty();
+        Self {
+            strict: own.unwrap_or(self.strict && !within),
+            within: self.within || within,
             ..self
         }
     }
     fn mask(self, text: &str) -> Vec<bool> {
-        let mut m = scan::edit_mask(text, self.strict);
+        let content = text
+            .strip_prefix("{{")
+            .and_then(|x| x.strip_suffix("}}"))
+            .filter(|_| self.strict && self.within);
+        let mut m = match content {
+            Some(x) => [vec![false; 2], scan::edit_mask(x, true), vec![false; 2]].concat(),
+            None => scan::edit_mask(text, self.strict),
+        };
         if self.archives {
             for x in links::archive_links(text) {
                 m[x].fill(true);
@@ -29,7 +72,40 @@ impl Guard {
         }
         m
     }
+    /// Counts a hit that was skipped, if it is not in code or a comment.
+    fn count(self, text: &str, hit: std::ops::Range<usize>, known: &mut Option<Known>) {
+        let Some(seen) = self.seen else { return };
+        let (code, archives) = known.get_or_insert_with(|| {
+            let v = if self.archives {
+                links::archive_links(text)
+            } else {
+                vec![]
+            };
+            (scan::edit_mask(text, false), v)
+        });
+        // A hit without length is about the place where it stands.
+        let hit = hit.start..hit.end.max(hit.start + 1).min(text.len());
+        if code[hit.clone()].iter().any(|x| *x) {
+            return;
+        }
+        let mut n = seen.get();
+        // With both kinds of protection it is only about the archive if the rest of the hit is free.
+        if archives.iter().any(|x| {
+            if self.strict {
+                x.start <= hit.start && hit.end <= x.end
+            } else {
+                x.start < hit.end && hit.start < x.end
+            }
+        }) {
+            n.archives += 1;
+        } else {
+            n.protected += 1;
+        }
+        seen.set(n);
+    }
 }
+/// Code and comments in a text, and its links to an archive.
+type Known = (Vec<bool>, Vec<std::ops::Range<usize>>);
 
 pub(super) fn apply_rule(
     text: &str,
@@ -37,6 +113,7 @@ pub(super) fn apply_rule(
     t: &Title,
     guard: Guard,
 ) -> Result<(String, usize, String), String> {
+    let guard = guard.of(r);
     if r.in_template.trim().is_empty() {
         return op_range(text, r, t, guard);
     }
@@ -57,7 +134,7 @@ pub(super) fn apply_rule(
         }
     }
     for b in range.into_iter().rev() {
-        let (updated, k, e) = op_range(&text[b.clone()], r, t, guard.inside())?;
+        let (updated, k, e) = op_range(&text[b.clone()], r, t, guard)?;
         if k > 0 {
             out.replace_range(b, &updated);
             n += k;
@@ -69,10 +146,7 @@ pub(super) fn apply_rule(
 
 /// Whether this rule changes this word on its own, and not only its capitals: a search finds both.
 pub fn repairs(r: &Rule, word: &str) -> bool {
-    let guard = Guard {
-        strict: false,
-        archives: false,
-    };
+    let guard = Guard::new(false, false);
     apply_rule(word, r, &Title(""), guard).is_ok_and(|x| x.0.to_lowercase() != word.to_lowercase())
 }
 
@@ -96,7 +170,12 @@ pub(super) fn op_range(
         return Ok((text.into(), 0, String::new()));
     }
     let (mut out, mut n, mut first) = (text.to_string(), 0, String::new());
+    let before = guard.seen.map(Cell::get);
     for _ in 0..if r.once { 1 } else { r.repeat.clamp(1, 50) } {
+        // Every round meets the same protected hits again.
+        if let (Some(seen), Some(n)) = (guard.seen, before) {
+            seen.set(n);
+        }
         let (updated, k, e) = een_times(&out, r, t, guard)?;
         if k == 0 {
             break;
@@ -155,7 +234,17 @@ pub(super) fn een_times(
     };
     // Without replacement text, sub-rules leave the hit itself.
     let preserve = door.is_empty() && r.sub.iter().any(|s| s.on);
-    let mut m: Option<Vec<bool>> = None;
+    let (mut m, mut known): (Option<Vec<bool>>, Option<Known>) = (None, None);
+    let result = |c: &fancy_regex::Captures<str>, guard: Guard| {
+        let updated = if preserve {
+            c.get(0).map_or("", |g| g.as_str()).to_string()
+        } else if r.regex {
+            extend(&door, c)
+        } else {
+            door.clone()
+        };
+        subrules(updated, r, t, guard.inside())
+    };
     let (mut out, mut last, mut n, mut first) = (String::new(), 0, 0, String::new());
     for c in re.re.captures_iter(text) {
         let c = c.map_err(|_| format!("Rule '{}' is too heavy for this page", r.find))?;
@@ -165,16 +254,22 @@ pub(super) fn een_times(
         if m[g.start()..g.end()].iter().any(|x| *x)
             || (g.start() == g.end() && g.start() < m.len() && m[g.start()])
         {
+            // Only a hit that would have changed is worth mentioning.
+            if guard.seen.is_some()
+                && result(
+                    &c,
+                    Guard {
+                        seen: None,
+                        ..guard
+                    },
+                )
+                .is_ok_and(|x| x != g.as_str())
+            {
+                guard.count(text, g.range(), &mut known);
+            }
             continue;
         }
-        let updated = if preserve {
-            g.as_str().to_string()
-        } else if r.regex {
-            extend(&door, &c)
-        } else {
-            door.clone()
-        };
-        let updated = subrules(updated, r, t, guard.inside())?;
+        let updated = result(&c, guard)?;
         if updated != g.as_str() {
             if n == 0 {
                 first = describe(g.as_str(), &updated);
@@ -193,9 +288,10 @@ pub(super) fn een_times(
 }
 
 pub(super) fn replacing(t: &Task, title: &Title, after: bool, u: &mut Outcome) {
+    let seen = Cell::new(u.skipped);
     let guard = Guard {
-        strict: t.protecting,
-        archives: t.archives,
+        seen: Some(&seen),
+        ..Guard::new(t.protecting, t.archives)
     };
     for r in t
         .rules
@@ -229,4 +325,57 @@ pub(super) fn replacing(t: &Task, title: &Title, after: bool, u: &mut Outcome) {
             Err(e) => u.notes.push(e),
         }
     }
+    u.skipped = seen.get();
+}
+
+/// How many hits plain rules would have if capitals did not matter. Only for a few simple rules, so that it costs next to nothing.
+fn other_case(t: &Task, title: &str, text: &str) -> usize {
+    const MOST: usize = 50;
+    let _spaces = Temporary::set(t.spaces.as_ref(), &t.host);
+    t.rules
+        .iter()
+        .filter(|r| {
+            r.on && r.casesensitive
+                && !r.regex
+                && !r.find.is_empty()
+                && r.asif_contains.is_empty()
+                && r.asif_not_contains.is_empty()
+                && !r.sub.iter().any(|s| s.on)
+        })
+        .take(MOST)
+        .filter_map(|r| {
+            let r = Rule {
+                casesensitive: false,
+                repeat: 1,
+                ..r.clone()
+            };
+            let guard = Guard::new(t.protecting, t.archives);
+            Some(apply_rule(text, &r, &Title(title), guard).ok()?.1)
+        })
+        .sum()
+}
+
+/// Why rules left hits on this page alone, or nothing if there is nothing to say. `text` is the page before the rules.
+/// Every sentence begins and ends differently, so that the screen can translate them one by one.
+pub fn why(t: &Task, title: &str, text: &str, u: &Outcome) -> String {
+    let mut v = vec![];
+    if u.skipped.protected > 0 {
+        v.push(format!(
+            "Skipped {} hits in protected text.",
+            u.skipped.protected
+        ));
+    }
+    if u.skipped.archives > 0 {
+        v.push(format!(
+            "Left {} hits in archive links alone.",
+            u.skipped.archives
+        ));
+    }
+    if v.is_empty() && !u.causes.iter().any(|c| c.starts_with("Rule:")) {
+        let n = other_case(t, title, text);
+        if n > 0 {
+            v.push(format!("Found {n} hits with other upper or lower case."));
+        }
+    }
+    v.join(" ")
 }

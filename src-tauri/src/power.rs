@@ -1,11 +1,12 @@
 //! Keeps the computer and the screen on while a task runs, and can put it to sleep or shut it down afterwards.
 use crate::{state::AppState, Res};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 #[cfg(windows)]
-fn awake(on: bool) {
+fn awake(on: bool, _: &mut Vec<Child>) {
     #[link(name = "kernel32")]
     extern "system" {
         fn SetThreadExecutionState(flags: u32) -> u32;
@@ -15,11 +16,80 @@ fn awake(on: bool) {
     unsafe { SetThreadExecutionState(if on { 0x8000_0003 } else { 0x8000_0000 }) };
 }
 #[cfg(not(windows))]
-fn awake(_: bool) {}
+fn awake(on: bool, helpers: &mut Vec<Child>) {
+    release(helpers);
+    if on {
+        // Not every system has them all, and one that is missing or refuses is no reason to stop a task.
+        *helpers = keepers(std::env::consts::OS, std::process::id())
+            .iter()
+            .filter_map(|(p, args)| helper(p, args).ok())
+            .collect();
+    }
+}
+
+/// Programs of the system that keep the computer and the screen on for as long as they run.
+/// They end by themselves when the app is gone, also after a crash: `caffeinate` watches its process, and on Linux `cat`
+/// waits for the end of its input, which only the app holds open.
+#[cfg_attr(windows, allow(dead_code))]
+fn keepers(system: &str, app: u32) -> Vec<(&'static str, Vec<String>)> {
+    let list = |x: &[&str]| x.iter().map(|x| x.to_string()).collect();
+    match system {
+        "macos" => vec![(
+            "/usr/bin/caffeinate",
+            list(&["-d", "-i", "-w", &app.to_string()]),
+        )],
+        // GNOME does not look at the first one for the screen, and other desktops do not have the second one.
+        "linux" => vec![
+            (
+                "systemd-inhibit",
+                list(&[
+                    "--what=idle:sleep",
+                    "--who=WikiManitas",
+                    "--why=A task is running",
+                    "--mode=block",
+                    "cat",
+                ]),
+            ),
+            (
+                "gnome-session-inhibit",
+                list(&[
+                    "--app-id",
+                    "WikiManitas",
+                    "--reason",
+                    "A task is running",
+                    "--inhibit",
+                    "idle:suspend",
+                    "cat",
+                ]),
+            ),
+        ],
+        _ => vec![],
+    }
+}
+#[cfg_attr(windows, allow(dead_code))]
+fn helper(program: &str, args: &[String]) -> std::io::Result<Child> {
+    Command::new(program)
+        .args(args)
+        // An AppImage can have libraries of its own here, that do not suit a program of the system.
+        .env_remove("LD_LIBRARY_PATH")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+}
+#[cfg_attr(windows, allow(dead_code))]
+fn release(helpers: &mut Vec<Child>) {
+    for mut h in helpers.drain(..) {
+        // Closing the input ends what the helper started itself.
+        drop(h.stdin.take());
+        let _ = h.kill();
+        let _ = h.wait();
+    }
+}
 
 pub fn watch(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut before = false;
+        let (mut before, mut helpers) = (false, vec![]);
         loop {
             let state = app.state::<AppState>();
             // A task that is paused does nothing, so then the computer may sleep.
@@ -27,7 +97,7 @@ pub fn watch(app: AppHandle) {
                 && !state.paused.load(SeqCst)
                 && state.db().settings().map_or(true, |s| s.awake);
             if now != before {
-                awake(now);
+                awake(now, &mut helpers);
             }
             before = now;
             std::thread::sleep(Duration::from_secs(5));
@@ -62,7 +132,7 @@ pub fn computer_off(what: String) -> Res<String> {
     let own = std::env::var_os("SystemRoot")
         .map(|r| std::path::Path::new(&r).join("System32").join(p))
         .filter(|x| cfg!(windows) && x.is_file());
-    std::process::Command::new(own.unwrap_or_else(|| p.into()))
+    Command::new(own.unwrap_or_else(|| p.into()))
         .args(args)
         .spawn()
         .map_err(|e| e.to_string())?;
@@ -114,6 +184,36 @@ pub fn startup(s: tauri::State<AppState>) -> Res<Option<(i64, String, String, bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keeps_awake_only_as_long_as_the_app_lives() {
+        assert_eq!(keepers("macos", 42)[0].1, ["-d", "-i", "-w", "42"]);
+        assert!(keepers("linux", 42)
+            .iter()
+            .all(|(_, args)| args.last().unwrap() == "cat"));
+        assert!(keepers("windows", 42).is_empty() && keepers("android", 42).is_empty());
+    }
+    /// Reads its input until the end, as `cat` does.
+    const READS: &str = if cfg!(windows) { "sort" } else { "cat" };
+    #[test]
+    fn a_helper_ends_with_its_input() {
+        let mut h = helper(READS, &[]).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(h.try_wait().unwrap().is_none());
+        // What the system does when the app crashes.
+        drop(h.stdin.take());
+        let ended = (0..100).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            h.try_wait().unwrap().is_some()
+        });
+        assert!(ended);
+    }
+    #[test]
+    fn releasing_leaves_nothing_behind() {
+        let mut all = vec![helper(READS, &[]).unwrap(), helper(READS, &[]).unwrap()];
+        release(&mut all);
+        assert!(all.is_empty());
+        assert!(helper("wikimanitas-no-such-program", &[]).is_err());
+    }
     #[test]
     fn arguments_and_programs() {
         let a = |x: &[&str]| asked(&x.iter().map(|x| x.to_string()).collect::<Vec<_>>());

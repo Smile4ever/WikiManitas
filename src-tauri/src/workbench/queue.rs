@@ -5,7 +5,8 @@ use super::compute::{compute, save_computed, Round};
 use super::page::fetch;
 use super::tasks::is_single;
 use super::typos::{fetch_typos, typokey};
-use super::{fitting, set_status, settings_for_task, task};
+use super::undone::Guard;
+use super::{fitting, sample, set_status, settings_for_task, task};
 use crate::db::{db_error, Settings};
 use crate::rules::{Rule, Task};
 use crate::wiki::{Page, Wiki};
@@ -146,6 +147,16 @@ pub(super) async fn propose(
     id: i64,
     target: usize,
 ) -> Res<String> {
+    propose_from(app, state, id, target, false).await
+}
+/// `trial`: with waiting pages chosen at random, which are then part of the trial.
+pub(super) async fn propose_from(
+    app: &AppHandle,
+    state: &AppState,
+    id: i64,
+    target: usize,
+    trial: bool,
+) -> Res<String> {
     let settings = settings_for_task(state, id)?;
     let t = fitting(task(state, id)?, &settings);
     let w = Wiki::new(&settings.api_url, &settings.user)?;
@@ -164,7 +175,11 @@ pub(super) async fn propose(
         } else {
             50
         };
-        let row = waiting(state, id, count)?;
+        let row = if trial {
+            sample::draw(&state.db().0, id, count)?
+        } else {
+            waiting(state, id, count)?
+        };
         if row.is_empty() {
             break;
         }
@@ -184,7 +199,12 @@ pub(super) async fn propose(
             report(app, "Reading the articles of these talk pages".into(), 0, 0);
             round.subjects = crate::classes::subjects(&w, &titles).await?;
         }
-        let end = several(app, state, &t, &round, row, found, &mut c).await?;
+        let drawn: Vec<i64> = row.iter().map(|r| r.0).collect();
+        let end = several(app, state, &t, &round, row, found, &mut c).await;
+        if trial {
+            sample::mark(&state.db().0, &drawn)?;
+        }
+        let end = end?;
         let _ = app.emit("refreshed", ());
         if let Some(end) = end {
             return end;
@@ -335,7 +355,7 @@ fn saved_line(testmode: bool, saved: usize) -> String {
     }
 }
 /// Wikipedia or the connection is gone for a while. Then the app tries again every minute, half an hour long.
-fn is_away(e: &str) -> bool {
+pub(super) fn is_away(e: &str) -> bool {
     [
         crate::wiki::NO_CONNECTION,
         "Wikipedia does not answer",
@@ -347,7 +367,7 @@ fn is_away(e: &str) -> bool {
     .iter()
     .any(|x| e.contains(x))
 }
-async fn wait_a_minute(app: &AppHandle, state: &AppState, saved: usize, target: usize) {
+pub(super) async fn wait_a_minute(app: &AppHandle, state: &AppState, saved: usize, target: usize) {
     report(
         app,
         "Wikipedia cannot be reached. Trying again in a minute.".into(),
@@ -374,7 +394,7 @@ pub(super) async fn wait_for_turn(state: &AppState, settings: &Settings) {
     hold(state).await;
 }
 /// The emergency stop is on, because somebody wrote on the talk page.
-fn has_message(state: &AppState) -> bool {
+pub(super) fn has_message(state: &AppState) -> bool {
     let stop = state.stopswitch.lock().unwrap_or_else(|e| e.into_inner());
     stop.is_some()
 }
@@ -390,6 +410,9 @@ pub async fn autosave(
 ) -> Res<String> {
     let r = save_all(&app, &state, id, target.clamp(1, 1000)).await;
     crate::progress::finished(&app);
+    if r.is_ok() {
+        sample::close(&state.db().0, id)?;
+    }
     r
 }
 
@@ -414,6 +437,19 @@ pub(super) fn changed(before: &Settings, now: &Settings, planned: bool) -> Optio
     }
 }
 
+/// Saving without anybody looking is only for edits that follow from rules. At a set time the AI may be part of the task.
+pub(super) fn refuse(state: &AppState, id: i64, planned: bool) -> Res<()> {
+    let t = task(state, id)?;
+    let ai = !t.ai_instruction.trim().is_empty();
+    if is_single(state, id)? || (ai && !planned) || t.dp {
+        return Err(
+            "Saving automatically does not work with an AI instruction or disambiguation pages."
+                .into(),
+        );
+    }
+    Ok(())
+}
+
 /// The caller holds the running task. `planned`: at a set time, with the proposals that were waiting for the user before that.
 /// Only then the AI may be part of the task, and what was waiting stays for the user.
 pub(super) async fn save_round(
@@ -425,12 +461,7 @@ pub(super) async fn save_round(
 ) -> Res<String> {
     let (t, i) = (task(state, id)?, settings_for_task(state, id)?);
     let ai = !t.ai_instruction.trim().is_empty();
-    if is_single(state, id)? || (ai && planned.is_none()) || t.dp {
-        return Err(
-            "Saving automatically does not work with an AI instruction or disambiguation pages."
-                .into(),
-        );
-    }
+    refuse(state, id, planned.is_some())?;
     if !i.testmode {
         i.bot_allowed()?;
     }
@@ -441,6 +472,9 @@ pub(super) async fn save_round(
     let mut tried = planned.filter(|_| ai).cloned().unwrap_or_default();
     // Every page costs usage, so the AI gets one round of at most `target` pages.
     let mut asked = false;
+    // At the start too: what was undone since the last run, before the AI costs anything.
+    let mut guard = Guard::default();
+    guard.check(state, id, &i, "Stopped.").await?;
     'all: loop {
         loop {
             let sure = certain(&state.db().0, id)?;
@@ -461,6 +495,11 @@ pub(super) async fn save_round(
             }
             if let Some(why) = changed(&i, &settings_for_task(state, id)?, planned.is_some()) {
                 return Err(format!("Stopped. {} {why}", line(saved)));
+            }
+            let so_far = format!("Stopped. {}", line(saved));
+            guard.check(state, id, &i, &so_far).await?;
+            if stopped() {
+                break 'all;
             }
             tried.insert(pid);
             let p = fetch(state, pid)?;
@@ -520,12 +559,14 @@ pub(super) async fn save_round(
             Err(e) => return Err(format!("Stopped. {} {e}", line(saved))),
         }
     }
-    let left = match count(&state.db().0, id, "ready")? {
+    let start = if stopped() { "Stopped. " } else { "" };
+    Ok(format!("{start}{}{}", line(saved), left(state, id)?))
+}
+fn left(state: &AppState, id: i64) -> Res<String> {
+    Ok(match count(&state.db().0, id, "ready")? {
         0 => String::new(),
         n => format!(" {n} pages are waiting for your review."),
-    };
-    let start = if stopped() { "Stopped. " } else { "" };
-    Ok(format!("{start}{}{left}", line(saved)))
+    })
 }
 
 pub(super) fn count(c: &rusqlite::Connection, task: i64, status: &str) -> Res<i64> {

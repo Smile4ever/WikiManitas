@@ -1,13 +1,15 @@
 //! Scheduled tasks: a task for bot edits that starts by itself at a set time, as long as the app is open.
 //! The work itself is that of `queue.rs`; here is when it starts, with which account, and what came of it.
+use super::address::{self, Change};
 use super::problems;
 use super::queue::{count, propose, save_round, CERTAIN};
 use super::tasks::make_task;
-use super::{list, settings_for_task, software, task, unattended};
+use super::{list, settings_for_task, software, task, unattended, undone};
 use crate::days;
 use crate::db::{db_error, Settings};
+use crate::progress::report;
 use crate::rules::Task;
-use crate::{preferences::account, state::AppState, versions, Res};
+use crate::{pagesets, preferences::account, quarry, state::AppState, versions, Res};
 use jiff::{
     civil::{DateTime, Time},
     SignedDuration, ZonedDateTime,
@@ -43,6 +45,10 @@ pub struct Plan {
     /// Where new pages come from at the start of each run, as in `list_build`. Empty: only what is in the list already.
     source: String,
     value: String,
+    /// With "quarry": the column with the page. Empty: the one that looks like it.
+    column: String,
+    /// With the source "address": the articles with the old address, which the rule of the task replaces.
+    change: Option<Change>,
     /// Once, as soon as it is saved. After that, `date` and `time` say when that was.
     #[serde(skip_serializing)]
     now: bool,
@@ -86,19 +92,30 @@ pub struct Row {
     review: i64,
     /// Newest first.
     runs: Vec<Run>,
+    /// Its edits that others undid, if it stopped because of them.
+    undone: Vec<undone::Edit>,
 }
 
 /// The schedule that is running; 0 is none.
 static RUNNING: AtomicI64 = AtomicI64::new(0);
-/// Is a schedule running now?
-pub(crate) fn runs_now() -> bool {
-    RUNNING.load(SeqCst) != 0
+pub(crate) fn running_id() -> i64 {
+    RUNNING.load(SeqCst)
 }
 /// What was started with "Run now".
 static ASKED: Mutex<Vec<i64>> = Mutex::new(vec![]);
 /// After this many failures in a row, a schedule pauses itself.
 const FAILURES: usize = 3;
 const KEEP: i64 = 30;
+/// Without a connection, or when a source is away, nothing is wrong with the task itself.
+const AWAY: [&str; 5] = [
+    crate::wiki::NO_CONNECTION,
+    versions::UNREACHABLE,
+    "Quarry cannot be reached.",
+    "PetScan cannot be reached.",
+    "PagePile cannot be reached.",
+];
+/// From this age, a run says how old the result of Quarry is: nobody but you can run the query again.
+const OLD: i64 = 7;
 
 fn asked() -> std::sync::MutexGuard<'static, Vec<i64>> {
     ASKED.lock().unwrap_or_else(|e| e.into_inner())
@@ -181,6 +198,7 @@ fn checked(mut p: Plan) -> Res<Plan> {
     }
     if ![
         "",
+        "address",
         "category",
         "template",
         "whatlinkshere",
@@ -188,13 +206,36 @@ fn checked(mut p: Plan) -> Res<Plan> {
         "search",
         "updated",
         "problemlist",
+        "quarry",
+        "petscan",
+        "pagepile",
     ]
     .contains(&p.source.as_str())
     {
         return Err("Unknown source".into());
     }
-    if !["", "updated"].contains(&p.source.as_str()) && p.value.is_empty() {
+    if !["", "address", "updated"].contains(&p.source.as_str()) && p.value.is_empty() {
         return Err("Fill in where the pages come from.".into());
+    }
+    let change = p.change.take().filter(|_| p.source == "address");
+    let column = std::mem::take(&mut p.column);
+    match p.source.as_str() {
+        "address" => {
+            let change = change.ok_or("Fill in where the pages come from.")?;
+            p.change = Some(change.checked()?);
+            p.value.clear();
+        }
+        "quarry" => {
+            let bare = p.value.bytes().all(|b| b.is_ascii_digit());
+            let s = format!("{}{}", if bare { "quarry:" } else { "" }, p.value);
+            let s = quarry::Source::parse(&s);
+            p.value = s
+                .ok_or("This is not an address of a query on Quarry.")?
+                .to_string();
+            p.column = column.trim().into();
+        }
+        "petscan" | "pagepile" => p.value = pagesets::tidy(&p.source, &p.value)?,
+        _ => {}
     }
     if next(&p).is_none() {
         return Err("Choose a time that is still to come.".into());
@@ -303,6 +344,7 @@ pub fn schedules(state: State<AppState>) -> Res<Vec<Row>> {
                 waiting: 0,
                 review: 0,
                 runs: vec![],
+                undone: vec![],
             })
         })
         .map_err(db_error)?
@@ -330,6 +372,7 @@ pub fn schedules(state: State<AppState>) -> Res<Vec<Row>> {
                     count(&db.0, r.task, "ready")? - passing
                 },
                 runs: runs(&db.0, r.id)?,
+                undone: undone::stopping(&db.0, r.task)?,
                 ..r
             })
         })
@@ -343,8 +386,8 @@ pub fn schedule_save(
     state: State<AppState>,
     task: Option<i64>,
     wiki: String,
-    name: String,
-    config: Option<Task>,
+    mut name: String,
+    mut config: Option<Task>,
     plan: Plan,
     software: bool,
 ) -> Res<i64> {
@@ -355,6 +398,12 @@ pub fn schedule_save(
     }
     if let Some(id) = task {
         return store(&db.0, id, &plan);
+    }
+    if let Some(c) = &plan.change {
+        config = Some(c.config());
+        if name.trim().is_empty() {
+            name = c.name(80);
+        }
     }
     if name.trim().is_empty() {
         return Err("Give the task a name.".into());
@@ -418,13 +467,41 @@ fn plan_of(c: &Connection, id: i64) -> Res<(i64, Plan, bool)> {
 #[tauri::command]
 pub fn schedule_on(state: State<AppState>, id: i64, on: bool) -> Res<()> {
     let db = state.db();
-    let at = next(&plan_of(&db.0, id)?.1);
+    let (task, plan, _) = plan_of(&db.0, id)?;
+    let at = next(&plan);
     if on && at.is_none() {
         return Err("Choose a time that is still to come.".into());
     }
     db.0.execute(
         "UPDATE schedule SET enabled=?2,next=?3 WHERE id=?1",
         params![id, on, at.filter(|_| on)],
+    )
+    .map_err(db_error)?;
+    undone::hold(&db.0, task, false)
+}
+/// Pauses it because others undid its edits, until the user has looked at them.
+fn hold(c: &Connection, id: i64, task: i64) -> Res<()> {
+    let on = c
+        .query_row("SELECT enabled FROM schedule WHERE id=?1", [id], |r| {
+            r.get(0)
+        })
+        .map_err(db_error)?;
+    pause(c, task)?;
+    undone::hold(c, task, on)
+}
+/// The user has looked: it goes on at its next time, if there is one.
+pub(super) fn resume(c: &Connection, task: i64) -> Res<()> {
+    let id: Option<i64> = c
+        .query_row("SELECT id FROM schedule WHERE task_id=?1", [task], |r| {
+            r.get(0)
+        })
+        .optional()
+        .map_err(db_error)?;
+    let Some(id) = id else { return Ok(()) };
+    let at = next(&plan_of(c, id)?.1);
+    c.execute(
+        "UPDATE schedule SET enabled=?2,next=?3 WHERE id=?1",
+        params![id, at.is_some(), at],
     )
     .map(|_| ())
     .map_err(db_error)
@@ -453,7 +530,7 @@ pub(super) fn pause(c: &Connection, task: i64) -> Res<()> {
         .optional()
         .map_err(db_error)?;
     asked().retain(|x| Some(*x) != id);
-    Ok(())
+    undone::hold(c, task, false)
 }
 /// Deletes the schedule of a task for good.
 pub(crate) fn forget(c: &Connection, task: i64) -> Res<()> {
@@ -561,7 +638,7 @@ pub async fn schedule_account(state: State<'_, AppState>, wiki: String) -> Res<S
     };
     bot(&state, &settings).await
 }
-/// Scheduled work is only for an account that the wiki itself knows as a bot.
+/// Publishing by itself is only for an account that the wiki itself knows as a bot.
 pub(super) async fn bot(state: &AppState, settings: &Settings) -> Res<String> {
     let name = account(settings);
     if name.is_empty() {
@@ -570,7 +647,7 @@ pub(super) async fn bot(state: &AppState, settings: &Settings) -> Res<String> {
     settings.bot_allowed()?;
     if !state.logged_in(settings).await?.is_bot().await? {
         return Err(format!(
-            "{name} has no bot flag on {}. Scheduled tasks only work with an approved bot account.",
+            "{name} has no bot flag on {}. A task that publishes by itself needs an approved bot account.",
             settings.host()
         ));
     }
@@ -650,13 +727,7 @@ fn finish(c: &Connection, schedule: i64, state: &str, text: &str) -> Res<String>
     .map_err(db_error)?;
     c.execute("DELETE FROM run WHERE schedule_id=?1 AND id NOT IN (SELECT id FROM run WHERE schedule_id=?1 ORDER BY id DESC LIMIT ?2)", params![schedule, KEEP]).map_err(db_error)?;
     let last = runs(c, schedule)?;
-    // Without a connection nothing is wrong with the task itself.
-    let bad = |r: &Run| {
-        r.state == "failed"
-            && ![crate::wiki::NO_CONNECTION, versions::UNREACHABLE]
-                .iter()
-                .any(|x| r.text.contains(x))
-    };
+    let bad = |r: &Run| r.state == "failed" && !AWAY.iter().any(|x| r.text.contains(x));
     if last.len() < FAILURES || !last.iter().take(FAILURES).all(bad) {
         return Ok(text.into());
     }
@@ -702,6 +773,11 @@ async fn start(app: &AppHandle, id: i64) {
     let _ = app.emit("schedule", ());
     let r = work(app, &state, task, &plan, ai, run).await;
     let (how, text) = match &r {
+        // It did what it should; the user has to look first.
+        Err(e) if e.contains(undone::WHY) => {
+            let _ = hold(&state.db().0, id, task);
+            ("stopped", e.as_str())
+        }
         Err(e) => ("failed", e.as_str()),
         Ok(t) if state.stop.load(SeqCst) => ("stopped", t.as_str()),
         Ok(t) => ("done", t.as_str()),
@@ -719,6 +795,46 @@ async fn start(app: &AppHandle, id: i64) {
     crate::progress::finished(app);
 }
 
+/// Gets the new pages for a run. An error ends the run, before anything is done.
+async fn gather(
+    app: &AppHandle,
+    state: &AppState,
+    settings: &Settings,
+    id: i64,
+    plan: &Plan,
+) -> Res<String> {
+    let (value, add) = (plan.value.clone(), "add".to_string());
+    match plan.source.as_str() {
+        "" => Ok(String::new()),
+        "address" => {
+            let change = plan.change.as_ref();
+            let change = change.ok_or("Fill in where the pages come from.")?;
+            report(app, "Get list".into(), 0, 0);
+            let titles = address::articles(state, settings, change).await?;
+            list::combine(state, id, &titles, &add)
+        }
+        "problemlist" | "quarry" => {
+            report(app, "Get list".into(), 0, 0);
+            let (found, days) = problems::load(state, id, value, plan.column.clone(), add).await?;
+            Ok(if days < OLD {
+                found
+            } else {
+                format!("{found}\nThis result is {days} days old. Run the query again on Quarry for a current list.")
+            })
+        }
+        kind => {
+            // These two can have all kinds of pages, always in the same order, so a low limit would hide the rest for good.
+            let most = if ["petscan", "pagepile"].contains(&kind) {
+                50_000
+            } else {
+                5000
+            };
+            let (kind, spaces) = (kind.to_string(), "0".to_string());
+            list::build(app, state, id, kind, value, spaces, most, 0, add).await
+        }
+    }
+}
+
 async fn work(
     app: &AppHandle,
     state: &AppState,
@@ -733,8 +849,8 @@ async fn work(
     }
     let settings = unattended(settings_for_task(state, id)?);
     let t = task(state, id)?;
-    // In test mode nothing goes to the wiki, so you can try it without a bot.
-    let who = if settings.testmode {
+    // Without publishing nothing goes to the wiki: the proposals are for you, as in Bot edits. So that needs no bot.
+    let who = if settings.testmode || !plan.publish {
         account(&settings)
     } else {
         bot(state, &settings).await?
@@ -756,29 +872,7 @@ async fn work(
         let wiki = state.logged_in(&settings).await?;
         state.verify_stopswitch(&settings, &wiki).await?;
     }
-    let mut found = String::new();
-    match plan.source.as_str() {
-        "" => {}
-        "problemlist" => {
-            let (page, add) = (plan.value.clone(), "add".to_string());
-            found = problems::load(state, id, page, String::new(), add).await?;
-        }
-        kind => {
-            let (kind, value) = (kind.to_string(), plan.value.clone());
-            found = list::build(
-                app,
-                state,
-                id,
-                kind,
-                value,
-                "0".into(),
-                5000,
-                0,
-                "add".into(),
-            )
-            .await?;
-        }
-    }
+    let found = gather(app, state, &settings, id, plan).await?;
     let _ = app.emit("refreshed", ());
     if state.stop.load(SeqCst) {
         return Ok("Stopped.".into());
@@ -875,6 +969,12 @@ mod tests {
             ("external_links", "", false),
             ("external_links", "http://a.example/x", true),
             ("web", "x", false),
+            ("quarry", "12", true),
+            ("quarry", "Coffee", false),
+            ("petscan", "https://petscan.wmcloud.org/?psid=12", true),
+            ("petscan", "Coffee", false),
+            ("pagepile", "12", true),
+            ("address", "", false),
         ] {
             let p = Plan {
                 source: source.into(),
@@ -883,6 +983,53 @@ mod tests {
             };
             assert_eq!(checked(p).is_ok(), fine, "{source}");
         }
+    }
+    #[test]
+    fn keeps_a_source_in_its_short_form() {
+        let of = |source: &str, value: &str| {
+            let p = Plan {
+                source: source.into(),
+                value: value.into(),
+                column: " Title ".into(),
+                ..plan("day")
+            };
+            let p = checked(p).unwrap();
+            (p.value, p.column)
+        };
+        let q = "https://quarry.wmcloud.org/query/12";
+        for s in ["12", q, "quarry:12"] {
+            assert_eq!(of("quarry", s), ("quarry:12".into(), "Title".into()));
+        }
+        assert_eq!(of("quarry", "quarry:12#1").0, "quarry:12#1");
+        assert_eq!(of("pagepile", " 7 "), ("7".into(), String::new()));
+        // A plan of an older version has no column and no address.
+        let old: Plan = serde_json::from_str(
+            r#"{"every":"day","time":"03:00","source":"category","value":"A"}"#,
+        )
+        .unwrap();
+        let old = checked(old).unwrap();
+        assert!(old.column.is_empty() && old.change.is_none());
+    }
+    #[test]
+    fn replaces_an_address() {
+        let of = |new: &str| {
+            let change = serde_json::json!({"old": "http://a.example/x", "new": new, "variants": true, "starts": false});
+            checked(Plan {
+                source: "address".into(),
+                change: serde_json::from_value(change).unwrap(),
+                ..plan("day")
+            })
+        };
+        assert!(of("a.example").is_err() && of("http://a.example/x").is_err());
+        let p = of("https://b.example/y").unwrap();
+        // It is kept with the schedule, for the search of each run.
+        let kept: Plan = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(kept.change.unwrap().name(80), "a.example/x → b.example/y");
+        let other = Plan {
+            source: "updated".into(),
+            ..p
+        };
+        assert!(checked(other).unwrap().change.is_none());
     }
     #[test]
     fn at_once_runs_one_time() {
@@ -933,6 +1080,7 @@ mod tests {
         assert!(r.finished.is_some() && r.started.ends_with('Z'));
         // Being offline is no reason to pause.
         fail(crate::wiki::NO_CONNECTION);
+        fail("Quarry cannot be reached. (HTTP 502)");
         fail("x");
         fail("x");
         assert_eq!(number(&d.0, "SELECT enabled FROM schedule"), 1);
@@ -961,6 +1109,24 @@ mod tests {
         assert_eq!(passing(&d.0, s).unwrap(), 1);
         finish(&d.0, s, "stopped", "").unwrap();
         assert_eq!(passing(&d.0, s).unwrap(), 0);
+    }
+    #[test]
+    fn stays_paused_until_you_have_looked() {
+        let d = tables();
+        let t = make_task(&d, "", "T", None).unwrap();
+        let s = store(&d.0, t, &plan("day")).unwrap();
+        let on = || number(&d.0, "SELECT enabled AND next IS NOT NULL FROM schedule") == 1;
+        let held = || number(&d.0, "SELECT undone LIKE '%\"held\":true%' FROM task") == 1;
+        hold(&d.0, s, t).unwrap();
+        assert!(!on() && held());
+        resume(&d.0, t).unwrap();
+        assert!(on());
+        // In the trash, or paused by the user before "Run now", it does not start again when they have looked.
+        hold(&d.0, s, t).unwrap();
+        to_trash(&d.0, s).unwrap();
+        assert!(!on() && !held());
+        hold(&d.0, s, t).unwrap();
+        assert!(!held());
     }
     #[test]
     fn choices_are_never_published() {

@@ -3,6 +3,7 @@
   import { LOCALE } from './i18n.js';
   import { call, shared, say } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
+  import { PHONE } from './phone.js';
   import Confirm from './Confirm.svelte';
   let find = $state('');
   let kind = $state('');
@@ -31,6 +32,14 @@
   const shown = $derived(only && others ? rows.filter(byOther) : rows);
   const isItem = (r) => /^Q\d+$/.test(r.title);
   $effect(() => { find; kind; const h = setTimeout(load, 150); return () => clearTimeout(h); });
+  // Everything that matches, also what is not on the screen.
+  let exporting = $state(false);
+  async function exportlog() {
+    exporting = true;
+    const r = await call('log_export', { find, kind });
+    exporting = false;
+    if (r) say(r);
+  }
   async function back(r) {
     const m = r.kind === 'vandalism' ? await call('vandal_undo', { wiki: r.wiki, rev: r.id }) : await call(r.kind === 'wikidata' ? 'wd_revert' : r.kind === 'sentence' ? 'sentence_revert' : 'page_revert', { id: r.id });
     if (m) say(m);
@@ -40,10 +49,11 @@
 
 <section>
   <h2>Log</h2>
-  <p class="muted">Everything you published from this app. Edits by IABot and messages on talk pages are not included.</p>
+  <p class="muted">Everything you published from this app. Edits by IABot and messages on talk pages are not included. <button class="link" onclick={() => open('figures')}>Edits per week</button></p>
   <div class="filter">
     <label>Search in title or summary<input type="search" bind:value={find} /></label>
     <label>Type<select bind:value={kind}><option value="">All types</option>{#each Object.entries(KIND) as [k, n]}<option value={k}>{n}</option>{/each}</select></label>
+    {#if !PHONE && rows?.length}<button disabled={exporting} onclick={exportlog}>Export</button>{/if}
   </div>
   {#if others}<p class="block caution">Edits undone by somebody else: {others} <button class="link" onclick={() => (only = !only)}>{only ? 'Show everything' : 'Show only these'}</button></p>{/if}
   {#if shared.inst?.testmode && rows?.length}<p class="muted">In test mode you cannot revert.</p>{/if}
@@ -66,6 +76,7 @@
   h2 { font-size: 21px; }
   .filter { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; }
   .filter label:first-child { flex: 0 1 420px; }
+  .filter button { align-self: end; }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: start; vertical-align: top; padding-block: 6px; padding-inline: 0 12px; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
   th, td:nth-child(4) { white-space: nowrap; }

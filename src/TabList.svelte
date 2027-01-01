@@ -1,13 +1,19 @@
 <script>
+  import { asis, tm } from './i18n.js';
+  import { RECIPES } from './recipes.js';
+  import { untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { call } from './shared.svelte.js';
+  import { wikiOrigin } from './preview.js';
   import { tabs, NAMES, choose, closetab, open, short, tabWiki } from './tabs.svelte.js';
   import { choices } from './Start.svelte';
   import { SECTIONS, view } from './Settings.svelte';
   import { itemIn } from './linkat.js';
   // Finds what is there: open tabs, parts of the app, unfinished work, settings and pages of the wiki. `done` closes the list.
   // `side`: the tabs are already in view at the side, so they only appear here when you search.
-  let { done, side = false } = $props();
-  let text = $state('');
+  // `asked`: a text to search for right away, from the menu for selected text. It can be more than a title, so then the search page of the wiki is there too.
+  let { done, side = false, asked = '' } = $props();
+  let text = $state(untrack(() => asked));
   let at = $state(0);
   let list = $state();
   const simple = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -25,8 +31,11 @@
   const BEGIN = ['page', 'article', 'chat'];
   const places = [
     ...choices().filter(([kind]) => !BEGIN.includes(kind)).map(([kind, name, what]) => ({ name, what, kind })),
+    { name: 'Ready-made tasks', what: NAMES.workbench, kind: 'workbench', s: { recipe: 'all' } },
     ...SECTIONS.map(([section, name]) => ({ name, what: NAMES.settings, kind: 'settings', section })),
   ];
+  /** Only when you search for it. */
+  const quiet = [...RECIPES.map((r) => ({ name: tm(r.name), what: NAMES.workbench, kind: 'workbench', s: { recipe: r.id } })), { name: NAMES.news, what: 'About WikiManitas', kind: 'news' }, { name: NAMES.figures, what: NAMES.log, kind: 'figures' }];
   // Pages of the wiki, while you type.
   let pages = $state.raw([]);
   $effect(() => {
@@ -39,9 +48,10 @@
   const rest = $derived.by(() => {
     if (!title) return side ? [...work.filter((x) => !isOpen(x)).slice(0, 5), ...places.filter((x) => !x.section)] : [];
     const q = simple(title), begins = (x) => (simple(x.name).startsWith(q) ? 0 : 1);
-    const known = [...places, ...work].filter((x) => simple(`${x.name} ${x.what}`).includes(q) && !isOpen(x)).sort((a, b) => begins(a) - begins(b)).slice(0, 8);
+    const known = [...places, ...quiet, ...work].filter((x) => simple(`${x.name} ${x.what}`).includes(q) && !isOpen(x)).sort((a, b) => begins(a) - begins(b)).slice(0, 8);
     const seen = [...found.map((t) => t.name), ...known.map((x) => x.name), title];
-    return [...known, itemIn(title) ? { name: itemIn(title), what: NAMES.item, kind: 'item', s: { id: itemIn(title) } } : { name: `Open page: ${title}`, what: '', kind: 'page', s: { title } }, ...pages.filter((p) => !seen.includes(p)).slice(0, 8).map((p) => ({ name: p, what: NAMES.page, kind: 'page', s: { title: p } }))];
+    return [...known, itemIn(title) ? { name: itemIn(title), what: NAMES.item, kind: 'item', s: { id: itemIn(title) } } : { name: `Open page: ${title}`, what: '', kind: 'page', s: { title } }, ...pages.filter((p) => !seen.includes(p)).slice(0, 8).map((p) => ({ name: p, what: NAMES.page, kind: 'page', s: { title: p } })),
+      ...(asked ? [{ name: `Search in web browser: ${title}`, what: '', url: wikiOrigin(wiki) + asis('/w/index.php?title=Special:Search&search=') + encodeURIComponent(title) }] : [])];
   });
   const count = $derived(found.length + rest.length);
   const now = $derived(Math.min(at, count - 1));
@@ -50,6 +60,7 @@
     if (!found[n] && !x) return;
     done();
     if (found[n]) { choose(found[n].id); return; }
+    if (x.url) { call('open_web', { url: x.url }); return; }
     if (x.section) view.section = x.section;
     // Only a page and your own work have a name of their own.
     if (x.s) open(x.kind, x.s, x.s.title ?? x.name); else open(x.kind);

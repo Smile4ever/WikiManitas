@@ -6,8 +6,8 @@ import { hostOf } from './wiki.js';
 import * as visits from './visits.js';
 // A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
 // the others take next to no memory. Texts and drafts are in the database.
-export const NAMES = { start: _t('Home'), workbench: _t('Bot edits'), schedule: _t('Scheduled tasks'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), versions: _t('Software versions'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), five: _t('Five small things'), log: _t('Log'), trash: _t('Trash'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
-const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'trash', 'wikidata', 'assessment', 'watchlist', 'iabot', 'five', 'versions', 'schedule'];
+export const NAMES = { start: _t('Home'), workbench: _t('Bot edits'), schedule: _t('Scheduled tasks'), vandalism: _t('Vandalism'), links: _t('Link maintenance'), page: _t('Page'), article: _t('New article'), translation: _t('Translation'), wikidata: _t('Wikidata'), versions: _t('Software versions'), item: _t('Item'), assessment: _t('Assess articles'), sentences: _t('Outdated sentences'), watchlist: _t('Watchlist'), talk: _t('Talk page'), five: _t('Five small things'), log: _t('Log'), figures: _t('Edits per week'), trash: _t('Trash'), news: _t('What is new?'), iabot: 'IABot', extension: _t('Extension'), chat: _t('AI chat'), settings: _t('Settings') };
+const UNIQUE = ['vandalism', 'sentences', 'settings', 'links', 'log', 'figures', 'trash', 'news', 'wikidata', 'assessment', 'watchlist', 'iabot', 'five', 'versions', 'schedule'];
 /** The core has one task of its own, with an English name. */
 export const taskName = (name) => (name === 'Software versions' ? NAMES.versions : name);
 const close = [];
@@ -20,7 +20,7 @@ export const active = () => tabs.list.find((t) => t.id === tabs.active);
 export const tabWiki = () => active()?.wiki ?? '';
 /** "en" for en.wikipedia.org; other wikis in full. */
 export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
-const HOME_ONLY = ['settings', 'log', 'trash', 'iabot', 'extension', 'schedule'];
+const HOME_ONLY = ['settings', 'log', 'figures', 'trash', 'news', 'iabot', 'extension', 'schedule'];
 
 const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({ id: counter++, kind, name, s, wiki: HOME_ONLY.includes(kind) ? '' : wiki, arriving: !!s.title && !s.id });
 /** Another default wiki was chosen: every tab stays on the wiki it was on. */
@@ -34,7 +34,7 @@ function leaveHome() { if (tabs.active === home().id) home().wiki = ''; }
 export function open(kind, s = {}, name = NAMES[kind], wiki = tabWiki()) {
   if (kind === 'start') { choose(home().id); return; }
   if (HOME_ONLY.includes(kind)) wiki = '';
-  let er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'workbench' && s?.task && t.s.task === s.task) || (kind === 'chat' && s?.chat && t.s.chat === s.chat) || (['page', 'translation', 'article', 'item'].includes(kind) && s?.id && t.s.id === s.id)));
+  let er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && (UNIQUE.includes(kind) || (kind === 'workbench' && s?.task && t.s.task === s.task) || (kind === 'chat' && s?.chat && t.s.chat === s.chat) || (kind === 'talk' && s?.title && t.s.title === s.title) || (['page', 'translation', 'article', 'item'].includes(kind) && s?.id && t.s.id === s.id)));
   // A second empty tab of the same kind has no use.
   if (!er && !Object.keys(s).length) er = tabs.list.find((t) => t.kind === kind && t.wiki === wiki && !t.s.id && !t.s.task && !t.s.title);
   if (er) {
@@ -123,7 +123,7 @@ export function duplicate(id) {
 /** The place of a tab as a favourite. The wiki is written in full, so that it stays the same with another default wiki. */
 function favouriteOf({ kind, name, s = {}, wiki }) {
   // A page goes by its title: the draft it has now is gone once it is published.
-  const own = kind === 'page' ? { title: s.id ? name : s.title } : kind === 'chat' ? (name === NAMES.chat ? {} : { chat: s.chat, about: s.about }) : { id: s.id, task: s.task, path: s.path };
+  const own = kind === 'page' || kind === 'talk' ? { title: s.id ? name : s.title } : kind === 'chat' ? (name === NAMES.chat ? {} : { chat: s.chat, about: s.about }) : { id: s.id, task: s.task, path: s.path };
   const host = HOME_ONLY.includes(kind) ? '' : hostOf(wiki);
   const f = JSON.parse(JSON.stringify({ kind, host, name: name === NAMES[kind] ? undefined : name, s: own }));
   return { ...f, key: [kind, host, f.s.title ?? (f.s.path ? `${f.s.id} ${f.s.path}` : f.s.id) ?? f.s.task ?? f.s.chat ?? ''].join(' ') };

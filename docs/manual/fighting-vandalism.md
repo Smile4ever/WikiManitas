@@ -4,7 +4,9 @@
 
 - [Step by step](#step-by-step)
 - [Which changes do you see?](#which-changes-do-you-see)
+- [Filters](#filters)
 - [What do you know about the change?](#what-do-you-know-about-the-change)
+- [All edits by one user](#all-edits-by-one-user)
 - [Deciding](#deciding)
 - [Sending a message](#sending-a-message)
 - [Help from the AI](#help-from-the-ai)
@@ -38,6 +40,24 @@ If you change one of the first three, the app fetches the list again. What the A
 
 A risk of 90% or more stands out in the list. Only Wikipedias have the score, not the sister projects.
 
+## Filters
+
+Click "Filters" to see fewer changes. A change is shown if it fits everything you fill in:
+
+| Filter | You see |
+|---|---|
+| "Account younger than (days)" | edits by accounts that were made less than so many days ago |
+| "Account with fewer edits than" | edits by people who did not do much yet |
+| "Removed, at least (bytes)" and "Added, at least (bytes)" | large removals, large additions, or both if you fill in both |
+| "Change tag" | changes that the wiki gave a tag, such as "Blanking" or "Mobile edit". Choose up to five; one of them is enough |
+| "Category" | articles in one category. "Also its subcategories" goes up to five levels deep, and no further than 256 categories |
+
+A temporary account counts like any other account, with its own age and number of edits. An IP address always counts as new.
+
+When a filter is on, the button shows how many, and the line below it says which ones and how many changes they hid. That is the number out of the changes the app looked at: with a tag, the wiki itself leaves out the others, and those are not counted. "Turn off the filters" shows everything again. The app remembers your filters for each wiki. "Follow live" uses them too.
+
+With filters the app looks further back, but not without end: up to 2500 recent changes, or the 500 articles in the category that changed last. In a category you see changes of the last 30 days. If you find little, choose fewer filters.
+
 ## What do you know about the change?
 
 Below the title you see who made the change, and what the app knows about that user:
@@ -45,9 +65,24 @@ Below the title you see who made the change, and what the app knows about that u
 - how long the account has existed
 - whether it is blocked
 - how many of the last fifty edits were reverted
-- the latest subjects on the talk page, so you can see whether somebody has already warned the user
+- the latest subjects on the talk page, so you can see whether somebody has already warned the user. Click them to open [the talk page](talk-pages.md)
 
-"Other changes by", followed by the name, shows what else that user did. If several edits were reverted, "Ask for a block" opens the page for requests to administrators in your browser. The button is there on the wikis where the app knows that page: Wikipedia in Dutch, English, simple English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic, Indonesian, Catalan and Norwegian, and Wikimedia Commons.
+"Other changes by", followed by the name, shows what else that user did. To check those edits too, see [All edits by one user](#all-edits-by-one-user). If several edits were reverted, "Ask for a block" opens the page for requests to administrators in your browser. The button is there on the wikis where the app knows that page: Wikipedia in Dutch, English, simple English, German, French, Spanish, Italian, Portuguese, Polish, Swedish, Russian, Japanese, Chinese, Arabic, Indonesian, Catalan and Norwegian, and Wikimedia Commons.
+
+## All edits by one user
+
+Somebody who damages one page often does so on others. Click "Look through all edits" next to "Other changes by", or click "Edits by a user" at the top and type a username, a temporary account or an IP address.
+
+The list now has the recent edits by that user on this wiki, newest first, on all kinds of pages. "Number" is how many edits the app fetches. For each page you see:
+
+- "Latest version": nobody edited the page since, so you can revert
+- "Not the latest version": somebody edited it later. You still see the difference, and can take the change out in the editor
+- "Reverted": all of it was reverted already
+- "All right": you judged it before
+
+Edits in a row on the same page are one item, because "Revert" removes them together. You decide about each item as usual. There is no button to revert everything at once: look at each change first.
+
+"Back to all changes" returns to the list you had. What you decided about is gone from there too.
 
 ## Deciding
 
@@ -113,6 +148,7 @@ If somebody edited the page after this change, you can no longer simply revert i
 
 ## What can go wrong?
 
+- **A filter for a category finds nothing.** Check the name, without "Category:". The app uses the search of the wiki, which can be a few minutes behind.
 - **The changes have no score.** Wikimedia's service is not answering. Wikimedia is gradually phasing out addresses on api.wikimedia.org. If the problem persists, change the "Address of the risk service (Lift Wing)" in "Settings", under "Advanced".
 - **"Your bot password may not read your watchlist."** Give it that right on Special:BotPasswords.
 - **The username is hidden.** The app then cannot tell which changes belong together. Look at them on Wikipedia.

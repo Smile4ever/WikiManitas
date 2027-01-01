@@ -3,7 +3,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onDestroy, onMount, untrack } from 'svelte';
-  import { aiOn, shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
+  import { aiOn, askLogin, shared, say, call, runCommand, isSaveKey } from './shared.svelte.js';
   import { previewPage } from './preview.js';
   import Preview from './Preview.svelte';
   import { alreadyOpen, open } from './tabs.svelte.js';
@@ -157,7 +157,7 @@
     {:else}<button class="main" disabled={busy || !v.title.trim() || empty.length === v.parts.length || (!sandbox && !all)} onclick={place}>{v.placed[target] ? 'Update' : 'Publish'}{shared.inst?.testmode ? ' (test)' : ''}</button>{/if}
     {#if v.placed[target]}<button onclick={() => call('open_wiki', { wiki: tab.wiki, title: target, view: true })}>View</button>{/if}
     {#if v.placed[v.title] && v.wikidata}<button onclick={() => call('open_source', { language: '', rev: 0, wikidata: v.wikidata })}>Link on Wikidata</button>{/if}
-    <span class="muted">{#if sandbox && !v.account}Log in to publish this in your sandbox.{:else}Becomes {target}{/if}</span>
+    <span class="muted">{#if sandbox && !v.account}<button class="link" onclick={async () => { if (await askLogin()) v.account = shared.accounts.find((x) => x.hand)?.name ?? ''; }}>Log in to publish this in your sandbox.</button>{:else}Becomes {target}{/if}</span>
   </footer>{/if}
 {:else if !tab.s.id}
   <section>

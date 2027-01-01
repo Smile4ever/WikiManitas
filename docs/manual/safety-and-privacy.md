@@ -15,6 +15,8 @@ This chapter also covers backups.
 **Against mistakes**
 
 - Nothing is saved without a click, one page at a time. There are two exceptions: "Save automatically", which you start yourself, and a [scheduled task](scheduled-tasks.md) for which you chose "Publish by itself".
+- Before you save automatically, you can do [a trial](bot-edits.md#a-trial-first) with some pages chosen at random.
+- A task that saves automatically stops when [others undo three or more of its edits](bot-edits.md#when-others-undo-the-edits), until you have looked at them.
 - There is a pause between two edits, five seconds by default. You set it under "Publish".
 - If a page has changed in the meantime, nothing is saved and the proposal is calculated again. For a single page, the app combines both edits if they are in different places; you check the result and publish again.
 - Bot edits skip pages with `{{nobots}}` or `{{in use}}`, and also disambiguation pages. You can turn off the latter. For a single page, `{{in use}}` only gives you a warning.
@@ -45,11 +47,12 @@ The emergency stop does not apply to your edits by hand. You can turn it off und
 
 | What | Where |
 |---|---|
-| tasks, lists, drafts, log, settings, AI usage | the file `wikimanitas.db` in the app's folder |
+| tasks, lists, drafts, log, reminders, settings, AI usage | the file `wikimanitas.db` in the app's folder |
 | backups | the folder `backups` next to it |
 | bot passwords, permission through the browser, API key, logins at a website that you gave through an extension | the keychain: Windows Credential Manager, Keychain on macOS, or the secret service of your Linux system |
-| your own pieces of text, recent reasons, sound, notifications, width of the column | the storage of the window. They are not in a backup |
+| your own pieces of text, recent reasons, sound, notifications, width of the column | the storage of the window. They are not in the daily backup. Your pieces of text, sound and notifications do go along with "Save a backup elsewhere" |
 | what you export | your downloads folder |
+| pieces of the map that you looked at | the folder `map` in the cache folder of the app. OpenStreetMap asks apps to keep them for a while; what is older than a month is deleted |
 | internal errors of the app, which can have a piece of a page in them | `crash.log` in the app's folder, until you delete them in "Settings" |
 | the conversation with the AI in the editor and in AI chat | in the database, until you delete the conversation, and then 30 days in the trash, unless you empty that first |
 | the conversation for a new article | in the database, until you delete the article, and then 30 days in the trash, unless you empty that first |
@@ -71,7 +74,9 @@ The app has no server of its own and collects no statistics. It talks to these s
 | Wikipedia and other Wikimedia wikis | always | what you request and publish. Every request contains the name and version of the app and, if you have an account, your username. Wikimedia asks for this |
 | Wikidata, Wikimedia Commons, Citoid, Lift Wing | for Wikidata, images, footnotes, the risk score and the class of an article | your search, the address of the source, or the number of an edit |
 | The visual editor of the wiki | when you click "Visual editor" | the title and your text, also what you did not publish yet. The wiki turns it into a page to edit and does not publish it |
+| OpenStreetMap | when you click "Choose on a map" | which part of the map you look at, and the name and version of the app. Not your username or the item |
 | Quarry, IABot | when you open them | what you do there yourself |
+| PetScan, PagePile | when you choose that source, and at each run of a scheduled task with it | the number or the address of the query or list. For a list of items, the app asks Wikidata for their pages |
 | Check Wikipedia, a web page as a source for a list | when you choose that source | the address you request |
 | websites used as sources | for dead links (also in Five small things), reading sources, "Check source", checking quotations, and when the AI reads a web page in a conversation | the app visits the page, as a browser would |
 | Tweakers | when you look for new software versions, or every day if you ask for that | nothing about you; the app reads its public list. To look up a day of release it opens articles in a hidden window, as in a browser, with the cookies you allow there |
@@ -94,6 +99,7 @@ As with all internet traffic, every service sees your IP address.
 | "AI, help me!" | your question, the conversation so far, the part of the app you are in, the name of the tab (often the title of a page), the error at the bottom of the window, the wiki, whether test mode is on and whether you have an account, your system and the version of the app, and what the AI looks up on the wiki and on web pages |
 | AI chat | your question, the conversation so far, the name of your account, the wiki, and what the AI looks up there: pages, talk pages, usernames, contributions, logs and web pages. From Fighting vandalism also the page, the edit and the username |
 | Ask AI in the editor | your question, the text, the conversation so far, the latest edits to the page with the usernames, times, summaries and changed lines, and what the AI looks up on the wiki and on web pages |
+| Write a rule in a task | your description, the wiki, whether the task leaves protected text and archive links alone, and its first rule with what went wrong, if that has to be repaired. Not the pages on which the app tries the rule |
 | Query for Quarry | your description, the wiki, the query so far and the error from Quarry, and what the AI looks up on the wiki and on web pages |
 | Vandalism | title, summary and the changed lines. Not the username, unless it is in the summary or the text |
 | Watchlist | for sorting: the titles, usernames, summaries and changed lines. For choosing what can go: what you want to keep, and the titles you follow. Your watchlist is otherwise private |
@@ -129,11 +135,30 @@ This replaces everything. The app first makes a copy of what you have now, so yo
 
 ### A copy in another place
 
-The daily copies are on the same disk. If it breaks, you lose everything. So click "Save a backup elsewhere" now and then and choose an external drive, for example. Passwords and keys are not included.
+The daily copies are on the same disk. If it breaks, you lose everything. So click "Save a backup elsewhere" now and then and choose an external drive, for example.
+
+That file has your tasks, drafts, log and [preferences](#preferences-in-a-file). Passwords, keys and the names of your accounts are not included in the preferences. Drafts, tasks and conversations with the AI are, so do not give the file to others.
 
 ### A copy from a file
 
-"Use a backup from a file" takes over tasks, drafts and the log, but **not** the settings. Programs and modules in tasks are turned off. This is for your safety: the file may come from somebody else.
+1. Click "Use a backup from a file" and choose the file. You see which preferences are in it.
+2. Take away the tick at "Take over the preferences too" if you only want your tasks, drafts and log. Do that too if the file is from somebody else.
+3. Click "Put this backup back" and confirm with "Yes, replace what I have now".
+
+Programs and modules in tasks, extensions and schedules are turned off. This is for your safety: the file may come from somebody else.
+
+#### Preferences in a file
+
+| Goes along | Stays as it is on this computer |
+|---|---|
+| language of the app, shortcuts (not your own keys for approving and reverting), colours, place of the tabs, the bar at the top, sound and notifications | your accounts, passwords and keys, and your default wiki |
+| watchlist, the pause between edits and the emergency stop. The file can only make these last two more careful | test mode, and "Mark edits as bot edits" |
+| categories and signal words for outdated sentences | which AI you use, the model and its limits |
+| your agreements with the AI | programs, folders and addresses of services |
+| the other wikis you added | "My bot is approved here": tick that again yourself |
+| your own edit summaries, favourites and pieces of text | opening at login, and everything that the app does by itself every day |
+
+This also works with a file that you saved with an older version, or with one of the daily copies.
 
 ### If the database is damaged
 
@@ -147,5 +172,5 @@ The app then puts back the last good copy itself when it starts. The damaged fil
 
 1. Log out of every account in the app. This removes the passwords from the keychain.
 2. In "Settings", under "AI", delete your key with "Delete saved value". Do that for each route you used.
-3. Close the app, uninstall it, and delete the folder `org.itsafeature.WikiManitas`.
+3. Close the app, uninstall it, and delete the folder `org.itsafeature.WikiManitas`. If you used the map, there is another folder with that name in the cache folder of your system (on Windows `%LOCALAPPDATA%`).
 4. On Wikipedia, withdraw your bot password at Special:BotPasswords, or your permission at Special:OAuthManageMyGrants.

@@ -45,7 +45,7 @@ Each step can go in a version of its own, and is useful if we stop there.
 ## Before we start
 
 1. **Publish real edits with the app as it is.** Dreams 2 and 3 only read, so they can be built meanwhile. Dream 5 sends newcomers to the real Wikipedia and has to wait for this.
-2. **Ask for approval of the login through the browser now.** A bot password is no way to start in five minutes, and `APPROVED` in `oauth.rs` is only true in a build for development. Others decide how long approval takes, so this is the first thing to set in motion. First test it against Wikimedia itself with your own account: [how](development.md#logging-in-through-the-browser-oauth).
+2. **The login through the browser.** Wikimedia approved it on 1 January 2027. Test it against Wikimedia itself with your own account: [how](development.md#logging-in-through-the-browser-oauth).
 
 ## What people still have to do
 
@@ -55,7 +55,6 @@ The code of 2a to 2d, 3a, 3b, 5a and 5b is there. These steps cannot be done by 
 |---|---|
 | judge the 200 footnotes of the [test of 2c](development.md#testing-the-verdict-on-sources) again. It passed, but Claude judged the sources, not a person | we only know that one AI agrees with another |
 | look at twenty articles you know well, in [Other languages](#done-when) | we do not know whether the first lines of the list are worth adding |
-| get the login through the browser approved | newcomers need a bot password, or stay in test mode |
 | have [five newcomers](#done-when-1) do five small things | we do not know whether the explanations are clear enough |
 
 ## Dream 2: does the source say this?

@@ -9,8 +9,11 @@
   import Diff from './Diff.svelte';
   import Fold from './Fold.svelte';
   import RuleRow from './RuleRow.svelte';
+  import RuleSets from './RuleSets.svelte';
+  import RuleWriter from './RuleWriter.svelte';
+  import { copied, looser } from './rulesets.js';
   import TitleInput from './TitleInput.svelte';
-  let { config = $bindable(), vies, wiki = '', first = [], id, listed, incoming = null, taken, summaries = [] } = $props();
+  let { config = $bindable(), vies, wiki = '', first = [], id, listed, incoming = null, taken, summaries = [], fill = false, failed = $bindable(0) } = $props();
   let fixes = $state([]);
   let test = $state({ title: 'Preview', text: '', out: null });
   const known = call('fixes', { wiki }).then((r) => (fixes = r ?? []));
@@ -32,7 +35,7 @@
   const says = (r, q) => `${r.find}\n${r.door}\n${r.problem_note}`.toLowerCase().includes(q) || r.sub.some((s) => says(s, q));
   const matching = $derived.by(() => { const q = wanted.trim().toLowerCase(); return config.rules.map((r, i) => i).filter((i) => !q || i >= fresh || says(config.rules[i], q)); });
   const visible = $derived(matching.filter((i, n) => n < most || i >= fresh));
-  const updated = () => { fresh = Math.min(fresh, config.rules.length); config.rules.push({ find: '', door: '', regex: false, casesensitive: true, on: true, minor: false, once: false, problem_note: '', asif_contains: '', asif_not_contains: '', in_template: '', repeat: 1, after: false, sub: [] }); vies(); };
+  const updated = () => { fresh = Math.min(fresh, config.rules.length); config.rules.push({ find: '', door: '', regex: false, casesensitive: true, on: true, minor: false, once: false, problem_note: '', asif_contains: '', asif_not_contains: '', in_template: '', protect: '', repeat: 1, after: false, sub: [] }); vies(); };
   let form = $state();
   /** The rule keeps its own row, so its open options and the keyboard go along. */
   const shift = async (i, d) => { const [r] = config.rules.splice(i, 1); config.rules.splice(i + d, 0, r); vies(); await tick(); form.querySelectorAll('.rules > .rule')[visible.indexOf(i + d)]?.querySelector('.up:not(:disabled)')?.focus(); };
@@ -79,6 +82,26 @@
     const now = config.rules.map((r) => JSON.stringify(r));
     return risks.rules.map((x) => ({ ...x, at: now[x.index] === x.is ? x.index : now.indexOf(x.is) })).filter((x) => x.at >= 0);
   });
+  // Your sets of rules, or the AI that writes one: what is open below the rules.
+  let panel = $state('');
+  const toggle = (k) => { panel = panel === k ? '' : k; };
+  /** Puts a set behind the rules of this task. */
+  function addSet(set, name) {
+    config.rules.push(...copied(set, config));
+    read = looser(set, config) ? ['These rules left archive links alone. In this task they do not, because that box below is not ticked.'] : [];
+    say(`${set.rules.length} rules from “${name}” added. Click Save to keep them.`); vies();
+  }
+  function addRule(r) { fresh = Math.min(fresh, config.rules.length); config.rules.push(r); panel = ''; say('Rule added. Click Save to keep it.'); vies(); }
+  // The examples go through the real rules while you change any of them.
+  let failing = $state.raw([]);
+  const outcome = (v) => { failing = v; failed = v.length; };
+  $effect(() => {
+    if (!config.rules.some((r) => r.on && r.examples?.length)) { untrack(() => outcome([])); return; }
+    const asked = $state.snapshot({ rules: config.rules, protecting: config.protecting, archives: config.archives });
+    let old = false;
+    const h = setTimeout(() => invoke('rule_examples', { wiki, config: asked }).then((v) => { if (!old) outcome(v); }, () => {}), 300);
+    return () => { old = true; clearTimeout(h); };
+  });
   let read = $state([]);
   const MODULE = 'The file has a module with program code. Read it under Program, and only turn it on if you trust it.';
   const NO_PROGRAM = 'The file starts a program. For your safety that was not taken over; you can fill it in yourself under Program.';
@@ -105,19 +128,20 @@
     read = [];
     if (r.awb) { await known; await fromAwb(r.awb); say('AWB settings read.'); }
     else if (r.config) { config = r.config; read = [r.module && MODULE, r.program && NO_PROGRAM].filter(Boolean); say(`Task '${r.name}' imported. Click Save to keep it.`); }
+    else if (r.set) addSet(r.set, r.name);
     else { config.rules.push(...r.rules); say(`${r.rules.length} rules imported.${r.advanced ? ' The advanced rules in this file were not imported; recreate them under More.' : ''} Click Save to keep them.`); }
     vies();
   }
 </script>
 
-{#snippet change(what, a, b)}<div class="change"><span class="muted">{what}</span><Diff rows={pagediff(a, b)} /></div>{/snippet}
+{#snippet change(what, a, b)}<div class="change"><span class="muted">{what}</span><Diff rows={pagediff(a, b)} choice={false} /></div>{/snippet}
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="form" bind:this={form} oninput={vies}>
   <Fold heading="Find and replace" used={config.rules.filter((r) => r.on && (r.find || r.sub.length)).length} open={true}>
     <div>
     {#if config.rules.length > MANY}<p class="row"><label>Find a rule<input type="search" bind:value={wanted} oninput={(e) => e.stopPropagation()} /></label> <span class="muted">{visible.length} of {config.rules.length}</span></p>{/if}
     <div class="rules">{#each visible as i (config.rules[i])}
-      <RuleRow bind:r={config.rules[i]} nr={String(i + 1)} first={i === 0} up={() => shift(i, -1)} dropped={() => { config.rules.splice(i, 1); if (i < fresh) fresh -= 1; vies(); }} {vies} />
+      <RuleRow bind:r={config.rules[i]} nr={String(i + 1)} first={i === 0} fill={fill && i === 0} failing={failing.filter((f) => f.rule === i)} up={() => shift(i, -1)} dropped={() => { config.rules.splice(i, 1); if (i < fresh) fresh -= 1; vies(); }} {vies} />
     {/each}</div>
     {#if visible.length < matching.length}<p><button type="button" onclick={() => (most += 200)}>Show more</button></p>{/if}
     </div>
@@ -125,7 +149,10 @@
       <button type="button" onclick={updated}>Add rule</button>
       <label class="file">Import rules or task<input type="file" accept=".xml,.json,.txt" onchange={(e) => { const f = e.target.files[0]; e.target.value = ''; file(f); }} /></label>
       {#if active && aiOn()}<button type="button" disabled={judging} onclick={estimate}>{judging ? 'Busy' : 'Estimate risks with AI'}</button>{/if}
+      {#if aiOn()}<button type="button" aria-expanded={panel === 'ai'} onclick={() => toggle('ai')}>Have the AI write a rule</button>{/if}
+      <button type="button" aria-expanded={panel === 'sets'} onclick={() => toggle('sets')}>Rule sets</button>
     </p>
+    {#if panel === 'sets'}<RuleSets {config} add={addSet} />{:else if panel === 'ai' && aiOn()}<RuleWriter {id} {config} take={addRule} />{/if}
     <div role="status">{#if judging}<p class="muted">The rules are tried on pages from your list. Then the AI looks at the result.</p>
     {:else if risks}
       <p class="muted">{risks.looked ? `Tried on ${risks.looked} pages from your list.` : 'There are no pages in your list yet, so the AI only judged the rules themselves.'} Usage: {risks.usage}. An estimate by the AI can be wrong.</p>
@@ -276,6 +303,7 @@
     {#if test.out}
       {#if test.out.text !== test.text}<Diff rows={pagediff(test.text, test.out.text)} />{/if}
       <p>{test.out.skip ? `Would be skipped: ${tm(test.out.skip)}.` : test.out.actions.length ? `Edit summary: ${test.out.summary}` : 'No change.'}</p>
+      {#if test.out.hits}<p class="muted">{tm(test.out.hits)}</p>{/if}
       {#each test.out.notes as m}<p class="error">{tm(m)}</p>{/each}
     {/if}
     <p class="muted">Dead links, disambiguation pages and the AI instruction are not included here.</p>

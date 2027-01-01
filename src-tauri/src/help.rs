@@ -34,6 +34,7 @@ manual!(
     "link-maintenance",
     "fighting-vandalism",
     "watchlist",
+    "talk-pages",
     "wikidata",
     "outdated-sentences",
     "log",
@@ -99,10 +100,12 @@ fn about(p: &Place) -> &'static str {
         ("assessment", _) => "assessing-articles",
         ("sentences", _) => "outdated-sentences",
         ("watchlist", _) => "watchlist",
+        ("talk", _) => "talk-pages",
         ("five", _) => "five-small-things",
-        ("log", _) => "log",
+        ("log" | "figures", _) => "log",
         ("chat", _) => "using-ai",
         ("settings" | "extension", _) => "settings",
+        ("news", _) => "getting-started",
         _ => "start-screen-and-tabs",
     }
 }
@@ -111,6 +114,7 @@ fn about(p: &Place) -> &'static str {
 #[tauri::command]
 pub async fn help_ask(
     app: AppHandle,
+    webview: tauri::Webview,
     state: State<'_, AppState>,
     wiki: String,
     chat: String,
@@ -125,6 +129,7 @@ pub async fn help_ask(
     let home = state.db().settings()?;
     let settings = home.for_wiki(&wiki)?;
     let ai = Assistant::new(&settings, &state.workdir)?;
+    let _work = crate::running::beside(crate::running::Kind::Ai, webview.label());
     let name = chat.clone();
     let tools = Toolbox::reading(Reading {
         manual: true,

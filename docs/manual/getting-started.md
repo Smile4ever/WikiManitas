@@ -4,8 +4,8 @@ In this chapter you install WikiManitas, log in and make your first edit.
 
 - [Installing](#installing)
 - [Starting for the first time](#starting-for-the-first-time)
-- [Logging in with a bot password](#logging-in-with-a-bot-password)
 - [Logging in with the browser](#logging-in-with-the-browser)
+- [Logging in with a bot password](#logging-in-with-a-bot-password)
 - [Test mode or publishing](#test-mode-or-publishing)
 - [Your first edit](#your-first-edit)
 - [Your first bot edit](#your-first-bot-edit)
@@ -32,40 +32,58 @@ To make sure that your download is intact, compare it with the file `SHA256SUMS`
 
 ## Starting for the first time
 
-The first time, the app takes you through four steps.
+The first time, the app takes you through three or four steps.
 
 1. **"Choose your language".** The app suggests the language of your system. Click a language and then "Next".
-2. **"Log in to Wikipedia".** See below for how this works. If you want to look around first, choose "Continue without account". You can then try everything, but publish nothing.
+2. **"Look around first, or log in?"** With "Look around first" you can try everything in test mode, and nothing is published. The app asks you to log in when you first want to publish. With "Log in now" you do that right away; see below for how this works.
 3. **"Do you want to use AI?"** You don't have to: everything else works without AI. If you do want it, read [Using AI](using-ai.md).
-4. **"Try first or publish right away?"** Choose "Test mode" and click "Get started".
+4. **"Try first or publish right away?"** You only see this when you are logged in. Choose "Test mode" and click "Get started".
 
 You can go through these steps again later: open "Settings", then "About WikiManitas", and click "Show the welcome screens again".
 
-## Logging in with a bot password
-
-A bot password is a separate password that Wikipedia makes for one program. You don't need a bot to have one. You never give the app your normal password, and you can withdraw a bot password without changing your normal one.
-
-1. Click "Create a bot password on Wikipedia". Special:BotPasswords opens in your browser.
-2. Log in there and give the bot password a name, such as `wikimanitas`.
-3. Tick the permissions. You need at least those to edit pages and to create pages. To use your watchlist and notifications in the app, also allow it to view and edit your watchlist, patrol changes and read your notifications.
-4. Wikipedia shows you, only once, a username such as `Name@wikimanitas` and a long password. Copy them to "Username" and "App password (bot password)".
-5. Click "Log in". If it works, your account shows "Logged in".
-
-Use the full username, including the `@` and what follows it. Without that part the app refuses, with "Use a bot password: the username then looks like Name@app."
-
-Your password goes into the keychain of your system, not into a file of the app.
-
 ## Logging in with the browser
 
-If you see the button "Log in with the browser", you don't need a bot password.
+This is the easiest way, on Wikipedia and its sister projects.
 
-1. Click the button. Wikipedia opens in your browser.
+1. Click "Log in with the browser". Wikipedia opens in your browser.
 2. Log in there if you haven't already, and give permission.
 3. Return to the app. You have ten minutes.
 
-The app never sees your password. To use a different account, first log in to that account in your browser. Choose "Use a bot password" if you would rather have one.
+The app never sees your password. To use a different account, first log in to that account in your browser.
 
-The button comes for Wikipedia and its sister projects as soon as Wikimedia has approved WikiManitas. Until then, use a bot password. For another wiki you need a client ID of that wiki. See [Settings, Advanced](settings.md#advanced). You can withdraw your permission on Wikipedia, at Special:OAuthManageMyGrants.
+With this login the app can edit, create and rename pages, also protected ones, patrol, roll back, and read and change your watchlist and notifications, as far as your account may do that. It cannot delete or protect pages.
+
+For another wiki you need a client ID of that wiki. See [Settings, Advanced](settings.md#advanced). Without one, use a bot password. You can withdraw your permission on Wikipedia, at Special:OAuthManageMyGrants.
+
+## Logging in with a bot password
+
+Would you rather not log in with the browser, or are you an administrator who wants to delete or protect pages in the app? Then use a bot password: a separate password that Wikipedia makes for one program. You don't need a bot to have one. You never give the app your normal password, and you can withdraw a bot password without changing your normal one.
+
+Click "Use a bot password". The app shows these steps, with the names as they are on Wikipedia:
+
+1. Click "Open the page on Wikipedia". Special:BotPasswords opens in your browser, with the name `WikiManitas` filled in. If Wikipedia asks for your normal password there, that is right.
+2. Tick the permissions. You need the first two; tick the others for what you want to use:
+
+   | On Wikipedia | What the app does with it |
+   |---|---|
+   | Edit existing pages | edit pages |
+   | Create, edit, and move pages | create and rename pages |
+   | View your watchlist, Edit your watchlist | show and change your watchlist |
+   | Read my notifications | show your notifications |
+   | Edit protected pages | edit protected pages that your account may edit |
+   | Patrol changes to pages | mark changes as patrolled |
+   | Rollback changes to pages | revert vandalism in one go |
+   | High-volume (bot) access | many edits with a bot account |
+
+3. Click "Create" at the bottom. Is there no such button? Then you made this password before: tick "Reset the password" and click "Update".
+4. Wikipedia shows you, only once, a username such as `Name@WikiManitas` and a long password. Copy all the text, and paste it in the field "Username" or "App password (bot password)". The app fills in both.
+5. Click "Log in". If it works, your account shows "Logged in".
+
+Did you enter your normal username or password? The app notices that, sends nothing and says what it needs.
+
+If something is missing, your account shows "Not allowed yet". [What to do then](start-screen-and-tabs.md#what-a-login-may-not-do-yet).
+
+Your password goes into the keychain of your system, not into a file of the app.
 
 ## Test mode or publishing
 
@@ -79,6 +97,10 @@ Good to know:
 - You cannot revert in test mode.
 - IABot does not work in test mode, because it does not take test mode into account.
 - One thing is public even in test mode: if you ask the AI for an archive link and there is no copy yet, it can have the page saved at the Internet Archive.
+
+### Logging in later
+
+If you switch off test mode without an account, the app asks you to log in right there, over the screen you are in. The same happens with other things that need an account. Your text and everything else stays as it was. After logging in, test mode goes off; otherwise, click the button again. With "Not now" nothing changes.
 
 ## Your first edit
 
@@ -115,6 +137,8 @@ Read more in [Bot edits](bot-edits.md).
 ## New versions
 
 Once a day the app looks on GitHub for a newer version, and downloads it in the background. The start screen says when it is ready. It is installed when you close the app; with "Restart now" that happens right away. Your tasks and drafts stay.
+
+The first time that a newer version runs, the start screen says so. "What is new?" opens a list of what changed since the version you used before; "Close" takes the message away. You always find that list again in "Settings", under "About WikiManitas", or with "Search" (Ctrl+P). It is only in English.
 
 - The app only installs a version that is signed with the key of the project. That way nobody can slip in another program.
 - It does not install while another window of WikiManitas is open, or while the computer shuts down. It tries again the next time.

@@ -277,16 +277,29 @@ fn skipped(reason: String, u: rules::Outcome) -> Computed {
         ai_edits: vec![],
     }
 }
-/// Why nothing changed: what the AI says about it, or else the first note, or else which links were checked.
-fn unchanged(comment: &str, notes: &[String], links: &str) -> String {
+/// Why nothing changed: what the AI says about it, or else the first note, or else which links were checked and which hits were skipped.
+pub(super) fn unchanged(comment: &str, notes: &[String], links: &str, hits: &str) -> String {
     if !comment.is_empty() {
         format!("No change. AI: {comment}")
     } else if let Some(m) = notes.first() {
         format!("No change. {m}")
-    } else if !links.is_empty() {
-        format!("No change. {links}")
+    } else if !links.is_empty() && !hits.is_empty() {
+        let end = if links.ends_with('.') { "" } else { "." };
+        format!("No change. {links}{end} {hits}")
+    } else if !links.is_empty() || !hits.is_empty() {
+        format!("No change. {links}{hits}")
     } else {
         "No change needed".into()
+    }
+}
+/// If the page is skipped because the rules did nothing, while something else did: also which hits they left alone.
+fn along_hits(reason: String, t: &Task, p: &Page, u: &rules::Outcome) -> String {
+    if !t.need_rule || u.causes.iter().any(|c| c.starts_with("Rule:")) {
+        return reason;
+    }
+    match rules::replace::why(t, &p.title, &p.text, u) {
+        hits if hits.is_empty() => reason,
+        hits => format!("{reason}. {hits}"),
     }
 }
 
@@ -371,13 +384,14 @@ pub(super) async fn compute(
         u.causes.push("Disambiguation pages".into());
     }
     if u.text == p.text && dp.is_empty() {
-        let reason = unchanged(&by_ai.comment, &u.notes, &links);
+        let hits = rules::replace::why(t, &p.title, &p.text, &u);
+        let reason = unchanged(&by_ai.comment, &u.notes, &links, &hits);
         return over(reason, u);
     }
     if let Some(reason) =
         rules::skip::skip_result(t, &p.title, &p.text, &u)?.filter(|_| dp.is_empty())
     {
-        return over(reason, u);
+        return over(along_hits(reason, t, p, &u), u);
     }
     if t.only_minor_skip && !u.substantive && dp.is_empty() {
         return over("Only minor or cosmetic changes".into(), u);
@@ -476,6 +490,17 @@ pub fn rule_check(rule: Rule) -> Vec<String> {
     rules::pattern::errors(&rule, 0)
 }
 
+/// The examples with the rules that do not come out as they should, also before you save the task.
+#[tauri::command(async)]
+pub fn rule_examples(
+    state: State<AppState>,
+    wiki: String,
+    config: Task,
+) -> Res<Vec<rules::examples::Failing>> {
+    let settings = state.db().settings()?.for_wiki(&wiki)?;
+    Ok(rules::examples::failing(&fitting(config, &settings)))
+}
+
 /// Applies a task that is not stored yet to an example text, without network or AI. A program of the user does run.
 #[tauri::command]
 pub async fn trial(
@@ -519,7 +544,7 @@ pub async fn trial(
         over
     };
     Ok(
-        json!({"text": u.text, "actions": u.actions, "notes": u.notes, "skip": over, "summary": rules::summary::summary(&config, title, &u.actions, settings.wikilanguage())}),
+        json!({"text": u.text, "actions": u.actions, "notes": u.notes, "hits": rules::replace::why(&config, title, &text, &u), "skip": over, "summary": rules::summary::summary(&config, title, &u.actions, settings.wikilanguage())}),
     )
 }
 

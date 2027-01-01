@@ -1,6 +1,6 @@
 <script>
   // Conversation with the AI, in the editor about one page or in a tab of its own (`full`). Later questions can refer to earlier ones.
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { call, say } from './shared.svelte.js';
   import { blocks } from './markdown.js';
   import { diff } from './diff.js';
@@ -17,6 +17,8 @@
   let field = $state();
   // Shows the newest question at the top, so that you read a long answer from its beginning.
   $effect(() => { chat.turns.length; chat.busy; tick().then(() => { const last = box?.lastElementChild; if (last) box.scrollTop = last.offsetTop - box.offsetTop; }); });
+  // A question that is there already, such as with a text you selected: the cursor goes behind it.
+  const begun = (el) => untrack(() => { if (full && chat.draft) tick().then(() => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); el.scrollTop = el.scrollHeight; }); });
   async function copy(text) {
     try { await navigator.clipboard.writeText(text); say('Copied'); } catch { say('Copying failed. Select the text yourself.', true); }
   }
@@ -79,7 +81,7 @@
   {#if !full && examples.length && !chat.busy && !chat.draft.trim()}<div class="examples">{#each examples as x}<button type="button" {disabled} onclick={() => ask(x)}>{x}</button>{/each}</div>{/if}
   <div class="note"><AiNote /></div>
   <form onsubmit={(e) => { e.preventDefault(); send(); }}>
-    <textarea rows={side ? 3 : 2} aria-label="Message to the AI" {placeholder} bind:this={field} bind:value={chat.draft} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); send(); } }}></textarea>
+    <textarea rows={side ? 3 : 2} aria-label="Message to the AI" {placeholder} bind:this={field} bind:value={chat.draft} {@attach begun} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); send(); } }}></textarea>
     <button class="main" disabled={disabled || !chat.draft.trim()}>Send</button>
   </form>
 </section>

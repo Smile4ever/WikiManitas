@@ -2,6 +2,28 @@
 
 How do I...? Common tasks from start to finish. Use test mode the first time.
 
+## Ready-made tasks
+
+For eight of these recipes the app makes the task for you. Go to "Bot edits" and click "Ready-made tasks" above your tasks, or type part of the name in "Search" (Ctrl+P).
+
+1. Choose what you want to do, and fill in the two or three fields.
+2. Click "Find pages and make the task". The app looks for the pages, at most 1000, and the task opens with the list. The source is filled in as well, so you can get more pages with "Get".
+3. Look at the edits in step 2 if you like: it is an ordinary task, and you can change everything.
+4. Click "Start task" and review the proposals. Until you click that, nothing is calculated, and nothing is published by itself.
+
+| Ready-made task | Recipe |
+|---|---|
+| "Correct a spelling mistake" | [1](#1-correcting-a-spelling-mistake-on-all-pages) |
+| "Replace a web address" | [18](#18-replacing-a-web-address-everywhere) |
+| "Rename a category" | [2](#2-renaming-a-category) |
+| "Rename a template parameter" | [4](#4-renaming-a-parameter-in-a-template) |
+| "Replace an image everywhere" | [5](#5-replacing-an-image-everywhere) |
+| "Find articles without a certain template" | [6](#6-finding-articles-in-a-category-without-a-certain-template) |
+| "Repair dead links in a category" | [8](#8-repairing-dead-links-in-a-category) |
+| "Resolve links to a disambiguation page" | [7](#7-resolving-links-to-a-disambiguation-page) |
+
+## All recipes
+
 1. [Correcting a spelling mistake on all pages](#1-correcting-a-spelling-mistake-on-all-pages)
 2. [Renaming a category](#2-renaming-a-category)
 3. [Adding a category with a sort key](#3-adding-a-category-with-a-sort-key)
@@ -19,8 +41,11 @@ How do I...? Common tasks from start to finish. Use test mode the first time.
 15. [Creating a series of pages](#15-creating-a-series-of-pages)
 16. [Running a long job overnight](#16-running-a-long-job-overnight)
 17. [Moving to another computer](#17-moving-to-another-computer)
+18. [Replacing a web address everywhere](#18-replacing-a-web-address-everywhere)
 
 ## 1. Correcting a spelling mistake on all pages
+
+**With one click:** "Correct a spelling mistake" under ["Ready-made tasks"](#ready-made-tasks). It only changes whole words, and also corrects the word with a capital at the start of a sentence. Or by hand:
 
 In the example, "definately" should be "definitely".
 
@@ -36,6 +61,8 @@ Are you already in the editor, and did you find the mistake there? Click "On oth
 
 ## 2. Renaming a category
 
+**With one click:** "Rename a category" under ["Ready-made tasks"](#ready-made-tasks). It includes the subcategories. Or by hand:
+
 1. Source: "Category", with the old name. If you also want to change subcategories themselves, tick the "Categories" namespace too.
 2. Under "Categories and fixed text", in the field for replacing, enter: `Bridges at London > Bridges in London`.
 3. Save, calculate and review. Sort keys are kept.
@@ -49,6 +76,8 @@ Are you already in the editor, and did you find the mistake there? Click "On oth
 
 ## 4. Renaming a parameter in a template
 
+**With one click:** "Rename a template parameter" under ["Ready-made tasks"](#ready-made-tasks). Or by hand:
+
 1. Source: "Pages with a template", with the name of the template.
 2. Under "Templates and files", click "Add template action" and choose "Rename parameter".
 3. Enter the template, the old parameter and the new name.
@@ -58,11 +87,15 @@ If the new name already exists in the template, the app leaves that page alone, 
 
 ## 5. Replacing an image everywhere
 
+**With one click:** "Replace an image everywhere" under ["Ready-made tasks"](#ready-made-tasks). Or by hand:
+
 1. Source: "Pages with a file", with the name of the old file.
 2. Under "Templates and files", in the field for files, write: `Old.jpg > New.jpg`.
 3. When reviewing, look at the "Preview" too. Is the caption still right?
 
 ## 6. Finding articles in a category without a certain template
+
+**With one click:** "Find articles without a certain template" under ["Ready-made tasks"](#ready-made-tasks). It asks the search engine of the wiki, which can also look in the subcategories. Or by hand:
 
 1. Source: "Category", for example `Bridges in London`. Click "Get".
 2. Then choose the source "Pages with a template", with `Infobox bridge`.
@@ -73,12 +106,16 @@ If the new name already exists in the template, the app leaves that page alone, 
 
 ## 7. Resolving links to a disambiguation page
 
+**With one click:** "Resolve links to a disambiguation page" under ["Ready-made tasks"](#ready-made-tasks). Or by hand:
+
 1. Source: "Links to a page", with the title of the disambiguation page.
 2. Under "Disambiguation pages", tick "Resolve links to disambiguation pages".
 3. Enter the title in "Only these disambiguation pages, one per line" as well.
 4. When reviewing, choose the right page for each link. A link that you leave alone does not change.
 
 ## 8. Repairing dead links in a category
+
+**With one click:** "Repair dead links in a category" under ["Ready-made tasks"](#ready-made-tasks). With "Also the subcategories" it goes two levels deep. Or by hand:
 
 1. Choose "Link maintenance".
 2. Under "How do you want to choose?", choose "From a category and its subcategories", enter the name and click "Suggest pages".
@@ -147,6 +184,22 @@ On most wikis you may only do this with an approved bot account.
 
 1. On the old computer, go to "Settings" and click "Save a backup elsewhere" under "Storage".
 2. Install WikiManitas on the new computer and go through the welcome screens.
-3. There, click "Use a backup from a file" in the same place, choose the file and click "Put this backup back".
-4. Log in again and set your preferences. Those are not included, and neither are passwords and keys.
-5. Switch programs and modules in your tasks back on yourself. They are switched off as a precaution.
+3. There, click "Use a backup from a file" in the same place, choose the file and click "Put this backup back". Your [preferences](safety-and-privacy.md#preferences-in-a-file) come along too.
+4. Log in again and choose which AI you use. Passwords and keys are not in the file.
+5. Switch programs and modules in your tasks, extensions and schedules back on yourself, and tick "My bot is approved here" for your other wikis. They are switched off as a precaution.
+
+## 18. Replacing a web address everywhere
+
+A site moved, and many articles still link to the old address. You don't need AI or regular expressions for this.
+
+1. Go to "Bot edits" and click "Ready-made tasks" above your tasks and choose "Replace a web address", or find it with Ctrl+P.
+2. Enter the full old and new address, for example `http://www.example.org/news/main.html` and `https://news.example.com/en`.
+3. Choose what counts as the old address:
+   - "Also with http or https, with or without www. and with or without a slash at the end" is on. The app then looks for all those forms, and replaces them all.
+   - "Also longer addresses that start with this" is off, so `main.html?page=2` stays as it is. Tick it when a whole site moved: `http://old.example/a/b` then becomes `https://new.example/a/b`.
+4. Click "Find pages and make the task". The app collects the articles with that address and says how many there are. The task opens with the list.
+5. Click "Start task" and review the proposals. Nothing is published by itself.
+
+Links to a web archive stay as they are, also when they contain the old address. Look at the old address in your browser first: does the new page support the same statements? If the old page is gone, an archived version is often better: see [Repairing dead links in a category](#8-repairing-dead-links-in-a-category).
+
+It is an ordinary task. In step 2 you can see and change the rule and the edit summary, and in step 1 you can add pages outside the articles. A template that builds the address itself, or an address without `http://` or `https://`, is not changed: such pages go to "Skipped".

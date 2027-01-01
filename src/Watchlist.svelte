@@ -8,8 +8,9 @@
   import { tick, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { LOCALE, tm } from './i18n.js';
-  import { aiOn, call, inField, letter, runCommand, say, shared } from './shared.svelte.js';
-  import { open, refreshed } from './tabs.svelte.js';
+  import { aiOn, askLogin, call, inField, keyName, letter, runCommand, say, shared } from './shared.svelte.js';
+  import { open, refreshed, short } from './tabs.svelte.js';
+  import { hostOf, verdictKey } from './wiki.js';
   import { pagediff } from './pagediff.js';
   import { plain } from './summary.js';
   import { previewPage } from './preview.js';
@@ -17,6 +18,7 @@
   import Preview from './Preview.svelte';
   import Confirm from './Confirm.svelte';
   import TitleInput from './TitleInput.svelte';
+  import Remind from './Remind.svelte';
   import ChangeScripts from './ChangeScripts.svelte';
   import { isThanked, loadThanks } from './thanks.svelte.js';
   let { tab: given } = $props();
@@ -28,21 +30,25 @@
   const store = untrack(() => { if (again || !kept.has(tab.id)) kept.set(tab.id, {}); return kept.get(tab.id); });
   // Undefined: not fetched yet.
   let rows = $state.raw(store.rows), notices = $state.raw(store.notices), pages = $state.raw(store.pages);
+  // All your wikis in one list: those that could not be read.
+  let missing = $state.raw(store.missing ?? []), reminding = $state(false);
   let missed = $state(''), loading = $state(false), busy = $state(false);
   let chosen = $state(null), notice = $state(null);
   let find = $state(''), ticked = $state([]), added = $state(''), keep = $state(''), onlyTicked = $state(false);
-  $effect(() => { Object.assign(store, { rows, notices, pages }); });
+  $effect(() => { Object.assign(store, { rows, notices, pages, missing }); });
 
   const part = $derived(tab.s.part);
-  const key = (r) => `${r.title} ${r.time}`;
+  const others = $derived((shared.inst?.wikis ?? []).some((w) => w.host !== hostOf('')));
+  const key = (r) => `${r.wiki} ${r.title} ${r.time}`;
+  const verdict = (r) => sorted[verdictKey(tab.wiki, r)];
   // What the AI said, per revision. First what needs you, last what you can skip.
   const VERDICT = { check: 'Check first', look: 'Worth a look', routine: 'Routine' };
   const sorted = $derived(aiOn() ? (tab.s.sorted ?? {}) : {});
   const PLACE = { check: 0, look: 1, routine: 3 };
-  const place = (r) => PLACE[sorted[r.rev]?.verdict] ?? 2;
+  const place = (r) => PLACE[verdict(r)?.verdict] ?? 2;
   const shown = $derived((rows ?? []).filter((r) => (!tab.s.unseen || r.since) && (tab.s.bots || !r.bot) && (tab.s.which === 'all' || (tab.s.which === 'articles' ? r.space === 0 : r.space % 2 === 1))).sort((a, b) => place(a) - place(b)));
-  const unsorted = $derived(shown.filter((r) => r.rev && r.since && !sorted[r.rev]));
-  const routine = $derived(shown.filter((r) => r.since && sorted[r.rev]?.verdict === 'routine'));
+  const unsorted = $derived(shown.filter((r) => r.rev && r.since && !verdict(r)));
+  const routine = $derived(shown.filter((r) => r.since && verdict(r)?.verdict === 'routine'));
   const row = $derived(shown.find((r) => key(r) === chosen));
   const note = $derived(notices?.find((n) => n.id === notice));
   const unseen = $derived((rows ?? []).filter((r) => r.since).length), unread = $derived((notices ?? []).filter((n) => !n.read).length);
@@ -56,8 +62,11 @@
     loading = true; missed = '';
     try {
       if (what === 'changes') {
-        const r = await invoke('watch_changes', { wiki: tab.wiki, from: new Date(Date.now() - tab.s.days * 864e5).toISOString().replace(/\.\d+/, '') });
-        if (mine === turn) { rows = r; if (tab.s.sorted) tab.s.sorted = Object.fromEntries(Object.entries($state.snapshot(tab.s.sorted)).filter(([k]) => r.some((x) => x.rev === Number(k)))); if (!r.some((x) => key(x) === chosen)) chosen = null; }
+        const all = !!tab.s.all && others, from = new Date(Date.now() - tab.s.days * 864e5).toISOString().replace(/\.\d+/, '');
+        const found = all ? await invoke('watch_everywhere', { from }) : { rows: (await invoke('watch_changes', { wiki: tab.wiki, from })).map((x) => ({ ...x, wiki: tab.wiki })), missing: [] };
+        const r = found.rows;
+        // What the AI said about other wikis waits until they are in the list again.
+        if (mine === turn) { rows = r; missing = found.missing; if (tab.s.sorted) tab.s.sorted = Object.fromEntries(Object.entries($state.snapshot(tab.s.sorted)).filter(([k]) => (!all && k.includes(' ')) || r.some((x) => verdictKey(tab.wiki, x) === k))); if (!r.some((x) => key(x) === chosen)) chosen = null; }
       } else if (what === 'notices') {
         const r = await invoke('notices_list', { wiki: tab.wiki });
         if (mine === turn) notices = r;
@@ -75,24 +84,26 @@
 
   // The difference on the right, of a change or of the edit a notification is about.
   let d = $state.raw(null), wrong = $state('');
-  const target = $derived(part === 'changes' ? row?.rev && { title: row.title, rev: row.rev, since: row.since } : part === 'notices' && note?.rev && note.title ? { title: note.title, rev: note.rev, since: '' } : null);
+  const target = $derived(part === 'changes' ? row?.rev && { wiki: row.wiki, title: row.title, rev: row.rev, since: row.since } : part === 'notices' && note?.rev && note.title ? { wiki: tab.wiki, title: note.title, rev: note.rev, since: '' } : null);
   const wanted = $derived(target ? JSON.stringify(target) : '');
   $effect(() => {
     d = null; wrong = '';
     if (!wanted) return;
     let old = false;
     // A moment later, so that stepping through the list doesn't ask for every page.
-    const h = setTimeout(() => invoke('watch_diff', { wiki: tab.wiki, ...JSON.parse(wanted) }).then((x) => { if (!old) d = x; }, (e) => { if (!old) wrong = String(e); }), 200);
+    const h = setTimeout(() => invoke('watch_diff', JSON.parse(wanted)).then((x) => { if (!old) d = x; }, (e) => { if (!old) wrong = String(e); }), 200);
     return () => { old = true; clearTimeout(h); };
   });
   // The page after the change, below the difference. Fetched once the difference is there.
   let preview = $state.raw({ html: '', error: '' });
   const pictured = $derived(d && target ? target.rev : 0);
+  const wikiNow = $derived(target ? target.wiki : tab.wiki);
   $effect(() => {
     preview = { html: '', error: '' };
+    const at = wikiNow;
     if (!pictured) return;
     let old = false;
-    const h = setTimeout(() => invoke('vandal_preview', { wiki: tab.wiki, rev: pictured }).then((x) => { if (!old) preview = { html: previewPage(x), error: '' }; }, (e) => { if (!old) preview = { html: '', error: String(e) }; }), 200);
+    const h = setTimeout(() => invoke('vandal_preview', { wiki: at, rev: pictured }).then((x) => { if (!old) preview = { html: previewPage(x), error: '' }; }, (e) => { if (!old) preview = { html: '', error: String(e) }; }), 200);
     return () => { old = true; clearTimeout(h); };
   });
   const diff = $derived(d ? pagediff(d.old, d.updated) : []);
@@ -110,7 +121,7 @@
     if (!r || busy) return;
     if (!r.since) { onward(r); return; }
     busy = true;
-    const m = await call('watch_seen', { wiki: tab.wiki, title: r.title, rev: r.rev });
+    const m = await call('watch_seen', { wiki: r.wiki, title: r.title, rev: r.rev });
     busy = false;
     if (m === undefined) return;
     say(m);
@@ -120,7 +131,10 @@
   /** Has the AI look at these changes. The answers come in through App.svelte, also when this tab is not in front. */
   async function sort(rs) {
     const many = rs.length > 1;
-    await runCommand('watch_sort', { wiki: tab.wiki, rows: rs.map(({ title, rev, since }) => ({ title, rev, since })) });
+    for (const wiki of new Set(rs.map((r) => r.wiki))) {
+      const good = await runCommand('watch_sort', { wiki, rows: rs.filter((r) => r.wiki === wiki).map(({ title, rev, since }) => ({ title, rev, since })) });
+      if (!good || shared.stopped) break;
+    }
     if (many && shown.length) { chosen = key(shown[0]); focus(); }
   }
   async function routineSeen() {
@@ -128,7 +142,7 @@
     let n = 0;
     busy = true;
     for (const r of rs) {
-      const m = await call('watch_seen', { wiki: tab.wiki, title: r.title, rev: r.rev });
+      const m = await call('watch_seen', { wiki: r.wiki, title: r.title, rev: r.rev });
       if (m === undefined) break;
       if (shared.inst?.testmode) { say(m); break; }
       change(r, { since: '' }); n++;
@@ -147,38 +161,41 @@
   }
   async function allSeen() {
     busy = true;
-    const m = await call('watch_seen', { wiki: tab.wiki, title: null, rev: 0 });
+    for (const wiki of new Set(rows.filter((r) => r.since).map((r) => r.wiki))) {
+      const m = await call('watch_seen', { wiki, title: null, rev: 0 });
+      if (m === undefined) break;
+      say(m);
+      if (shared.inst?.testmode) break;
+      rows = rows.map((r) => (r.wiki === wiki ? { ...r, since: '' } : r));
+    }
     busy = false;
-    if (m === undefined) return;
-    say(m);
-    if (!shared.inst?.testmode) rows = rows.map((r) => ({ ...r, since: '' }));
   }
   async function patrol() {
     const r = row;
     busy = true;
-    const m = await call('patrol', { wiki: tab.wiki, title: r.title, rev: r.rev, after: d.base, user: '' });
+    const m = await call('patrol', { wiki: r.wiki, title: r.title, rev: r.rev, after: d.base, user: '' });
     if (!m) { busy = false; return; }
     say(m);
     onward(r);
     // What you checked, you have seen. If only that fails, the page stays new.
     if (!shared.inst?.testmode) {
-      const known = !r.since || (await call('watch_seen', { wiki: tab.wiki, title: r.title, rev: r.rev })) !== undefined;
+      const known = !r.since || (await call('watch_seen', { wiki: r.wiki, title: r.title, rev: r.rev })) !== undefined;
       change(r, { unpatrolled: false, ...(known && { since: '' }) });
     }
     busy = false;
   }
   async function thank() {
-    const e = d.edits[0];
+    const e = d.edits[0], { wiki, title } = row;
     busy = true;
-    const m = await call('vandal_thank', { wiki: tab.wiki, title: row.title, rev: e.rev, user: e.user });
+    const m = await call('vandal_thank', { wiki, title, rev: e.rev, user: e.user });
     busy = false;
     if (m) say(m);
-    loadThanks(tab.wiki);
+    loadThanks(wiki);
   }
   // User scripts look for the buttons of the wiki. These do what the ones on this screen do.
   let scripts = $state();
-  loadThanks(tab.wiki);
-  const thanked = $derived(!!d && isThanked(tab.wiki, d.edits[0]?.rev));
+  $effect(() => { loadThanks(wikiNow); });
+  const thanked = $derived(!!d && isThanked(wikiNow, d.edits[0]?.rev));
   const following = $derived(shown[shown.indexOf(row) + 1]);
   const can = $derived({ patrol: !!row?.unpatrolled, next: !!following, thank: !!d?.edits.length && !thanked });
   function act(what) {
@@ -190,13 +207,13 @@
   async function unwatch() {
     const r = row;
     busy = true;
-    const m = await call('page_action', { wiki: tab.wiki, title: r.title, action: { what: 'unwatch' } });
+    const m = await call('page_action', { wiki: r.wiki, title: r.title, action: { what: 'unwatch' } });
     busy = false;
     if (!m) return;
     say(m);
     if (shared.inst?.testmode) return;
     onward(r);
-    rows = rows.filter((x) => x.title !== r.title);
+    rows = rows.filter((x) => x.title !== r.title || x.wiki !== r.wiki);
     pages = undefined;
   }
   async function read(ids) {
@@ -224,17 +241,18 @@
     say(m);
     if (!shared.inst?.testmode) { pages = pages.filter((t) => !ticked.includes(t)); ticked = []; onlyTicked = false; rows = undefined; }
   }
-  const edit = (title, s = {}) => open('page', { title, ...s }, title, tab.wiki);
+  const edit = (title, s = {}, wiki = tab.wiki) => open('page', { title, ...s }, title, wiki);
+  $effect(() => { chosen; part; reminding = false; });
   function onkey(e) {
     if (inField(e) || part === 'pages') return;
-    const k = e.key.toLowerCase();
+    const k = keyName(e);
     const step = { arrowdown: 1, arrowup: -1 }[k] ?? (letter(e, 'jk') ? (k === 'j' ? 1 : -1) : 0);
     if (step) {
       const [list, now] = part === 'changes' ? [shown.map(key), chosen] : [(notices ?? []).map((n) => n.id), notice];
       const v = list[Math.min(list.length - 1, Math.max(0, list.indexOf(now) + step))];
       if (v) { if (part === 'changes') chosen = v; else notice = v; focus(); }
     } else if (letter(e, 'o')) { if (part === 'changes') seen(); else if (note && !note.read && !busy) read([note.id]); }
-    else if (letter(e, 'b') && (part === 'changes' ? row : note?.title)) edit(part === 'changes' ? row.title : note.title);
+    else if (letter(e, 'b') && (part === 'changes' ? row : note?.title)) part === 'changes' ? edit(row.title, {}, row.wiki) : edit(note.title);
     else { scripts?.press(e); return; }
     e.preventDefault();
   }
@@ -249,6 +267,7 @@
     <button aria-pressed={part === 'pages'} onclick={() => (tab.s.part = 'pages')}>{pages ? `Followed pages (${pages.length})` : 'Followed pages'}</button>
   </span>
   {#if part === 'changes'}
+    {#if others}<select aria-label="Wiki" value={tab.s.all ? 'all' : 'one'} onchange={(e) => { tab.s.all = e.currentTarget.value === 'all'; load(); }}><option value="one">{short(hostOf(tab.wiki))}</option><option value="all">All my wikis</option></select>{/if}
     <select aria-label="Period" bind:value={tab.s.days} onchange={load}>{#each [1, 3, 7, 14, 30] as n}<option value={n}>{n === 1 ? 'Last day' : `Last ${n} days`}</option>{/each}</select>
     <select aria-label="Kind of page" bind:value={tab.s.which}><option value="all">All pages</option><option value="articles">Only articles</option><option value="talk">Only talk pages</option></select>
     <label class="checkrow"><input type="checkbox" bind:checked={tab.s.unseen} /> Only what I have not seen</label>
@@ -258,22 +277,24 @@
   {/if}
   <span class="space"></span>
   <button disabled={loading} onclick={load}>Refresh</button>
-  {#if part === 'changes' && unseen}<Confirm label="Mark all as seen" yes="Yes, the whole watchlist" disabled={busy} action={allSeen} />
+  {#if part === 'changes' && unseen}<Confirm label="Mark all as seen" yes={tab.s.all ? 'Yes, on all these wikis' : 'Yes, the whole watchlist'} disabled={busy} action={allSeen} />
   {:else if part === 'notices' && unread}<Confirm label="Mark all as read" yes="Yes, all notifications" disabled={busy} action={() => read([])} />{/if}
 </div>
+
+{#if part === 'changes' && missing.length}<p class="missing muted">{`Not in this list: ${missing.map((m) => `${short(m.wiki)} (${tm(m.why)})`).join(', ')}`}</p>{/if}
 
 {#snippet difference(title)}
   {#if wrong}<p class="block caution">{tm(wrong)}</p>
   {:else if d}
     {#if d.edits.length > 1}<p>{d.more ? 'You have not seen more than 49 edits. These are the last ones:' : `Edits you have not seen: ${d.edits.length}`}</p>{/if}
-    <ul class="edits">{#each d.edits as e}<li><button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title, diff: e.rev })}>{when(e.time)}</button> <strong dir="auto">{e.user}</strong> <span class="muted">{e.diff > 0 ? '+' : ''}{e.diff}{plain(e.summary) ? ` · ${plain(e.summary)}` : ''}</span></li>{/each}</ul>
+    <ul class="edits">{#each d.edits as e}<li><button class="link" onclick={() => call('open_wiki', { wiki: wikiNow, title, diff: e.rev })}>{when(e.time)}</button> <strong dir="auto">{e.user}</strong> <span class="muted">{e.diff > 0 ? '+' : ''}{e.diff}{plain(e.summary) ? ` · ${plain(e.summary)}` : ''}</span></li>{/each}</ul>
     <Diff rows={diff} headings={['Before', 'After the change']} />
     <h3>Page after the change</h3>
-    {#if preview.html}<Preview html={preview.html} {title} look="after-change" />{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
+    {#if preview.html}<Preview html={preview.html} {title} wiki={wikiNow} look="after-change" />{:else}<p class="muted">{preview.error ? tm(preview.error) : 'Loading preview'}</p>{/if}
   {:else}<p class="muted">Loading difference</p>{/if}
 {/snippet}
 
-{#if missed}<section class="alone"><p class="block caution">{tm(missed)}</p></section>
+{#if missed}<section class="alone"><p class="block caution">{tm(missed)}{#if !shared.accounts.length} <button class="link" onclick={async () => { if (await askLogin()) load(); }}>Log in</button>{/if}</p></section>
 {:else if part === 'pages'}
   <section class="alone">
     <form onsubmit={(e) => { e.preventDefault(); add(); }}><label>Follow a page<TitleInput bind:value={added} wiki={tab.wiki} /></label><button disabled={busy || !added.trim()}>Watch</button></form>
@@ -292,7 +313,7 @@
     <nav aria-label={part === 'changes' ? 'Changes' : 'Notifications'}><ul>
       {#if part === 'changes'}
         {#each shown as r (key(r))}<li><button class="row" class:new={r.since} aria-current={key(r) === chosen} onclick={() => (chosen = key(r))}>
-          <span class="name" dir="auto">{r.title}</span><span class="muted">{r.user} · {when(r.time)}</span>{#if sorted[r.rev]}<span class:urgent={sorted[r.rev].verdict === 'check'}>AI: {VERDICT[sorted[r.rev].verdict]}</span>{/if}{#if r.unpatrolled}<span class="mark">Not patrolled yet</span>{/if}
+          <span class="name" dir="auto">{r.title}</span><span class="muted">{tab.s.all ? `${short(hostOf(r.wiki))} · ` : ''}{r.user} · {when(r.time)}</span>{#if verdict(r)}<span class:urgent={verdict(r).verdict === 'check'}>AI: {VERDICT[verdict(r).verdict]}</span>{/if}{#if r.unpatrolled}<span class="mark">Not patrolled yet</span>{/if}
         </button></li>{/each}
       {:else}
         {#each notices ?? [] as n (n.id)}<li><button class="row" class:new={!n.read} aria-current={n.id === notice} onclick={() => (notice = n.id)}><span class="name wrap" dir="auto">{n.text}</span><span class="muted">{when(n.time)}</span></button></li>{/each}
@@ -303,24 +324,27 @@
         <div class="content">
           <h2 dir="auto">{row.title}</h2>
           <p class="muted">
-            <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: row.title, view: true })}>Page</button>
-            <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: row.title })}>History</button>
-            {#if row.rev}<button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: row.title, diff: row.rev, ...(d?.base && { old: d.base }) })}>On Wikipedia</button>{/if}
+            {#if tab.s.all}{hostOf(row.wiki)}{/if}
+            <button class="link" onclick={() => call('open_wiki', { wiki: row.wiki, title: row.title, view: true })}>Page</button>
+            <button class="link" onclick={() => call('open_wiki', { wiki: row.wiki, title: row.title })}>History</button>
+            {#if row.rev}<button class="link" onclick={() => call('open_wiki', { wiki: row.wiki, title: row.title, diff: row.rev, ...(d?.base && { old: d.base }) })}>On Wikipedia</button>{/if}
           </p>
-          {#if sorted[row.rev]}<p class="block"><strong>{VERDICT[sorted[row.rev].verdict]} according to the AI.</strong> <span dir="auto">{sorted[row.rev].explanation}</span></p>{/if}
-          {#if row.rev}{@render difference(row.title)}{#if d}<ChangeScripts bind:this={scripts} wiki={tab.wiki} title={row.title} rev={row.rev} base={d.base} {can} {act} {busy} />{/if}
+          {#if reminding}<Remind wiki={row.wiki} title={row.title} close={() => (reminding = false)} />{/if}
+          {#if verdict(row)}<p class="block"><strong>{VERDICT[verdict(row).verdict]} according to the AI.</strong> <span dir="auto">{verdict(row).explanation}</span></p>{/if}
+          {#if row.rev}{@render difference(row.title)}{#if d}<ChangeScripts bind:this={scripts} wiki={row.wiki} title={row.title} rev={row.rev} base={d.base} {can} {act} {busy} />{/if}
           {:else}<p><strong>{LOG[row.log] ?? 'Changed in another way'}</strong> · {row.user} · {when(row.time)}</p>{#if plain(row.summary)}<p>{plain(row.summary)}</p>{/if}{/if}
         </div>
         <footer>
           {#if row.rev && row.unpatrolled}<button class="main" disabled={busy || !d} title="Everybody can see in the log that you did this. It cannot be undone." onclick={patrol}>Mark as patrolled</button>{/if}
           <button class:main={!(row.rev && row.unpatrolled)} disabled={busy} onclick={seen}>{row.since ? 'Seen' : 'Next'}</button>
-          <button onclick={() => edit(row.title)}>Edit</button>
+          <button onclick={() => edit(row.title, {}, row.wiki)}>Edit</button>
           {#if row.rev}
-            <button disabled={!d} title="Takes the last edit out of the text, for you to check and publish" onclick={() => edit(row.title, { undo: row.rev })}>Undo it in the editor</button>
+            <button disabled={!d} title="Takes the last edit out of the text, for you to check and publish" onclick={() => edit(row.title, { undo: row.rev }, row.wiki)}>Undo it in the editor</button>
             {#if thanked}<button disabled title="You can thank somebody once for each edit.">✓ Thanked</button>{:else}{#key chosen}<Confirm label="Thank" once="thank" yes={'Yes, thank publicly'} disabled={!d || busy} action={thank} />{/key}{/if}
-            {#if aiOn() && !sorted[row.rev]}<button disabled={shared.busy || !d} onclick={() => sort([row])}>AI judgement</button>{/if}
+            {#if aiOn() && !verdict(row)}<button disabled={shared.busy || !d} onclick={() => sort([row])}>AI judgement</button>{/if}
           {/if}
           <button disabled={busy} onclick={unwatch}>Unwatch</button>
+          <button aria-expanded={reminding} onclick={() => (reminding = !reminding)}>Remind me</button>
         </footer>
       </section>
     {:else if part === 'notices' && note}
@@ -346,6 +370,7 @@
 
 <style>
   .space { flex: 1; }
+  .missing { padding: 0 16px 9px; font-size: 14px; }
   .bar select { width: auto; }
   .parts { display: flex; }
   .parts button { border-radius: 0; margin-inline-start: -1px; }

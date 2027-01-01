@@ -15,7 +15,7 @@
     ['watchlist', 'Watchlist', 'What changed on the pages you follow, and your notifications'],
     ['chat', 'AI chat', 'Ask about articles, talk pages and users, and get proposals'],
     ['five', 'Five small things', 'Small improvements with an explanation, also if you never edited before'],
-    ...(PHONE ? [] : [['schedule', 'Scheduled tasks', 'Work that the AI or a script does at a set time, with your bot account']]),
+    ...(PHONE ? [] : [['schedule', 'Scheduled tasks', 'Work that the app, the AI or a script does for you, now or at a set time']]),
   ];
   /** Without AI, the parts that are about AI have no use. */
   export const choices = () => (aiOn() ? CHOICES : CHOICES.filter(([k]) => !['chat', 'sentences'].includes(k))
@@ -27,16 +27,17 @@
   import { untrack } from 'svelte';
   import logo from '../brand/logo.svg';
   import { LANGUAGES, LOCALE, language, chooseLanguage } from './i18n.js';
-  import { call, digit, say, shared, loadInst } from './shared.svelte.js';
+  import { askLogin, call, digit, say, shared, loadInst } from './shared.svelte.js';
   import UpdateNotice from './UpdateNotice.svelte';
+  import NewsNotice from './NewsNotice.svelte';
   import { NAMES, active, open, openChat } from './tabs.svelte.js';
   import { hostOf } from './wiki.js';
   import { wikipedias, projects } from './wikis.js';
-  import { view } from './Settings.svelte';
   import { itemIn } from './linkat.js';
   import { isHandled, settle } from './handled.js';
   import TitleInput from './TitleInput.svelte';
   import TrashLink from './TrashLink.svelte';
+  import Reminders from './Reminders.svelte';
   let { tab } = $props();
   let o = $state(null);
   // What you were working on: tasks with something to review, and pages, articles and translations that are not finished.
@@ -167,12 +168,14 @@
         <p class="other"><label>Language code or address<input bind:value={typed} placeholder="fr.wiktionary.org" autofocus autocomplete="off" spellcheck="false" /></label><button disabled={busy || !typed.trim()}>{busy ? 'Busy' : 'Choose'}</button></p>{/if}
     </form>
   </div>
+  <NewsNotice />
   <UpdateNotice />
   <h2>What do you want to do?</h2>
   <form class="edit" onsubmit={(e) => { e.preventDefault(); openPage(); }}>
     <h3>Edit a single page</h3>
     <p><TitleInput bind:value={page} wiki={tab.wiki} placeholder="Title or address" aria-label="Title or address" /><button class="main" disabled={!page.trim()}>Open page</button></p>
   </form>
+  <Reminders />
   {#if work.length || gone}
     <h3>Continue</h3>
     {#if gone}<p class="gone"><span>{`${gone.name} is off this list until something changes.`}</span> <button class="link" onclick={putBack} {@attach (e) => e.focus()}>Undo</button></p>{/if}
@@ -183,13 +186,13 @@
     <h3>Recently published</h3>
     <ul class="recent">{#each recent as x (x.item + x.title)}<li><button title={x.summary} data-page={x.item ? undefined : x.title} onclick={() => again(x)}><strong><bdi>{x.name}</bdi></strong><span class="muted">{x.item ? 'Wikidata' : NAMES.page}</span></button></li>{/each}</ul>
   {/if}
-  <p class="links"><button class="link" onclick={() => open('log')}>View or revert what you published</button> <TrashLink /></p>
+  <p class="links"><button class="link" onclick={() => open('log')}>View or revert what you published</button> <button class="link" onclick={() => open('figures')}>Edits per week</button> <TrashLink /></p>
   <h3>Start something new</h3>
   <ul class="choices">{#each parts as [k, n, explanation], i}
     <li><button onclick={() => open(k)}><span class="nr keys">{i < 9 ? i + 1 : ''}</span><span><strong>{n}</strong><span class="muted">{explanation}</span></span></button></li>
   {/each}</ul>
   <p class="muted keys">Or press the number.</p>
-  {#if !shared.accounts.length}<p class="block">No Wikipedia account has been set up yet. You can try everything, but publish nothing. <button class="link" onclick={() => { view.section = 'accounts'; open('settings'); }}>Set up account</button></p>{/if}
+  {#if !shared.accounts.length}<p class="block">No Wikipedia account has been set up yet. You can try everything, but publish nothing. <button class="link" onclick={askLogin}>Log in</button></p>{/if}
 </section>
 
 <style>

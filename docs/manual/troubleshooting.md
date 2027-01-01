@@ -17,15 +17,16 @@ Look for the message you see. Where this chapter has dots, the app shows a name,
 
 | Message | What does it mean? | What do you do? |
 |---|---|---|
-| "No connection to Wikipedia. Check your internet connection." | your computer cannot reach Wikipedia | check whether Wikipedia works in your browser |
+| "No connection to Wikipedia. Check your internet connection." | your computer cannot reach Wikipedia | check whether Wikipedia works in your browser. After a short failure the app tries again by itself when it only reads; it never sends an edit twice |
 | "Wikipedia is overloaded; try again later" | the servers are busy | wait a few minutes |
-| "First log in with your Wikipedia account in Settings, under Accounts." | there is no account yet | add one |
+| "First log in with your Wikipedia account in Settings, under Accounts." | there is no account yet | log in right there: the app opens the login by itself |
+| "That looks like your normal username." or "That is not a bot password" | you entered your normal details. Nothing was sent | log in with the browser, or [make a bot password](getting-started.md#logging-in-with-a-bot-password) |
 | "Use a bot password: the username then looks like Name@app." | you entered your normal username | [make a bot password](getting-started.md#logging-in-with-a-bot-password) |
 | "Login failed: ..." | Wikipedia refused; the reason follows | check the name and password, or make a new bot password |
 | "You are no longer logged in to Wikipedia." | your login has expired | click "Check again" at your account |
 | "Your permission has expired or was withdrawn. Log in again." | you withdrew the permission, or it is too old | click "Log in again" |
 | "You did not give permission in the browser in time. Try again." | ten minutes went by | start again |
-| "Logging in through the browser is not available yet. Use a bot password." | there is no client ID | use a bot password |
+| "Logging in through the browser is not available yet. Use a bot password." | the app has no client ID for this wiki | use a bot password |
 | "This account belongs to another wiki. Log in again for this one." | you changed the API address | log in again |
 | "Keychain: ..." | your system cannot store a password | on Linux, start a keychain service; unlock it |
 
@@ -48,6 +49,7 @@ At "Show", tick "Skipped". Every page has a reason.
 | Reason | What do you do? |
 |---|---|
 | "No change needed" | nothing. If you did expect one, read about protected text in [Find and replace](find-and-replace.md) |
+| "Skipped ... hits in protected text", "Left ... hits in archive links alone", "Found ... hits with other upper or lower case" | your rule did find something. See [Why did a rule do nothing?](find-and-replace.md#why-did-a-rule-do-nothing) |
 | "Only minor or cosmetic changes" | nothing, or untick it under "Skip pages" |
 | "Find and replace changed nothing", "The spelling list changed nothing", "Only standard corrections" | you chose to skip these yourself |
 | "Only spaces and line breaks would change", "Only capitals would change" | you chose to skip these yourself |
@@ -138,6 +140,9 @@ A page with a warning is never saved automatically.
 | "The Wikidata query service cannot be reached." | wait. If it stays this way, check the address under "Advanced" |
 | "Wikidata does not understand this query. Check the SPARQL." | correct your conditions |
 | "Quarry has no result for this query. Run it there first." | click "Submit Query" on Quarry |
+| "PetScan could not run this query. ..." | open the query on PetScan and see whether it gives pages there |
+| "PagePile has no list with the number ..." | check the number, or make the list again |
+| "This list is for ..., and this task works on ..." | open a tab for that wiki, or make a list for this one |
 | "This result has more than 200000 rows. Add a LIMIT to the query." | limit the query |
 | "No pages found. Use a 'pages-articles' file (.xml or .xml.bz2)." | you chose a different kind of dump |
 | "The dump is damaged or incomplete: ..." | download the file again |

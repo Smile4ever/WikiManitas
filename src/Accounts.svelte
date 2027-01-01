@@ -2,8 +2,11 @@
   import { onDestroy } from 'svelte';
   import { tm } from './i18n.js';
   import { invoke } from '@tauri-apps/api/core';
-  import { shared, call, say, loadAccounts, checkAccount } from './shared.svelte.js';
+  import { shared, call, say, loadAccounts, checkAccount, checkMissing } from './shared.svelte.js';
+  import { isBotPassword, mistake, read } from './botpassword.js';
+  import BotSteps from './BotSteps.svelte';
   import Confirm from './Confirm.svelte';
+  import Grants, { nameOf } from './Grants.svelte';
   let adding = $state(false);
   let login = $state('');
   let password = $state('');
@@ -33,6 +36,14 @@
   const form = $derived(adding || !shared.accounts.length);
   async function enter() {
     if (busy || !login.trim() || !password.trim()) return;
+    filled = false;
+    const wrong = mistake(login, password);
+    if (wrong) {
+      // Your normal password does not have to stay on the screen either.
+      if (!isBotPassword(password)) password = '';
+      missed = wrong === 'name' ? 'That looks like your normal username. Here you need the one that Wikipedia gives for this app, such as Name@WikiManitas.' : 'That is not a bot password: those have at least 32 small letters and digits. Your normal password does not belong here, so nothing was sent.';
+      return;
+    }
     busy = true; missed = '';
     try {
       say(await invoke('account_login', { login, password }));
@@ -41,6 +52,22 @@
     } catch (e) { missed = String(e); }
     busy = false;
   }
+  // Both at once, from the page that Wikipedia shows.
+  let filled = $state(false);
+  function take(text, html) {
+    const r = read(text, html);
+    if (!r) return false;
+    if (r.login) login = r.login;
+    password = r.password; missed = ''; filled = !!r.login;
+    return true;
+  }
+  function paste(e) { if (take(e.clipboardData?.getData('text/plain'), e.clipboardData?.getData('text/html'))) e.preventDefault(); }
+  /** Some keyboards of phones put the text in without pasting. In this field a password would be readable. */
+  function typed() { const text = login; filled = false; if (read(text)) { login = ''; take(text); } }
+  // What an account may not do yet, before you run into it.
+  $effect(() => { for (const a of shared.accounts) if (shared.logins[a.login] === 'ok' && shared.missing[a.login] === undefined) checkMissing(a.login); });
+  const appOf = (l) => (l.includes('@') ? l.split('@').at(-1) : '');
+  async function recheck(a) { await checkMissing(a.login, true); await checkAccount(a.login); }
   const onkey = (e) => { if (e.key === 'Enter') { e.preventDefault(); enter(); } };
   // With one account that does everything there is nothing to choose.
   const choice = $derived(shared.accounts.length > 1 || shared.accounts.some((a) => !a.hand || !a.bot));
@@ -63,6 +90,13 @@
         {#if wrong}<button type="button" onclick={() => checkAccount(a.login)}>Check again</button><button type="button" disabled={waiting} onclick={() => again(a)}>{a.browser ? 'Log in again' : 'New password'}</button>{/if}
         <Confirm label="Log out" yes={a.browser ? 'Yes, log out' : 'Yes, log out and forget the password'} action={() => out(a)} />
       </span>
+      {#if shared.missing[a.login]?.length}
+        <div class="missing"><strong>Not allowed yet</strong> <Grants only={shared.missing[a.login]} named={!a.browser} />
+          {#if a.browser}<button type="button" disabled={waiting} onclick={() => again(a)}>Log in again</button>
+          {:else}<p class="muted">Tick these on Wikipedia and click "{nameOf('update')}". Your password stays the same.</p>
+            <button type="button" onclick={() => call('open_address', { what: 'botpasswords', source: appOf(a.login) })}>Open the page on Wikipedia</button> <button type="button" onclick={() => recheck(a)}>Check again</button>{/if}
+        </div>
+      {/if}
     </li>
   {/each}</ul>
   {#if choice}
@@ -95,9 +129,10 @@
       {/if}
     {/if}
     {#if !browser || (own && !waiting)}
-    <p class="muted">Wikipedia gives apps their own password. Create one, with the right to edit and create pages, and copy the username and password here. Your normal password is not needed. <button type="button" class="link" onclick={() => call('open_address', { what: 'botpasswords' })}>Create a bot password on Wikipedia</button></p>
-    <label>Username<input bind:value={login} placeholder="User@wikimanitas" autocomplete="off" spellcheck="false" onkeydown={onkey} /></label>
-    <label>App password (bot password)<input type="password" bind:value={password} autocomplete="off" onkeydown={onkey} /></label>
+    <BotSteps app={shared.accounts.some((a) => a.login === login) ? appOf(login) : ''} />
+    <label>Username<input bind:value={login} placeholder="Name@WikiManitas" autocomplete="off" autocapitalize="off" spellcheck="false" onpaste={paste} oninput={typed} onkeydown={onkey} /></label>
+    <label>App password (bot password)<input type="password" bind:value={password} autocomplete="off" onpaste={paste} onkeydown={onkey} /></label>
+    <p class="muted" role="status">{#if filled}Both fields are filled in. Check the username, and then log in.{/if}</p>
     {#if missed && (own || !browser)}<p class="error" role="alert">{tm(missed)}</p>{/if}
     <p><button type="button" class:main={!browser} disabled={busy || !login.trim() || !password.trim()} onclick={enter}>{busy ? 'Logging in' : 'Log in'}</button>
       {#if shared.accounts.length}<button type="button" onclick={() => { adding = false; missed = ''; }}>Cancel</button>{/if}</p>
@@ -120,6 +155,7 @@
   .state.wrong { flex-basis: 100%; order: 1; color: var(--error); overflow-wrap: anywhere; }
   .state.wrong + .do { order: 2; }
   .do { margin-inline-start: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; }
+  .missing { flex-basis: 100%; order: 3; }
   .roles { margin-top: 20px; font-size: 14px; }
   .roles label { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; margin: 0; padding: 12px 0; border-top: 1px solid var(--edge); }
   .roles label > span { flex: 1 1 240px; }

@@ -1,22 +1,23 @@
 <script module>
   /** The round you are in, per wiki. The texts are too large to keep with the tab, so the core keeps them for the next time the app opens. */
   const rounds = new Map();
+  /** What is going on, and for which wiki: 'search' or 'ai'. You may be on another screen meanwhile. */
+  const run = $state({ wiki: null, what: '' });
 </script>
 
 <script>
   import { invoke } from '@tauri-apps/api/core';
   import { onDestroy, onMount, tick, untrack } from 'svelte';
-  import { aiOn, call, say, shared } from './shared.svelte.js';
-  import { tm } from './i18n.js';
+  import { aiOn, askLogin, call, say, shared } from './shared.svelte.js';
+  import { asis, tm } from './i18n.js';
   import { runLong } from './assess.js';
   import { meaning } from './diff.js';
-  import { improved } from './five.js';
+  import { added, EMPTY, improved, KINDS, kindsOn, rest, resumed } from './five.js';
   import { pagediff } from './pagediff.js';
   import { phrase } from './phrases.js';
   import { previewPage } from './preview.js';
   import { hostOf, languageOf } from './wiki.js';
   import { open } from './tabs.svelte.js';
-  import { view } from './Settings.svelte';
   import { tagged } from './summary.js';
   import Diff from './Diff.svelte';
   import FiveAi from './FiveAi.svelte';
@@ -41,12 +42,17 @@
     description: 'The reader sees this description in search results.', meaning: 'The reader goes to the right page at once.', orphan: 'The reader can go from this sentence to the other article.',
     deadlink: 'The footnote leads to the saved copy.', markup: 'The reader sees the text as it was meant.',
   };
+  const KIND = { description: 'Description', meaning: 'Links to disambiguation pages', orphan: 'Orphaned pages', deadlink: 'Dead links', markup: 'Markup' };
   const MOST = 250;
   /** Whether the round of last time was looked up; before that nothing may be written over it. */
   let fetched = $state(rounds.has(wiki));
-  const r = $state(rounds.get(wiki) ?? { list: null, nr: 0, done: [], advice: null, ai: false, marks: null });
+  const r = $state(rounds.get(wiki) ?? { ...EMPTY, done: [] });
   rounds.set(wiki, r);
   let subject = $state(untrack(() => tab.s.subject ?? ''));
+  /** The kinds to look for; what you switched off is remembered. */
+  let kinds = $state(kindsOn((localStorage.getItem('five-off') ?? '').split(',')));
+  const few = untrack(() => kinds.length < KINDS.length);
+  const going = $derived(run.wiki === wiki ? run.what : '');
   let choice = $state('');
   let busy = $state(false);
   let error = $state('');
@@ -67,16 +73,22 @@
   onMount(() => { invoke('five_fate', { wiki }).then((f) => (fate = f), () => {}); });
   onMount(async () => {
     if (fetched) return;
+    const read = (t) => { try { return JSON.parse(t || 'null'); } catch { return null; /* unreadable: start empty */ } };
     try {
-      const old = JSON.parse((await invoke('five_kept', { wiki })) || 'null');
-      if (old?.list?.length && !r.list) Object.assign(r, old);
-    } catch { /* unreadable: start empty */ }
+      const kept = await invoke('five_kept', { wiki }), old = resumed(read(kept.round), read(kept.found));
+      if (old && !r.list) {
+        Object.assign(r, old);
+        subject ||= old.subject ?? '';
+        if (kept.found) keep($state.snapshot(r), true);
+      }
+    } catch { /* start empty */ }
     fetched = true;
   });
   let waiting = null;
-  function keep(round) {
+  /** `searched`: what the last search found is in it. */
+  function keep(round, searched = false) {
     clearTimeout(waiting); waiting = null;
-    invoke('five_keep', { wiki, round: round.list?.length ? JSON.stringify(round) : '' }).catch(() => {});
+    invoke('five_keep', { wiki, round: round.list?.length ? JSON.stringify(round) : '', searched }).catch(() => {});
   }
   $effect(() => {
     const now = $state.snapshot(r);
@@ -102,22 +114,51 @@
     }, 400);
     return () => { late = true; clearTimeout(h); };
   });
+  async function long(what, cmd, args) {
+    if (shared.busy) return;
+    Object.assign(run, { wiki, what });
+    try { return await runLong(cmd, { wiki, ...args }); } finally { run.wiki = null; }
+  }
   /** With `ai`, the AI works out all five, and you look at them together. */
   async function find(ai) {
     tab.s.subject = subject.trim();
-    const list = await runLong('five_find', { wiki, subject: subject.trim() });
+    const about = { subject: subject.trim(), kinds: $state.snapshot(kinds) };
+    const list = await long('search', 'five_find', { ...about, known: [], ai });
     if (!list) return;
-    // The AI takes a while. What was found is not lost if the app closes meanwhile.
-    if (list.length) keep({ list, nr: 0, done: [], advice: null, ai, marks: null });
-    const things = ai && list.length ? list.map(({ old, updated, ...rest }) => rest) : null;
-    const advice = things && await runLong('five_ai', { wiki, things });
-    // If the AI fails, you can still do them yourself; the reason is on the screen.
-    Object.assign(r, { list, nr: 0, done: [], advice: advice ?? null, ai, marks: null });
-    // Also if you went to another screen in the meantime.
-    keep($state.snapshot(r));
+    Object.assign(r, { ...EMPTY, ...about, done: [], list, ai });
+    // Also if you went to another screen in the meantime, or if the app closes while the AI is busy.
+    keep($state.snapshot(r), true);
+    // If the AI fails, you can still do them yourself or ask it again; the reason is on the screen.
+    const failed = ai && list.length && !(await work());
     if (!list.length) say('Nothing found. Try another subject.');
-    else if (list.length < 5 && !shared.stopped) say(`Found: ${list.length}. A wider subject gives more.`);
+    else if (!failed && list.length < 5 && !shared.stopped) say(`Found: ${list.length}. A wider subject gives more.`);
     await focus();
+  }
+  /** The AI works out what you did not decide about yet. Only after a click. True if it did. */
+  async function work() {
+    const list = $state.snapshot(rest(r));
+    const advice = await long('ai', 'five_ai', { things: list.map(({ old, updated, ...x }) => x) });
+    if (!advice) return false;
+    Object.assign(r, { list, nr: 0, advice, marks: null, interrupted: false });
+    keep($state.snapshot(r));
+    return true;
+  }
+  async function askAi() { await work(); await focus(); }
+  /** Goes on with a search that was interrupted. What you have stays. */
+  async function more() {
+    const known = rest(r).map(({ kind, title }) => ({ kind, title }));
+    const list = await long('search', 'five_find', { subject: r.subject ?? '', kinds: $state.snapshot(r.kinds ?? []), known, ai: r.ai });
+    if (!list) return;
+    const fresh = added(r.list, list);
+    Object.assign(r, { list: [...r.list, ...fresh], interrupted: false });
+    keep($state.snapshot(r), true);
+    say(fresh.length ? '' : 'Nothing more was found.');
+    await focus();
+  }
+  function toggle(kind) {
+    const off = KINDS.filter((k) => kinds.includes(k) === (k === kind));
+    kinds = kindsOn(off);
+    localStorage.setItem('five-off', KINDS.filter((k) => !kinds.includes(k)).join(','));
   }
   async function focus() { await tick(); heading?.focus(); }
   function note({ title, kind, target }, how) {
@@ -173,10 +214,10 @@
     } catch (e) { error = String(e); }
     busy = false;
   }
-  function stop() { Object.assign(r, { list: null, nr: 0, done: [], advice: null, marks: null }); say(''); }
+  function stop() { Object.assign(r, { ...EMPTY, done: [] }); say(''); }
   const article = (title) => call('open_wiki', { wiki, title, view: true });
   const wikiOf = (kind) => (kind === 'description' ? 'https://www.wikidata.org' : `https://${hostOf(wiki)}`);
-  const talk = (u) => call('open_web', { url: `${wikiOf(u.kind)}/wiki/User_talk:${encodeURIComponent(u.user.replaceAll(' ', '_'))}` });
+  const talk = (u) => { const title = asis(`User talk:${u.user}`); open('talk', { title }, title, u.kind === 'description' ? 'www.wikidata.org' : wiki); };
   const change = (u) => call('open_web', { url: `${wikiOf(u.kind)}/wiki/Special:Diff/${u.rev}` });
   const again = (d) => (d.item ? open('item', { id: d.item }, d.title, wiki) : open('page', { title: d.title }, d.title, wiki));
 </script>
@@ -198,11 +239,23 @@
       {#if aiOn()}<button type="button" disabled={shared.busy} onclick={() => find(true)}>Find five with AI</button>{/if}
     </form>
     {#if aiOn()}<p class="muted">With AI, you get all five worked out on one page. You look at them, and publish what is right with one click.</p>{/if}
-    <p class="muted">Leave it empty for any subject. Searching can take two minutes, because the app also visits websites to see whether they still exist. Stop earlier, and you get what was found so far.</p>
+    <details open={few}><summary>Which kinds?</summary>
+      <div role="group" aria-label="Which kinds?">{#each KINDS as k}<label class="checkrow"><input type="checkbox" checked={kinds.includes(k)} disabled={shared.busy || (kinds.length === 1 && kinds[0] === k)} onchange={() => toggle(k)} /> {KIND[k]}</label>{/each}</div>
+      <p class="muted">With fewer kinds, searching can take longer, and there may be fewer than five.</p></details>
+    <p class="muted">{#if !kinds.includes('deadlink')}Leave it empty for any subject. Stop earlier, and you get what was found so far.{:else}Leave it empty for any subject. Searching can take two minutes, because the app also visits websites to see whether they still exist. Stop earlier, and you get what was found so far.{/if}</p>
+  {:else if x && going === 'ai'}
+    <h2 tabindex="-1" bind:this={heading}>Five small things</h2>
+    <p role="status">AI is working out the improvements</p>
   {:else if x && r.advice}
     <h2 tabindex="-1" bind:this={heading}>Five small things</h2>
     <FiveAi {wiki} {language} list={r.list} advice={r.advice} bind:marks={r.marks} heads={HEAD} {send} done={together} {stop} />
   {:else if x}
+    {#if r.interrupted || (r.ai && aiOn())}<div class="block">
+      {#if r.interrupted}<p>The search was interrupted. What was found until then is still here: {rest(r).length}.</p>{/if}
+      {#if r.ai && aiOn()}<p>The AI has not worked these out yet.</p>{/if}
+      <p class="buttons">{#if r.interrupted}<button disabled={busy || shared.busy} onclick={more}>{going ? 'Searching' : 'Search for more'}</button>{/if}
+        {#if r.ai && aiOn()}<button disabled={busy || shared.busy} onclick={askAi}>Have the AI work these out</button>{/if}</p>
+    </div>{/if}
     <p class="muted">{r.nr + 1} of {r.list.length}</p>
     <h2 tabindex="-1" bind:this={heading}>{HEAD[x.kind]}</h2>
     <p>In the article <button class="link" title="Open in my browser" onclick={() => article(x.title)}><bdi>{x.title}</bdi></button></p>
@@ -226,9 +279,9 @@
     {#if ready}<p class="muted">{AFTER[x.kind]}</p>{/if}
     {#if html}<div class="preview"><Preview {html} title={x.title} /></div>{/if}
     {#if error}<p class="error" role="alert">{tm(error)}</p>{/if}
-    <p class="buttons steps"><button class="main" disabled={busy || !ready} onclick={publish}>{busy ? 'Busy' : test ? 'Save (test)' : 'Publish'}</button>
+    <p class="buttons steps"><button class="main" disabled={busy || going || !ready} onclick={publish}>{busy ? 'Busy' : test ? 'Save (test)' : 'Publish'}</button>
       {#if x.kind === 'markup' && ready && !html}<button disabled={busy} onclick={look}>Preview</button>{/if}
-      <button disabled={busy} onclick={() => next('skipped')}>Skip</button><button class="link" disabled={busy} onclick={stop}>Stop</button></p>
+      <button disabled={busy || going} onclick={() => next('skipped')}>Skip</button><button class="link" disabled={busy || going} onclick={stop}>Stop</button></p>
     {#if test}<p class="muted">Test mode is on, so nothing is published.</p>{/if}
   {:else}
     <h2 tabindex="-1" bind:this={heading}>{published ? 'Thank you' : 'That was the last one'}</h2>
@@ -236,7 +289,7 @@
     {#if tried.length}
       <p>You tried these in test mode, so nothing was published. Do you want to? Log in, switch off test mode at the top, and open them one by one.</p>
       <ul class="links">{#each tried as d}<li><button class="link" onclick={() => again(d)}><bdi>{d.title}</bdi></button></li>{/each}</ul>
-      {#if !shared.accounts.length}<p><button onclick={() => { view.section = 'accounts'; open('settings'); }}>Set up account</button></p>{/if}
+      {#if !shared.accounts.length}<p><button onclick={askLogin}>Log in</button></p>{/if}
     {/if}
     <p class="buttons steps"><button class="main" disabled={shared.busy} onclick={() => find(r.ai && aiOn())}>{shared.busy ? 'Searching' : 'Five more'}</button><button onclick={stop}>Done</button></p>
   {/if}
@@ -249,9 +302,11 @@
   h2 { font-size: 22px; margin: 2px 0 0; }
   h2:focus { outline: none; }
   h3 { font-size: 15px; margin: 18px 0 0; }
-  p, form, .block, fieldset { margin: 12px 0 0; }
+  p, form, .block, fieldset, details { margin: 12px 0 0; }
   form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
   form label { flex: 1 1 200px; }
+  summary { cursor: pointer; }
+  details > div { display: grid; gap: 7px; margin-top: 9px; }
   .all > label { display: block; margin-top: 14px; }
   textarea { width: 100%; }
   blockquote { margin: 12px 0 0; padding: 2px 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--accent); overflow-wrap: anywhere; }

@@ -4,6 +4,7 @@ use crate::{
     scan,
     state::AppState,
     templatehelp, templates, translate, wditem, wdlang,
+    wdtime::{self, When},
     wiki::{self, Wiki},
     wikidata::{self, Candidate, Fact},
     Res,
@@ -28,13 +29,19 @@ async fn saving(state: &AppState, settings: &Settings, params: &[(&str, &str)]) 
     }
     r
 }
-fn log(state: &AppState, id: &str, summary: &str, rev: Option<i64>) -> Res<()> {
+fn log(
+    state: &AppState,
+    settings: &Settings,
+    id: &str,
+    summary: &str,
+    rev: Option<i64>,
+) -> Res<()> {
     state
         .db()
         .0
         .execute(
-            "INSERT INTO publication(translation,title,summary,rev) VALUES(-1,?1,?2,?3)",
-            rusqlite::params![id, summary, rev],
+            "INSERT INTO publication(translation,title,summary,rev,account) VALUES(-1,?1,?2,?3,?4)",
+            rusqlite::params![id, summary, rev, crate::preferences::account(settings)],
         )
         .map(|_| ())
         .map_err(|e| format!("Database: {e}"))
@@ -64,6 +71,7 @@ pub(crate) async fn edit(
     let v = saving(state, settings, &params).await?;
     log(
         state,
+        settings,
         id,
         what,
         v["entity"]["lastrevid"].as_i64().filter(|r| *r != rev),
@@ -312,7 +320,13 @@ pub async fn wd_new(
     .await?;
     let id = v["entity"]["id"].as_str().unwrap_or("").to_string();
     // Without a number in the log: a new item cannot be reverted, only deleted on request.
-    log(&state, &id, &format!("new item for {title}"), None)?;
+    log(
+        &state,
+        &settings,
+        &id,
+        &format!("new item for {title}"),
+        None,
+    )?;
     Ok(format!("{id}: new item created for {title}."))
 }
 
@@ -464,33 +478,36 @@ fn date_of_template(v: &str, language: &str) -> Option<(i32, u32, u32)> {
         crate::days::of(y, m, d).map(|_| (y, m, d))
     })
 }
-fn timevalue(s: &str, language: &str) -> Res<Value> {
+/// What somebody typed in a date field, in the language of the wiki.
+pub(crate) fn when(s: &str, language: &str) -> Option<When> {
     static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\s*\d{4}年?\s*$").unwrap());
+    if let Some(w) = special(s, language) {
+        return Some(w);
+    }
     // Never a year alone out of a longer text: that may be a date the app does not understand.
     let certain = |d: &(i32, u32, u32)| language == "nl" || d.1 > 0 || YEAR.is_match(s);
-    let (j, m, d) = (language == "nl")
-        .then_some(s)
-        .and_then(wditem::day)
-        .or_else(|| date_in(s, language))
-        .filter(certain)
-        .ok_or("This date is unreadable. Write for example 1950-05-03, 1950-05 or 1950.")?;
-    // Before 1583 it is uncertain which calendar is meant.
-    if j < 1583 {
-        return Err(
-            "Dates before 1583 are better added on Wikidata itself, with the right calendar."
-                .into(),
-        );
+    let day = (language == "nl").then_some(s).and_then(wditem::day);
+    let d = day.or_else(|| date_in(s, language)).filter(certain)?;
+    (d.0 > 0).then(|| positive(d))
+}
+fn positive((y, m, d): (i32, u32, u32)) -> When {
+    When {
+        bc: false,
+        y,
+        m,
+        d,
+        precision: 9 + i64::from(m > 0) + i64::from(d > 0),
     }
-    let p = if d > 0 {
-        11
-    } else if m > 0 {
-        10
-    } else {
-        9
-    };
-    Ok(
-        json!({"type": "time", "value": {"time": format!("+{j:04}-{m:02}-{d:02}T00:00:00Z"), "timezone": 0, "before": 0, "after": 0, "precision": p, "calendarmodel": "http://www.wikidata.org/entity/Q1985727"}}),
-    )
+}
+/// A date before our era, a decade or a century. In another language, a word can be the name of another month.
+fn special(s: &str, language: &str) -> Option<When> {
+    wdtime::special(s).filter(|w| {
+        w.m == 0 || wdlang::reads_dates(language) || !s.chars().any(char::is_alphabetic)
+    })
+}
+fn timevalue(s: &str, language: &str, julian: Option<bool>) -> Res<Value> {
+    let value = when(s, language).ok_or(wditem::UNREADABLE)?.value(julian)?;
+    Ok(json!({"type": "time", "value": value}))
 }
 /// A number that the user typed or that comes from the article. What this language puts between thousands is understood;
 /// 265,086 in Dutch or 265.086 in English could mean two things, so that is not guessed.
@@ -518,7 +535,13 @@ pub(crate) fn without_source(p: &str, datatype: &str) -> bool {
     datatype == "external-id" || datatype == "commonsMedia" || ["P31", "P856", "P373"].contains(&p)
 }
 
-fn build_value(p: &str, datatype: &str, s: &str, language: &str) -> Res<Value> {
+fn build_value(
+    p: &str,
+    datatype: &str,
+    s: &str,
+    language: &str,
+    julian: Option<bool>,
+) -> Res<Value> {
     let s = s.trim();
     if s.is_empty() {
         return Err("Enter a value first.".into());
@@ -526,7 +549,7 @@ fn build_value(p: &str, datatype: &str, s: &str, language: &str) -> Res<Value> {
     match datatype {
         "wikibase-item" if wikidata::is_item(s) => Ok(entity(s)),
         "wikibase-item" => Err("Choose an item from the list.".into()),
-        "time" => timevalue(s, language),
+        "time" => timevalue(s, language, julian),
         "quantity" => {
             let unit = if WITHOUT_UNIT.contains(&p) {
                 "1".to_string()
@@ -694,6 +717,7 @@ pub async fn wd_add(
     source_title: String,
     also: bool,
     priority: bool,
+    julian: Option<bool>,
 ) -> Res<String> {
     let settings = state.db().settings()?.for_wiki(&wiki)?.as_main_account();
     let language = wdlang::of(&settings);
@@ -701,11 +725,11 @@ pub async fn wd_add(
         return Err("First choose an item.".into());
     }
     let e = property(&settings, &p, language).await?;
-    let w = build_value(&p, &e.datatype, &value, language)?;
+    let w = build_value(&p, &e.datatype, &value, language, julian)?;
     let point = if when.trim().is_empty() {
         None
     } else {
-        Some(timevalue(&when, language)?)
+        Some(timevalue(&when, language, None)?)
     };
     let url = source_url.trim();
     if url.is_empty() && e.source_needed {
@@ -920,11 +944,25 @@ fn first_number(s: &str, language: &str) -> Vec<f64> {
         .collect()
 }
 /// The date in a field: that of a template if there is one, because then the text beside it says something else, such as the age.
-fn date_from(v: &str, plain: &str, language: &str) -> Option<(i32, u32, u32)> {
+fn date_from(v: &str, plain: &str, language: &str) -> Option<When> {
     let template = (language != "nl")
         .then_some(v)
         .and_then(|v| date_of_template(v, language));
-    template.or_else(|| date_in(plain, language))
+    if let Some(d) = template {
+        return Some(positive(d));
+    }
+    match special(plain, language) {
+        Some(w) => Some(w).filter(|w| !w.doubtful()),
+        None => date_in(plain, language).map(positive),
+    }
+}
+/// The date in the raw form of a fact: 1950-05-03, 980, -44 or "7th century".
+fn wikidata_date(raw: &str) -> Option<When> {
+    let digits = raw.trim_start_matches('-').split('-').next()?;
+    if digits.bytes().all(|b| b.is_ascii_digit()) && !raw.starts_with('-') {
+        return wdtime::read(&format!("{digits:0>4}{}", &raw[digits.len()..]));
+    }
+    wdtime::read(raw)
 }
 /// Does the value from the infobox match what Wikidata has as current?
 fn matches(datatype: &str, wiki: &str, w: &[&Fact], language: &str) -> bool {
@@ -948,14 +986,9 @@ fn matches(datatype: &str, wiki: &str, w: &[&Fact], language: &str) -> bool {
             .to_string()
     };
     match datatype {
-        "time" => date_from(wiki, &plain, language).is_some_and(|(j, m, d)| {
-            w.iter().any(|x| {
-                // Compare down to the coarser of the two: 1950 fits 3 May 1950.
-                let r: Vec<u32> = x.raw.split('-').filter_map(|y| y.parse().ok()).collect();
-                r.first() == Some(&(j as u32))
-                    && r.get(1).is_none_or(|y| m == 0 || *y == m)
-                    && r.get(2).is_none_or(|y| d == 0 || *y == d)
-            })
+        "time" => date_from(wiki, &plain, language).is_some_and(|d| {
+            w.iter()
+                .any(|x| wikidata_date(&x.raw).is_some_and(|r| r.fits(&d)))
         }),
         "quantity" => first_number(&plain, language).into_iter().any(|g| {
             w.iter().any(|x| {
@@ -1313,7 +1346,7 @@ mod tests {
                 None
             )
         );
-        let t = timevalue("mei 1950", "nl").unwrap();
+        let t = timevalue("mei 1950", "nl", None).unwrap();
         assert_eq!(
             (
                 t["value"]["time"].as_str(),
@@ -1321,7 +1354,10 @@ mod tests {
             ),
             (Some("+1950-05-00T00:00:00Z"), Some(10))
         );
-        assert!(timevalue("3 mei 1302", "nl").is_err());
+        let old = timevalue("3 mei 1302", "nl", None).unwrap();
+        assert_eq!(old["value"]["calendarmodel"], wdtime::JULIAN);
+        let chosen = timevalue("3 mei 1302", "nl", Some(false)).unwrap();
+        assert_ne!(chosen["value"]["calendarmodel"], wdtime::JULIAN);
         for s in [
             "3 May 1950",
             "May 3, 1950",
@@ -1336,7 +1372,7 @@ mod tests {
         }
         assert_eq!(date("Gent 1950, mei 1951"), Some((1951, 5, 0)));
         assert_eq!(
-            timevalue("1950-05", "nl").unwrap()["value"]["precision"],
+            timevalue("1950-05", "nl", None).unwrap()["value"]["precision"],
             10
         );
         assert_eq!(typed("265.086", "nl").unwrap(), "+265086");
@@ -1347,25 +1383,25 @@ mod tests {
     #[test]
     fn values_building() {
         assert!(
-            build_value("P19", "wikibase-item", "Gent", "nl").is_err()
-                && build_value("P2067", "quantity", "5", "nl").is_err()
-                && build_value("P625", "globe-coordinate", "1", "nl").is_err()
-                && build_value("P856", "url", "javascript:x", "nl").is_err()
+            build_value("P19", "wikibase-item", "Gent", "nl", None).is_err()
+                && build_value("P2067", "quantity", "5", "nl", None).is_err()
+                && build_value("P625", "globe-coordinate", "1", "nl", None).is_err()
+                && build_value("P856", "url", "javascript:x", "nl", None).is_err()
         );
         assert!(
-            build_value("P2046", "quantity", "156,2", "nl").unwrap()["value"]["unit"]
+            build_value("P2046", "quantity", "156,2", "nl", None).unwrap()["value"]["unit"]
                 .as_str()
                 .unwrap()
                 .ends_with("Q712226")
         );
         assert_eq!(
-            build_value("P18", "commonsMedia", "Bestand:Gent_1.jpg", "nl").unwrap()["value"],
+            build_value("P18", "commonsMedia", "Bestand:Gent_1.jpg", "nl", None).unwrap()["value"],
             "Gent 1.jpg"
         );
         let c = statement(
             "P1082",
-            &build_value("P1082", "quantity", "265.086", "nl").unwrap(),
-            Some(&timevalue("2024", "nl").unwrap()),
+            &build_value("P1082", "quantity", "265.086", "nl", None).unwrap(),
+            Some(&timevalue("2024", "nl", None).unwrap()),
             Some(("https://a.be", "Title")),
         );
         assert_eq!(c["mainsnak"]["datavalue"]["value"]["amount"], "+265086");
@@ -1428,6 +1464,52 @@ mod tests {
         );
     }
     #[test]
+    fn an_infobox_with_old_and_vague_dates() {
+        let t = |s: &str, l: &str| {
+            let v = timevalue(s, l, None).ok()?["value"].clone();
+            Some((
+                v["time"].as_str()?[..11].to_string(),
+                v["precision"].as_i64()?,
+            ))
+        };
+        assert_eq!(t("jaren 1980", "nl"), Some(("+1980-00-00".into(), 8)));
+        assert_eq!(
+            t("15 mars 44 av. J.-C.", "fr"),
+            Some(("-0044-03-15".into(), 11))
+        );
+        assert_eq!(t("7th century BC", "cs"), Some(("-0700-00-00".into(), 7)));
+        // In Croatian, listopad is another month than in Polish.
+        assert_eq!(t("3. listopada 44 p. n. e.", "hr"), None);
+        let same = |field: &str, raw: &str, l: &str| {
+            let f = Fact {
+                raw: raw.into(),
+                ..Default::default()
+            };
+            matches("time", field, &[&f], l)
+        };
+        assert!(same("15 March 44 BC", "-44-03-15", "en") && same("44 v.Chr.", "-44-03-15", "nl"));
+        assert!(
+            same("7th century", "7th century", "en") && same("VIIe siècle", "7th century", "fr")
+        );
+        assert!(same("1950", "1950-05-03", "en") && same("3 mei 843", "843-05-03", "nl"));
+        assert!(!same("3 mei 753", "-753-05-03", "nl") && !same("44 BC", "44", "en"));
+        assert!(!same("8th century", "7th century", "en") && !same("1900s", "1950", "en"));
+        // What can mean two things is not called different.
+        assert!(uncertain("time", "P571", "1900s", "1900s", &[], "en"));
+        assert!(!uncertain("time", "P571", "44 BC", "44 BC", &[], "en"));
+        let raw = |t: &str, p: i64| {
+            wikidata::raw(&json!({"type": "time", "value": {"time": t, "precision": p}}))
+        };
+        assert_eq!(
+            raw("+0601-00-00T00:00:00Z", 7),
+            raw("+0700-00-00T00:00:00Z", 7)
+        );
+        assert_ne!(
+            raw("+0700-00-00T00:00:00Z", 7),
+            raw("+0700-00-00T00:00:00Z", 9)
+        );
+    }
+    #[test]
     fn dates_and_numbers_in_other_languages() {
         for (s, l, d) in [
             ("1º maggio 1950", "it", Some((1950, 5, 1))),
@@ -1471,9 +1553,13 @@ mod tests {
             assert_eq!(date_of_template(s, l), d, "{s}");
         }
         assert!(
-            timevalue("3 květen 1950", "cs").is_err() && timevalue("about 1950", "en").is_err()
+            timevalue("3 květen 1950", "cs", None).is_err()
+                && timevalue("about 1950", "en", None).is_err()
         );
-        assert_eq!(timevalue("1950", "cs").unwrap()["value"]["precision"], 9);
+        assert_eq!(
+            timevalue("1950", "cs", None).unwrap()["value"]["precision"],
+            9
+        );
         assert_eq!(typed("265,086", "en").unwrap(), "+265086");
         assert_eq!(typed("12.5", "de").unwrap(), "+12.5");
         assert!(typed("265.086", "en").is_err() && typed("265,086", "fr").is_err());
@@ -1482,10 +1568,10 @@ mod tests {
             first_number("about 1,234,567 (2020)", "en"),
             [1234567.0, 1234567.0]
         );
-        let v = build_value("P1448", "monolingualtext", "Gand", "fr").unwrap();
+        let v = build_value("P1448", "monolingualtext", "Gand", "fr", None).unwrap();
         assert_eq!(v["value"]["language"], "fr");
         assert_eq!(
-            build_value("P18", "commonsMedia", "Fichier:A_b.jpg", "fr").unwrap()["value"],
+            build_value("P18", "commonsMedia", "Fichier:A_b.jpg", "fr", None).unwrap()["value"],
             "A b.jpg"
         );
     }

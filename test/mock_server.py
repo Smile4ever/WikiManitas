@@ -101,6 +101,15 @@ WDID = {"Gent": "Q100"}
 TD = {"title": "Sjabloon:Infobox plaats", "description": {"nl": "Gegevens over een plaats"}, "format": "block", "paramOrder": ["naam", "land", "inwoners", "burgemeester", "oud"], "params": {"naam": {"label": {"nl": "Naam"}, "type": "string", "required": True}, "land": {"type": "wiki-page-name", "suggested": True}, "inwoners": {"type": "number", "suggested": True, "description": {"nl": "Aantal inwoners"}}, "burgemeester": {"type": "string"}, "oud": {"deprecated": True}}}
 EN = "The '''Voorbeeldtram''' is a [[tram]] in [[Ghent]], opened in 1950.<ref>{{cite web |last=Doe |title=Trams |url=http://x.be |access-date=3 May 2009}}</ref> It has 12 stops near [[Nowhere]].\n[[File:Local.png|thumb|A [[tram]]]]\n\n== History ==\nThe line was extended in 1972 by {{convert|5.5|km|mi}}. {{Weird|x}}\n\n== References ==\n{{reflist}}\n\n[[Category:Trams]]\n[[Category:Odd]]"
 NLNAAM = {"Tram": "Tram", "Ghent": "Gent", "Category:Trams": "Categorie:Tram"}
+# Five small things: one of each kind, and the same without the dead link, because the AI would read the saved copy on the real internet.
+# Slotpoort has a mistake too, but not everybody can edit it.
+SMALL = {961: ["Kleinstad", "'''Kleinstad''' is een stad in het oosten. Er wonen 900 mensen."],
+         962: ["Zonnestelsel", "De planeet die het dichtst bij de zon staat is [[Mercurius]], en pas daarna komt de volgende."],
+         963: ["Oude molenweg", "De '''Oude molenweg''' is een weg uit 1650."], 964: ["Dorpskern", "In het dorp staat een kerk. De Oude molenweg loopt daar langs."],
+         965: ["Veerpont", "De pont vaart elk uur.<ref>{{Citeer web |url=http://127.0.0.1:%d/dood |titel=Dienstregeling |bezochtdatum=3 mei 2009}}</ref>" % P],
+         966: ["Hangbrug", "Een '''hangbrug is een brug die aan kabels hangt."], 967: ["Slotpoort", "Een '''slotpoort is de poort van een slot."]}
+SUBJECTS = {"kleine dingen": ["Kleinstad", "Zonnestelsel", "Oude molenweg", "Veerpont", "Slotpoort", "Hangbrug"], "vier dingen": ["Kleinstad", "Zonnestelsel", "Oude molenweg", "Slotpoort", "Hangbrug"]}
+PAG.update(SMALL); WDID["Kleinstad"] = "Q701"; WD["Q701"] = {"labels": {"nl": {"value": "Kleinstad"}}, "sitelinks": {"nlwiki": {"title": "Kleinstad"}}}
 PREVIOUS = {}; PROMPTS = []
 TALK = [700, "TestBot", ""]
 PAG.update(WORK); PAG[791] = ["Overleg:Brugge", "== Bron ==\nWaar komt dit vandaan? An\n\n== Ander ==\nTekst"]; PAG[790] = ["Wikipedia:Wensen", "== Vervoer ==\n* [[Gent]]\n* [[Zweefbrug van X]] ([[:en:Example bridge]])\n* [[Oude tram]]"]; REV = {i: i * 100 + 9 for i in PAG}
@@ -188,6 +197,9 @@ def wd(p):
 MESSAGE = []
 def q(p):
     g = lambda k: p.get(k, "")
+    if "grant-editpage" in g("ammessages"): return {"query": {"allmessages": [{"name": n, "missing": True} for n in g("ammessages").split("|")]}}
+    if g("meta") == "userinfo|siteinfo":
+        rights = ["edit", "createpage", "move"]; return {"query": {"userinfo": {"name": "TestBot", "groups": ["*", "user"], "rights": rights}, "usergroups": [{"name": "user", "rights": rights}]}}
     if os.environ.get("ENGLISH") and g("meta") == "allmessages": r, u = g("amargs").split("|"); return {"query": {"allmessages": [{"name": "undo-summary", "content": f"Undid revision {r} by [[Special:Contributions/{u}|{u}]] ([[User talk:{u}|talk]])"}]}}
     if g("rvprop") == "ids|tags": return {"query": {"pages": [{"revisions": [{"revid": int(r), "tags": ["mw-reverted"] if any(e.get("text", "").endswith("ongewenst") for e in EDITS) else []}]} for r in g("revids").split("|")]}}
     if g("action") == "templatedata" and g("titles") == "Template:Citeer web": return {"pages": {"2": {"paramOrder": ["url", "titel", "werk", "bezochtdatum"], "params": {"url": {}}, "maps": {"citoid": {"title": "titel", "url": "url", "websiteTitle": "werk", "accessDate": "bezochtdatum"}}}}}
@@ -196,10 +208,10 @@ def q(p):
     if g("generator") == "search" and g("gsrnamespace") == "6": return {"query": {"pages": [{"title": "File:Toren.jpg", "index": 1, "imageinfo": [{"thumburl": "https://upload.wikimedia.org/x.jpg", "descriptionurl": "https://commons.wikimedia.org/wiki/File:Toren.jpg", "width": 9, "height": 9, "extmetadata": {"ImageDescription": {"value": "<b>Een</b> toren"}, "LicenseShortName": {"value": "CC0"}}}]}]}}
     if g("list") == "prefixsearch" and g("psnamespace") == "0": return {"query": {"prefixsearch": [{"title": v[0]} for v in WORK.values() if v[0].lower().startswith(g("pssearch").lower())][:8]}}
     if g("list") == "prefixsearch": return {"query": {"prefixsearch": [{"title": "Sjabloon:Infobox plaats"}, {"title": "Sjabloon:Infobox plaats/doc"}]}}
-    if g("prop") == "linkshere": return {"query": {"pages": [{"title": x, **({} if x == "Brugge" else {"linkshere": [{"title": "Een ander"}]})} for x in g("titles").split("|")]}}
+    if g("prop") == "linkshere": return {"query": {"pages": [{"title": x, **({} if x in ("Brugge", "Oude molenweg") else {"linkshere": [{"title": "Een ander"}]})} for x in g("titles").split("|")]}}
     if g("ppprop") == "wikibase_item" and g("prop") == "pageprops": return {"query": {"pages": [{"title": x, **({"pageprops": {"wikibase_item": WDID[x]}} if x in WDID else {})} for x in g("titles").split("|")]}}
     if g("action") == "login":
-        ok = g("lgpassword") == "secret" and g("lgtoken") == "T+\\"
+        ok = g("lgpassword") in ("secret", "secret" * 6) and g("lgtoken") == "T+\\"
         return {"login": {"result": "Success", "lgusername": "TestBot"} if ok else {"result": "Failed", "reason": "Onjuist wachtwoord"}}
     if g("uiprop") == "hasmsg": return {"query": {"userinfo": {"name": "TestBot", "messages": bool(MESSAGE)}}}
     if g("action") == "clearhasmsg":
@@ -243,10 +255,13 @@ def q(p):
     if g("list") == "backlinks" and g("blredirect"): return {"query": {"backlinks": [{"title": "Brugge"}, {"title": "Omleiding", "redirect": True, "redirlinks": [{"title": "Leuven"}]}]}}
     if g("prop") == "info":
         t = g("titles").split("|"); name = {PAG[i][0] for i in PAG}
-        return {"query": {"pages": [{"title": x, "ns": 1 if x.startswith("Overleg:") else 3 if x.startswith("User talk:") else 2 if x.startswith("Gebruiker:Ander/") else 0, **({"redirect": True} if x == "Omleiding" else {}), **({} if x in name or ":" in x else {"missing": True})} for x in t]}}
+        return {"query": {"pages": [{"title": x, "ns": 1 if x.startswith("Overleg:") else 3 if x.startswith("User talk:") else 2 if x.startswith("Gebruiker:Ander/") else 0, **({"redirect": True} if x == "Omleiding" else {}), **({"protection": [{"type": "edit", "level": "sysop", "expiry": "infinity"}]} if x == "Slotpoort" and g("inprop") == "protection" else {}), **({} if x in name or ":" in x else {"missing": True})} for x in t]}}
     if g("redirects") == "1" and not g("prop"): return {"query": {"redirects": [{"from": "Omleiding", "to": "Gent"}] if "Omleiding" in g("titles").split("|") else [], "pages": []}}
     if g("list") == "random": assert g("rnfilterredir") == "nonredirects" and g("rnnamespace") == "0"; return {"continue": {"rncontinue": "0.1|0.2|3|0", "continue": "-||"}, "query": {"random": [{"id": 11, "ns": 0, "title": "Gent"}, {"id": 12, "ns": 0, "title": "Brugge"}]}}
     if g("list") == "search" and "definitif" in g("srsearch"): assert g("srsearch") == '"definitif"', p; return {"query": {"search": [{"title": "Gent"}, {"title": "Leuven"}]}}
+    if g("list") == "search" and g("srsearch") in SUBJECTS: assert g("srnamespace") == "0"; return {"query": {"search": [{"ns": 0, "title": t} for t in SUBJECTS[g("srsearch")]]}}
+    if g("list") == "search" and "-linksto:" in g("srsearch"): assert g("srsearch") == '"Oude molenweg" -linksto:"Oude molenweg"', p; return {"query": {"search": [{"ns": 0, "title": "Oude molenweg"}, {"ns": 0, "title": "Dorpskern"}]}}
+    if g("list") == "search" and "insource:" in g("srsearch"): assert g("srsort") == "random"; return {"query": {"search": []}}
     if g("list") == "querypage": return {"query": {"querypage": {"name": g("qppage"), "results": [{"ns": 0, "title": "Weesje", "value": "42"}, {"ns": 1, "title": "Overleg:Weesje"}]}}}
     if g("list") == "watchlistraw": assert g("assert") == "user"; return {"watchlistraw": [{"ns": 0, "title": "Gent"}, {"ns": 0, "title": "Aalst"}]}
     if g("uiprop") == "rights": return {"query": {"userinfo": {"name": "TestBot", "rights": ["edit", *(["patrol"] if PATROL else [])]}}}
@@ -368,6 +383,14 @@ def instruction(t):
     if "Choose the right titles" in t:
         w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; assert "[Mercurius]" in w["links"][0]["context"], w
         return {"answers": [{"nr": 0, "title": "Mercurius (planeet)", "reason": "draait om de zon"}, {"nr": 1, "title": "Verzonnen", "reason": "x"}]}
+    if "Work out these improvements" in t:
+        w = json.JSONDecoder().raw_decode(t[t.index("{"):])[0]; assert w["description_language"] == "Dutch", w
+        def advice(x):
+            if x["kind"] == "description": assert "900 mensen" in x["context"], x; return "yes", "stad in het oosten.", "Dat staat in de tekst."
+            if x["kind"] == "meaning": assert "[Mercurius]" in x["context"] and len(x["choices"]) == 2, x; return "yes", "Mercurius (planeet)", "Het gaat over de zon."
+            if x["kind"] == "markup": assert x["problem"].startswith("Bold text is not"), x; return "yes", x["line"].replace("'''hangbrug is", "'''hangbrug''' is"), "Alleen de naam is vet."
+            assert x["kind"] == "orphan" and x["target"] == "Oude molenweg", x; return "unsure", "", "Er kan nog zo'n weg zijn."
+        return {"answers": [{"nr": x["nr"], **dict(zip(("verdict", "choice", "why"), advice(x)))} for x in w["things"]]}
     if "Write descriptions for Wikidata" in t: return {"descriptions": [{"title": "Gent", "description": "stad in Oost-Vlaanderen, België."}, {"title": "Onbekend", "description": "x"}]}
     if "Check this article" in t:
         return {"points": [{"kind": "neutrality", "quote": "Brugge is netjes.", "explanation": "Netjes is een waardeoordeel.", "instruction": "Beschrijf wat Brugge is, zonder oordeel."}, {"kind": "readability", "quote": "staat er niet", "explanation": "Verzonnen punt", "instruction": ""}, {"kind": "missing", "quote": "", "explanation": "Er staat niets over de geschiedenis.", "instruction": "x"}]}
@@ -535,7 +558,7 @@ class H(BaseHTTPRequestHandler):
             d = json.dumps({"type": "error", "error": {"type": "rate_limit_error", "message": "quota"}}).encode()
             self.send_response(429); self.send_header("x-should-retry", "false"); self.send_header("content-length", str(len(d))); self.end_headers(); return self.wfile.write(d)
         assert {t["name"] for t in b["tools"]} <= {"StructuredOutput", "DeferredToolPlaceholder", "WebSearch"} | {t["name"] for t in b["tools"] if t["name"].startswith("mcp__wikimanitas__")}, b["tools"]
-        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Check this article" in x.get("text", "") or "Translate these edit" in x.get("text", "") or "Estimate the risks" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", "") or "Answer the question of the editor" in x.get("text", "") or "Answer the question about the app" in x.get("text", ""))
+        t = next(x["text"] for m in b["messages"] if m["role"] == "user" for x in ([{"text": m["content"]}] if isinstance(m["content"], str) else m["content"]) if "Work out these improvements" in x.get("text", "") or "Check this article" in x.get("text", "") or "Translate these edit" in x.get("text", "") or "Estimate the risks" in x.get("text", "") or "Judge the sentence" in x.get("text", "") or "Carry out the instruction" in x.get("text", "") or "Choose the right titles" in x.get("text", "") or "Judge this edit" in x.get("text", "") or "Translate this section" in x.get("text", "") or "Help with this new" in x.get("text", "") or "Write descriptions" in x.get("text", "") or "Answer the question of the editor" in x.get("text", "") or "Answer the question about the app" in x.get("text", ""))
         name = "StructuredOutput"
         if "Answer the question of the editor" in t:
             # What a tool gave back is text, or a list with text in it.

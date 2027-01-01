@@ -1,6 +1,8 @@
 // The edit summary the tools propose for a page. It tells what changed compared with the page on the wiki,
 // not every step on the way there. Summaries end up on Wikipedia, so nothing here is translated.
 
+import { headings } from './section.js';
+
 /** Ends the summary of an edit with text of the AI; the same on every wiki. The core has it in rules/summary.rs. */
 const TAG = '#AI';
 export const untagged = (s) => s.replace(/(^|\s+)#AI(?=\s|$)/g, '').trim();
@@ -55,14 +57,15 @@ export function atText(m, shown, text) {
 export const plain = (s) => s.replace(/\/\*\s*(.*?)\s*\*\//g, (_, k) => (k ? `→ ${k}: ` : '')).replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1').replace(/:?\s*$/, '').trim();
 /** The only section that changed, as the wiki writes it in a summary. Empty when it is the introduction, or more than one. */
 export function sectionOf(was, is) {
-  const cut = (t) => t.split(/^(?=(={2,6})[^=\n].*\1[ \t]*$)/m).filter((x) => !/^={2,6}$/.test(x));
   if (was === is) return '';
-  const [a, b] = [cut(was), cut(is)], heading = (x) => /^(={2,6})[ \t]*(.+?)[ \t]*\1[ \t]*$/m.exec(x.split('\n', 1)[0])?.[2] ?? '';
+  const cut = (t) => { const all = headings(t); return [{ text: t.slice(0, all[0]?.at ?? t.length), name: '' }, ...all.map((h, i) => ({ text: t.slice(h.at, all[i + 1]?.at ?? t.length), name: h.name }))]; };
+  const [a, b] = [cut(was), cut(is)];
   if (a.length !== b.length) return '';
-  const changed = b.map((x, i) => i).filter((i) => a[i] !== b[i]);
-  if (changed.length !== 1 || heading(a[changed[0]]) !== heading(b[changed[0]])) return '';
-  return heading(b[changed[0]]).replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1').replace(/'{2,}|<[^>]*>/g, '').trim();
+  const changed = b.map((x, i) => i).filter((i) => a[i].text !== b[i].text);
+  return changed.length === 1 && a[changed[0]].name === b[changed[0]].name ? anchor(b[changed[0]].name) : '';
 }
+/** The name of a section as in a summary: without links and markup. */
+export const anchor = (name) => name.replace(/\[\[(?:[^[\]|]*\|)?([^[\]]*)\]\]/g, '$1').replace(/'{2,}|<[^>]*>/g, '').trim();
 
 // Subject and first sentence of a message to somebody whose edit you reverted, in the language of the wiki.
 // The sentence stops where you give the reason.

@@ -15,7 +15,7 @@ use std::sync::RwLock;
 use tauri::State;
 
 /// Per language: the English text and what you want instead.
-type Own = BTreeMap<String, String>;
+pub type Own = BTreeMap<String, String>;
 static OWN: RwLock<BTreeMap<String, &'static Own>> = RwLock::new(BTreeMap::new());
 
 /// What the screens write themselves. The same texts are in `src/phrases.js`, with their translations.
@@ -131,6 +131,20 @@ fn tidy(english: &str, text: &str) -> String {
     }
 }
 
+/// Words from a file: only for texts that the app writes, and only what it can fill in.
+pub fn checked(language: &str, lines: Own) -> Own {
+    if language.len() > 20 || wdlang::code(language) != language {
+        return Own::new();
+    }
+    texts(language)
+        .into_iter()
+        .filter_map(|(english, _)| {
+            let text = tidy(english, lines.get(english)?);
+            (!text.is_empty() && fits(english, &text)).then(|| (english.into(), text))
+        })
+        .collect()
+}
+
 fn settings(state: &AppState, wiki: &str) -> Res<Settings> {
     state.db().settings()?.for_wiki(wiki)
 }
@@ -185,7 +199,12 @@ fn proposed(texts: &[&str], answer: &Value) -> Own {
 
 /// Asks the AI for a translation of every summary. Saves nothing.
 #[tauri::command]
-pub async fn wording_ask(state: State<'_, AppState>, wiki: String) -> Res<Value> {
+pub async fn wording_ask(
+    webview: tauri::Webview,
+    state: State<'_, AppState>,
+    wiki: String,
+) -> Res<Value> {
+    let _work = crate::running::beside(crate::running::Kind::Ai, webview.label());
     let settings = settings(&state, &wiki)?;
     let language = wdlang::code(settings.wikilanguage());
     let ai = Assistant::new(

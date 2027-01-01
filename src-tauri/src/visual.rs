@@ -93,6 +93,7 @@ pub(crate) async fn visual_edit(
         })
         .build()
         .map_err(|e| format!("The visual editor could not open: {e}"))?;
+    let _work = crate::running::beside(crate::running::Kind::Visual, from.label());
     let w = window.clone();
     window.on_window_event(move |e| {
         let WindowEvent::CloseRequested { api, .. } = e else {

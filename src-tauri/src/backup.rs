@@ -1,7 +1,8 @@
 //! A copy of the database every day, and putting one back. Tasks, drafts and the log are only in that one file.
-use crate::{db::Db, state::AppState, Res};
+use crate::{carried::Carried, db::Db, state::AppState, Res};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -58,6 +59,20 @@ fn list(folder: &Path) -> Vec<PathBuf> {
 }
 /// Writes a copy that is complete by itself. A half copy never gets the final name.
 fn write(from: &Path, to: &Path) -> Res<()> {
+    write_with(from, to, |_| Ok(()))
+}
+/// For another place: of the settings only the preferences that `carried.rs` names, and those of the window.
+fn export(from: &Path, to: &Path, window: BTreeMap<String, String>) -> Res<()> {
+    write_with(from, to, |copy| {
+        let mut own = Carried::read(copy)?;
+        own.window = crate::carried::of_window(window);
+        own.only(copy)?;
+        // What was taken out must not stay behind in an unused part of the file.
+        copy.0.execute_batch("VACUUM").map_err(f)
+    })
+}
+/// `change` gets the copy before it has its final name.
+fn write_with(from: &Path, to: &Path, change: impl FnOnce(&Db) -> Res<()>) -> Res<()> {
     let part = to.with_extension("part");
     let _ = std::fs::remove_file(&part);
     let c = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(f)?;
@@ -66,6 +81,14 @@ fn write(from: &Path, to: &Path) -> Res<()> {
     c.execute("VACUUM INTO ?1", [part.to_string_lossy()])
         .map_err(f)?;
     drop(c);
+    let changed = Connection::open(&part)
+        .map_err(f)
+        .and_then(|c| change(&Db(c)));
+    if let Err(e) = changed {
+        // It can still have everything in it.
+        let _ = std::fs::remove_file(&part);
+        return Err(e);
+    }
     check(&part)?;
     std::fs::rename(&part, to).map_err(f)
 }
@@ -244,9 +267,9 @@ pub fn backups(p: State<Place>) -> Vec<Copy> {
         })
         .collect()
 }
-/// A copy at a place you choose, for example on another disk.
+/// A copy at a place you choose, for example on another disk. `window` has the preferences that the window keeps itself.
 #[tauri::command]
-pub async fn backup_save(app: AppHandle) -> Res<String> {
+pub async fn backup_save(app: AppHandle, window: BTreeMap<String, String>) -> Res<String> {
     use tauri_plugin_dialog::DialogExt;
     let (send, receive) = tokio::sync::oneshot::channel();
     let name = format!(
@@ -273,13 +296,25 @@ pub async fn backup_save(app: AppHandle) -> Res<String> {
         return Err("Choose another place: this is the file that the app works with.".into());
     }
     let shown = to.display().to_string();
-    tokio::task::spawn_blocking(move || write(&from, &to))
+    tokio::task::spawn_blocking(move || export(&from, &to, window))
         .await
         .map_err(f)??;
     Ok(format!("Backup saved: {shown}"))
 }
+/// A file you chose, and the preferences in it.
+#[derive(Serialize)]
+pub struct Chosen {
+    path: String,
+    preferences: Vec<&'static str>,
+    window: BTreeMap<String, String>,
+}
+/// The preferences in a file, of which nothing is changed.
+fn preferences(file: &Path) -> Res<Carried> {
+    let c = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(f)?;
+    Carried::read(&Db(c))
+}
 #[tauri::command]
-pub async fn backup_choose(app: AppHandle) -> Res<Option<String>> {
+pub async fn backup_choose(app: AppHandle) -> Res<Option<Chosen>> {
     use tauri_plugin_dialog::DialogExt;
     let (send, receive) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -297,13 +332,24 @@ pub async fn backup_choose(app: AppHandle) -> Res<Option<String>> {
         return Ok(None);
     };
     check(&p)?;
-    Ok(Some(p.display().to_string()))
+    let own = preferences(&p)?;
+    Ok(Some(Chosen {
+        path: p.display().to_string(),
+        preferences: own.parts(),
+        window: own.window,
+    }))
 }
 /// Puts a copy back. First the present state is kept as a copy, so that this can be undone too.
-/// From a file of your own choice (`file`) the settings are not taken over, and nothing in it may start a program:
-/// it can come from somebody else, and the settings say where passwords are sent.
+/// From a file of your own choice (`file`) only the preferences in `carried.rs` are taken over, if you want that
+/// (`preferences`), and nothing in it may start a program: it can come from somebody else, and the other settings say
+/// where passwords are sent.
 #[tauri::command]
-pub async fn backup_restore(app: AppHandle, name: String, file: bool) -> Res<String> {
+pub async fn backup_restore(
+    app: AppHandle,
+    name: String,
+    file: bool,
+    preferences: bool,
+) -> Res<String> {
     // Another window would go on with drafts from before.
     if crate::window::several() {
         return Err("WikiManitas is open more than once. Close the other windows first.".into());
@@ -320,7 +366,16 @@ pub async fn backup_restore(app: AppHandle, name: String, file: bool) -> Res<Str
     };
     let aside = {
         let mut db = s.db();
-        restore(&p, &mut db, &from, file)?
+        let before = crate::update::before(&db);
+        let way = match (file, preferences) {
+            (false, _) => Way::Whole,
+            (true, false) => Way::Work,
+            (true, true) => Way::WorkAndPreferences,
+        };
+        let aside = restore(&p, &mut db, &from, way)?;
+        crate::update::put_back(&db, before);
+        let _ = crate::wording::load(&db);
+        aside
     };
     s.session.lock().await.clear();
     if let Some(a) = aside {
@@ -330,14 +385,33 @@ pub async fn backup_restore(app: AppHandle, name: String, file: bool) -> Res<Str
             a.display()
         ));
     }
+    if file && preferences {
+        return Ok(format!(
+            "The backup of {} is back, with the preferences. What you had before is in the list of backups.",
+            when(&from)
+        ));
+    }
     Ok(format!(
         "The backup of {} is back. What you had before is in the list of backups.",
         when(&from)
     ))
 }
+/// What to take from a backup.
+#[derive(Clone, Copy, PartialEq)]
+enum Way {
+    /// Everything: a copy that the app made here itself.
+    Whole,
+    /// Tasks, drafts and the log, and the settings stay.
+    Work,
+    WorkAndPreferences,
+}
 /// If the present database is damaged, no copy can be made of it: then the file itself is kept, and this gives its place.
-fn restore(p: &Place, db: &mut Db, from: &Path, file: bool) -> Res<Option<PathBuf>> {
+fn restore(p: &Place, db: &mut Db, from: &Path, way: Way) -> Res<Option<PathBuf>> {
     check(from)?;
+    let own = match way {
+        Way::WorkAndPreferences => Some(preferences(from)?),
+        _ => None,
+    };
     std::fs::create_dir_all(p.copies()).map_err(f)?;
     // Converted and cleaned next to the database, so that a mistake never touches the present one.
     let ready = p.folder.join("restore.db");
@@ -350,7 +424,7 @@ fn restore(p: &Place, db: &mut Db, from: &Path, file: bool) -> Res<Option<PathBu
     std::fs::copy(from, &ready).map_err(f)?;
     let made = (|| {
         let new = Db::open(&ready)?;
-        if file {
+        if way != Way::Whole {
             new.0.execute("DELETE FROM setting", []).map_err(f)?;
             let settings = (|| {
                 new.0
@@ -368,6 +442,9 @@ fn restore(p: &Place, db: &mut Db, from: &Path, file: bool) -> Res<Option<PathBu
                 }
             }
             new.0.execute_batch("UPDATE task SET config=json_set(config,'$.program','','$.module_on',json('false')) WHERE json_valid(config); UPDATE extension SET enabled=0; UPDATE schedule SET enabled=0,next=NULL;").map_err(f)?;
+            if let Some(own) = &own {
+                own.put(&new)?;
+            }
         }
         new.0
             .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode=DELETE;")
@@ -450,7 +527,7 @@ mod tests {
             &p,
             &mut d,
             &p.copies().join("wikimanitas-2026-12-09.db"),
-            false,
+            Way::Whole,
         )
         .unwrap();
         assert_eq!(
@@ -461,7 +538,7 @@ mod tests {
         // What was there before is a copy as well, that the daily cleaning leaves alone. As a file, its settings stay out.
         let before = list(&p.copies()).into_iter().find(|c| !dated(c)).unwrap();
         d.set_value("x", "nu").unwrap();
-        restore(&p, &mut d, &before, true).unwrap();
+        restore(&p, &mut d, &before, Way::Work).unwrap();
         assert!(!extension_on(&d));
         assert_eq!(
             (names(&d), d.value("x").unwrap().unwrap()),
@@ -476,7 +553,9 @@ mod tests {
             2
         );
         std::fs::write(p.folder.join("x.db"), "geen database").unwrap();
-        assert!(restore(&p, &mut d, &p.folder.join("x.db"), true).is_err() && names(&d).len() == 2);
+        assert!(
+            restore(&p, &mut d, &p.folder.join("x.db"), Way::Work).is_err() && names(&d).len() == 2
+        );
         // A file that would change what is stored later is refused.
         let bad = p.folder.join("bad.db");
         std::fs::copy(p.copies().join("wikimanitas-2026-12-09.db"), &bad).unwrap();
@@ -484,7 +563,7 @@ mod tests {
             .unwrap()
             .execute_batch("CREATE TRIGGER x AFTER INSERT ON setting BEGIN DELETE FROM task; END")
             .unwrap();
-        assert!(restore(&p, &mut d, &bad, true).is_err() && names(&d).len() == 2);
+        assert!(restore(&p, &mut d, &bad, Way::Work).is_err() && names(&d).len() == 2);
         // The present file is damaged halfway: putting back still works, and the damaged file stays.
         d.0.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
             .unwrap();
@@ -498,12 +577,48 @@ mod tests {
             &p,
             &mut d,
             &p.copies().join("wikimanitas-2026-12-09.db"),
-            true,
+            Way::Work,
         )
         .unwrap();
         assert!(aside.is_some_and(|a| a.exists()) && names(&d) == ["een"]);
         drop(d);
         std::fs::remove_dir_all(&p.folder).unwrap();
+    }
+    #[test]
+    fn preferences_go_to_another_computer() {
+        let (p, q) = (place("c"), place("d"));
+        let (d, _) = open(&p.folder);
+        add(&d, "een");
+        d.set_value("future", "geheim-token").unwrap();
+        let mut s = d.settings().unwrap();
+        (s.colours, s.testmode, s.user) = (false, false, "geheim@bot".into());
+        d.save_settings(&s).unwrap();
+        let to = p.folder.join("elsewhere.db");
+        let window = [("sound".to_string(), "1".to_string())];
+        export(&p.db(), &to, window.clone().into()).unwrap();
+        // Also not in a part of the file that is no longer used, and the app itself keeps everything.
+        let raw = std::fs::read(&to).unwrap();
+        assert!(!raw.windows(6).any(|w| w == b"geheim"));
+        assert!(d.value("future").unwrap().is_some());
+        assert_eq!(preferences(&to).unwrap().window, window.into());
+
+        let (mut e, _) = open(&q.folder);
+        restore(&q, &mut e, &to, Way::Work).unwrap();
+        assert!(e.settings().unwrap().colours && names(&e) == ["een"]);
+        restore(&q, &mut e, &to, Way::WorkAndPreferences).unwrap();
+        let s = e.settings().unwrap();
+        assert!(!s.colours && s.testmode && s.user.is_empty() && names(&e) == ["een"]);
+        // A daily copy has every setting, and gives no more than the preferences either.
+        daily(&p, "2026-12-01").unwrap();
+        let whole = p.copies().join("wikimanitas-2026-12-01.db");
+        restore(&q, &mut e, &whole, Way::WorkAndPreferences).unwrap();
+        let s = e.settings().unwrap();
+        assert!(!s.colours && s.testmode && s.user.is_empty());
+        assert_eq!(e.value("future").unwrap(), None);
+        drop((d, e));
+        for p in [p, q] {
+            std::fs::remove_dir_all(&p.folder).unwrap();
+        }
     }
     #[test]
     fn replaces_a_damaged_database() {

@@ -20,34 +20,30 @@ pub async fn problemlist_load(
     mode: String,
 ) -> Res<String> {
     let _busy = state.start_on(id)?;
-    load(&state, id, title, heading, mode).await
+    Ok(load(&state, id, title, heading, mode).await?.0)
 }
 
-/// The caller holds the running task.
+/// The caller holds the running task. Also returns how many days old a result of Quarry is; zero for a page of the wiki.
 pub(super) async fn load(
     state: &AppState,
     id: i64,
     title: String,
     heading: String,
     mode: String,
-) -> Res<String> {
+) -> Res<(String, i64)> {
     let settings = settings_for_task(state, id)?;
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     if let Some(b) = quarry::Source::parse(&title) {
         // For Quarry the heading is the column with the page.
-        let (rows, lost) = b.fetch(&wiki, &settings, heading.trim()).await?;
+        let (rows, lost, days) = b.fetch(&wiki, &settings, heading.trim()).await?;
         let lost = if lost > 0 {
             format!(" {lost} rows without a usable page were left out.")
         } else {
             String::new()
         };
         if mode != "add" {
-            return Ok(combine(
-                state,
-                id,
-                &rows.into_iter().map(|r| r.title).collect::<Vec<_>>(),
-                &mode,
-            )? + &lost);
+            let titles = rows.into_iter().map(|r| r.title).collect::<Vec<_>>();
+            return Ok((combine(state, id, &titles, &mode)? + &lost, days));
         }
         let points = rows
             .into_iter()
@@ -59,7 +55,8 @@ pub(super) async fn load(
                 )
             })
             .collect();
-        return Ok(set_points(state, id, &b.to_string(), heading.trim(), points)? + &lost);
+        let said = set_points(state, id, &b.to_string(), heading.trim(), points)?;
+        return Ok((said + &lost, days));
     }
     let title = titles_from(&title)
         .into_iter()
@@ -76,7 +73,7 @@ pub(super) async fn load(
         .into_iter()
         .map(|p| (p.title, p.problem, String::new()))
         .collect();
-    set_points(state, id, &p.title, heading.trim(), points)
+    Ok((set_points(state, id, &p.title, heading.trim(), points)?, 0))
 }
 
 /// Brings the task in line with the list: adds new points, removes vanished points that were not handled yet.

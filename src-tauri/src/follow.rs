@@ -7,9 +7,10 @@ use crate::{
     wiki::{Wiki, SESSION_EXPIRED},
     Res,
 };
+use futures_util::stream::{self, StreamExt};
 use serde::Serialize;
 use serde_json::Value;
-use std::{future::Future, sync::Arc};
+use std::{future::Future, sync::Arc, time::Duration};
 use tauri::State;
 
 /// The last change of a page you follow.
@@ -77,7 +78,7 @@ pub struct Notice {
     pub links: Vec<Link>,
 }
 /// Text without markup: the wiki sends the sentences as HTML.
-fn plain(html: &str) -> String {
+pub(crate) fn plain(html: &str) -> String {
     lazy!(TAG, r"<[^>]*>");
     html_escape::decode_html_entities(&TAG.replace_all(html, ""))
         .split_whitespace()
@@ -155,20 +156,107 @@ pub async fn watch_changes(
     wiki: String,
     from: String,
 ) -> Res<Vec<Watched>> {
-    let settings = main_account(&state, &wiki)?;
-    let from = &from;
-    let mut rows = logged_in(&state, &settings, |w| async move {
+    changes_on(&state, &wiki, &from).await
+}
+async fn changes_on(state: &AppState, wiki: &str, from: &str) -> Res<Vec<Watched>> {
+    let settings = main_account(state, wiki)?;
+    let mut rows = logged_in(state, &settings, |w| async move {
         let patrol = w.may("patrol").await?;
         w.watchlist(from, patrol).await
     })
     .await?;
     let own = [
         account(&settings),
-        account(&state.db().settings()?.for_wiki(&wiki)?),
+        account(&state.db().settings()?.for_wiki(wiki)?),
     ];
     // Your own edits are no news.
     rows.retain(|r| !own.contains(&r.user));
     Ok(rows)
+}
+
+/// A change in the list of all wikis together.
+#[derive(Serialize)]
+pub struct Placed {
+    /// As a tab names it: empty for the default wiki.
+    wiki: String,
+    #[serde(flatten)]
+    row: Watched,
+}
+#[derive(Serialize)]
+pub struct Missing {
+    /// The name of its server.
+    wiki: String,
+    why: String,
+}
+#[derive(Serialize)]
+pub struct Everywhere {
+    rows: Vec<Placed>,
+    missing: Vec<Missing>,
+}
+/// So many wikis are asked at the same time.
+const TOGETHER: usize = 4;
+/// The watchlists of all your wikis as one list, newest first. A wiki that does not work is named, and does not hold up the rest.
+#[tauri::command]
+pub async fn watch_everywhere(state: State<'_, AppState>, from: String) -> Res<Everywhere> {
+    let settings = state.db().settings()?;
+    let home = settings.host();
+    let others = settings.wikis.iter().map(|w| w.host.clone());
+    let mut wikis = vec![String::new()];
+    wikis.extend(others.filter(|h| *h != home));
+    // Logging in goes one at a time. Waiting for that turn does not count as a wiki that is slow.
+    let turn = tokio::sync::Mutex::new(());
+    let (state, from, turn) = (&*state, from.as_str(), &turn);
+    let asked = wikis
+        .into_iter()
+        .map(|wiki| async move {
+            let r = patiently(state, &wiki, from, turn).await;
+            (wiki, r)
+        })
+        .collect::<Vec<_>>();
+    let found = stream::iter(asked).buffered(TOGETHER).collect().await;
+    together(found, &home)
+}
+async fn patiently(
+    state: &AppState,
+    wiki: &str,
+    from: &str,
+    turn: &tokio::sync::Mutex<()>,
+) -> Res<Vec<Watched>> {
+    let slow = |_| "This wiki does not answer.".to_string();
+    let settings = main_account(state, wiki)?;
+    {
+        let _turn = turn.lock().await;
+        let login = state.logged_in(&settings);
+        tokio::time::timeout(Duration::from_secs(20), login)
+            .await
+            .map_err(slow)??;
+    }
+    let rows = changes_on(state, wiki, from);
+    tokio::time::timeout(Duration::from_secs(40), rows)
+        .await
+        .map_err(slow)?
+}
+/// An error only if not a single wiki worked.
+fn together(found: Vec<(String, Res<Vec<Watched>>)>, home: &str) -> Res<Everywhere> {
+    let all = found.len();
+    let (mut rows, mut missing) = (vec![], vec![]);
+    for (wiki, r) in found {
+        match r {
+            Ok(r) => rows.extend(r.into_iter().map(|row| Placed {
+                wiki: wiki.clone(),
+                row,
+            })),
+            Err(why) => missing.push(Missing {
+                wiki: if wiki.is_empty() { home.into() } else { wiki },
+                why,
+            }),
+        }
+    }
+    if missing.len() == all {
+        return Err(missing.swap_remove(0).why);
+    }
+    rows.sort_by(|a, b| b.row.time.cmp(&a.row.time));
+    Ok(Everywhere { rows, missing })
 }
 
 /// What changed on a page, as one difference with the edits it is made of.
@@ -419,6 +507,31 @@ mod tests {
             (r[1].rev, r[1].log.as_str(), r[1].since.as_str(), r[1].space),
             (0, "protect", "", 1)
         );
+    }
+    #[test]
+    fn one_list_of_all_wikis() {
+        let at = |time: &str| {
+            let v = json!({"query": {"watchlist": [{"type": "edit", "title": "Coffee", "timestamp": time}]}});
+            Ok(watched(&v))
+        };
+        let found = vec![
+            (String::new(), at("2026-12-25T08:00:00Z")),
+            ("fr.wikipedia.org".into(), Err("No".into())),
+            ("de.wikipedia.org".into(), at("2026-12-26T08:00:00Z")),
+        ];
+        let v = serde_json::to_value(together(found, "en.wikipedia.org").unwrap()).unwrap();
+        assert_eq!(
+            (&v["rows"][0]["wiki"], &v["rows"][0]["title"]),
+            (&json!("de.wikipedia.org"), &json!("Coffee"))
+        );
+        assert_eq!(v["rows"][1]["wiki"], "");
+        assert_eq!(
+            v["missing"],
+            json!([{"wiki": "fr.wikipedia.org", "why": "No"}])
+        );
+        // Nothing worked, such as without an account: then it is an ordinary error.
+        let none = vec![(String::new(), Err("No account".into()))];
+        assert_eq!(together(none, "x").err().as_deref(), Some("No account"));
     }
     #[test]
     fn notifications_as_plain_text() {

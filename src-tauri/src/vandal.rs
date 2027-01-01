@@ -3,10 +3,10 @@ use crate::db::db_error;
 use crate::{
     assistant::Assistant,
     db::Settings,
-    follow::logged_in,
     preferences::account,
     progress::report,
     state::AppState,
+    vandalfilter::{gather, Filters, Look},
     wiki::{self, Storage, Wiki},
     Res,
 };
@@ -31,6 +31,9 @@ pub struct Edit {
     pub risk: Option<f64>,
     /// Nobody marked it as patrolled yet. Only known if you may do that yourself.
     pub unpatrolled: bool,
+    /// The change tags of the wiki, where they were asked for.
+    #[serde(skip)]
+    pub tags: Vec<String>,
 }
 
 /// If a login may not read the watchlist: one through the browser, or a bot password.
@@ -79,6 +82,8 @@ pub fn subjects(text: &str) -> Vec<String> {
 #[derive(Serialize)]
 pub struct Fetched {
     rows: Vec<Edit>,
+    /// What the filters hid, so that following live does not look at it again.
+    hidden: Vec<i64>,
     note: String,
 }
 
@@ -145,31 +150,6 @@ pub fn core_of(old: &str, updated: &str, max: usize) -> (String, String) {
     (choose(old, 1), choose(updated, -1))
 }
 
-/// Recent changes to the pages on the watchlist.
-async fn watched(state: &AppState, settings: &Settings) -> Res<Vec<Edit>> {
-    logged_in(state, &settings.as_main_account(), |w| async move {
-        let patrol = w.may("patrol").await?;
-        w.recent_edits(500, true, patrol).await
-    })
-    .await
-}
-/// Recent changes of all articles, with who waits for a patroller if your account is one.
-async fn recent(state: &AppState, settings: &Settings, w: &Wiki) -> Res<Vec<Edit>> {
-    let main = settings.as_main_account();
-    if !main.user.trim().is_empty() {
-        let r = logged_in(state, &main, |w| async move {
-            match w.may("patrol").await? {
-                true => w.recent_edits(500, false, true).await.map(Some),
-                false => Ok(None),
-            }
-        });
-        // Without a working login you can still look.
-        if let Ok(Some(r)) = r.await {
-            return Ok(r);
-        }
-    }
-    w.recent_edits(500, false, false).await
-}
 /// The revisions that somebody already looked at.
 fn seen(state: &AppState, host: &str) -> Res<std::collections::HashSet<i64>> {
     let db = state.db();
@@ -210,6 +190,7 @@ pub async fn vandal_fetch(
     quiet: bool,
     watchlist: bool,
     waiting: Option<bool>,
+    filters: Option<Filters>,
 ) -> Res<Fetched> {
     // Following live runs in the background and does not hold up other tasks.
     let _busy = if quiet { None } else { Some(state.start()?) };
@@ -221,24 +202,18 @@ pub async fn vandal_fetch(
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     let w = Wiki::new(&settings.api_url, &settings.user)?;
     report("Fetching recent changes", 0, 0);
-    let mut rows = if watchlist {
-        watched(&state, &settings).await?
-    } else {
-        recent(&state, &settings, &w).await?
+    let look = Look {
+        count: count.clamp(1, 500),
+        without: without_account,
+        waiting: waiting == Some(true),
+        watchlist,
+        known: known.into_iter().collect(),
+        quiet,
+        filters: &filters.unwrap_or_default(),
     };
     let seen = seen(&state, &settings.host())?;
-    let own = [
-        crate::preferences::account(&settings),
-        crate::preferences::account(&settings.as_main_account()),
-    ];
-    rows.retain(|r| {
-        !seen.contains(&r.rev)
-            && !known.contains(&r.rev)
-            && !own.contains(&r.user)
-            && (!without_account || r.without_account)
-            && (waiting != Some(true) || r.unpatrolled)
-    });
-    rows.truncate(count.clamp(1, 500));
+    let found = gather(&state, &settings, &w, &look, &seen).await?;
+    let mut rows = found.rows;
     let language = language(&settings);
     let total = rows.len();
     let mut error = None;
@@ -272,12 +247,12 @@ pub async fn vandal_fetch(
     rows.sort_by(|a, b| b.risk.unwrap_or(-1.0).total_cmp(&a.risk.unwrap_or(-1.0)));
     let names: Vec<String> = rows
         .iter()
-        .filter(|r| !r.without_account)
+        .filter(|r| !r.without_account && r.changes.is_none())
         .map(|r| r.user.clone())
         .collect();
     if let Ok(t) = w.editcounts(&names).await {
         rows.iter_mut()
-            .for_each(|r| r.changes = t.get(&r.user).copied());
+            .for_each(|r| r.changes = r.changes.or(t.get(&r.user).copied()));
     }
     let without = rows.iter().filter(|r| r.risk.is_none()).count();
     let mut note = format!("{total} changes fetched.");
@@ -286,7 +261,14 @@ pub async fn vandal_fetch(
     } else if without > 0 {
         note += &format!(" {without} without a score are at the bottom.");
     }
-    Ok(Fetched { rows, note })
+    if !found.note.is_empty() {
+        note += &format!(" {}", found.note);
+    }
+    Ok(Fetched {
+        rows,
+        hidden: found.hidden,
+        note,
+    })
 }
 
 fn language(settings: &Settings) -> String {
@@ -671,6 +653,14 @@ pub async fn vandal_revert(
                 summary.trim(),
                 Some(updated),
             )?;
+            state
+                .db()
+                .0
+                .execute(
+                    "UPDATE vandal SET account=?3 WHERE wiki=?1 AND rev=?2",
+                    params![settings.host(), rev, account(&settings)],
+                )
+                .map_err(db_error)?;
             Ok(format!("{title}: reverted."))
         }
         Storage::Conflict(m) => Err(format!("{title}: {m}")),

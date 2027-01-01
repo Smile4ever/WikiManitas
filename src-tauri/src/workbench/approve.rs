@@ -3,6 +3,7 @@ use super::page::fetch;
 use super::tasks::is_single;
 use super::{set_status, settings_for_task, unattended};
 use crate::db::db_error;
+use crate::preferences::account;
 use crate::wiki::{Page, Storage, Wiki, SESSION_EXPIRED};
 use crate::{state::AppState, Res};
 use rusqlite::{params, OptionalExtension};
@@ -85,7 +86,8 @@ pub(super) async fn approve(
     }
     let out = match r {
         Ok(Storage::Succeeded(rev)) => {
-            state.db().0.execute("UPDATE page SET status='published',reason='',new_revision=?2,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, rev]).map_err(db_error)?;
+            state.db().0.execute("UPDATE page SET status='published',reason='',new_revision=?2,account=?3,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, rev, account(&settings)]).map_err(db_error)?;
+            super::figures::count(&state.db(), id);
             Ok(format!("{title}: published."))
         }
         Ok(Storage::Conflict(m)) => {
@@ -154,8 +156,7 @@ async fn already_there(settings: &crate::db::Settings, title: &str, text: &str) 
         .into_iter()
         .next()?;
     // Wikipedia leaves out white space at the end.
-    let mine = now.author == crate::preferences::account(settings)
-        && now.text.trim_end() == text.trim_end();
+    let mine = now.author == account(settings) && now.text.trim_end() == text.trim_end();
     mine.then_some(now.revision)
 }
 

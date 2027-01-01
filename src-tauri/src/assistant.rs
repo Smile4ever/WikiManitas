@@ -300,6 +300,8 @@ impl Assistant {
         schema: &serde_json::Value,
         own: Option<&Toolbox>,
     ) -> Res<(serde_json::Value, &'static str)> {
+        // Only counts when this is part of the long job, and that has no name of its own.
+        let _work = crate::running::long(crate::running::Kind::Ai);
         let system = &format!(
             "{system}{}{}",
             langrule(

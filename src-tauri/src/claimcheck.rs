@@ -4,6 +4,7 @@ use crate::{
     assessment::Point,
     assistant::Assistant,
     claims::{self, Claim, Source},
+    copied::{self, Copied},
     db::{db_error, Db, Settings},
     links,
     progress::report,
@@ -61,6 +62,8 @@ pub struct Beside {
     words: Vec<String>,
     /// Numbers in the sentence that are nowhere in the source.
     missing: Vec<String>,
+    /// The sentence looks like the text of the source.
+    copied: Option<Copied>,
 }
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Verdict {
@@ -71,6 +74,9 @@ pub struct Verdict {
     /// What the source does not say.
     pub missing: String,
     pub why: String,
+    /// Found by the app itself: the sentence looks like the text of the source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied: Option<Copied>,
 }
 impl Verdict {
     fn unclear(why: &str) -> Self {
@@ -192,6 +198,7 @@ fn beside(read: Read, sentence: &str, page: &str) -> Beside {
             .filter(|w| all.contains(w))
             .collect(),
         missing: foreign_numbers(&whole, sentence),
+        copied: copied::find(sentence, &read.lines, &read.title),
         read,
     }
 }
@@ -350,6 +357,7 @@ fn judged(answer: &Value, sentence: &str, html: &str, whole: bool) -> Verdict {
         quote: g("quote"),
         missing: g("missing"),
         why: g("why"),
+        copied: None,
     };
     let literal = !v.quote.is_empty() && source::is_in_page(html, &v.quote);
     if !literal {
@@ -399,6 +407,7 @@ async fn judge(ai: &Assistant, sentence: &str, s: &Source, about: &About<'_>) ->
         Ok(r) => r,
         Err(e) => return Ok(Verdict::unclear(&e)),
     };
+    let copied = copied::find(sentence, &r.lines, &r.title);
     let (text, whole) = excerpt(&r.lines, sentence, MOST.min(ai.takes()));
     if text.trim().is_empty() {
         return Ok(Verdict::unclear("The source is too long to read completely, and it was not in the parts that were read."));
@@ -411,7 +420,10 @@ async fn judge(ai: &Assistant, sentence: &str, s: &Source, about: &About<'_>) ->
             &schema(),
         )
         .await?;
-    Ok(judged(&o, sentence, &r.html, whole))
+    Ok(Verdict {
+        copied,
+        ..judged(&o, sentence, &r.html, whole)
+    })
 }
 /// Nothing if the user stops first.
 pub(crate) async fn unless_stopped<T>(
@@ -543,6 +555,23 @@ fn as_point(c: &Claim, label: &str, v: &Verdict) -> Point {
         ..Default::default()
     }
 }
+/// What looks like the text of a source, whatever the AI says about it. "Check source" shows both next to each other.
+fn as_copied(c: &Claim, all: &[(String, Verdict)]) -> Option<Point> {
+    let (label, found) = all
+        .iter()
+        .find_map(|(l, v)| Some((l, v.copied.as_ref()?)))?;
+    Some(Point {
+        kind: "proof".into(),
+        text: format!(
+            "This sentence looks like the text of the source \"{label}\", which has: {}",
+            found.theirs
+        ),
+        quote: c.quote.clone(),
+        help: "claim".into(),
+        weight: 3,
+        ..Default::default()
+    })
+}
 
 #[derive(Serialize)]
 pub struct Overview {
@@ -605,6 +634,7 @@ pub async fn claim_all(
         };
         done += 1;
         before.clone_from(&c.sentence);
+        points.extend(as_copied(c, &r));
         match together(&r) {
             Some((_, v)) if v.verdict == "yes" => good += 1,
             Some((label, v)) if v.verdict != "unclear" => points.push(as_point(c, label, v)),
@@ -743,6 +773,29 @@ mod tests {
         assert_eq!(of(&["no", "unclear"]).as_deref(), Some("unclear"));
         assert_eq!(of(&["no", "no"]).as_deref(), Some("no"));
         assert_eq!(of(&[]), None);
+    }
+    #[test]
+    fn says_what_looks_copied() {
+        let t = "The old mill was built on the eastern bank of the river and burned down during a violent storm.";
+        let b = beside(page(&format!("Menu\n{t}")), t, "");
+        let copied = b.copied.unwrap();
+        assert_eq!(copied.theirs, t.trim_end_matches('.'));
+        let c = Claim {
+            quote: "The old".into(),
+            ..Default::default()
+        };
+        let yes = Verdict {
+            verdict: "yes".into(),
+            copied: Some(copied),
+            ..Default::default()
+        };
+        // Also if the source supports it, and after a while in the database.
+        let kept = serde_json::from_str(&serde_json::to_string(&yes).unwrap()).unwrap();
+        let p = as_copied(&c, &[("Mills".into(), kept)]).unwrap();
+        assert!(p.text.contains("\"Mills\", which has: The old mill") && !p.ai);
+        let old: Verdict =
+            serde_json::from_str(r#"{"verdict":"no","quote":"","missing":"","why":""}"#).unwrap();
+        assert!(as_copied(&c, &[("x".into(), old)]).is_none());
     }
     #[test]
     fn verdicts_are_kept_for_a_while() {

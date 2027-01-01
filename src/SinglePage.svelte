@@ -2,7 +2,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
-  import { aiOn, shared, saving, say, call, inField, letter, isApproveKey } from './shared.svelte.js';
+  import { aiOn, shared, saving, say, call, inField, keyName, letter, isApproveKey } from './shared.svelte.js';
   import { alreadyOpen, closetab, open, refreshed, tabs } from './tabs.svelte.js';
   import { allRight, improve, runLong, ticked } from './assess.js';
   import { languageOf } from './wiki.js';
@@ -175,7 +175,7 @@
   }
   function onkey(e) {
     if (isApproveKey(e)) detail?.onkey('g');
-    else if (!inField(e) && letter(e, 'gbvdh')) detail?.onkey(e.key.toLowerCase());
+    else if (!inField(e) && letter(e, 'gbvdh')) detail?.onkey(keyName(e));
     else return;
     e.preventDefault();
   }

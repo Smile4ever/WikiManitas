@@ -1,14 +1,14 @@
 <script>
   import { invoke } from '@tauri-apps/api/core';
-  import { tick, untrack } from 'svelte';
-  import { aiOn, call, say, shared } from './shared.svelte.js';
+  import { flushSync, tick, untrack } from 'svelte';
+  import { aiOn, call, isKey, say, shared, withKey } from './shared.svelte.js';
   import { asis, language, tm } from './i18n.js';
   import { PHONE } from './phone.js';
   import { editVisually, visual } from './visual.svelte.js';
   import { hostOf } from './wiki.js';
   import { projectOf } from './sourcelanguages.js';
   import { changedPoints, pointKey } from './pointed.js';
-  import { linksTo, taskWith } from './newtask.js';
+  import { linksTo, searchText, taskWith } from './newtask.js';
   import { open, tabWiki } from './tabs.svelte.js';
   import AiChat from './AiChat.svelte';
   import { askIn, chatOf, follow } from './chats.svelte.js';
@@ -24,7 +24,11 @@
   import Abroad from './Abroad.svelte';
   import WikidataPanel from './WikidataPanel.svelte';
   import Note from './Note.svelte';
-  let { field, text = $bindable(), summary = $bindable(), title, original, old = '', help, ai = true, todo = $bindable(), marks = $bindable(), side = false, talking = $bindable(false) } = $props();
+  import TableGrid from './TableGrid.svelte';
+  import { blankTable, onOwnLine, placeFor, tableAt } from './wikitable.js';
+  import { cutAt, fits, inside, narrow, sections, typingIn } from './section.js';
+  import { placeNow } from './place.js';
+  let { field, text = $bindable(), summary = $bindable(), title, original, old = '', help, ai = true, todo = $bindable(), marks = $bindable(), side = false, talking = $bindable(false), table = $bindable(null), cut = $bindable(), parts = false } = $props();
   // The tab cannot change wikis while this screen is open.
   const wiki = tabWiki();
   const chat = chatOf(wiki, untrack(() => title));
@@ -53,6 +57,30 @@
   let spot = $state(null);
   /** Inserts at the cursor, or replaces a piece of text. */
   export function addIn(updated, from = field.selectionStart, until = field.selectionEnd) { write(from, until, updated); }
+  const REFUSED = {
+    nested: 'There is another table in this table, so it cannot be edited as a grid. Put the cursor in the inner table to edit that one.',
+    template: 'Templates make a part of this table, so it cannot be edited safely as a grid. Edit it in the text.',
+    broken: 'The markup of this table is not right, so it cannot be edited safely as a grid. Edit it in the text.',
+  };
+  /** The table at the cursor as a grid, or a new one. It stays open while you use other tools. */
+  function openTable() {
+    if (table) { if (table.steps.length) say('Put the table in the text or close it first.', true); else table = null; return; }
+    say('');
+    const t = tableAt(text, field.selectionStart);
+    if (t?.error) { say(REFUSED[t.error], true); return; }
+    const at = t ?? placeFor(text, field.selectionStart);
+    table = { base: text, from: at.from ?? at, until: at.until ?? at, table: t?.table ?? blankTable(), steps: [], fresh: !t };
+  }
+  function putTable(updated) {
+    const line = placeFor(text, field.selectionStart);
+    const at = placeNow(table.base, text, table.from, table.until) ?? (table.fresh ? [line, line] : null);
+    if (!at) { say(TOO_LATE, true); return; }
+    if (text.slice(...at) === updated) { table = null; say('No change needed.'); return; }
+    const { fresh } = table;
+    table = null;
+    write(...at, fresh ? onOwnLine(text, at[0], updated) : updated);
+    say('Applied to your text; view the difference. Ctrl+Z undoes it.');
+  }
   async function template() {
     if (panel === 'template') { panel = ''; return; }
     say('');
@@ -78,9 +106,28 @@
     return undefined;
   });
   /** Every place found: [from, long]. */
-  const hits = $derived(pattern ? [...text.matchAll(pattern)].filter((m) => m[0]).map((m) => [m.index, m[0].length]) : []);
+  const hits = $derived(pattern ? [...text.matchAll(pattern)].filter((m) => m[0] && (!part || (m.index >= part.from && m.index + m[0].length <= part.until))).map((m) => [m.index, m[0].length]) : []);
+  // `cut`: you edit one section, and the field shows only that. All places here are those in the whole text.
+  const part = $derived(inside(cut, text));
+  let outside = $state(false);
+  $effect(() => { if (cut && !part) untrack(() => { cut = null; outside = true; }); });
+  /** Shows the whole page again. The field is another one from here on. */
+  function whole() { cut = null; flushSync(); }
+  function section(e) {
+    const s = pieces[e.currentTarget.value - 1], i = field.selectionStart;
+    outside = false;
+    cut = s ? cutAt(text, s) : null;
+    flushSync();
+    select(s ? inside(cut, text).from : i, 0);
+  }
   /** Through the browser itself, so that Ctrl+Z undoes the change. */
   function write(from, until, updated) {
+    if (part && (from < part.from || until > part.until)) {
+      const [a, b, s] = narrow(text.slice(from, until), updated);
+      [from, until, updated] = [from + a, from + b, s];
+      if (from === until && !updated) return;
+      if (from < part.from || until > part.until) { whole(); outside = true; }
+    }
     field.focus(); field.setSelectionRange(from, until);
     if (!document.execCommand(updated ? 'insertText' : 'delete', false, updated)) text = text.slice(0, from) + updated + text.slice(until);
   }
@@ -113,7 +160,7 @@
   async function elsewhere() {
     making = true;
     const name = asis(`${find.trim()} → ${door.trim()}`).slice(0, 80);
-    const search = regex ? asis(`insource:/${find.replaceAll('/', '\\/')}/`) : asis(`insource:"${find.replaceAll('"', ' ').trim()}"`);
+    const search = regex ? asis(`insource:/${find.replaceAll('/', '\\/')}/`) : searchText(find);
     // In this bar ^ and $ stand for the start and end of a line.
     await taskWith(wiki, name, { find: regex && /[$^]/.test(find) ? asis(`(?m)${find}`) : find, door, regex, casesensitive: exact }, search);
     making = false;
@@ -158,6 +205,8 @@
   async function takeVisual(over = false) {
     const work = mine, now = text;
     const both = over || now === work.before ? work.text : await invoke('visual_merge', { before: work.before, now, visual: work.text });
+    // Not while the screen is being updated, because this can show the whole page again.
+    if (cut) await tick();
     // This runs again after the next change.
     if (visual.work !== work || text !== now || !field?.isConnected) return;
     if (both === null) { clash = true; return; }
@@ -174,10 +223,19 @@
     if (!summary.includes(r.summary)) summary = [summary, r.summary].filter((x) => x.trim()).join('; ').slice(0, 480);
     notes = [...notes.filter((n) => n !== message), r.note].filter(Boolean);
   }
+  /** What a tool gets to see: the section that you edit, or everything. `back` makes its answer fit in the page. */
+  function ownPart() {
+    const c = part && cut, mine = c ? text.slice(part.from, part.until) : text;
+    return { text: mine, back: (r) => {
+      if (!c || !r || r.text === mine) return c && r ? { ...r, text: c.head + mine + c.tail } : r;
+      if (!fits(c, mine, r.text)) { say('This would change footnotes that other sections use too, so nothing was applied. Do it for the whole page.', true); return null; }
+      return { ...r, text: c.head + r.text + c.tail };
+    } };
+  }
   async function question(what) {
-    const before = text;
+    const before = text, own = ownPart();
     busy = what; notes = [];
-    const r = await call('single_help', { wiki, title, text, original, what, instruction: '', conversation: [] });
+    const r = own.back(await call('single_help', { wiki, title, text: own.text, original, what, instruction: '', conversation: [] }));
     busy = '';
     if (!r) return;
     if (!r.changed) say(r.notes.length ? 'No change needed.' : r.reason || 'No change needed.');
@@ -187,14 +245,14 @@
   }
   /** An external link in a sentence does not belong there: it becomes a footnote with the details of that page. */
   async function outsideLinks() {
-    const before = text;
-    const urls = await invoke('outside_links', { text: before }).catch(() => []);
+    const before = text, own = ownPart();
+    const urls = await invoke('outside_links', { text: own.text }).catch(() => []);
     if (!urls.length) return;
     busy = 'cleanup';
     const found = await Promise.allSettled(urls.map((what) => invoke('cite', { wiki, what, title: '' })));
     const made = Object.fromEntries(found.flatMap((f, i) => (f.status === 'fulfilled' ? [[urls[i], f.value.cite]] : [])));
     const n = Object.keys(made).length;
-    const r = n && await call('outside_notes', { wiki, text: before, notes: made });
+    const r = n && own.back(await call('outside_notes', { wiki, text: own.text, notes: made }));
     busy = '';
     if (n < urls.length) notes = [...notes, `External links in a sentence that stay, because the page cannot be read: ${urls.length - n}. Make a footnote of them yourself.`];
     if (!r) return;
@@ -234,6 +292,7 @@
   const GONE = 'This passage is no longer like this in your text.';
   /** Selects a piece of the text and scrolls to it. */
   function select(i, n) {
+    if (part && (i < part.from || i + n > part.until)) whole();
     field.focus(); field.setSelectionRange(i, i + n);
     field.scrollTop = Math.max(0, heightOf(i) - field.clientHeight / 3);
     field.scrollIntoView({ block: 'nearest' });
@@ -242,14 +301,16 @@
   function heightOf(i) {
     const copy = field.cloneNode();
     Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', width: `${field.offsetWidth}px`, height: '0', minHeight: '0', overflowY: field.scrollHeight > field.clientHeight ? 'scroll' : 'hidden' });
-    copy.value = text.slice(0, i);
+    copy.value = text.slice(part?.from ?? 0, i);
     field.after(copy);
     const h = copy.scrollHeight;
     copy.remove();
     return h;
   }
   // The headings of the text, to jump to.
-  const headings = $derived([...text.matchAll(/^(={2,6})[ \t]*(.+?)[ \t]*\1[ \t]*$/gm)].map((m) => ({ at: m.index, long: m[0].length, name: '\u2003'.repeat(m[1].length - 2) + m[2] })));
+  const pieces = $derived(sections(text));
+  const shownAs = (h) => '\u2003'.repeat(Math.max(0, h.level - 2)) + h.name;
+  const headings = $derived(pieces.filter((h) => h.long && (!part || (h.at >= part.from && h.at < part.until))));
   function jump(e) {
     const h = headings[e.currentTarget.value];
     e.currentTarget.value = '';
@@ -258,7 +319,7 @@
   export const show = (i, n) => select(i, n);
   /** What you are typing right now is not a mistake yet. */
   function finished(e) {
-    const c = document.activeElement === field ? field.selectionEnd : -1;
+    const c = typingIn(field) ? field.selectionEnd : -1;
     return c < e.at || about.slice(e.at, c).includes('\n');
   }
   // What the text field marks: every place found, and the mistakes.
@@ -349,7 +410,7 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
   const MONTHS = asis('\n- Write the names of months in lower case, also in tables and dates: 24 februari 2014, not 24 Februari 2014. Only the first word of a sentence keeps its capital, and so do months in quotes, titles, names and links. In a template, only change a parameter that is a date itself, such as in an infobox. This is the one change to words that is allowed.');
   /** Links and wiki markup, for the whole page or only for what is selected. */
   async function wikify(whole = false) {
-    const chosen = whole ? '' : text.slice(field.selectionStart, field.selectionEnd).trim();
+    const chosen = whole ? '' : text.slice(field.selectionStart, field.selectionEnd).trim() || (part ? text.slice(part.from, part.until) : '');
     let rules = WIKIFY;
     if (hostOf(wiki) === 'nl.wikipedia.org') {
       rules += MONTHS;
@@ -363,7 +424,7 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
   }
   /** On the Dutch Wikipedia: every month that should not have a capital, without AI. */
   async function months() {
-    const before = text, r = await call('wikify_months', { text: before });
+    const before = text, own = ownPart(), r = own.back(await call('wikify_months', { text: own.text }));
     if (!r) return;
     if (r.text === before) say('No change needed.');
     else if (!apply(r, before, 'cleanup')) say(TOO_LATE, true);
@@ -409,13 +470,13 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
   }
   /** Opens the search bar; a word selected in the text is filled in. */
   async function search() {
-    const chosen = document.activeElement === field ? text.slice(field.selectionStart, field.selectionEnd) : '';
+    const chosen = typingIn(field) ? text.slice(field.selectionStart, field.selectionEnd) : '';
     if (chosen.trim() && !chosen.includes('\n')) find = chosen;
     searching = true;
     await tick(); input.focus(); input.select();
   }
   // Around what is selected; the same keys again take it away.
-  const MARKS = { b: ["'''", "'''"], i: ["''", "''"], k: ['[[', ']]'] };
+  const MARKS = { bold: ["'''", "'''"], italic: ["''", "''"], link: ['[[', ']]'] };
   function mark([a, b]) {
     const [from, until] = [field.selectionStart, field.selectionEnd], chosen = text.slice(from, until);
     if (text.slice(from - a.length, from) === a && text.slice(until, until + b.length) === b) { write(from - a.length, until + b.length, chosen); field.setSelectionRange(from - a.length, until - a.length); }
@@ -427,10 +488,10 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
     write(from, until, text.slice(from, until).split('\n').map((l) => (l.trim() ? `${sign} ${l}` : l)).join('\n'));
   }
   function onkey(e) {
-    const m = (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && document.activeElement === field && MARKS[e.key.toLowerCase()];
+    const m = typingIn(field) && MARKS[['bold', 'italic', 'link'].find((id) => isKey(e, id))];
     if (m) { e.preventDefault(); mark(m); return; }
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && !e.repeat && e.key.toLowerCase() === 'k' && field?.isConnected) { e.preventDefault(); panel = panel === 'footnote' ? '' : 'footnote'; return; }
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); search(); }
+    if (!e.repeat && isKey(e, 'footnote') && field?.isConnected) { e.preventDefault(); panel = panel === 'footnote' ? '' : 'footnote'; return; }
+    if (isKey(e, 'find')) { e.preventDefault(); search(); }
   }
   /** Escape closes the search bar and goes back to the text. */
   function escape(e) {
@@ -444,13 +505,15 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
 
 <div class="help tools">
   <span class="marks">
-    <button aria-label="Bold" title={asis('Ctrl+B')} onclick={() => mark(MARKS.b)}><b translate="no">B</b></button><button aria-label="Italic" title={asis('Ctrl+I')} onclick={() => mark(MARKS.i)}><i translate="no">I</i></button><button aria-label="Link to a page" title={asis('Ctrl+K')} onclick={() => mark(MARKS.k)}><span translate="no">[[ ]]</span></button><button aria-label="Special characters" title="Special characters" aria-expanded={panel === 'signs'} onclick={() => (panel = panel === 'signs' ? '' : 'signs')}><span translate="no">Ω</span></button>
+    <button aria-label="Bold" title={withKey('Bold', 'bold')} onclick={() => mark(MARKS.bold)}><b translate="no">B</b></button><button aria-label="Italic" title={withKey('Italic', 'italic')} onclick={() => mark(MARKS.italic)}><i translate="no">I</i></button><button aria-label="Link to a page" title={withKey('Link to a page', 'link')} onclick={() => mark(MARKS.link)}><span translate="no">[[ ]]</span></button><button aria-label="Special characters" title="Special characters" aria-expanded={panel === 'signs'} onclick={() => (panel = panel === 'signs' ? '' : 'signs')}><span translate="no">Ω</span></button>
   </span>
   <button aria-expanded={searching} onclick={() => (searching ? (searching = false) : search())}>Find and replace</button>
-  {#if headings.length > 2}<select class="jump" aria-label="Go to section" onchange={jump}><option value="">Go to section</option>{#each headings as h, n}<option value={n}>{h.name}</option>{/each}</select>{/if}
+  {#if headings.length > 2}<select class="jump" aria-label="Go to section" onchange={jump}><option value="">Go to section</option>{#each headings as h, n}<option value={n}>{shownAs(h)}</option>{/each}</select>{/if}
+  {#if parts && (part || pieces.length > 1)}<select class="jump" aria-label="Edit one section" title="Shows only that section. The rest of the page stays as it is." value={part ? String(1 + pieces.findIndex((s) => s.at === part.from)) : '0'} onchange={section}><option value="0">{part ? 'Whole page' : 'Edit one section'}</option>{#each pieces as s, n}<option value={String(n + 1)}>{s.long ? shownAs(s) : 'Introduction'}</option>{/each}</select>{/if}
   {#if !PHONE}<button aria-pressed={!!mine} disabled={!title.trim()} title="Opens the visual editor of the wiki with your text. You publish in the app." onclick={visually}>Visual editor</button>{/if}
   <button aria-expanded={panel === 'template'} onclick={template}>Template</button>
-  <button aria-expanded={panel === 'footnote'} title={asis('Ctrl+Shift+K')} onclick={() => (panel = panel === 'footnote' ? '' : 'footnote')}>Footnote</button>
+  <button aria-expanded={!!table} title="Opens the table at the cursor as a grid, or makes a new one" onclick={openTable}>Table</button>
+  <button aria-expanded={panel === 'footnote'} title={withKey('Footnote', 'footnote')} onclick={() => (panel = panel === 'footnote' ? '' : 'footnote')}>Footnote</button>
   {#if help}<button aria-expanded={panel === 'claim'} title="Puts the sentence at the cursor next to its source" onclick={() => (panel = panel === 'claim' ? '' : 'claim')}>Check source</button>{/if}
   <button aria-expanded={panel === 'image'} onclick={() => (panel = panel === 'image' ? '' : 'image')}>Image</button>
   <button aria-expanded={panel === 'wikidata'} onclick={() => { comparing = false; panel = panel === 'wikidata' ? '' : 'wikidata'; }}>Wikidata</button>
@@ -477,10 +540,11 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
     {#if find && pattern === undefined}<span class="error" role="status">This regular expression is not valid.</span>{:else}<span class="muted">{find ? `Found: ${hits.length}` : ''}</span>{/if}
   </form>
 {/if}
+{#if table}<TableGrid bind:grid={table} put={putTable} close={() => (table = null)} />{/if}
 {#if panel === 'template'}
   <TemplateHelp {spot} {title} {text} ready={(from, until, updated) => { addIn(updated, from, until); panel = ''; }} close={() => (panel = '')} />
 {:else if panel === 'footnote'}
-  <Footnote {field} {text} {write} {given} added={withList} close={() => { panel = given ? 'abroad' : ''; given = ''; }} />
+  <Footnote {field} {text} {write} {given} added={withList} merge={(r, before) => apply(r, before, 'merge')} close={() => { panel = given ? 'abroad' : ''; given = ''; }} />
 {:else if panel === 'claim'}
   <ClaimCheck {field} {text} {title} show={select} find={ai && aiOn() ? sourceFor : undefined} close={() => (panel = '')} />
 {:else if panel === 'abroad'}
@@ -496,6 +560,8 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
 {:else if panel === 'wikidata'}
   <WikidataPanel {comparing} {title} {text} set={(from, until, updated) => addIn(updated, from, until)} choose={(w) => addIn(w)} close={() => (panel = '')} />
 {/if}
+{#if part}<p class="block part">You edit only this section: {cut.name || 'Introduction'}. <button class="link" onclick={() => { const i = field.selectionStart; whole(); select(i, 0); }}>Show the whole page</button></p>
+{:else if outside}<p class="block part">Something outside the section changed too, so you see the whole page again. <button class="link" onclick={() => (outside = false)}>Close</button></p>{/if}
 {#if mine?.text === null}<p class="block">This page is open in the visual editor. <button class="link" onclick={() => invoke('visual_show')}>Show the window</button></p>
 {:else if mine && clash}<p class="block caution">You changed the same place here and in the visual editor. <button onclick={() => takeVisual(true)}>Use the text from the visual editor</button> <button onclick={() => { visual.work = null; clash = false; }}>Keep the text here</button></p>
 {:else if waiting && visual.work && !mine}<p class="block caution">Your text from the visual editor is waiting. Open {visual.work.title} first. <button onclick={() => { visual.work = null; waiting = false; }}>Discard</button></p>{/if}
@@ -512,6 +578,7 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
   .marks button { border-radius: 0; padding-inline: 11px; margin-inline-start: -1px; }
   .marks button:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; }
   .marks button:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
+  .part { margin-top: 10px; font-size: 14px; flex: none; }
   .jump { width: auto; max-width: 180px; }
   .notes { display: flex; gap: 12px; align-items: start; margin-top: 10px; font-size: 14px; flex: none; max-height: 30vh; overflow-y: auto; }
   .notes ul { flex: 1; min-width: 0; margin: 0; padding-inline-start: 18px; }

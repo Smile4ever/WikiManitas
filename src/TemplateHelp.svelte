@@ -2,6 +2,8 @@
   import { onMount, untrack } from 'svelte';
   import { call, say } from './shared.svelte.js';
   import { placeNow } from './place.js';
+  import { fields, filled, found as placeIn, placeOf, replaced } from './map.js';
+  import MapPicker from './MapPicker.svelte';
   import { tabWiki } from './tabs.svelte.js';
   const wiki = tabWiki();
   let { spot, title, text, ready, close } = $props();
@@ -38,9 +40,22 @@
   /** One proposal with what is current, or each separately if the app cannot choose. */
   const groups = (u) => (u.choice.length ? [u.choice.map((k) => u.values[k])] : u.values.map((w) => [w]));
   const value = (v, u, p) => (['wiki-page-name', 'wiki-file-name', 'url', 'date', 'number'].includes(v.kind) || ['P18', 'P154', 'P41', 'P94', 'P856'].includes(p) ? u[0].text : u.map((w) => w.wiki).join(', '));
+  let map = $state(false);
+  // {{coord}} itself: its parameters have no names, so its text changes as a whole.
+  const coord = $derived(placeIn(old));
+  const isCoord = $derived(/^\s*coord\s*$/i.test(spot.name) && !!coord);
+  const place = $derived(info && !isCoord ? fields([...new Set([...info.fields.filter((v) => !v.outdated || values[key(v)]).map(key), ...Object.keys(values)])], values, wiki) : null);
+  const begin = $derived(isCoord ? coord : place?.lat ? placeOf(`${values[place.lat]}, ${values[place.lon]}`) : place && placeIn(values[place.both]));
+  function put(x) {
+    map = false;
+    if (isCoord) insert(replaced(old, x));
+    else if (place) Object.assign(values, Object.fromEntries(filled(place, values, x)));
+  }
   async function usage() {
     const r = await call('template_build', { old, name: info.name, values: Object.entries(values), block: info.block });
-    if (r === undefined) return;
+    if (r !== undefined) insert(r);
+  }
+  function insert(r) {
     const at = placeNow(base, text, spot.begin, spot.end);
     if (at) ready(...at, r); else say('Your text changed in the meantime, so this proposal was not applied. Try again.', true);
   }
@@ -58,6 +73,7 @@
   {#if info}
     {#if info.explanation}<p>{info.explanation}</p>{/if}
     {#if !info.documented}<p class="muted">This template has no documentation for parameters. The names come from the code.</p>{/if}
+    {#if isCoord || place}{#if map}<MapPicker {begin} {wiki} choose={put} close={() => (map = false)} />{:else}<p><button onclick={() => (map = true)}>Choose on a map</button></p>{/if}{/if}
     {#if item?.empty}<p class="muted">This article is not linked to Wikidata yet.</p>{/if}
     <div class="fields">
       {#each visible as v (v.name)}

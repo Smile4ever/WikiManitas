@@ -131,7 +131,7 @@ One number counts most: **how many edits are still there after thirty days**. No
 Three steps, in this order. Only the first one is urgent.
 
 1. **Publish one real edit, then ten, then a hundred.** Eighteen versions in, the README still says that the app has only been tested against a simulated Wikipedia. Everything above rests on this. Note each surprise, and repair it before the next ten.
-2. **Get the login through the browser approved.** It is built, and waits for a test against Wikimedia itself and for approval. It takes the largest obstacle away from every new user.
+2. **Get the login through the browser approved.** Done: Wikimedia approved it on 1 January 2027. It takes the largest obstacle away from every new user.
 3. **Build *Does the source say this?* for one footnote.** Small enough to finish, and new enough to make people look. Try it on articles you know well, where you can see it make a mistake.
 
 The question to ask with each new idea: *does this help somebody look after a sentence?* If so, it belongs to the dream. If not, it can wait.
