@@ -140,6 +140,8 @@ def workbench():
     a.click("3. Review"); a.click("Calculate proposals"); a.text("6 pages processed, 3 with changes"); a.text("Approve and publish"); a.shot("4-beoordelen")
     st = dict(a.db("select title,status||':'||reason from page")); print(st)
     assert st["Omleiding"] == "skipped:Redirect" and st["Bestaat niet"].endswith("does not exist") and "in use" in st["Bezig"]
+    # The page that is ready first is open, and that is not always the first of the list.
+    a.js("[...document.querySelectorAll('nav .row')].find(x=>x.querySelector('strong').innerText==='Gent').click()"); a.wait("document.querySelector('nav .row[aria-current=true] strong')?.innerText==='Gent'", "Gent chosen")
     a.onkey("v"); a.wait("!!document.querySelector('iframe')?.srcdoc", "example"); a.shot("5-voorbeeld"); assert a.js("return document.title") == "Category: Werk – WikiManitas"; a.onkey("v")
     a.onkey("g"); a.text("Gent: published."); e = a.edits(); assert len(e) == 1, e
     t = e[0]["text"]; print(t, e[0]["summary"])
