@@ -116,6 +116,7 @@ pub mod reminder;
 pub mod sentences;
 pub mod talk;
 pub mod talktext;
+pub mod talkyears;
 pub mod translate;
 pub mod vandal;
 pub mod vandalfilter;
@@ -347,6 +348,8 @@ pub fn run() {
             talk::talk_look,
             talk::talk_place,
             talk::talk_seen,
+            talkyears::talk_archive,
+            talkyears::talk_years,
             table::table_load,
             table::table_look,
             quarry::quarry_look,

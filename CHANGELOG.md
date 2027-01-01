@@ -5,6 +5,10 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ## 0.22.1 (not released yet)
 
+### Added
+
+- "Archive by year" on the talk page of a user: old topics go to one archive for each year, by their last comment. You first see which topics go where, can keep some of them, and can change the name of the archives. Topics from this year stay. The list of archives gets a link to each new one. [More about it](docs/manual/talk-pages.md#archiving-by-year).
+
 ### Fixed
 
 - Starting the app with `--task "Name of the task" --start` now also starts the task when it was the last one you had open. Before, it only came in front. [More about it](docs/manual/bot-edits.md#starting-a-task-from-a-shortcut).

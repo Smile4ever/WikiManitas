@@ -623,6 +623,19 @@ This wiki asks for a captcha, and the app cannot show that. Make this edit in yo
 Wikipedia refused the edit: {0}
 AI is turned off. You can turn it on in Settings.
 Message posted on {0}.
+Choose at least one topic.
+Test mode: nothing was archived.
+You can only archive the talk page of a user by year.
+The talk page was changed in the meantime. Look at the list again.
+The name of the archives must contain %%year%%, and no signs that a title cannot have.
+The name of the archives is too long.
+The archive cannot have the name of the page that lists the archives.
+Archived {0} topics in {1} pages.
+Because {0} topics changed meanwhile, the talk page still has them too.
+The list on {0} could not be updated. Add the archives there yourself.
+{0} is a redirect. Choose another name for the archives.
+{0} was not saved, and nothing was removed from the talk page. {1}
+The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}
 This is not a talk page.
 This talk page is a redirect. Post on the page it leads to.
 This page does not exist.

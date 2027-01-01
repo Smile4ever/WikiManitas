@@ -1128,6 +1128,20 @@ def message():
     http("GET", MOCK + "/new_message"); http("DELETE", a.u); time.sleep(1); a.start(); a.wait("!!document.querySelector('header .message')", "message"); a.js("document.querySelector('header .message').click()")
     a.text("wrote on your talk page"); a.shot("y3-message"); a.click("Mark as read"); a.wait("!document.querySelector('header .message')", "read"); a.close()
 
+def archive_by_year():
+    """Your own talk page by year: the archives first, then the talk page, then the list of archives."""
+    a = App(begin=None, testmode=False); a.text("What do you want to do?"); time.sleep(1)
+    http("GET", MOCK + "/years"); http("GET", MOCK + "/new_message"); http("DELETE", a.u); time.sleep(1); a.start(); a.wait("!!document.querySelector('header .message')", "message"); a.js("document.querySelector('header .message').click()")
+    a.text("wrote on your talk page"); a.click("Open talk page"); a.click("Archive by year"); a.text("Topics that stay on the talk page: 1"); a.text("User talk:TestBot/Archief 2024")
+    # one topic stays after all
+    a.js("document.querySelectorAll('.archive details').forEach(d=>d.open=true)"); a.js("[...document.querySelectorAll('.archive details label')].find(l=>l.innerText.includes('Keep')).querySelector('input').click()"); a.text("Topics that stay on the talk page: 2"); a.shot("archive-by-year")
+    assert a.edits() == []; a.click("Archive"); a.text("Archived 2 topics in 2 pages."); e = {x["title"].removeprefix("User talk:TestBot"): x["text"] for x in a.edits()}; print(e)
+    assert list(e) == ["/Archief 2024", "/Archief 2025", "", "/Archief"], list(e)
+    assert e["/Archief 2024"].startswith("== Old ==") and "== Later ==" in e["/Archief 2025"] and "Keep" not in e["/Archief 2025"]
+    assert e[""].startswith("{{Welcome}}\n\n== Undated ==") and "== Keep ==" in e[""] and "Old" not in e[""] and "Later" not in e[""]
+    assert e["/Archief"].splitlines()[1:3] == ["* [[User talk:TestBot/Archief 2024|Archief 2024]]", "* [[User talk:TestBot/Archief 2025|Archief 2025]]"] and e["/Archief"].endswith("[[Category:An]]")
+    a.close()
+
 def handing_over():
     """The browser opens a page in the app with wikimanitas://open?url=…"""
     link = lambda u: "wikimanitas://open?url=" + urllib.parse.quote(u, safe="")
@@ -1325,7 +1339,7 @@ def pages_extension():
         x, y = a.js("const r=document.querySelector('.screen').getBoundingClientRect();return [Math.round(r.right-40),Math.round(r.bottom-80)]"); time.sleep(1); a.mouse(x, y, 1); a.wait("![...document.querySelectorAll('.tab .name')].some(b=>b.innerText.trim()==='Settings')", "Settings closed")
     a.close(); del env["WIKIMANITAS_EXTENSION"]; os.remove(package)
 
-TESTS = [automatic, docshots, parity, comfort, editor, toolbar, chatting, chat_names, keeping, updates, extensions, pages_extension, catalog, userscript, handled, five_things, five_ai, context_menu, screens, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, software, planned, at_login, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, login_later, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
+TESTS = [automatic, docshots, parity, comfort, editor, toolbar, chatting, chat_names, keeping, updates, extensions, pages_extension, catalog, userscript, handled, five_things, five_ai, context_menu, screens, archive_by_year, backups, data, sentences_all, other_wikis, every_part, customs, own_summaries, further, languages, workbench, reviewing, fresh, items, software, planned, at_login, reverting, translating, fresh_article, merging, problemlist, plugins, classes, handing_over, welcome, login_later, recover, outdated, statements, keyboard, ailanguage, testmode, righttoleft, message, dark, new_page, sections, long_list, losing]
 # More at once is hardly faster and makes the waiting times unreliable: each has an app, a WebView and sometimes Claude Code.
 JOBS = int(os.environ.get("JOBS") or max(1, min(4, (os.cpu_count() or 2) // 2)))
 

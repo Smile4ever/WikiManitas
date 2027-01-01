@@ -45,7 +45,7 @@ pub struct Target {
 }
 
 /// The same text with spaces where nothing counts, so that every place stays the same.
-fn blanked(text: &str) -> String {
+pub fn blanked(text: &str) -> String {
     lazy!(
         ASIDE,
         r"(?is)<!--.*?(?:-->|\z)|<nowiki>.*?</nowiki>|<pre\b[^>]*>.*?</pre>|<syntaxhighlight\b[^>]*>.*?</syntaxhighlight>"
@@ -74,12 +74,17 @@ pub fn plain(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The name and the time of a signature at the end of this line. `spaces`: what the wiki calls the namespaces for users.
-fn signature(line: &str, spaces: &[String]) -> Option<(String, String)> {
+/// A time as wikis write it in a signature, in any language.
+pub fn moments() -> &'static regex::Regex {
     lazy!(
         STAMP,
         r"(?:\d{1,2}[:.]\d{2}[^\[\]{}|\n]{3,50}?\d{4}[^\[\]{}|()\n]{0,12}|(?:\d{1,2}\.?\s+(?:de\s+)?\p{L}[\p{L}\p{M}.]*\s+(?:de\s+)?)?\d{4}[^\[\]{}|\n]{1,50}?\d{1,2}[:.]\d{2}(?::\d{2})?\s*)\([\p{L}\p{M}\d+\-−: ]{1,9}\)"
     );
+    &STAMP
+}
+
+/// The name and the time of a signature at the end of this line. `spaces`: what the wiki calls the namespaces for users.
+pub fn signature(line: &str, spaces: &[String]) -> Option<(String, String)> {
     lazy!(LINK, r"\[\[\s*:?\s*([^\[\]|#]+?)\s*(?:[|#][^\[\]]*)?\]\]");
     lazy!(
         ADDRESS,
@@ -93,7 +98,7 @@ fn signature(line: &str, spaces: &[String]) -> Option<(String, String)> {
         let stamp = c.get(2).map_or("", |m| m.as_str());
         return Some((c[1].into(), stamp.into()));
     }
-    let stamp = STAMP.find_iter(line).last()?;
+    let stamp = moments().find_iter(line).last()?;
     // A few words can follow, such as "(edited)". More than that, and it is a quotation.
     if plain(&line[stamp.end()..]).chars().count() > 40 {
         return None;

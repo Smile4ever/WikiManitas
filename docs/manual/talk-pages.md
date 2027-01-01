@@ -33,6 +33,23 @@ The app puts the reply in the right place, one step to the right, and signs it o
 
 Do you need more, such as a template or a table? Click "Open in the editor" at any time. There you see the page as wikitext.
 
+## Archiving by year
+
+Is the talk page of a user getting long? Click "Archive by year". The button is only there on the talk page of a user, if you are logged in and may edit it.
+
+1. You see one archive for each year, with the topics that go there. A topic goes as a whole, to the year of its last comment.
+2. Check the name of the archives. `%%year%%` becomes the year. If there are archives by year already, the app uses the same names. If there is a page that lists the archives, such as "Archive", the app begins with that word. Otherwise it uses the word for an archive in the language of the wiki.
+3. Clear the box of a year, or of one topic under "Show topics", to keep it on the talk page.
+4. Click "Archive".
+
+Topics from this year, topics without a date and everything above the first topic stay where they are. A topic in which a box or table is not closed is off at first, because moving it can change how the pages look.
+
+The app saves the archives first, and only then takes the topics off the talk page. If something goes wrong halfway, nothing is lost: archive again, and nothing is added twice. If somebody answers in a topic in the meantime, that topic also stays on the talk page. An archive that exists already gets the topics at the end.
+
+Is there a page with a list of the archives? Then every new archive gets a line there. In test mode nothing is archived.
+
+On somebody else's talk page the app warns you: only archive it if they want that.
+
 ## What you did not post yet
 
 The app keeps what you type, for each comment, also after closing the app. The topic then says "Unfinished". Click "Reply" on the same comment to go on, or "Discard" to throw the text away.
