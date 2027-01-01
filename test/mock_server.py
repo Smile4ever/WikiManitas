@@ -487,7 +487,7 @@ class H(BaseHTTPRequestHandler):
         if self.gone(): return
         u = urlparse(self.path)
         if u.path == "/lose_answer": LOSE.append(1); return self.send({})
-        if u.path == "/away": AWAY[0] = time.time() + 5; return self.send({})
+        if u.path == "/away": AWAY[0] = time.time() + 9; return self.send({})
         if u.path == "/meuktracker":
             item = lambda n, t: f"<item><title>Software-update - {t}</title><link>https://tweakers.net/downloads/{n}/x.html</link><pubDate>Sun, 27 Dec 2026 08:00:00 +0100</pubDate></item>"
             return self.send("<rss><channel>" + item(1, "qBittorrent 5.3.2") + item(2, "Damme 1.0") + item(3, "Coffee 2.0 beta 1") + "</channel></rss>", "text/xml")

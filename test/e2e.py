@@ -177,7 +177,7 @@ def automatic():
     a.click("2. Edits"); a.fill("What should the AI", "x"); a.click("Save"); a.text("Task saved."); a.click("3. Review"); assert "Save automatically" not in a.js("return document.body.innerText"); a.close()
     # afterwards the computer can go to sleep: with a countdown, that this test cancels
     a = begin("Gent\nLeuven", [("definitif", "definitief")], pause=4); a.click("3. Review"); a.click("Save automatically"); a.click("Yes: save up to"); a.fill("When this is finished", "sleep"); a.text("The computer goes to sleep in", timeout=40); a.click("Cancel"); time.sleep(1.5); assert "goes to sleep" not in a.js("return document.body.innerText"); a.close()
-    # the wiki is away for a few seconds: it waits and goes on
+    # the wiki is away for longer than the short attempts of a request take (5 s): it waits and goes on
     a = begin("Gent\nLeuven", [("definitif", "definitief")]); a.click("3. Review"); a.click("Calculate proposals"); a.text("2 with changes"); a.click("2. Edits"); a.click("1. List"); a.fill("One per line", "Brugge"); a.click("Add"); a.text("3 pages in this task"); a.click("3. Review"); http("GET", MOCK + "/away")
     a.click("Save automatically"); a.click("Yes: save up to"); a.text("Trying again in a minute."); a.text("pages saved automatically.", timeout=40); assert [e["pageid"] for e in a.edits()] == ["11", "15"], a.db("select title,status,reason from page"); a.close()
     # stopping during the pause: the next page is not saved
