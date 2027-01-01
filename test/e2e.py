@@ -27,7 +27,7 @@ op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 def http(m, u, b=None, timeout=60):
     r = urllib.request.Request(u, method=m, data=None if b is None else json.dumps(b).encode(), headers={"content-type": "application/json"})
     try: return json.loads(op.open(r, timeout=timeout).read() or b"null")
-    except urllib.error.HTTPError as e: raise RuntimeError(e.read().decode()[:600])
+    except urllib.error.HTTPError as e: raise RuntimeError(e.read().decode()[:3500])
 def stop(p):
     if WINDOWS: subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
     p.terminate()

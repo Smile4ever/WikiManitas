@@ -1,11 +1,11 @@
 // The part of WebDriver that e2e.py uses, for Windows: on top of WebView2's debugging port, so without tauri-driver.
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 // Each run of e2e.py has its own ports, so that several can run at the same time.
 const [LISTEN, PORT] = [Number(process.argv[2] ?? 4444), Number(process.argv[3] ?? 9444)];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-let app = null, current = '', links = {};
+let app = null, current = '', links = {}, said = '';
 const windows = () => fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json()).then((l) => l.filter((x) => x.type === 'page')).catch(() => []);
 
 /** Sends commands of the DevTools protocol to a window. */
@@ -23,12 +23,20 @@ async function stop() {
   if (app && app.exitCode === null) { const gone = new Promise((r) => app.once('exit', r)); app.kill(); await gone; await sleep(700); }
   app = null; links = {};
 }
+/** What there is to see of an app without a window to talk to: whether it stopped, what it said, and how its WebView was started. */
+function why() {
+  let views = '';
+  try { views = execFileSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedgewebview2.exe'\" | Where-Object CommandLine -notmatch '--type=' | ForEach-Object CommandLine"], { encoding: 'utf8', timeout: 20000 }); } catch (e) { views = String(e.message); }
+  return `Exit code: ${app.exitCode}. Said: ${said.trim() || 'nothing'}. WebView: ${views.trim().slice(0, 1500) || 'none'}`;
+}
 async function start(args = []) {
   await stop();
-  app = spawn(process.env.APP_BIN, args, { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: `${process.env.WIKIMANITAS_DATA}-webview`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` }, stdio: 'ignore' });
+  app = spawn(process.env.APP_BIN, args, { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: `${process.env.WIKIMANITAS_DATA}-webview`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` }, stdio: ['ignore', 'ignore', 'pipe'] });
+  said = '';
+  app.stderr.on('data', (d) => (said = (said + d).slice(-1500)));
   let l = [];
   for (let i = 0; i < 80 && !l.length; i++) { await sleep(200); l = await windows(); }
-  if (!l.length) throw new Error('The app did not start');
+  if (!l.length) throw new Error(`The app did not start. ${why()}`);
   current = l[0].id;
   const send = await connect(l[0]);
   await size(send, 1200, 800);
