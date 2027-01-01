@@ -115,7 +115,8 @@
     if (v && key(r) === chosen) chosen = key(v);
     focus();
   }
-  const change = (r, x) => (rows = rows.map((y) => (y === r ? { ...y, ...x } : y)));
+  // The list can have been fetched again in the meantime: the same change is then another object.
+  const change = (r, x) => (rows = rows?.map((y) => (key(y) === key(r) && y.rev === r.rev ? { ...y, ...x } : y)));
   async function seen() {
     const r = row;
     if (!r || busy) return;

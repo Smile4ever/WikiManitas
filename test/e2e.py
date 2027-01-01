@@ -399,6 +399,11 @@ def editor():
     a.fill("Search in text", "STAD"); a.text("Found: 3"); a.fill("Replace in text with", "gemeente"); a.click("Next"); a.wait("(t=>t.value.slice(t.selectionStart,t.selectionEnd))(document.querySelector('textarea.mono'))==='stad'", "the first place found")
     a.click("Replace"); assert v().count("gemeente") == 1, v(); a.click("Replace all"); a.text("Replaced 2 times."); assert "stad" not in v().lower()
     a.js("document.querySelector('textarea.mono').focus();document.execCommand('undo')"); time.sleep(.3); assert v().count("gemeente") == 1, v()
+    # The buttons for a list, with the cursor at the start of a line and on an empty one.
+    was = v(); a.fill("New text of the page", "Een\n\nTwee"); a.js("document.querySelector('button[aria-label=\"Special characters\"]').click()"); time.sleep(.3)
+    at = lambda i, sign: (a.js("document.querySelector('textarea.mono').setSelectionRange(arguments[0],arguments[0]);[...document.querySelectorAll('button')].find(b=>b.innerText.trim()===arguments[1]).click()", i, sign), time.sleep(.3))
+    at(5, "*"); assert v() == "Een\n\n* Twee", v(); at(4, "#"); assert v() == "Een\n# \n* Twee", v(); at(0, "*"); assert v() == "* Een\n# \n* Twee", v()
+    a.js("document.querySelector('button[aria-label=\"Special characters\"]').click()"); time.sleep(.3); a.fill("New text of the page", was)
     # with a regular expression, a group and capitals
     was = v(); a.fill("Regex", True); a.fill("Search in text", "(g)(ent)\\b"); a.fill("Case sensitive", True); a.text("Found: 0"); a.fill("Search in text", "(G)(ent)\\b"); a.text("Found: "); a.fill("Replace in text with", "$2-$1"); a.click("Replace all"); assert "ent-G" in v() and "Gent" not in v(), v()
     a.fill("Search in text", "("); a.text("This regular expression is not valid."); a.fill("New text of the page", was); a.fill("Search in text", ""); a.fill("Regex", False); a.fill("Case sensitive", False)
@@ -1236,7 +1241,7 @@ def five_ai():
     tick("Zonnestelsel"); tick("Dorpskern"); a.fill("Description", "plaats in het oosten"); mine = {**given, "Zonnestelsel": False, "Dorpskern": True}; a.until(lambda: ticks() == mine, "your ticks")
     def saved(): r = kept_round(a); m = r.get("marks") or []; return {x["title"]: y["on"] for x, y in zip(r.get("list") or [], m)} == mine and "plaats in het oosten" in [y["choice"] for y in m]
     a.until(saved, "your ticks are kept"); n = asked(); restart_five(a); a.until(lambda: ticks() == mine, "your ticks are back"); assert value("Kleinstad", "input:not([type=checkbox])") == "plaats in het oosten" and asked() == n, "nothing was asked again"
-    a.click("Save (test)"); a.text("That was the last one"); a.text("You tried these in test mode"); t = a.js("return document.body.innerText"); assert all((x in t) == on for x, on in mine.items()), t
+    a.click("Save (test)"); a.newtab("Log"); a.tab("Five small things"); a.text("That was the last one"); a.text("You tried these in test mode"); t = a.js("return document.body.innerText"); assert all((x in t) == on for x, on in mine.items()), t
     texts = dict(a.db("select title,updated from page")); assert "De [[Oude molenweg]] loopt" in texts["Dorpskern"] and "'''hangbrug''' is" in texts["Hangbrug"] and "Zonnestelsel" not in texts and a.edits() == [], texts
     a.click("Done"); a.text("Choose a subject you like."); a.until(lambda: not kept_round(a).get("list"), "the round is cleared"); a.close()
 def context_menu():

@@ -170,6 +170,8 @@
   async function together(list) {
     for (const { x, how } of list) note(x, how);
     r.nr = r.list.length;
+    // Also if you are on another screen by now.
+    keep($state.snapshot(r));
     await focus();
   }
   async function next(how, message = '') {

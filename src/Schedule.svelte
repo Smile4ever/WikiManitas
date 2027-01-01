@@ -111,7 +111,14 @@
     const wiki = form.wiki;
     invoke('link_starts', { wiki }).then((r) => { if (r.category && form?.by === 'links' && form.wiki === wiki && form.plan.source === 'category' && !form.plan.value) form.plan.value = r.category.replace(/^[^:]+:/, ''); }, () => {});
   });
-  $effect(() => { const wiki = form?.wiki; if (wiki === undefined) return; invoke('tasks', { wiki }).then((r) => (tasks = r), () => (tasks = [])); });
+  $effect(() => {
+    const wiki = form?.wiki;
+    if (wiki === undefined) return;
+    // An answer about the wiki you chose before comes too late.
+    let old = false;
+    invoke('tasks', { wiki }).then((r) => { if (!old) tasks = r; }, () => { if (!old) tasks = []; });
+    return () => { old = true; };
+  });
   /** Makes a task in Bot edits. What you filled in here waits in the tab until you come back. */
   let leaving = false;
   function newTask() {

@@ -122,6 +122,8 @@
   }
   /** Through the browser itself, so that Ctrl+Z undoes the change. */
   function write(from, until, updated) {
+    // Deleting without a selection would take the character in front of the cursor.
+    if (from === until && !updated) return;
     if (part && (from < part.from || until > part.until)) {
       const [a, b, s] = narrow(text.slice(from, until), updated);
       [from, until, updated] = [from + a, from + b, s];
@@ -482,10 +484,10 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
     if (text.slice(from - a.length, from) === a && text.slice(until, until + b.length) === b) { write(from - a.length, until + b.length, chosen); field.setSelectionRange(from - a.length, until - a.length); }
     else { write(from, until, a + chosen + b); field.setSelectionRange(from + a.length, until + a.length); }
   }
-  /** Puts a sign in front of every selected line. */
+  /** Puts a sign in front of every selected line, or of the line with the cursor, also when that is empty. */
   function lines(sign) {
-    const from = text.lastIndexOf('\n', field.selectionStart - 1) + 1, until = field.selectionEnd;
-    write(from, until, text.slice(from, until).split('\n').map((l) => (l.trim() ? `${sign} ${l}` : l)).join('\n'));
+    const start = field.selectionStart, from = start && text.lastIndexOf('\n', start - 1) + 1, until = field.selectionEnd, chosen = text.slice(from, until);
+    write(from, until, chosen.trim() ? chosen.split('\n').map((l) => (l.trim() ? `${sign} ${l}` : l)).join('\n') : `${sign} ${chosen}`);
   }
   function onkey(e) {
     const m = typingIn(field) && MARKS[['bold', 'italic', 'link'].find((id) => isKey(e, id))];

@@ -9,6 +9,11 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 - Starting the app with `--task "Name of the task" --start` now also starts the task when it was the last one you had open. Before, it only came in front. [More about it](docs/manual/bot-edits.md#starting-a-task-from-a-shortcut).
 - A reason for rejecting that you typed right when the proposals were ready no longer disappears.
+- Changing a scheduled task no longer removes its groups of rules: rules with an empty "Find" and subrules.
+- The buttons for a list, `*` and `#`, now also work on an empty line and with the cursor at the start of a line. Before, they removed the line break in front of it.
+- "Find five with AI": if you go to another screen while your improvements are being published, you now see what was published when you come back.
+- The trash no longer says that something is back in its place when putting it back failed.
+- If you quickly choose another wiki or task, a late answer about the one before no longer ends up on the screen.
 
 ## 0.22.0 (2027-01-01)
 

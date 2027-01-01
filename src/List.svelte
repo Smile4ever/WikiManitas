@@ -47,10 +47,10 @@
   const source = $derived(SOURCES.find((b) => b[0] === v.kind));
   const total = $derived(Object.values(task.counts).reduce((a, b) => a + b, 0));
 
-  $effect(() => { task.counts; call('pages', { id: task.id, statuses: ['waiting'] }).then((r) => (titles = r ?? [])); });
+  $effect(() => { task.counts; let old = false; call('pages', { id: task.id, statuses: ['waiting'] }).then((r) => { if (!old) titles = r ?? []; }); return () => { old = true; }; });
   // What the last removal took out of this list, until it is put back.
   let removed = $state(0);
-  $effect(() => { task.counts; call('list_removed', { id: task.id }).then((r) => (removed = r ?? 0)); });
+  $effect(() => { task.counts; let old = false; call('list_removed', { id: task.id }).then((r) => { if (!old) removed = r ?? 0; }); return () => { old = true; }; });
   async function make(e) {
     e.preventDefault();
     const fine = await runCommand('list_build', { id: task.id, kind: v.kind, value: v.kind === 'special' ? special : v.kind === 'web' ? `${v.value.trim()}\n${pattern}` : v.value, spaces: spacesNow.join('|'), max: v.max, depth: v.depth, mode: total ? v.mode : 'add' });

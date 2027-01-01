@@ -22,6 +22,9 @@ test('a rule about an address or a link may change those', () => {
   assert.deepEqual(of([r('http://a.example'), r('[[Coffee]]'), r('recieve'), r('')]), ['no', 'no', '']);
   assert.deepEqual(of([r('[a]', { regex: true }), r('[[Coffee]]', { protect: 'yes' })]), ['', 'yes']);
   assert.deepEqual(of([r('[[Coffee]]')], [r('[[Coffee]]')]), ['']);
+  // A group has no text to find itself; its subrules do the work.
+  const group = r('', { sub: [r('a')] });
+  assert.deepEqual(rulesOf([group, r('')], [group]), [group]);
   assert.equal(nameOf([r(''), r('a')]), 'a → x');
   assert.equal(nameOf([r('')]), '');
 });

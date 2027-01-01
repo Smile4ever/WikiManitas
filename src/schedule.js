@@ -15,12 +15,12 @@ export function startPlan(plan, fresh, change) {
 }
 
 /**
- * The rules to save. One without a text to find does nothing and goes. A new rule about an address, a link or a template may change
+ * The rules to save. One without a text to find does nothing and goes, unless it is a group of subrules. A new rule about an address, a link or a template may change
  * those: otherwise they are protected and it would do nothing. What you chose yourself, and the rules that were there before, stay.
  */
 export function rulesOf(rules, before = []) {
-  return rules.filter((r) => r.find).map((r) => {
-    const free = !r.regex && !r.protect && !before.some((x) => x.find === r.find) && !replaceConfig(r.find, '').protecting;
+  return rules.filter((r) => r.find || r.sub?.length).map((r) => {
+    const free = r.find && !r.regex && !r.protect && !before.some((x) => x.find === r.find) && !replaceConfig(r.find, '').protecting;
     return free ? { ...r, protect: 'no' } : r;
   });
 }

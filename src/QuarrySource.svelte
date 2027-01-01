@@ -13,11 +13,11 @@
 
   async function look() {
     looking = true;
-    const source = quarryOf(plan.value);
+    const source = quarryOf(plan.value), from = wiki;
     const r = await call('quarry_look', { wiki, source });
     looking = false;
-    // You may have typed something else in the meantime.
-    if (!r || quarryOf(plan.value) !== source) return false;
+    // You may have typed something else, or chosen another wiki, in the meantime.
+    if (!r || quarryOf(plan.value) !== source || wiki !== from) return false;
     say('');
     info = r;
     choose(r.table < r.tables.length ? r.table : 0);

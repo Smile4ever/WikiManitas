@@ -1,3 +1,8 @@
+<script module>
+  /** What is on the screen, per round. Publishing goes on when you look at something else, and the screen that comes back shows how far it is. */
+  const live = new WeakMap();
+</script>
+
 <script>
   import { invoke } from '@tauri-apps/api/core';
   import { onMount, untrack } from 'svelte';
@@ -11,13 +16,16 @@
   import OpenUrl from './OpenUrl.svelte';
   // What the AI made of five small things, all on one page. You tick what is right; only that is published.
   let { wiki, language, list, advice, marks = $bindable(), heads, send, done, stop } = $props();
-  const rows = $state(untrack(() => list.map((x, i) => {
+  const was = untrack(() => live.get(advice));
+  const s = $state(was ?? { busy: false, rows: untrack(() => list.map((x, i) => {
     const a = advice[i];
     return { x, a, choice: a.choice || (x.kind === 'markup' ? x.line : ''), on: a.verdict === 'yes', wrong: '', how: '', ...marks?.[i] };
-  })));
+  })) });
+  untrack(() => live.set(advice, s));
+  const rows = s.rows;
+  const busy = $derived(s.busy);
   // What you changed, ticked and published stays when you leave this screen or close the app.
   $effect(() => { marks = rows.map(({ choice, on, wrong, how }) => ({ choice, on, wrong, how })); });
-  let busy = $state(false);
   const test = $derived(!!shared.inst?.testmode);
   const text = (r) => improved(r.x, r.choice);
   const ready = (r) => (r.x.kind === 'description' ? !!r.choice.trim() : !!text(r));
@@ -32,6 +40,7 @@
     return b.errors.length < a.errors.length ? '' : b.errors.find((e) => !a.errors.some((y) => y.text === e.text))?.text ?? remark;
   }
   onMount(async () => {
+    if (was) return;
     for (const r of rows) {
       if (r.x.kind !== 'markup' || !r.on || r.how) continue;
       try { r.wrong = await mistake(r); } catch (e) { r.wrong = String(e); }
@@ -39,8 +48,8 @@
     }
   });
   async function publish() {
-    if (busy) return;
-    busy = true;
+    if (s.busy) return;
+    s.busy = true;
     for (const r of [...chosen]) {
       r.wrong = '';
       try {
@@ -49,7 +58,7 @@
         r.how = (await send(r.x, r.choice, true)).how;
       } catch (e) { r.wrong = String(e); }
     }
-    busy = false;
+    s.busy = false;
     // What went wrong stays on the screen, so that you can look at it.
     if (!rows.some((r) => r.on && !r.how)) finish();
   }

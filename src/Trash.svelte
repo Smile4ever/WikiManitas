@@ -1,5 +1,6 @@
 <script>
   import { onMount } from 'svelte';
+  import { invoke } from '@tauri-apps/api/core';
   import { LOCALE } from './i18n.js';
   import { call, say } from './shared.svelte.js';
   import { restore } from './chats.svelte.js';
@@ -21,7 +22,7 @@
   };
   let back = $state.raw(null);
   async function putBack(x) {
-    const done = await (x.kind === 'chat' ? restore(x.id) : call('trash_restore', { kind: x.kind, id: x.id })).then(() => true, (e) => { say(e, true); return false; });
+    const done = await (x.kind === 'chat' ? restore(x.id) : invoke('trash_restore', { kind: x.kind, id: x.id })).then(() => true, (e) => { say(e, true); return false; });
     if (done) back = x;
     load();
   }
