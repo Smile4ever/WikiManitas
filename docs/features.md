@@ -236,6 +236,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 - A dot shows which pages have changes you did not publish yet
 - A button in the header tells you about a new message on your own talk page
 - Talk pages as a conversation: topics with their replies, what is new since your last visit, search and archives. Reply or start a topic in ordinary text, with a preview; the app finds the place and signs
+- Archive a user talk page by year: the app divides the topics by their last comment, follows the names of the archives that are there, and adds the new ones to the list of archives
 - Every part opens in a tab, and your tabs return after a restart, on the one you were in
 - The title of the window shows the tab you are working in
 - The start screen lists what you can continue with: tasks and outdated sentences to review, and pages, articles and translations you did not publish yet

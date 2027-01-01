@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { answerable, archiveOf, arrange, begin, clean, find, headerOf, inOrder, isHeader, keyOf, newest, news, openFirst, targetOf, topicHtml } from '../src/talk.js';
+import { answerable, archiveNames, archiveOf, arrange, begin, byYear, clean, find, headerOf, inOrder, isHeader, keyOf, newest, news, openFirst, targetOf, topicHtml } from '../src/talk.js';
 
 const said = (author, time, html = '', more = {}) => ({ id: `c-${author}-${time}`, author, time, html, depth: 1, elsewhere: '', ...more });
 const A = { id: 'a', heading: 'Cup', intro: '', items: [said('An', '2026-05-01'), said('Bo', '2026-05-09', '<p>Très hot</p>', { depth: 2 })] };
@@ -78,4 +78,17 @@ test('archives', () => {
   assert.equal(archiveOf('Talk:Coffee/GA1'), '');
   assert.equal(archiveOf('Talk:Archive'), '');
   assert.deepEqual(inOrder(['A 10', 'A 2']), ['A 2', 'A 10']);
+});
+
+test('archives by year follow the names that are there', () => {
+  const t = 'Overleg gebruiker:An', names = (subs, l = 'nl') => archiveNames(t, subs.map((x) => `${t}/${x}`), l);
+  assert.deepEqual(names(['Archief', 'ArchiefDeel1', 'ArchiefDeel5', 'Kladblok']), { name: 'Archief %%year%%', list: `${t}/Archief` });
+  assert.deepEqual(names(['Archief/2019', 'Archief/2020', 'Archief/2020-05']), { name: 'Archief/%%year%%', list: '' });
+  assert.deepEqual(names([], 'de'), { name: 'Archiv %%year%%', list: '' });
+  assert.equal(names(['Kladblok'], 'fi').name, 'Archive %%year%%');
+  for (const l of ['nl', 'pl', 'id', 'vi', 'ur', 'bn', 'hi', 'zh', 'fa']) assert.equal(archiveOf(`${t}/${names([], l).name}`), t, l);
+});
+test('topics per year, without this year and without a date', () => {
+  const all = [{ heading: 'A', year: 2025 }, { heading: 'B', year: null }, { heading: 'C', year: 2024 }, { heading: 'D', year: 2027 }, { heading: 'E', year: 2025 }];
+  assert.deepEqual(byYear(all, 2027).map((y) => [y.year, y.topics.map((x) => x.n)]), [[2024, [2]], [2025, [0, 4]]]);
 });

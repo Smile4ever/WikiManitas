@@ -14,6 +14,7 @@
   import { answerable, archiveOf, arrange, begin, count, find, headerOf, inOrder, isHeader, keyOf, latest, newest, news, openFirst, people, targetOf, topicHtml } from './talk.js';
   import Confirm from './Confirm.svelte';
   import Fold from './Fold.svelte';
+  import TalkArchive from './TalkArchive.svelte';
   import TalkFrame from './TalkFrame.svelte';
   import TitleInput from './TitleInput.svelte';
   let { tab: given } = $props();
@@ -32,6 +33,7 @@
   // What the message looks like. It belongs to exactly this text.
   let look = $state.raw(null);
   let busy = $state(false);
+  let archiving = $state(false), saving = $state(false);
   let gone = false;
   const own = $derived(d?.account ?? '');
   const topics = $derived(d?.topics ?? []);
@@ -41,6 +43,8 @@
   const fresh = $derived(topics.reduce((n, t) => n + news(t, since, own), 0));
   const archive = $derived(d ? archiveOf(d.title) : '');
   const canReply = $derived(!!d?.open);
+  // Only the talk page of a user itself, not the pages below it.
+  const canArchive = $derived(canReply && !!own && d.space === 3 && !d.missing && !d.title.includes('/'));
   /** Drafts of answers to something that is no longer here. */
   const lost = $derived(drafts.filter((x) => x.key !== 'new' && x.key !== c?.key && !find(topics, x.key)));
   const target = $derived(c && c.key !== 'new' ? find(topics, c.key) : null);
@@ -90,7 +94,7 @@
     gone = true;
     save();
     if (!tabs.list.some((t) => t.id === tab.id)) kept.delete(tab.id);
-    else if (d) kept.set(tab.id, { asked: tab.s.title, at: loading ? 0 : Date.now(), d, since, opened: $state.snapshot(opened), drafts: $state.snapshot(drafts), order, c: $state.snapshot(c) });
+    else if (d) kept.set(tab.id, { asked: tab.s.title, at: loading || saving ? 0 : Date.now(), d, since, opened: $state.snapshot(opened), drafts: $state.snapshot(drafts), order, c: $state.snapshot(c) });
   });
   async function write(key, about) {
     save();
@@ -186,7 +190,8 @@
     <p class="buttons">
       {#if d && !d.other}<button class="main" disabled={!canReply || busy} onclick={() => write('new', '')}>New topic</button>{/if}
       {#if d && !d.other}<button onclick={edit}>Open in the editor</button>{/if}
-      <button disabled={loading || busy} onclick={load}>{loading ? 'Loading' : 'Refresh'}</button>
+      {#if canArchive}<button disabled={busy || saving || archiving} onclick={() => (archiving = true)}>Archive by year</button>{/if}
+      <button disabled={loading || busy || saving} onclick={load}>{loading ? 'Loading' : 'Refresh'}</button>
       <button class="link" onclick={() => call('open_wiki', { wiki: tab.wiki, title: d?.title ?? tab.s.title, view: true })}>Open in my browser</button>
       {#if tab.wiki}<span class="muted">{short(hostOf(tab.wiki))}</span>{/if}
     </p>
@@ -198,6 +203,7 @@
     {:else if !d.open}<p class="block caution">You cannot edit this page: it may be protected, or your account blocked.</p>{/if}
     {#if archive}<p class="block caution">This looks like an archive. A new message belongs on the talk page itself: <button class="link" dir="auto" onclick={() => other(archive)}>{archive}</button></p>{/if}
     {#if !d.tools}<p class="muted">The app read the text of this page itself, so who said what can be wrong here. New messages are not marked.</p>{/if}
+    {#if archiving && canArchive}<TalkArchive wiki={tab.wiki} title={d.title} below={d.below} {own} bind:busy={saving} close={() => (archiving = false)} done={() => { archiving = false; load(); }} />{/if}
     {#each lost as x (x.key)}<div class="block caution">
       <p>You were answering something that is no longer on this page: <span dir="auto">{x.about}</span></p>
       <p class="old" dir="auto">{x.text}</p>

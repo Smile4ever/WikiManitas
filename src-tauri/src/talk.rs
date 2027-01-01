@@ -129,7 +129,7 @@ async fn reader(state: &AppState, settings: &Settings) -> Res<(Arc<Wiki>, bool)>
         false,
     ))
 }
-fn one_title(page: &str) -> Res<String> {
+pub fn one_title(page: &str) -> Res<String> {
     crate::aitools::title(&json!({ "page": page }), "page")
 }
 
@@ -155,7 +155,7 @@ pub async fn talk_load(state: State<'_, AppState>, wiki: String, page: String) -
     let seen: BTreeMap<String, String> = read(&state, SEEN)?;
     let drafts: Drafts = read(&state, DRAFTS)?;
     Ok(
-        json!({"title": p.title, "missing": p.missing, "open": p.open, "account": if known { account(&settings) } else { String::new() },
+        json!({"title": p.title, "space": p.space, "missing": p.missing, "open": p.open, "account": if known { account(&settings) } else { String::new() },
         "topics": topics, "tools": tools, "below": below.unwrap_or_default(), "since": seen.get(&key), "drafts": drafts.get(&key)}),
     )
 }

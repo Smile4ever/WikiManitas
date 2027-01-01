@@ -197,8 +197,31 @@ def wd(p):
     _name(WD[i].get("claims", {}))
     return {"success": 1, "entity": {"id": i, "lastrevid": WDREV[i]}}
 MESSAGE = []
+# A talk page to archive by year: title -> [page id, revision, text]. Empty unless a test asks for it.
+YEARS = {}
+def start_years():
+    talk = "User talk:TestBot"; c = lambda y: f"Hello [[User:An|An]] 10:00, 3 May {y} (UTC)"
+    YEARS.update({talk: [800, 10, f"{{{{Welcome}}}}\n\n== Old ==\n{c(2024)}\n\n== Later ==\n{c(2024)}\n:{c(2025)}\n\n== Undated ==\nHello\n\n== Keep ==\n{c(2025)}"],
+                  talk + "/Archief": [801, 11, f"* [[{talk}/ArchiefDeel1|Archief deel 1]]\n\n[[Category:An]]"], talk + "/ArchiefDeel1": [802, 12, f"== First ==\n{c(2011)}"]})
+def years(g):
+    """The answer for that talk page, or nothing if the question is about something else."""
+    page = next((t for t, x in YEARS.items() if t == g("titles") or str(x[0]) in (g("pageids"), g("pageid"))), None)
+    if g("action") == "discussiontoolspageinfo": return {"error": {"code": "badvalue"}}
+    if g("list") == "allpages" and g("apnamespace") == "3": return {"query": {"allpages": [{"ns": 3, "title": t} for t in YEARS if "/" in t]}}
+    if g("siprop") == "namespaces|namespacealiases": return {"query": {"namespaces": {"2": {"id": 2, "name": "Gebruiker"}, "3": {"id": 3, "name": "Overleg gebruiker"}}, "namespacealiases": []}}
+    if g("action") == "edit" and (page or g("title").startswith("User talk:TestBot/")):
+        title = page or g("title"); assert g("assert") == "user" and g("token") == "C+\\" and not g("bot")
+        if page: assert g("baserevid") == str(YEARS[page][1]); YEARS[page][1] += 100; YEARS[page][2] = g("text")
+        else: assert g("createonly") == "1"; YEARS[title] = [800 + len(YEARS), 20, g("text")]
+        EDITS.append({"title": title, "text": g("text"), "summary": g("summary")}); return {"edit": {"result": "Success", "pageid": YEARS[title][0], "newrevid": YEARS[title][1]}}
+    if g("inprop") == "associatedpage" and page: return {"query": {"pages": [{"ns": 3, "title": page, "contentmodel": "wikitext", "actions": {"edit": True}}]}}
+    if g("prop") == "revisions" and ("content" in g("rvprop") or g("pageids")):
+        if not page: return {"query": {"pages": [{"title": g("titles"), "missing": True}]}} if g("titles").startswith("User talk:TestBot/") else None
+        n, rev, text = YEARS[page]; return {"curtimestamp": "2027-01-01T00:00:00Z", "query": {"pages": [{"pageid": n, "title": page, "revisions": [{"revid": rev, "slots": {"main": {"content": text}}}]}]}}
+
 def q(p):
     g = lambda k: unnamed(p.get(k, ""))
+    if YEARS and (r := years(g)): return r
     if "grant-editpage" in g("ammessages"): return {"query": {"allmessages": [{"name": n, "missing": True} for n in g("ammessages").split("|")]}}
     if g("meta") == "userinfo|siteinfo":
         rights = ["edit", "createpage", "move"]; return {"query": {"userinfo": {"name": "TestBot", "groups": ["*", "user"], "rights": rights}, "usergroups": [{"name": "user", "rights": rights}]}}
@@ -543,6 +566,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/iabot-klaar": IABREV["Gent"] = 1; return self.send({})
         if u.path == "/wd": return self.send(wd({k: v[0] for k, v in parse_qs(u.query).items()}))
         if u.path == "/prompts": return self.send(PROMPTS)
+        if u.path == "/years": start_years(); return self.send({})
         if u.path == "/bericht": TALK[:] = [TALK[0] + 1, "Moderator", "Stop even"]; return self.send({})
         if u.path in ("/bewerk_tram", "/herstel_tram"):  # somebody else edits on, or puts the page back
             v = VAND["Tram 1"]; n = v[1][0][0] + 1; v[1].insert(0, (n, "Snelle")); v[2][n] = v[2][3101] if u.path == "/herstel_tram" else v[2][3103] + "\nMeer."; return self.send({})

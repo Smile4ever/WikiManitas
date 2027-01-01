@@ -5,6 +5,7 @@ const _t = (s) => s;
 export const SUMMARY = {
   version: '0.23.0',
   lines: [
+    _t('The AI has ready-made fact checks: for a whole article, or for names, dates, numbers and quotations.'),
     _t('Bot edits and scheduled tasks are now one part of the app: "Tasks", where you start a task yourself or let it start at set times.'),
     _t('You can arrange the start screen as you like, with buttons for your own tasks.'),
     _t('New ready-made tasks put archived versions in the place of links to a website that is gone, and repair broken archive links.'),

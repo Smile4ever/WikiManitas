@@ -49,11 +49,25 @@ export const openFirst = (topics, { since, own } = {}) => arrange(topics, { sinc
 /** The first words of a comment. */
 export const begin = (x, most = 90) => { const w = words(x.html); return w.length > most ? `${w.slice(0, most).trimEnd()}…` : w; };
 
-const ARCHIVE = /archi(?:v|ef)|arkiv|arquivo|arşiv|архив|архів|أرشيف|بایگانی|وثق|ארכיון|αρχείο|過去ログ|アーカイブ|存档|存檔|归档|보존|लेखागार|पुरालेख|আর্কাইভ|সংগ্রহশালা|lưu/i;
+const ARCHIVE = /archi(?:v|w|ef)|arsip|arkiv|arquivo|arşiv|архив|архів|أرشيف|بایگانی|وثق|ארכיון|αρχείο|過去ログ|アーカイブ|存档|存檔|归档|보존|लेखागार|पुरालेख|আর্কাইভ|সংগ্রহশালা|lưu/i;
 /** Below another page with a name such as "Archive 3": that page, where a new message belongs. */
 export function archiveOf(title) {
   const n = title.indexOf('/');
   return n > 0 && ARCHIVE.test(title.slice(n + 1)) ? title.slice(0, n) : '';
+}
+const WORDS = { nl: 'Archief', de: 'Archiv', fr: 'Archives', es: 'Archivo', it: 'Archivio', pt: 'Arquivo', pl: 'Archiwum', sv: 'Arkiv', ru: 'Архив', uk: 'Архів', id: 'Arsip', vi: 'Lưu trữ', ja: '過去ログ', zh: '存档', ar: 'أرشيف', arz: 'أرشيف', fa: 'بایگانی', hi: 'पुरालेख', bn: 'আর্কাইভ', ur: 'وثق' };
+/** How archives by year are called on this talk page, and the page that lists the archives ('' if there is none). Names that are there already are followed. */
+export function archiveNames(title, below, language) {
+  const subs = below.filter((x) => x.startsWith(`${title}/`)).map((x) => x.slice(title.length + 1)).filter((x) => ARCHIVE.test(x));
+  const years = subs.filter((x) => /^\D*20\d\d$/.test(x)).sort((a, b) => a.slice(-4) - b.slice(-4));
+  const list = subs.filter((x) => !/[\d/]/.test(x)).sort((a, b) => a.length - b.length)[0];
+  return { name: years.length ? `${years.at(-1).slice(0, -4)}%%year%%` : `${list ?? WORDS[language] ?? 'Archive'} %%year%%`, list: list ? `${title}/${list}` : '' };
+}
+/** The topics from before this year, per year, with their number on the page. */
+export function byYear(topics, now) {
+  const all = new Map();
+  topics.forEach((t, n) => { if (t.year && t.year < now) all.set(t.year, [...(all.get(t.year) ?? []), { ...t, n }]); });
+  return [...all].sort(([a], [b]) => a - b).map(([year, list]) => ({ year, topics: list }));
 }
 export const inOrder = (titles) => [...titles].sort(new Intl.Collator(undefined, { numeric: true }).compare);
 
