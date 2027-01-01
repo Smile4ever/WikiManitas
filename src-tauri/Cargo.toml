@@ -33,7 +33,7 @@ rusqlite = { version = "0.43", features = ["bundled", "functions"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 regex = "1"
 regex-syntax = "0.8"
-fancy-regex = "0.21"
+fancy-regex = "0.22"
 quick-xml = "0.43"
 bzip2 = "0.6"
 tauri-plugin-dialog = "2"
