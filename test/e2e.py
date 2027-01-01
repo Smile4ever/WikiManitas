@@ -681,7 +681,7 @@ def at_login():
     """The system opens the app when you log in, and no longer after you switch that off."""
     file = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "autostart", "WikiManitas.desktop")
     if WINDOWS: return print("only on Linux: it would change this computer")
-    a = App(begin=None); a.click("Settings"); label = "Open WikiManitas when I log in to my computer"; a.text(label); assert not os.path.exists(file)
+    a = App(begin=None); a.text("What do you want to do?"); a.click("Settings"); label = "Open WikiManitas when I log in to my computer"; a.text(label); assert not os.path.exists(file)
     a.fill(label, True); a.text("Settings saved."); assert "Exec=" + os.path.realpath(APP) in open(file).read(), open(file).read()
     a.fill(label, False); a.wait("![...document.querySelectorAll('label')].find(l=>l.innerText.trim().startsWith('%s')).querySelector('input').disabled" % label, "ready"); time.sleep(.5); assert not os.path.exists(file); a.close()
 
