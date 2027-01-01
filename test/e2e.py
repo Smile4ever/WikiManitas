@@ -1194,7 +1194,7 @@ HEADS = {"description": "What is this about, in a few words?", "meaning": "Which
 SMALL = {"description": "Kleinstad", "meaning": "Zonnestelsel", "orphan": "Dorpskern", "deadlink": "Veerpont", "markup": "Hangbrug"}
 def kept_round(a):
     """The round of five small things as the app keeps it, or nothing."""
-    r = a.db("select value from setting where key like 'five %'"); return json.loads(r[0][0]) if r and r[0][0] else {}
+    r = a.db("select value from setting where key like 'five %' and key not like 'five found %'"); return json.loads(r[0][0]) if r and r[0][0] else {}
 def restart_five(a):
     a.until(lambda: '"five"' in (a.db("select value from setting where key='tabs'") or [("",)])[0][0], "the tab is kept"); http("DELETE", a.u); time.sleep(1); a.start(); a.wait("!!document.querySelector('.tab[data-active=true]')", "the tabs are back"); a.tab("Five small things")
 def five_things():

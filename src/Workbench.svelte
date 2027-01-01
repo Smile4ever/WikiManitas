@@ -310,13 +310,13 @@
     const h = setTimeout(async () => { left -= 1; if (!left) { const what = after; after = ''; if (dirty) await save(); const r = await call('computer_off', { what }); if (r) say(r); } }, 1000);
     return () => clearTimeout(h);
   });
-  /** Saves without review what follows from rules alone. Pages with a warning stay. */
+  /** Saves without review what follows from rules alone. Pages with a warning stay. Without `n`: as many as you set. */
   async function autosave(n) {
     if (dirty && !(await save())) return;
     showReady(); chosen = null; auto = true;
     // The page you were looking at first keeps your changes as a draft.
     await tick();
-    const fine = await work('autosave', false, { target: n });
+    const fine = await work('autosave', false, n ? { target: n } : {});
     auto = false;
     await load();
     // After an error or Stop it stays on, so that you see what happened.
