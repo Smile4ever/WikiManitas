@@ -156,7 +156,8 @@ pub(crate) async fn make_proposal(
     it.reason = o.reason.clone();
     it.kind = o.kind.clone();
     it.note.clear();
-    it.updated = o.new_sentence.trim().to_string();
+    rules::at(&settings.host());
+    it.updated = rules::fixes::plain_links(&it.sentence, o.new_sentence.trim(), "", "");
     it.source_url = o.source_url.trim().into();
     it.source_title = o.source_title.clone();
     it.source_quote = o.source_quote.clone();

@@ -258,6 +258,7 @@ async fn ask_ai(
     }
     let known = format!("{} {}", u.text, archives.join(" "));
     archives.extend(existing_archives(&written, &known, local).await);
+    rules::at(&t.host);
     let mut ai_edits = process_ai(u, &kept, &archives);
     check_quotes(u, &mut ai_edits, &kept, local).await;
     check_links(u, &mut ai_edits, r.w).await;

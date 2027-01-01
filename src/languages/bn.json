@@ -850,6 +850,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "এই সাইটের সার্টিফিকেট বৈধ নয়; উৎসটি সত্যিই নেই কি না দেখুন: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "এই সাইটের সার্টিফিকেট বৈধ নয়, এবং কোনো আর্কাইভ সংস্করণ নেই: {0}",
 "Not responding, not changed: {0}": "সাড়া দেয় না, বদলানো হয়নি: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "এই সাইট সাড়া দিচ্ছে না; উৎসটি সত্যিই নেই কি না দেখুন: {0}",
+"Not responding, and there is no archived version: {0}": "সাড়া দিচ্ছে না, এবং কোনো আর্কাইভ সংস্করণ নেই: {0}",
 "It works: remove the mark": "লিংক কাজ করে: চিহ্ন সরান",
 "It does not work: find an archived version": "লিংক কাজ করে না: আর্কাইভ সংস্করণ খুঁজুন",
 "This link is not marked as dead any more.": "এই লিংকটি আর মৃত হিসেবে চিহ্নিত নয়।",

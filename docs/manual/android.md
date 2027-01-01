@@ -23,6 +23,10 @@ The Android app is the same as the one for the computer, with the same parts. It
 
 Keep the app in view while a long task is running. Android can stop an app in the background. What was already saved stays in the [log](log.md).
 
+## Logging in
+
+After you log in with the browser or connect to OpenRouter, the browser goes back to the app by itself. Some browsers first ask whether they may open the app, or do nothing: tap "Back to WikiManitas" on the page. The tab in your browser stays open; you can close it.
+
 ## The back button
 
 The back button or gesture of Android first closes what is open over the screen, such as a menu or "Points to improve". After that it goes to the tab, page or step where you were before, and in the end to the start screen. From there it leaves the app. Your tabs and drafts stay.

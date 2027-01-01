@@ -572,6 +572,19 @@ fn dotnet_groups_and_lookbehind() {
     );
 }
 #[test]
+fn links_the_ai_writes() {
+    let new = "de [[Geometry shader|''geometry shader'']] en [[Auto|auto]]";
+    assert_eq!(
+        plain_links("", new, "", ""),
+        "de ''[[geometry shader]]'' en [[auto]]"
+    );
+    // What was there stays, and so does a link between marks that are outside the edit.
+    assert_eq!(plain_links(new, new, "", ""), new);
+    let link = "[[Auto|''auto'']]";
+    assert_eq!(plain_links("", link, "x ''", "'' y"), link);
+    assert_eq!(plain_links("", link, "x ", " y"), "''[[auto]]''");
+}
+#[test]
 fn safe_corrections() {
     for (id, a, b) in [
             ("external_link", "[[http://a.be tekst]] [[http://a.be]]", "[http://a.be tekst] [http://a.be]"),
@@ -590,6 +603,7 @@ fn safe_corrections() {
             ("links", "In [[Reiziger in muziek | Reiziger in Muziek]] en zie[[A| b]].", "In [[Reiziger in muziek|Reiziger in Muziek]] en zie[[A| b]]."),
             ("br", "a</br>b<br\\>c<br>d", "a<br />b<br />c<br>d"),
             ("links", "[[Gent|Gent]] [[Gent|gent]] [[Auto|auto's]] [[Boom|bomen]] [[Fiets|fietsen]] [[A|B]] <nowiki>[[A|A]]</nowiki>", "[[Gent]] [[gent]] [[Auto|auto's]] [[Boom|bomen]] [[fiets]]en [[A|B]] <nowiki>[[A|A]]</nowiki>"),
+            ("links", "de [[Geometry shader|''geometry shader'']], [[Fiets|'''fietsen''']] [[A|''b'']] [[A|''a'''s]] ''[[A|''a'']]'' [[A|''a'']]tje", "de ''[[geometry shader]]'', '''[[fiets]]en''' [[A|''b'']] [[A|''a'''s]] ''[[A|''a'']]'' [[A|''a'']]tje"),
             ("namespace", "[[File:a.jpg]] [[category: B]] [[Image:c.png]]", "[[Bestand:a.jpg]] [[Categorie:B]] [[Bestand:c.png]]"),
             ("headings", "==Kop==\n===  Sub ===\n== a = b ==\n==x===", "== Kop ==\n=== Sub ===\n== a = b ==\n==x==="),
             ("blanklines", "a  \n\n\n\n\nb", "a\n\nb"),

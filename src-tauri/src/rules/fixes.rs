@@ -324,6 +324,44 @@ pub(super) fn simplify_link(c: &Captures) -> Option<String> {
     (trail && first_upper(target) == first_upper(&heading)).then(|| format!("[[{heading}]]{tail}"))
 }
 
+/// The link without a label that says the same: [[Mercury|mercury]], and also [[Mercury|''mercury'']], where the italics
+/// or bold go around the link. `front` and `back` are what stands around `t`.
+fn plainer(t: &str, c: &Captures, front: &str, back: &str) -> Option<String> {
+    if let Some(simple) = simplify_link(c) {
+        return Some(simple);
+    }
+    let (g, label) = (c.get(0)?, &c[2]);
+    let inner = label.trim_matches('\'');
+    let marks = label.len() - label.trim_start_matches('\'').len();
+    if ![2, 3, 5].contains(&marks) || label.len() != inner.len() + 2 * marks || inner.contains("''")
+    {
+        return None;
+    }
+    // Next to other marks these would become different ones, and a letter behind it belongs to the link.
+    let before = t[..g.start()].chars().next_back();
+    let after = t[g.end()..].chars().next();
+    if before.or(front.chars().next_back()) == Some('\'')
+        || after
+            .or(back.chars().next())
+            .is_some_and(|x| x == '\'' || x.is_alphanumeric())
+    {
+        return None;
+    }
+    let bare = format!("[[{}|{inner}]]", &c[1]);
+    let simple = simplify_link(&PIPE.captures(&bare)?)?;
+    let marks = &label[..marks];
+    Some(format!("{marks}{simple}{marks}"))
+}
+
+/// What the AI wrote, without needless labels in its links. Links that were in `old` already stay as they are.
+pub fn plain_links(old: &str, new: &str, front: &str, back: &str) -> String {
+    replace(new, &PIPE, false, |c| {
+        (!old.contains(&c[0]))
+            .then(|| plainer(new, c, front, back))
+            .flatten()
+    })
+}
+
 /// "Caf%C3%A9_X" as people write it; None if it is no valid text or cannot be the target of a link.
 pub(super) fn readable(s: &str) -> Option<String> {
     let (b, mut out, mut i) = (s.as_bytes(), vec![], 0);
@@ -445,7 +483,7 @@ fn one_fix(id: &str, t: &str, title: &str) -> String {
         "br" => replace(t, &BR, false, |_| Some("<br />".into())),
         "mark_gap" => mark_gap(t),
         "links" => {
-            let t = replace(t, &PIPE, false, simplify_link);
+            let t = replace(t, &PIPE, false, |c| plainer(t, c, "", ""));
             even_links(&t)
         }
         "namespace" => replace(t, &NS, false, |c| {

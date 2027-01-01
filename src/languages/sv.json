@@ -854,6 +854,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "Webbplatsens certifikat är ogiltigt; kontrollera om källan verkligen är borta: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "Webbplatsens certifikat är ogiltigt, och det finns ingen arkiverad version: {0}",
 "Not responding, not changed: {0}": "Svarar inte, inte ändrade: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "Webbplatsen svarar inte; kontrollera om källan verkligen är borta: {0}",
+"Not responding, and there is no archived version: {0}": "Svarar inte, och det finns ingen arkiverad version: {0}",
 "It works: remove the mark": "Den fungerar: ta bort markeringen",
 "It does not work: find an archived version": "Den fungerar inte: sök en arkiverad version",
 "This link is not marked as dead any more.": "Den här länken är inte längre markerad som död.",

@@ -661,6 +661,8 @@ pub async fn translate_ai(
             return Err(format!("The AI gave no translation for {heading}."));
         }
         let (text, mut m) = repair(raw, &pieces, &plain);
+        crate::rules::at(&target.host);
+        let text = crate::rules::fixes::plain_links(&source, &text, "", "");
         m.extend(
             o["doubts"]
                 .as_array()

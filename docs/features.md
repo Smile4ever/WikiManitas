@@ -130,7 +130,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 
 ## Links
 
-- Checks links in citation templates and, if you want, plain links and bare footnotes. A site that doesn't answer is reported, not changed
+- Checks links in citation templates and, if you want, plain links and bare footnotes. For a site that doesn't answer, it proposes an archived version that you check first
 - Recognizes domains that are for sale, and only adds an archived version from around the access date
 - Suggests pages with the wiki's template or category for dead links, also about one subject; with links to a website; linked from a work list; and on the Dutch Wikipedia from the WikiProject Linkonderhoud
 - Removes the mark for a dead link when it adds the archived version, and tells you when a marked link responds again

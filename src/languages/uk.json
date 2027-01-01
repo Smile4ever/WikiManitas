@@ -854,6 +854,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "Сертифікат цього сайту недійсний; перевірте, чи джерело справді зникло: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "Сертифікат цього сайту недійсний, і архівної версії немає: {0}",
 "Not responding, not changed: {0}": "Не відповідають, не змінено: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "Цей сайт не відповідає; перевірте, чи джерело справді зникло: {0}",
+"Not responding, and there is no archived version: {0}": "Не відповідає, і архівної версії немає: {0}",
 "It works: remove the mark": "Працює: прибрати позначку",
 "It does not work: find an archived version": "Не працює: знайти архівну версію",
 "This link is not marked as dead any more.": "Це посилання більше не позначене як мертве.",

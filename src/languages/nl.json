@@ -854,6 +854,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "Het certificaat van deze site klopt niet; kijk na of de bron echt weg is: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "Het certificaat van deze site klopt niet, en er is geen gearchiveerde versie: {0}",
 "Not responding, not changed: {0}": "Reageert niet, niet aangepast: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "Deze site reageert niet; kijk na of de bron echt weg is: {0}",
+"Not responding, and there is no archived version: {0}": "Reageert niet, en er is geen gearchiveerde versie: {0}",
 "It works: remove the mark": "De link werkt: markering weghalen",
 "It does not work: find an archived version": "De link werkt niet: archiefversie zoeken",
 "This link is not marked as dead any more.": "Deze link is niet meer als dood gemarkeerd.",

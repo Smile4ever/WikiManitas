@@ -180,13 +180,14 @@ async fn check(base: &str, key: &str, model: &str) -> Res<Check> {
     Ok(found.failed(first.0, &first.1))
 }
 
-/// Connects through the browser. `ready` and `failed` are what you read there afterwards, in the language of the app.
+/// Connects through the browser. `ready`, `failed` and `back` are what you read there afterwards, in the language of the app.
 #[tauri::command]
 pub(crate) async fn openrouter_connect(
     app: AppHandle,
     state: State<'_, AppState>,
     ready: String,
     failed: String,
+    back: String,
 ) -> Res<()> {
     // For this name OpenRouter accepts every port.
     let door = Door::new("localhost").await?;
@@ -196,6 +197,7 @@ pub(crate) async fn openrouter_connect(
         failed: &failed,
         refused: &failed,
         logout: None,
+        back: &back,
     };
     let code = accounts::through_browser(&app, &state, &address, door.wait(&texts)).await?;
     let key = trade(&base(), &code, &door.verifier).await?;
@@ -264,6 +266,7 @@ mod tests {
             failed: "Not",
             refused: "Not",
             logout: None,
+            back: "Back",
         };
         let code = door.wait(&texts).await.unwrap();
         assert!(browser.await.unwrap().contains("Done"));

@@ -854,6 +854,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "Chứng chỉ của trang này không hợp lệ; hãy kiểm tra xem nguồn có thật sự mất không: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "Chứng chỉ của trang này không hợp lệ, và không có bản lưu trữ: {0}",
 "Not responding, not changed: {0}": "Không phản hồi, không thay đổi: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "Trang này không phản hồi; hãy kiểm tra xem nguồn có thật sự mất không: {0}",
+"Not responding, and there is no archived version: {0}": "Không phản hồi, và không có bản lưu trữ: {0}",
 "It works: remove the mark": "Hoạt động: gỡ đánh dấu",
 "It does not work: find an archived version": "Không hoạt động: tìm bản lưu trữ",
 "This link is not marked as dead any more.": "Liên kết này không còn bị đánh dấu là hỏng.",

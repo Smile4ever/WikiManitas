@@ -850,6 +850,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "Sertifikat situs ini tidak valid; periksa apakah sumbernya benar-benar hilang: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "Sertifikat situs ini tidak valid, dan tidak ada versi arsip: {0}",
 "Not responding, not changed: {0}": "Tidak merespons, tidak diubah: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "Situs ini tidak merespons; periksa apakah sumbernya benar-benar hilang: {0}",
+"Not responding, and there is no archived version: {0}": "Tidak merespons, dan tidak ada versi arsip: {0}",
 "It works: remove the mark": "Berfungsi: hapus tandanya",
 "It does not work: find an archived version": "Tidak berfungsi: cari versi arsip",
 "This link is not marked as dead any more.": "Pranala ini tidak lagi ditandai mati.",

@@ -850,6 +850,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "El certificado de este sitio no es válido; comprueba si la fuente ha desaparecido de verdad: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "El certificado de este sitio no es válido y no hay ninguna versión archivada: {0}",
 "Not responding, not changed: {0}": "No responde, sin modificar: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "Este sitio no responde; comprueba si la fuente ha desaparecido de verdad: {0}",
+"Not responding, and there is no archived version: {0}": "No responde y no hay ninguna versión archivada: {0}",
 "It works: remove the mark": "Funciona: quitar la marca",
 "It does not work: find an archived version": "No funciona: buscar una versión archivada",
 "This link is not marked as dead any more.": "Este enlace ya no está marcado como roto.",

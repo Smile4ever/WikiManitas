@@ -854,6 +854,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "گواهی این وبگاه معتبر نیست؛ بررسی کنید که آیا منبع واقعاً از میان رفته است: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "گواهی این وبگاه معتبر نیست و نسخهٔ بایگانی‌شده‌ای وجود ندارد: {0}",
 "Not responding, not changed: {0}": "بی‌پاسخ، بدون تغییر: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "این وبگاه پاسخ نمی‌دهد؛ بررسی کنید که آیا منبع واقعاً از میان رفته است: {0}",
+"Not responding, and there is no archived version: {0}": "پاسخ نمی‌دهد و نسخهٔ بایگانی‌شده‌ای وجود ندارد: {0}",
 "It works: remove the mark": "کار می‌کند: برچسب را بردار",
 "It does not work: find an archived version": "کار نمی‌کند: نسخهٔ بایگانی را پیدا کن",
 "This link is not marked as dead any more.": "این پیوند دیگر مرده علامت‌گذاری نشده است.",

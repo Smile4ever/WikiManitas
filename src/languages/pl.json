@@ -854,6 +854,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "Certyfikat tej strony jest nieprawidłowy; sprawdź, czy źródło naprawdę zniknęło: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "Certyfikat tej strony jest nieprawidłowy i nie ma wersji zarchiwizowanej: {0}",
 "Not responding, not changed: {0}": "Bez odpowiedzi, niezmienione: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "Ta strona nie odpowiada; sprawdź, czy źródło naprawdę zniknęło: {0}",
+"Not responding, and there is no archived version: {0}": "Nie odpowiada i nie ma wersji zarchiwizowanej: {0}",
 "It works: remove the mark": "Działa: usuń oznaczenie",
 "It does not work: find an archived version": "Nie działa: znajdź wersję archiwalną",
 "This link is not marked as dead any more.": "Ten link nie jest już oznaczony jako martwy.",

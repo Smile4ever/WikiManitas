@@ -850,6 +850,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "इस साइट का प्रमाणपत्र मान्य नहीं है; जाँचें कि स्रोत सचमुच हट गया है या नहीं: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "इस साइट का प्रमाणपत्र मान्य नहीं है, और कोई संग्रहीत संस्करण नहीं है: {0}",
 "Not responding, not changed: {0}": "उत्तर नहीं, बदला नहीं गया: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "यह साइट जवाब नहीं दे रही है; जाँचें कि स्रोत सचमुच हट गया है या नहीं: {0}",
+"Not responding, and there is no archived version: {0}": "जवाब नहीं दे रहा है, और कोई संग्रहीत संस्करण नहीं है: {0}",
 "It works: remove the mark": "कड़ी काम करती है: चिह्न हटाएँ",
 "It does not work: find an archived version": "कड़ी काम नहीं करती: संग्रहीत संस्करण खोजें",
 "This link is not marked as dead any more.": "यह कड़ी अब मृत चिह्नित नहीं है।",

@@ -7,6 +7,7 @@
   let { key = $bindable(''), stored = false, free = false, model = '', wipe, refresh } = $props();
   const READY = 'You are connected. You can close this tab and go back to WikiManitas.';
   const FAILED = 'Connecting did not work. Go back to WikiManitas to see what went wrong.';
+  const BACK = 'Back to WikiManitas';
   // '', 'browser' while you give permission, 'test' while the model answers.
   let busy = $state(''), missed = $state(''), own = $state(false);
   let check = $state(null), tested = $state('');
@@ -18,7 +19,7 @@
   async function connect() {
     busy = 'browser'; missed = '';
     try {
-      await invoke('openrouter_connect', { ready: READY, failed: FAILED });
+      await invoke('openrouter_connect', { ready: READY, failed: FAILED, back: BACK });
       key = ''; own = false;
       await refresh?.();
     } catch (e) { busy = ''; if (String(e) !== 'Logging in was stopped.') missed = String(e); return; }

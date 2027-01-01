@@ -3,6 +3,17 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.24.0 (not released yet)
+
+### Changed
+
+- On Android, the browser goes back to the app by itself after you log in or connect to OpenRouter. If your browser does not allow that, tap "Back to WikiManitas" on the page. [More about it](docs/manual/android.md#logging-in).
+- "Find dead links" now also proposes an archived version for a link to a site that does not respond. Before, it only said "Not responding, not changed". You check these yourself: they are never published by themselves. [More about it](docs/manual/choosing-edits.md#dead-links).
+
+### Fixed
+
+- Text that the AI writes no longer has links with a needless label, such as `[[Geometry shader|''geometry shader'']]`. It is now `''[[geometry shader]]''`, in edits, new articles, translations and outdated sentences. Links that were on the page already stay as they are. The standard correction "Simplify links" does this too.
+
 ## 0.23.0 (2027-01-01)
 
 ### Added

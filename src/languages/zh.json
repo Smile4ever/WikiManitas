@@ -850,6 +850,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "该网站的证书无效；请检查来源是否确实已消失：{0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "该网站的证书无效，且没有存档版本：{0}",
 "Not responding, not changed: {0}": "无响应，未更改：{0}",
+"This site does not respond; check whether the source is really gone: {0}": "该网站没有响应；请检查来源是否确实已消失：{0}",
+"Not responding, and there is no archived version: {0}": "没有响应，且没有存档版本：{0}",
 "It works: remove the mark": "链接可用：移除标记",
 "It does not work: find an archived version": "链接不可用：查找存档版本",
 "This link is not marked as dead any more.": "此链接已不再标记为失效。",

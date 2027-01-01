@@ -100,7 +100,9 @@ A page with a warning is never saved automatically.
 | "The certificate of this site is not valid; check whether the source is really gone: ..." | a browser warns visitors of this site. Open the link and the archived version |
 | "The domain is for sale. Look for an archived version from before that yourself: ..." | take a version from around the access date |
 | "Marked as dead, but it responds. ..." | open the link and choose a button. "It works: remove the mark" takes the mark away. "It does not work: find an archived version" looks for one from the time of the mark. Both make a proposal that you review first |
-| "Not responding, not changed: ..." | this may be temporary |
+| "This site does not respond; check whether the source is really gone: ..." | this may be temporary. Open the link and the archived version, and reject the proposal if the link works |
+| "Not responding, and there is no archived version: ..." | this may be temporary. Try again later, or look for another source |
+| "Not responding, not changed: ..." | an older version of the app said this. Click "Start again" to look for an archived version |
 | "No links to check on this page." | nothing. The page has no external links, or only links that already have an archived version |
 | "5 links checked, no dead links found." | nothing: every link that was checked works |
 | "Not checked, because the site refused or had an error: ..." | open the link yourself. Some sites do not let apps in, while the page is there |

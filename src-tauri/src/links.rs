@@ -745,7 +745,8 @@ enum Found {
     NoneArchive,
     NoAnswer,
     ForSale,
-    Quiet,
+    /// The site does not answer, which can be temporary; an archived version if there is one.
+    Silent(Option<(String, Date)>),
     /// There are only archived versions from after this year.
     TooNew(i16),
 }
@@ -834,6 +835,7 @@ async fn check(
     static YEAR: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"\b(?:19|20)\d\d(?:\b|年)").unwrap());
     let certificate = visit.as_ref().is_ok_and(|c| c.certificate);
+    let year = YEAR.find(&l.accessed).map(|m| m.as_str()[..4].to_string());
     // Other errors can be temporary or block bots, so they say nothing about the page.
     let (quiet, for_sale) = match visit {
         Ok(c) if c.for_sale => (false, true),
@@ -842,9 +844,8 @@ async fn check(
         Ok(c) if c.status == 200 && certificate => (false, false),
         Ok(c) if c.status == 200 => return Found::Works,
         Ok(_) => return Found::Refused,
-        Err(_) => return Found::Quiet,
+        Err(_) => return silent(archive(http, &l.url, year.as_deref()).await),
     };
-    let year = YEAR.find(&l.accessed).map(|m| m.as_str()[..4].to_string());
     if for_sale && year.is_none() {
         return Found::ForSale;
     }
@@ -857,6 +858,10 @@ async fn check(
         Ok(None) if quiet && !certificate => Found::Good,
         Ok(None) => Found::NoneArchive,
     }
+}
+/// What to do with a link that gives no answer at all, given what the archive has.
+fn silent(archive: Result<Option<(String, Date)>, ()>) -> Found {
+    archive.map_or(Found::NoAnswer, Found::Silent)
 }
 /// The moment of an archived version, from its address.
 fn stamp(archive: &str) -> Option<&str> {
@@ -1009,6 +1014,25 @@ async fn visit(
     visits
 }
 
+/// What to check at a repaired link. With a note it is never published by itself: the site may work without https, or soon again.
+fn doubt(url: &str, archive: &str, gone: bool, certificate: bool, quiet: bool) -> Option<String> {
+    if gone {
+        // Without a year, this can be a version from after the website was gone.
+        return quiet
+            .then(|| format!("Check whether the archived version shows the source: {archive}"));
+    }
+    let what = if certificate {
+        "The certificate of this site is not valid"
+    } else if quiet {
+        "Redirects to a general or error page"
+    } else {
+        return None;
+    };
+    Some(format!(
+        "{what}; check whether the source is really gone: {url}"
+    ))
+}
+
 /// Returns the new text, the number of repaired links and notes. `host` is the wiki; empty is the Dutch Wikipedia.
 pub async fn repair(
     host: &str,
@@ -1091,26 +1115,20 @@ pub async fn repair(
             Found::Repaired(a, d, quiet) => {
                 out.replace_range(l.whole.clone(), &archived(&l, text, host, &a, d));
                 n += 1;
-                // Never published by itself: the site may work without https, or soon again.
-                if gone.is_some() {
-                    // Without a year, this can be a version from after the website was gone.
-                    if quiet {
-                        notes.push(format!(
-                            "Check whether the archived version shows the source: {a}"
-                        ));
-                    }
-                } else if certificate {
-                    notes.push(format!("The certificate of this site is not valid; check whether the source is really gone: {}", l.url));
-                } else if quiet {
-                    notes.push(format!("Redirects to a general or error page; check whether the source is really gone: {}", l.url));
-                }
+                notes.extend(doubt(&l.url, &a, gone.is_some(), certificate, quiet));
             }
             Found::NoneArchive if certificate => notes.push(format!("The certificate of this site is not valid, and there is no archived version: {}", l.url)),
             Found::NoneArchive => notes.push(format!("Dead, without an archived version: {}", l.url)),
             Found::TooNew(year) => notes.push(format!("No archived version from {year} or before: {}", l.url)),
             Found::NoAnswer => notes.push(format!("The Internet Archive did not respond. Try this link again later: {}", l.url)),
             Found::ForSale => notes.push(format!("The domain is for sale. Look for an archived version from before that yourself: {}", l.url)),
-            Found::Quiet => notes.push(format!("Not responding, not changed: {}", l.url)),
+            // Never published by itself: the site may be back tomorrow.
+            Found::Silent(Some((a, d))) => {
+                out.replace_range(l.whole.clone(), &archived(&l, text, host, &a, d));
+                n += 1;
+                notes.push(format!("This site does not respond; check whether the source is really gone: {}", l.url));
+            }
+            Found::Silent(None) => notes.push(format!("Not responding, and there is no archived version: {}", l.url)),
             Found::Works if l.whole != (l.begin..l.end) => notes.push(format!("Marked as dead, but it responds. Check it, and remove the mark if it works: {}", l.url)),
             Found::Works | Found::Good | Found::Refused => {}
         }
@@ -1425,6 +1443,17 @@ mod tests {
             assert_eq!((new, n, notes.len()), (t, 0, 0));
             assert_eq!(looked.says(), says);
         }
+    }
+    #[test]
+    fn a_site_that_does_not_answer() {
+        let v = (
+            "https://w/1".to_string(),
+            crate::days::of(2009, 6, 1).unwrap(),
+        );
+        assert!(matches!(silent(Ok(Some(v.clone()))), Found::Silent(Some(x)) if x == v));
+        assert!(matches!(silent(Ok(None)), Found::Silent(None)));
+        // The archive is out of order, or the computer has no internet: that says nothing.
+        assert!(matches!(silent(Err(())), Found::NoAnswer));
     }
     #[test]
     fn version_from_then() {

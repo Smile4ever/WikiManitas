@@ -270,7 +270,7 @@ pub(crate) async fn through_browser<T>(
     }
 }
 
-/// Logs in through the browser. `ready`, `failed`, `refused` and `logout` are what you read there afterwards, in the language of the app.
+/// Logs in through the browser. `ready`, `failed`, `refused`, `logout` and `back` are what you read there afterwards, in the language of the app.
 #[tauri::command]
 pub async fn account_oauth(
     app: AppHandle,
@@ -279,6 +279,7 @@ pub async fn account_oauth(
     failed: String,
     refused: String,
     logout: String,
+    back: String,
 ) -> Res<String> {
     let settings = state.db().settings()?;
     let a =
@@ -289,6 +290,7 @@ pub async fn account_oauth(
         failed: &failed,
         refused: &refused,
         logout: Some((&logout, oauth::logout(&oauth::base(&settings.api_url)?))),
+        back: &back,
     };
     let (p, t) = through_browser(&app, &state, &address, a.wait(&texts)).await?;
     // Which account it is becomes clear only now: it is the one that was logged in in the browser.

@@ -54,7 +54,7 @@ These are ready-made improvements. "(cosmetic)" means that only the wikitext cha
 - "Repair archive links: an archive in another archive, a space in the address, or no address": for links to the Wayback Machine. [What it does](recipes.md#20-repairing-broken-archive-links)
 - "Turn full Wikipedia addresses in the text into ordinary links" ¹
 - "Readable links: [[Mercury_(planet)]] becomes [[Mercury (planet)]]" (cosmetic)
-- "Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]" (cosmetic); it also removes the spaces in [[Mercury | planet]]
+- "Simplify links: [[Mercury|Mercury]] becomes [[Mercury]]" (cosmetic); it also removes the spaces in [[Mercury | planet]], and [[Mercury|''mercury'']] becomes ''[[mercury]]''
 - "Remove links of a page to itself"
 - "Repair links and tags: [[Mercury||planet]], [[ Mercury ]], empty links and templates, \<strike>"
 - "External links as a list"
@@ -120,7 +120,7 @@ What counts as dead?
 | a deep address redirects to a home page or error page, several links redirect to the same general page, or a link that is marked as dead redirects to a page about something else | fills in an archive link, with a warning to check it |
 | the domain is for sale | only uses an archived version from around the access date; otherwise a message |
 | the certificate of the site is of another site or has expired, so that a browser warns visitors | fills in an archive link, with a warning to check it |
-| the site does not answer | a message, no change |
+| the site does not answer | fills in an archive link, with a warning to check it: the site may be back later |
 | the site refuses the app, or has an error of its own | no change. If nothing else changes on the page, the reason names the link |
 | there is no archived version | a message, no change |
 

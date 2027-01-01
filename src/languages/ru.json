@@ -850,6 +850,8 @@
 "The certificate of this site is not valid; check whether the source is really gone: {0}": "Сертификат этого сайта недействителен; проверьте, действительно ли источник исчез: {0}",
 "The certificate of this site is not valid, and there is no archived version: {0}": "Сертификат этого сайта недействителен, и архивной версии нет: {0}",
 "Not responding, not changed: {0}": "Не отвечают, не изменены: {0}",
+"This site does not respond; check whether the source is really gone: {0}": "Этот сайт не отвечает; проверьте, действительно ли источник исчез: {0}",
+"Not responding, and there is no archived version: {0}": "Не отвечает, и архивной версии нет: {0}",
 "It works: remove the mark": "Работает: убрать пометку",
 "It does not work: find an archived version": "Не работает: найти архивную версию",
 "This link is not marked as dead any more.": "Эта ссылка больше не помечена как мёртвая.",

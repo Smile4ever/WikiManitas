@@ -142,6 +142,8 @@ Not every subject needs one.
 Dead links with an archived version: {0}.
 Dead, without an archived version: {0}
 Not responding, not changed: {0}
+This site does not respond; check whether the source is really gone: {0}
+Not responding, and there is no archived version: {0}
 The certificate of this site is not valid; check whether the source is really gone: {0}
 The certificate of this site is not valid, and there is no archived version: {0}
 This link is not marked as dead any more.

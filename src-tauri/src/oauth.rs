@@ -115,6 +115,20 @@ pub struct Texts<'a> {
     pub refused: &'a str,
     /// The link below that: its text, and the page where you log out in the browser.
     pub logout: Option<(&'a str, String)>,
+    /// The button that leads back to the app, where a browser can open it.
+    pub back: &'a str,
+}
+/// Android opens the app for this address: see AndroidManifest.xml. It says nothing, so another app learns nothing from it.
+const APP: &str = "wikimanitas://back";
+/// The button back to the app on a phone, where the browser covers it. If it went well, the page also goes there by
+/// itself. Not every browser allows that without a tap, and after a failure you first have to read what happened.
+fn way_back(ready: bool, text: &str) -> String {
+    let button = format!("<a href=\"{APP}\">{}</a>", html_escape::encode_text(text));
+    if ready {
+        format!("{button}<script>location.href = '{APP}';</script>")
+    } else {
+        button
+    }
 }
 const REFUSED: &str = "You did not give permission in the browser.";
 
@@ -243,7 +257,7 @@ impl Door {
                 Some(Err(e)) if e == REFUSED => ("200 OK", texts.refused),
                 Some(Err(_)) => ("200 OK", texts.failed),
             };
-            let link = match (&answer, &texts.logout) {
+            let mut link = match (&answer, &texts.logout) {
                 (Some(Err(e)), Some((text, to))) if e == REFUSED => format!(
                     "<a href=\"{}\">{}</a>",
                     html_escape::encode_double_quoted_attribute(to),
@@ -251,7 +265,11 @@ impl Door {
                 ),
                 _ => String::new(),
             };
-            let html = page(matches!(answer, Some(Ok(_))), text, &link);
+            let ready = matches!(answer, Some(Ok(_)));
+            if cfg!(target_os = "android") && answer.is_some() {
+                link += &way_back(ready, texts.back);
+            }
+            let html = page(ready, text, &link);
             let _ = c.write_all(format!("HTTP/1.1 {status}\r\ncontent-type: text/html; charset=utf-8\r\ncontent-length: {}\r\ncache-control: no-store\r\nreferrer-policy: no-referrer\r\nconnection: close\r\n\r\n{html}", html.len()).as_bytes()).await;
             let _ = c.shutdown().await;
             if let Some(r) = answer {
@@ -444,6 +462,14 @@ mod tests {
             assert!(!p.contains(x), "{x}");
         }
     }
+    #[test]
+    fn only_a_success_goes_back_by_itself() {
+        let (ready, failed) = (way_back(true, "Back <b>"), way_back(false, "Back"));
+        assert!(ready.contains(r#"<a href="wikimanitas://back">Back &lt;b&gt;</a>"#));
+        assert!(ready.contains("<script>") && !failed.contains("<script>"));
+        let manifest = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
+        assert!(manifest.contains(r#"android:scheme="wikimanitas" android:host="back""#));
+    }
     /// Writes the pages to look at them: PAGES is a folder.
     #[test]
     #[ignore = "writes files"]
@@ -452,6 +478,7 @@ mod tests {
         let link = r#"<a href="https://meta.wikimedia.org/">Log out of Wikipedia</a>"#;
         for (name, ready, text, link) in [
             ("ready", true, "You are logged in. You can close this tab and go back to WikiManitas.", ""),
+            ("android", true, "You are logged in. You can close this tab and go back to WikiManitas.", &way_back(true, "Back to WikiManitas")),
             ("failed", false, "Logging in did not work. Go back to WikiManitas to see what went wrong.", ""),
             ("refused", false, "You did not give permission, so WikiManitas is not logged in. Was it the wrong account? Then log out of Wikipedia first, go back to WikiManitas and try again. You can then log in with the right one.", link),
             ("arabic", false, "لم تمنح الإذن، لذلك لم يُسجَّل دخول WikiManitas. هل كان الحساب خاطئًا؟", link),
@@ -510,6 +537,7 @@ mod tests {
         failed: "Not",
         refused: "Refused",
         logout: None,
+        back: "Back",
     };
     async fn visit(u: &str) -> String {
         reqwest::get(u).await.unwrap().text().await.unwrap()
