@@ -11,6 +11,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ### Fixed
 
+- The suggested edit summary now only mentions what differs from the page on the wiki. What you added and then undid or replaced before publishing is no longer in it, also when you did that by hand or closed the app in between. [More about it](docs/manual/editing-a-page.md).
 - Starting the app with `--task "Name of the task" --start` now also starts the task when it was the last one you had open. Before, it only came in front. [More about it](docs/manual/bot-edits.md#starting-a-task-from-a-shortcut).
 - A reason for rejecting that you typed right when the proposals were ready no longer disappears.
 - Changing a scheduled task no longer removes its groups of rules: rules with an empty "Find" and subrules.

@@ -221,8 +221,9 @@
     const before = text, r = await call('link_settle', { wiki, text, url, works });
     if (!r) return;
     if (text !== before) { say(TOO_LATE, true); return; }
+    if (memo) summary = afterStep(memo, summary, before, 'links', { text: r.text, substantive: true, summary: r.summary });
     text = r.text;
-    if (!summary.includes(r.summary)) summary = [summary, r.summary].filter((x) => x.trim()).join('; ').slice(0, 480);
+    if (!memo && !summary.includes(r.summary)) summary = [summary, r.summary].filter((x) => x.trim()).join('; ').slice(0, 480);
     notes = [...notes.filter((n) => n !== message), r.note].filter(Boolean);
   }
   /** What a tool gets to see: the section that you edit, or everything. `back` makes its answer fit in the page. */

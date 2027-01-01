@@ -4,7 +4,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { shared, say, call, isSaveKey } from './shared.svelte.js';
   import { pagediff } from './pagediff.js';
-  import { anchor, sectionOf } from './summary.js';
+  import { anchor, memoOf, recall, sectionOf, stepsFor } from './summary.js';
   import { fieldAt, inside, marksIn } from './section.js';
   import { phrase } from './phrases.js';
   import { hasCategory, languageOf } from './wiki.js';
@@ -58,6 +58,9 @@
   let ownSummary = untrack(() => summaryAlong(choice));
   let text = $state(untrack(() => oldDraft?.text ?? computed));
   let summary = $state(untrack(() => oldDraft?.summary ?? ownSummary));
+  // The steps behind the summary, which the tools above the text fill in.
+  const memo = () => memoOf(`${p.wiki}|${p.title}`, p.old);
+  if (untrack(() => single)) untrack(() => recall(memo(), summary, oldDraft?.steps));
   const manual = $derived(text !== computed);
   $effect(() => {
     const ks = $state.snapshot(choice);
@@ -186,7 +189,7 @@
   let dropped = $state(false);
   function draft() {
     const different = text !== computed || summary !== ownSummary || minor !== p.minor || choice.some((k, i) => k !== beginChoice[i]);
-    return different ? JSON.stringify({ text: text === computed ? undefined : text, summary: summary === ownSummary ? undefined : summary, minor, choice }) : '';
+    return different ? JSON.stringify({ text: text === computed ? undefined : text, summary: summary === ownSummary ? undefined : summary, minor, choice, steps: single ? stepsFor(memo(), summary) : undefined }) : '';
   }
   function save(c) {
     if (!open || dropped || c === last) return;

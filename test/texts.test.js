@@ -4,7 +4,7 @@ import test from 'node:test';
 import { fileText } from '../src/filetext.js';
 import { linkAt, selectedUrl } from '../src/linkat.js';
 import { placeNow } from '../src/place.js';
-import { afterStep, atText, memoOf, noteAfterRevert, tagged, untagged } from '../src/summary.js';
+import { afterStep, atText, memoOf, noteAfterRevert, recall, stepsFor, tagged, untagged } from '../src/summary.js';
 import { blockPage, imageLink, momentIn, phrase, standardPhrase, useWording } from '../src/phrases.js';
 import { singular, singularEnglish } from '../src/singular.js';
 
@@ -99,14 +99,14 @@ test('the hashtag for text of the AI', () => {
   const step = (text, summary, substantive = true) => ({ text, summary, substantive });
   // Your own tools give none; the AI does, once, and it stays when you use a tool after it.
   let m = memoOf('ai-1', 'a');
-  let s = afterStep(m, '', 'a', 'links', step('b', 'links'));
+  let s = afterStep(m, '', 'a', 'links', step('a b', 'links'));
   assert.equal(s, 'links');
-  s = afterStep(m, s, 'b', 'edit', step('c', 'shorter'));
+  s = afterStep(m, s, 'a b', 'edit', step('a b c', 'shorter'));
   assert.equal(s, 'links; shorter #AI');
-  s = afterStep(m, s, 'c', 'links', step('d', 'typo'));
+  s = afterStep(m, s, 'a b c', 'links', step('a b c d', 'typo'));
   assert.equal(s, 'links; shorter; typo #AI');
-  assert.equal(atText(m, s, 'c'), 'links; shorter #AI');
-  assert.equal(atText(m, 'links; shorter #AI', 'b'), 'links');
+  assert.equal(atText(m, s, 'a b c'), 'links; shorter #AI');
+  assert.equal(atText(m, 'links; shorter #AI', 'a b'), 'links');
   // Also behind a summary of your own, and gone again with Ctrl+Z.
   m = memoOf('ai-2', 'a');
   s = afterStep(m, 'mine', 'a', 'edit', step('b', 'shorter'));
@@ -116,6 +116,53 @@ test('the hashtag for text of the AI', () => {
   m = memoOf('ai-3', 'a');
   assert.equal(untagged(afterStep(m, '', 'a', 'insert', step('b', ''))), '');
   assert.equal(m.ai, true);
+});
+
+test('the summary compares with the page on the wiki, not with versions in between', () => {
+  const PAGE = 'The town has 500 people. It is in the north.';
+  let nr = 0, m, s, t;
+  const begin = () => { m = memoOf(`between-${nr++}`, PAGE); [s, t] = ['', PAGE]; };
+  const step = (text, summary, substantive = true, what = 'links') => { s = afterStep(m, s, t, what, { text, summary, substantive }); t = text; return s; };
+  const type = (text) => { s = atText(m, s, text); t = text; return s; };
+  // A figure that another one replaced was never on the wiki.
+  begin(); step(PAGE.replace('500', '600'), 'people: 600');
+  assert.equal(step(PAGE.replace('500', '700'), 'people: 700'), 'people: 700');
+  // Added and removed again, by a tool or by hand, while something else stays.
+  begin(); step(`${PAGE} The mill is old.`, 'mill added'); step(`${t} The church is new.`, 'church added');
+  assert.equal(s, 'mill added; church added');
+  assert.equal(type(`${PAGE} The church is new.`), 'church added');
+  assert.equal(type(`${PAGE} The mill is old. The church is new.`), 'mill added; church added');
+  assert.equal(step(`${PAGE} The church is new.`, 'mill removed'), 'church added');
+  // A sentence in place of one that was added before.
+  begin(); step(`${PAGE} The mill is old.`, 'mill added');
+  assert.equal(step(`${PAGE} The church is new.`, 'church instead of mill'), 'church instead of mill');
+  // What is gone from the page on the wiki is mentioned, and not when it is back.
+  begin(); step('The town has 500 people.', 'north removed'); step(`${t} The mill is old.`, 'mill added');
+  assert.equal(s, 'north removed; mill added');
+  assert.equal(type(`${PAGE} The mill is old.`), 'mill added');
+  // A figure of a tool that you correct by hand: the change is still there.
+  begin(); step(PAGE.replace('500', '600'), 'people updated');
+  assert.equal(type(PAGE.replace('500', '650')), 'people updated');
+  assert.equal(type(PAGE), '');
+  // Spaces only count when there is nothing else, also after the rest is undone.
+  begin(); step(PAGE.replace('. ', '.  '), 'spaces', false);
+  assert.equal(s, 'spaces');
+  assert.equal(step(`${t} The mill is old.`, 'mill added'), 'mill added');
+  // One phrase of the AI for everything; your own summary stays as it is.
+  begin(); step(`${PAGE} The mill is old.`, 'mill added');
+  assert.equal(step(`${PAGE} The church is new.`, 'church added', true, 'ai'), 'church added #AI');
+  s = 'mine #AI';
+  assert.equal(type(PAGE.replace('500', '600')), 'mine #AI');
+});
+test('the steps of a draft are still known after the app was closed', () => {
+  let m = memoOf('kept-1', 'One.');
+  let s = afterStep(m, '', 'One.', 'links', { text: 'One. Two.', summary: 'two', substantive: true });
+  s = afterStep(m, s, 'One. Two.', 'links', { text: 'One. Two. Three.', summary: 'three', substantive: true });
+  assert.equal(stepsFor(m, 'mine'), undefined);
+  const kept = JSON.parse(JSON.stringify(stepsFor(m, s)));
+  m = memoOf('kept-2', 'One.');
+  recall(m, s, kept);
+  assert.equal(atText(m, s, 'One. Three.'), 'three');
 });
 
 test('a selected address can be opened', () => {

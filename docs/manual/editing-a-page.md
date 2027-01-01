@@ -46,7 +46,7 @@ Where there is room, the old text is on the left and the new text on the right. 
 
 **"Preview"** shows the page as it will look. On a wide screen, "Preview beside the text" puts the article next to your text. It updates by itself when you stop typing for a moment. Click a link there to open the page in a tab, or Ctrl+click to open it in your browser. Right-click a link for both choices and to copy it.
 
-**The summary** is optional. It describes the end result, not every step along the way. If you type something yourself, it stays. Empty the field to get a new suggestion at your next step. If you change something in one section only, you can tick "Name the section". The summary then starts with the name of that section, as on Wikipedia itself.
+**The summary** is optional. It compares your text with the page on the wiki, not with versions in between that you did not publish. If you undo or replace something, its description goes too. If you type something yourself, it stays. Empty the field to get a new suggestion at your next step. If you change something in one section only, you can tick "Name the section". The summary then starts with the name of that section, as on Wikipedia itself.
 
 ## Typing and formatting
 
