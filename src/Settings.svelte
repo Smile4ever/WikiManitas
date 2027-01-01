@@ -296,8 +296,8 @@
             <label>The last internal error of the app<textarea rows="6" spellcheck="false" bind:value={crash}></textarea></label>
             <p class="muted">This goes along with your report. Take out what others may not read, such as text of a draft.</p>
           {/if}
-          <Report link={false} text={crash} />
-          {#if crash}<button type="button" onclick={() => call(async () => { await invoke('crash_forget'); crash = ''; return ''; })}>Delete this error</button>{/if}
+          <p class="report"><Report link={false} text={crash} />
+          {#if crash}<button type="button" onclick={() => call(async () => { await invoke('crash_forget'); crash = ''; return ''; })}>Delete this error</button>{/if}</p>
         </fieldset>
       </div>
     </div>
@@ -337,4 +337,5 @@
   .marker > span { display: grid; } .marker strong { font-size: 19px; }
   ul { margin: 4px 0; padding-inline-start: 20px; font-size: 14px; }
   fieldset > button { margin-top: 10px; }
+  .report { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 </style>

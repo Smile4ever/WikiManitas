@@ -13,6 +13,9 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 - The buttons for a list, `*` and `#`, now also work on an empty line and with the cursor at the start of a line. Before, they removed the line break in front of it.
 - "Find five with AI": if you go to another screen while your improvements are being published, you now see what was published when you come back.
 - The trash no longer says that something is back in its place when putting it back failed.
+- Do you sign a message on a talk page yourself, with `~~~~` on a line of its own? Then your signature now also comes on a line of its own.
+- In Settings, the button "Report a problem" no longer sticks to the text above it.
+- On Windows, the app now also finds GitHub Copilot if you only have its desktop app. You do not have to install Copilot CLI then.
 - If you quickly choose another wiki or task, a late answer about the one before no longer ends up on the screen.
 
 ## 0.22.0 (2027-01-01)

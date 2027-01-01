@@ -1,6 +1,6 @@
 //! Talk pages as a conversation: the topics of a page with who said what, and answering without wikitext.
 //! Reading and answering go through DiscussionTools of the wiki. Where that is missing, `talktext.rs` does it.
-use crate::chat::{heading_ok, unsigned};
+use crate::chat::heading_ok;
 use crate::preferences::account;
 use crate::state::AppState;
 use crate::talktext::{self, Target, GONE};
@@ -204,13 +204,24 @@ pub fn talk_draft(state: State<AppState>, wiki: String, page: String, draft: Dra
     state.db().set_value(DRAFTS, &all)
 }
 
-/// The message as wikitext, in paragraphs, with one signature.
+/// The message as wikitext, in paragraphs, with one signature. Who signs out of habit gets it where they typed it: on a
+/// line of its own, or behind the last words.
 fn message(text: &str, between: &str) -> Res<String> {
-    let lines = talktext::from_plain(unsigned(text));
+    let typed = text.trim_end();
+    // One or two are no signature.
+    let signed = typed.ends_with("~~~");
+    let words = if signed {
+        typed.trim_end_matches('~')
+    } else {
+        typed
+    };
+    let apart = signed && words.trim_end_matches([' ', '\t']).ends_with('\n');
+    let lines = talktext::from_plain(words);
     if lines.is_empty() {
         return Err("Write a message first.".into());
     }
-    Ok(format!("{} ~~~~", lines.join(between)))
+    let space = if apart { between } else { " " };
+    Ok(format!("{}{space}~~~~", lines.join(between)))
 }
 /// The heading of a new topic.
 fn checked_subject(heading: &str) -> Res<String> {
@@ -383,6 +394,15 @@ mod tests {
     fn one_signature() {
         assert_eq!(message("Hi\n\nthere ~~~~", "\n").unwrap(), "Hi\nthere ~~~~");
         assert!(message(" ~~~~ ", "\n").is_err());
+        for (typed, placed) in [
+            ("Hi", "Hi ~~~~"),
+            ("Hi ~~~", "Hi ~~~~"),
+            ("Hi~", "Hi~ ~~~~"),
+            ("Hi,\n~~~~\n", "Hi,\n\n~~~~"),
+            ("Hi,\r\n\r\n ~~~~", "Hi,\n\n~~~~"),
+        ] {
+            assert_eq!(message(typed, "\n\n").unwrap(), placed, "{typed}");
+        }
         assert!(checked_subject(" ").is_err() && checked_subject("a\nb").is_err());
     }
     #[test]

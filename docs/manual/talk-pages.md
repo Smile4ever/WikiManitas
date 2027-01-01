@@ -27,7 +27,7 @@ Every topic is a line with the number of comments, the number of people and the 
 3. Click "Preview". You see the message with your signature, and where it will be.
 4. Click "Post on talk page".
 
-The app puts the reply in the right place, one step to the right, and signs it once. If you change the text after the preview, you see the preview again first. In test mode nothing is posted.
+The app puts the reply in the right place, one step to the right, and signs it once, also if you typed `~~~~` at the end yourself. With `~~~~` on a line of its own, your signature comes on a line of its own. If you change the text after the preview, you see the preview again first. In test mode nothing is posted.
 
 "New topic" works the same way, with a "Subject". The topic comes at the bottom of the page.
 

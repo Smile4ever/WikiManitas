@@ -49,6 +49,10 @@ pub fn locate(configured: &str) -> Result<PathBuf, String> {
     if let Some(m) = std::env::var_os("APPDATA").filter(|_| cfg!(windows)) {
         extra.push(PathBuf::from(m).join("npm"));
     }
+    // Last, so that one you installed yourself goes first.
+    if let Some(m) = std::env::var_os("LOCALAPPDATA").filter(|_| cfg!(windows)) {
+        extra.extend(from_desktop(&PathBuf::from(m).join("copilot-sdk/cli")));
+    }
     let names: &[&str] = if cfg!(windows) {
         &["copilot.exe", "copilot.cmd"]
     } else {
@@ -57,6 +61,22 @@ pub fn locate(configured: &str) -> Result<PathBuf, String> {
     Ok(program_behind(find_program(
         NAME, configured, names, extra,
     )?))
+}
+/// The desktop app of GitHub Copilot unpacks the same program in a folder per version, such as `1.0.115-7`. Newest first.
+fn from_desktop(folder: &Path) -> Vec<PathBuf> {
+    let version = |p: &PathBuf| -> Vec<u64> {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        name.split(|c: char| !c.is_ascii_digit())
+            .filter_map(|n| n.parse().ok())
+            .collect()
+    };
+    let mut all: Vec<PathBuf> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| Some(e.ok()?.path()))
+        .collect();
+    all.sort_by_key(|p| std::cmp::Reverse(version(p)));
+    all
 }
 /// npm installs a script for the command prompt. The program itself is next to it.
 fn program_behind(path: PathBuf) -> PathBuf {
@@ -508,6 +528,18 @@ mod tests {
         assert!(!path.exists());
     }
     /// The real program against a service on this computer, which answers `{"a":"x"}`:
+    #[test]
+    fn the_newest_one_of_the_desktop_app() {
+        let d = crate::program::temporary().unwrap().with_extension("cli");
+        for v in ["1.0.9", "1.0.115-7", "1.0.115-12"] {
+            std::fs::create_dir_all(d.join(v)).unwrap();
+        }
+        let all = from_desktop(&d);
+        std::fs::remove_dir_all(&d).unwrap();
+        let names: Vec<_> = all.iter().map(|p| p.file_name().unwrap()).collect();
+        assert_eq!(names, ["1.0.115-12", "1.0.115-7", "1.0.9"]);
+        assert!(from_desktop(&d).is_empty());
+    }
     /// `COPILOT=path WIKIMANITAS_COPILOT=http://127.0.0.1:1234/v1 cargo test --lib real_copilot -- --ignored`
     #[tokio::test]
     #[ignore]

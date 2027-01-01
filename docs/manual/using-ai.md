@@ -125,7 +125,7 @@ With the free ChatGPT plan, Codex only works in OpenAI's own app, so not here. W
 
 **"GitHub Copilot on this computer (every Copilot plan, also the free one)"**
 
-1. Install [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli). This is a separate program by GitHub. The Copilot extension of an editor such as VS Code is not enough.
+1. Install [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli). This is a separate program by GitHub. The Copilot extension of an editor such as VS Code is not enough. On Windows, do you have the desktop app of GitHub Copilot? That has this program in it, and the app finds it there. Then skip steps 1 and 2 if you are logged in to the desktop app.
 2. Run `copilot login` in a terminal.
 3. Click "Check again" in the app. You see the version, and "Model" lists the models of your plan.
 
