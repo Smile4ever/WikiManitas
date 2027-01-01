@@ -56,7 +56,7 @@
       {#each years as y (y.year)}{@const numbers = y.topics.map((t) => t.n)}{@const left = numbers.filter((n) => !kept.includes(n)).length}
         <li>
           <label class="checkrow"><input type="checkbox" checked={left > 0} indeterminate={left > 0 && left < numbers.length} disabled={busy} onchange={(e) => keep(numbers, !e.currentTarget.checked)} />
-            <span><b>{asis(String(y.year))}</b> <span class="muted">Topics: {left}</span> <span dir="auto">{pageOf(y.year)}</span> <span class="muted">{below.includes(pageOf(y.year)) ? 'Added at the end of this page' : 'New page'}</span></span></label>
+            <span class="year"><b dir="auto" title={pageOf(y.year)}>{pageOf(y.year).slice(title.length + 1)}</b> <span class="muted">Topics: {left}</span> <span class="muted">{below.includes(pageOf(y.year)) ? 'Added at the end of this page' : 'New page'}</span></span></label>
           <details>
             <summary>Show topics</summary>
             {#each y.topics as t (t.n)}
@@ -84,7 +84,8 @@
   .note { padding: 6px 10px; border-radius: 6px; }
   ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--edge); }
   li { padding-block: 7px; border-bottom: 1px solid var(--edge); }
-  li span { overflow-wrap: anywhere; }
+  .year { display: flex; flex-wrap: wrap; gap: 0 14px; }
+  li span, li b { overflow-wrap: anywhere; }
   details { margin-block-start: 3px; margin-inline-start: 24px; }
   summary { width: fit-content; cursor: pointer; }
   details .checkrow { padding-block: 2px; }

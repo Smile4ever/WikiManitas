@@ -1132,7 +1132,7 @@ def archive_by_year():
     """Your own talk page by year: the archives first, then the talk page, then the list of archives."""
     a = App(begin=None, testmode=False); a.text("What do you want to do?"); time.sleep(1)
     http("GET", MOCK + "/years"); http("GET", MOCK + "/new_message"); http("DELETE", a.u); time.sleep(1); a.start(); a.wait("!!document.querySelector('header .message')", "message"); a.js("document.querySelector('header .message').click()")
-    a.text("wrote on your talk page"); a.click("Open talk page"); a.click("Archive by year"); a.text("Topics that stay on the talk page: 1"); a.text("User talk:TestBot/Archief 2024")
+    a.text("wrote on your talk page"); a.click("Open talk page"); a.click("Archive by year"); a.text("Topics that stay on the talk page: 1"); a.text("Archief 2024")
     # one topic stays after all
     a.js("document.querySelectorAll('.archive details').forEach(d=>d.open=true)"); a.js("[...document.querySelectorAll('.archive details label')].find(l=>l.innerText.includes('Keep')).querySelector('input').click()"); a.text("Topics that stay on the talk page: 2"); a.shot("archive-by-year")
     assert a.edits() == []; a.click("Archive"); a.text("Archived 2 topics in 2 pages."); e = {x["title"].removeprefix("User talk:TestBot"): x["text"] for x in a.edits()}; print(e)
