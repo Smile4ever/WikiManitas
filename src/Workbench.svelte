@@ -233,7 +233,7 @@
     if (c && parts && !parts.some(([n]) => n === c)) { cause = ''; await loadRows(); return; }
     rows = r;
     const er = r.some((x) => x.id === chosen);
-    if (!er || page?.id !== chosen) await show(er ? chosen : r[0]?.id ?? null);
+    if (!er || page?.id !== chosen) await show(er ? chosen : r[0]?.id ?? null, true);
   }
   // The list holds at most 500 pages; in a longer one the core does the searching.
   const MOST = 500, inList = $derived(group ? rows.length : cause ? causes.find(([n]) => n === cause)?.[1] ?? 0 : statuses.reduce((n, k) => n + (tally[k] ?? 0), 0)), long = $derived(inList > MOST);
@@ -249,11 +249,12 @@
       if (r && t === taskId && f.join() === statuses.join() && w === find && c === cause && !group) rows = r;
     }, 250);
   }
-  async function show(id) {
+  /** `once`: not again if it came on the screen in the meantime, because that would empty what you just typed there. */
+  async function show(id, once = false) {
     chosen = id;
     if (id === null) { page = null; return; }
     const p = await call('page', { id });
-    if (chosen === id) page = p ?? null;
+    if (chosen === id && !(once && page?.id === id)) page = p ?? null;
   }
   /** The page you were working on closes first, so that your changes are kept as a draft and stay out of the groups. */
   async function toGroups() { page = null; group = null; grouping = true; await tick(); await loadRows(); }

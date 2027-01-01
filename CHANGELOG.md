@@ -3,6 +3,13 @@
 What changed in each version of WikiManitas. The newest version is at the top.
 Everything WikiManitas can do now is listed in [docs/features.md](docs/features.md).
 
+## 0.22.1 (not released yet)
+
+### Fixed
+
+- Starting the app with `--task "Name of the task" --start` now also starts the task when it was the last one you had open. Before, it only came in front. [More about it](docs/manual/bot-edits.md#starting-a-task-from-a-shortcut).
+- A reason for rejecting that you typed right when the proposals were ready no longer disappears.
+
 ## 0.22.0 (2027-01-01)
 
 ### Added

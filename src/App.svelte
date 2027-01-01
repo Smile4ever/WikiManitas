@@ -467,7 +467,12 @@
       if (!r || !shared.inst?.welcomed) return;
       const [task, name, wiki, start] = r;
       const there = tabs.list.find((t) => t.kind === 'workbench' && t.s.task === task);
-      if (there) { there.s = { ...there.s, step: 'reviewing', start }; choose(there.id); }
+      if (there) {
+        there.s = { ...there.s, step: 'reviewing', start };
+        // A screen only looks at this when it opens, and that of the tab in front is open already.
+        if (there.id === tabs.active) tabs.round++;
+        else choose(there.id);
+      }
       else open('workbench', { task, step: 'reviewing', start }, name, wiki);
     }).catch((e) => say(e, true));
     const u = [

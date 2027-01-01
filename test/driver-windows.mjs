@@ -1,6 +1,8 @@
 // The part of WebDriver that e2e.py uses, for Windows: on top of WebView2's debugging port, so without tauri-driver.
+import { copyFileSync, existsSync } from 'node:fs';
 import http from 'node:http';
 import { execFileSync, spawn } from 'node:child_process';
+import { dirname, join } from 'node:path';
 
 // Each run of e2e.py has its own ports, so that several can run at the same time.
 const [LISTEN, PORT] = [Number(process.argv[2] ?? 4444), Number(process.argv[3] ?? 9444)];
@@ -23,6 +25,16 @@ async function stop() {
   if (app && app.exitCode === null) { const gone = new Promise((r) => app.once('exit', r)); app.kill(); await gone; await sleep(700); }
   app = null; links = {};
 }
+const DEBUG = `--remote-debugging-port=${PORT}`;
+let program = process.env.APP_BIN;
+// At GitHub everything runs as administrator, and then WebView2 ignores the arguments in the environment. It does take them
+// from a policy of the computer, by the name of the program. So each port has a copy with its own name. Never on a computer of your own.
+if (process.env.GITHUB_ACTIONS) {
+  const name = `wikimanitas-${PORT}.exe`;
+  program = join(dirname(program), name);
+  if (!existsSync(program)) copyFileSync(process.env.APP_BIN, program);
+  execFileSync('reg', ['add', 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments', '/v', name, '/d', DEBUG, '/f'], { stdio: 'ignore' });
+}
 /** What there is to see of an app without a window to talk to: whether it stopped, what it said, and how its WebView was started. */
 function why() {
   let views = '';
@@ -31,7 +43,7 @@ function why() {
 }
 async function start(args = []) {
   await stop();
-  app = spawn(process.env.APP_BIN, args, { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: `${process.env.WIKIMANITAS_DATA}-webview`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` }, stdio: ['ignore', 'ignore', 'pipe'] });
+  app = spawn(program, args, { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: `${process.env.WIKIMANITAS_DATA}-webview`, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: DEBUG }, stdio: ['ignore', 'ignore', 'pipe'] });
   said = '';
   app.stderr.on('data', (d) => (said = (said + d).slice(-1500)));
   let l = [];
