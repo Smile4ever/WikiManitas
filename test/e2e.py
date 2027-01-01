@@ -567,7 +567,7 @@ def reverting():
     a = App(begin="Edit a single page", testmode=True)
     a.fill("Title or address", "Damme"); a.click("Open page"); a.fill("New text of the page", "Damme is klein."); a.fill("Edit summary", "korter"); a.click("Save (test)"); a.text("approved in test mode")
     a.js("document.querySelector('.tab .close').click()"); a.text("What do you want to do?"); a.pick("Edit a single page"); a.text("Continue"); a.click("Damme"); a.text("Damme is klein."); assert a.edits() == []
-    a.click("Edit"); a.click("Start over"); a.click("Yes, discard my"); a.wait("document.querySelector('textarea')?.value==='Damme is netjes.'", "nieuwe versie")
+    a.click("Edit"); a.click("Start over"); a.click("Yes, discard my"); a.wait("document.querySelector('textarea.mono')?.value==='Damme is netjes.'", "nieuwe versie")
     a.click("Settings"); a.click("Publish"); a.fill("Test mode", False); a.text("Settings saved.")
     a.newtab("Tasks"); a.newtask(); a.fill("One per line", "Brugge\nDamme"); a.click("Add"); a.click("2. Edits"); a.fill("Replace, per line", "Oud > Nieuw"); a.click("Add rule"); a.fill("Find, rule 1", "netjes"); a.fill("Replace with, rule 1", "fraai"); a.click("Save"); a.click("4. Review"); a.click("Calculate proposals"); a.text("2 pages processed, 2 with")
     a.click("Approve and publish"); a.text("Brugge: published."); a.click("Approve and publish"); a.text("Damme: published."); a.wait("!!document.querySelector('input[value=published]')", "published pages"); a.fill("Published", True); a.click("Revert everything (2)"); a.fill("Type 2 to confirm", "2"); a.shot("t1-alles"); a.click("Yes: revert all 2"); a.text("2 of 2 edits reverted.")
@@ -601,10 +601,10 @@ def fresh_article():
 def data():
     """Template help, Wikidata and Quarry."""
     a = App(begin="Edit a single page", testmode=False, mainuser="Hoofd@x"); v = lambda: a.js("return document.querySelector('[aria-label=\"New text of the page\"]').value")
-    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea')", "field"); a.js("const t=document.querySelector('textarea');t.focus();t.setSelectionRange(0,0)")
+    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); a.js("const t=document.querySelector('textarea.mono');t.focus();t.setSelectionRange(0,0)")
     a.click("Template"); a.fill("Template", "Infobox"); a.click("Infobox plaats"); a.text("Gegevens over een plaats"); a.text("required"); a.text("Still to fill in: Naam"); a.click("Suggestions from Wikidata"); a.click("inwonertal: 265.086 (1 januari 2024)"); a.click("land: België"); a.fill("naam", "Gent"); a.shot("q1-sjabloon")
     assert not a.js("return !!document.querySelector('[aria-label=burgemeester]')"); a.click("All 5 parameters"); a.wait("!!document.querySelector('[aria-label=burgemeester]')", "every"); a.click("Insert template"); t = v(); print(t[:90]); assert t.startswith("{{Infobox plaats\n| naam = Gent\n| land = België\n| inwoners = 265.086\n}}'''Gent")
-    a.js("const t=document.querySelector('textarea');t.focus();t.setSelectionRange(25,25)"); a.click("Template"); a.wait("document.querySelector('[aria-label=naam]')?.value==='Gent'", "existing"); a.fill("naam", "Gent (stad)"); a.click("Update template"); assert "| naam = Gent (stad)\n| land = België" in v(), v()[:90]
+    a.js("const t=document.querySelector('textarea.mono');t.focus();t.setSelectionRange(25,25)"); a.click("Template"); a.wait("document.querySelector('[aria-label=naam]')?.value==='Gent'", "existing"); a.fill("naam", "Gent (stad)"); a.click("Update template"); assert "| naam = Gent (stad)\n| land = België" in v(), v()[:90]
     a.click("Wikidata"); a.text("inwonertal"); a.shot("q2-wikidata"); a.click("België"); assert "[[België]]" in v()
     # list from Wikidata, with its data in a template
     a.newtab("Tasks"); a.newtask(); a.fill("Source", "wikidata"); a.fill("Conditions or SPARQL", "P31=Q515; P18="); a.click("Get"); a.text("2 pages found, 2 new"); a.text("Damme (stad)")
@@ -635,8 +635,8 @@ def data():
 def statements():
     """Infobox and Wikidata side by side, and adding a statement with a source."""
     a = App(begin="Edit a single page", testmode=False, mainuser="Hoofd@x"); v = lambda: a.js("return document.querySelector('[aria-label=\"New text of the page\"]').value")
-    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea')", "field")
-    a.js("""const t=document.querySelector('textarea');t.value="{{Infobox plaats\\n| naam = Gent\\n| land = [[België]]\\n| inwoners = 270.000<ref>{{Citeer web|url=https://bron.be/a|titel=Bron A}}</ref>\\n}}\\n"+t.value;t.dispatchEvent(new Event('input',{bubbles:true}))""")
+    a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field")
+    a.js("""const t=document.querySelector('textarea.mono');t.value="{{Infobox plaats\\n| naam = Gent\\n| land = [[België]]\\n| inwoners = 270.000<ref>{{Citeer web|url=https://bron.be/a|titel=Bron A}}</ref>\\n}}\\n"+t.value;t.dispatchEvent(new Event('input',{bubbles:true}))""")
     a.click("Wikidata"); a.text("Source: stad.gent"); a.text("1 januari 2024."); a.shot("u1-gegevens")
     a.click("Compare with the infobox"); a.text("Different"); a.text("Same: 1."); a.text("Only on Wikidata"); a.shot("u2-vergelijken")
     # from the article to Wikidata: first the warning, only then the second value
@@ -717,9 +717,9 @@ def at_login():
 
 def new_page():
     a = App(begin="Edit a single page", testmode=False, mainuser="Hoofd@x")
-    a.fill("Title or address", "gloednieuw onderwerp"); a.click("Open page"); a.text("gloednieuw onderwerp does not exist yet."); a.text("Start new article"); a.fill("Title or address", "Wikipedia:gloednieuw onderwerp"); a.click("Open page"); a.click("Create new page"); a.wait("!!document.querySelector('textarea')", "bewerkveld")
+    a.fill("Title or address", "gloednieuw onderwerp"); a.click("Open page"); a.text("gloednieuw onderwerp does not exist yet."); a.text("Start new article"); a.fill("Title or address", "Wikipedia:gloednieuw onderwerp"); a.click("Open page"); a.click("Create new page"); a.wait("!!document.querySelector('textarea.mono')", "bewerkveld")
     a.fill("New text of the page", "'''Iets''' is iets."); a.fill("Edit summary", "nieuw artikel"); a.click("Publish"); a.text("Wikipedia:gloednieuw onderwerp: published."); e = a.edits(); print(e); assert e == [{"title": "Wikipedia:gloednieuw onderwerp", "text": "'''Iets''' is iets.", "summary": "nieuw artikel"}]
-    a.click("Revert"); a.click("Yes, "); a.text("you cannot revert a new page"); a.click("Edit latest version"); a.wait("document.querySelector('textarea')?.value.includes('is iets')", "bestaat nu")
+    a.click("Revert"); a.click("Yes, "); a.text("you cannot revert a new page"); a.click("Edit latest version"); a.wait("document.querySelector('textarea.mono')?.value.includes('is iets')", "bestaat nu")
     a.fill("New text of the page", "'''Iets''' is meer."); a.fill("Edit summary", ""); a.click("Publish"); a.wait("document.querySelector('[role=status]').innerText.includes('published')", "tweede"); assert a.edits()[-1]["pageid"] == "501" and not a.edits()[-1].get("summary"), a.edits()[-1]
     a.close()
 
@@ -750,8 +750,8 @@ def docshots():
     k, v, t = a.click, a.fill, a.text
     a.text("What do you want to do?"); a.shot("start")
     a.pick("Fighting vandalism"); a.text("HAHA cheese"); time.sleep(1); a.shot("vandalism")
-    a.newtab("Edit a single page"); v("Title or address", "Tower Bridge"); k("Open page"); a.wait("!!document.querySelector('textarea')", "field")
-    a.js("""const t=document.querySelector('textarea');t.value="{{Infobox historic site\\n| name = Tower Bridge\\n| built = 1894<ref>{{Cite web|url=https://example.org/a|title=Bridges of London}}</ref>\\n}}\\n"+t.value;t.dispatchEvent(new Event('input',{bubbles:true}))""")
+    a.newtab("Edit a single page"); v("Title or address", "Tower Bridge"); k("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field")
+    a.js("""const t=document.querySelector('textarea.mono');t.value="{{Infobox historic site\\n| name = Tower Bridge\\n| built = 1894<ref>{{Cite web|url=https://example.org/a|title=Bridges of London}}</ref>\\n}}\\n"+t.value;t.dispatchEvent(new Event('input',{bubbles:true}))""")
     k("Wikidata"); a.text("towerbridge.org.uk"); k("Compare with the infobox"); t("Different"); a.shot("wikidata")
     k("+"); v("Title or address", "Q84"); k("Open page"); t("population"); a.shot("item")
     a.js("document.querySelector('button[aria-label^=\"Edit population\"]').click()"); t("Add qualifier"); a.js("document.querySelector('dd form').scrollIntoView({ block: 'center' })"); time.sleep(.3); a.shot("item-statement")
@@ -810,7 +810,7 @@ def comfort():
     a.newtab("Fighting vandalism"); a.wait("document.querySelectorAll('nav .row').length>1", "changes"); a.text("No talk page yet"); assert "Account since" not in a.js("return document.body.innerText"), "a temporary account is no account"; a.js("[...document.querySelectorAll('nav .row')].find(x=>x.innerText.includes('Nieuweling')).click()"); a.text("Account since 20 Dec 2026"); a.text("Reverted: 2 of the last 4 edits"); a.text("Ask for a block"); a.text("Fiets · Welkom")
     # to a section
     a.newtab("Edit a single page"); a.fill("Title or address", "Gent"); a.click("Open page"); a.fill("New text of the page", "Intro\n\n== Een ==\na\n=== Twee ===\nb\n== Drie ==\nc"); a.wait("!!document.querySelector('.jump')", "sections")
-    assert a.js("const s=document.querySelector('.jump');s.value='1';s.dispatchEvent(new Event('change',{bubbles:true}));const f=document.querySelector('textarea');return f.value.slice(f.selectionStart,f.selectionEnd)") == "=== Twee ==="
+    assert a.js("const s=document.querySelector('.jump');s.value='1';s.dispatchEvent(new Event('change',{bubbles:true}));const f=document.querySelector('textarea.mono');return f.value.slice(f.selectionStart,f.selectionEnd)") == "=== Twee ==="
     # a footnote from an address, the same source again, footnotes with only an address, and a page nobody can read
     val = lambda: a.js("return document.querySelector('textarea.mono').value"); C = "{{Citeer web |url=https://krant.example/tram |titel=Tram rijdt |werk=De Krant |bezochtdatum=" + time.strftime("%Y-%m-%d") + "}}"; L = "\n\n{{Appendix}}"
     cur = lambda t: a.js("const f=document.querySelector('textarea.mono');f.focus();const i=f.value.indexOf(arguments[0])+arguments[0].length;f.setSelectionRange(i,i)", t); src = "Web address, DOI, ISBN or PMID of the source"
@@ -1177,7 +1177,7 @@ def handing_over():
     link = lambda u: "wikimanitas://open?url=" + urllib.parse.quote(u, safe="")
     a = App(begin=None); http("DELETE", a.u); time.sleep(1)
     # started with an address: any other argument is ignored
-    a.start(link("https://nl.wikipedia.org/wiki/Gent"), "--task", "x"); a.wait("!!document.querySelector('textarea')", "editor"); assert "Gent" in a.tabs(), a.tabs(); assert "no task" not in a.js("return document.body.innerText")
+    a.start(link("https://nl.wikipedia.org/wiki/Gent"), "--task", "x"); a.wait("!!document.querySelector('textarea.mono')", "editor"); assert "Gent" in a.tabs(), a.tabs(); assert "no task" not in a.js("return document.body.innerText")
     # a second copy hands its address to the app that is open, and stops
     def again(u): t = time.time(); assert subprocess.run([APP, u], env=env, timeout=20).returncode == 0; print("handed over in", round(time.time() - t, 2))
     again(link("https://nl.m.wikipedia.org/w/index.php?title=Brugge&action=edit")); a.wait("[...document.querySelectorAll('.tab .name')].some(x=>x.innerText.trim()==='Brugge')", "second page"); n = len(a.tabs())
@@ -1198,22 +1198,22 @@ def screens():
     a.text("Nieuweling, edits: 3"); a.text("beste vervoermiddel"); a.click("Revert"); a.text("Give Nieuweling an explanation?"); a.click("Write message"); a.shot("s3-bericht")
     a.click("Post on talk page"); a.text("Message posted"); e = a.edits()[-1]; print(e); assert e["title"] == "User talk:Nieuweling" and e["text"].endswith("artikel. ~~~~")
     # tabs: the list stays after switching
-    a.newtab("Edit a single page"); a.fill("Title or address", "https://nl.wikipedia.org/wiki/Leuven"); a.click("Open page"); a.wait("!!document.querySelector('textarea')", "bewerkveld")
+    a.newtab("Edit a single page"); a.fill("Title or address", "https://nl.wikipedia.org/wiki/Leuven"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "bewerkveld")
     a.fill("New text of the page", "Leuven is een stad in Vlaams-Brabant."); n = len(a.edits()); a.js("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'s',ctrlKey:true,bubbles:true,cancelable:true}))"); a.text("Nothing has been published."); assert len(a.edits()) == n and a.db("select 1 from page where draft like '%Vlaams-Brabant%'"); a.shot("s4-pagina"); print(a.tabs())
     a.tab("Vandalism"); a.text("Een bus rijdt op straat."); a.onkey("o"); a.text("No changes in the list"); a.click("Put back: "); a.text("Een bus rijdt op straat."); assert not a.db("select 1 from vandal where decision='fine'"); a.onkey("o"); a.text("No changes in the list"); a.click("Get changes"); a.text("changes fetched.")
     assert "Bus" not in a.js("return document.querySelector('nav ul,main nav').innerText")
-    a.tab("Leuven"); a.wait("document.querySelector('textarea')?.value.includes('Vlaams-Brabant')", "draft")
+    a.tab("Leuven"); a.wait("document.querySelector('textarea.mono')?.value.includes('Vlaams-Brabant')", "draft")
     # conflict: your own text stays, compared with the newest revision
     a.fill("Edit summary", "herschreven"); http("GET", MOCK + "/bewerk_leuven"); a.click("Publish"); a.wait("[...document.querySelectorAll('.error,.failed')].some(x=>x.innerText.includes('your text is kept'))", "conflictmelding"); a.onkey("d"); a.text("Extra definitif."); a.shot("s5-conflict"); a.click("Edit")
-    assert a.js("return document.querySelector('textarea').value") == "Leuven is een stad in Vlaams-Brabant."
-    a.fill("Edit summary", "herschreven"); a.click("Publish"); a.text("Leuven: published."); a.click("Edit latest version"); a.wait("!!document.querySelector('textarea')", "again")
+    assert a.js("return document.querySelector('textarea.mono').value") == "Leuven is een stad in Vlaams-Brabant."
+    a.fill("Edit summary", "herschreven"); a.click("Publish"); a.text("Leuven: published."); a.click("Edit latest version"); a.wait("!!document.querySelector('textarea.mono')", "again")
     # links and IABot
     a.newtab("Link maintenance"); a.click("Suggest pages"); a.text("2 pages added to the list."); assert a.js("return document.querySelector('textarea').value") == "Gent\nBrugge"; a.click("Suggest pages"); a.text("No new pages found.")
     a.fill("One title or address", "Gent\nBrugge"); a.shot("s6-links"); a.click("Open IABot"); time.sleep(2); assert "IABot" in a.tabs(), a.tabs()
     h = http("GET", a.u + "/window/handles")["value"]; print(h, http("GET", MOCK + "/iabot-log"))
     here = http("GET", a.u + "/window")["value"]; other = [x for x in h if x != here]
     if other:
-        http("POST", a.u + "/window", {"handle": other[0]}); print(a.js("return [document.querySelector('textarea').value, typeof window.__TAURI_INTERNALS__]")); assert a.js("return document.querySelector('textarea').value") == "Gent\nBrugge"
+        http("POST", a.u + "/window", {"handle": other[0]}); print(a.js("return [document.querySelector('textarea.mono').value, typeof window.__TAURI_INTERNALS__]")); assert a.js("return document.querySelector('textarea.mono').value") == "Gent\nBrugge"
         a.js("window.R='waiting';window.__TAURI_INTERNALS__.invoke('settings').then(()=>window.R='ALLOWED',e=>window.R='refused: '+e)"); time.sleep(1); r = a.js("return window.R"); print(r); assert r.startswith("refused"); http("POST", a.u + "/window", {"handle": here})
     a.tab("Link maintenance"); http("GET", MOCK + "/iabot-klaar"); a.click("See what changed"); a.text("InternetArchiveBot: 1 bron gered"); assert "Brugge:" not in a.js("return document.body.innerText")
     a.click("Find dead links"); a.text("2 pages processed", timeout=40); print(a.tabs()); assert "Dead links: Gent and 1 more" in a.tabs(); a.shot("s7-dodelinks")
