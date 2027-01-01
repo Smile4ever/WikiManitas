@@ -950,7 +950,7 @@ def backups():
         if os.path.exists(db + x): os.remove(db + x)
     a.start(); a.text("was damaged. WikiManitas put back the backup of"); a.shot("reserve-2"); assert ("Leuven",) in a.db("select title from page"); a.click("Close"); assert "was damaged" not in a.js("return document.body.innerText")
     # a question before something is replaced is in the language of the app
-    a.tab("Home"); a.wait("!!document.querySelector('form.wiki > label:last-of-type select')", "the start screen"); a.js("const e=document.querySelector('form.wiki > label:last-of-type select');e.value='nl';e.dispatchEvent(new Event('change',{bubbles:true}))"); a.click("Instellingen"); a.click("Opslag"); a.click("Deze reservekopie terugzetten"); a.text("Ja, vervang wat ik nu heb"); a.text("Wat je nu hebt, wordt ook een reservekopie.")
+    a.tab("Home"); a.wait("!!document.querySelector('form.wiki > label:last-of-type select')", "the start screen"); a.js("const e=document.querySelector('form.wiki > label:last-of-type select');e.value='nl';e.dispatchEvent(new Event('change',{bubbles:true}))"); a.text("Wat wil je doen?"); time.sleep(1); a.click("Instellingen"); a.click("Opslag"); a.click("Deze reservekopie terugzetten"); a.text("Ja, vervang wat ik nu heb"); a.text("Wat je nu hebt, wordt ook een reservekopie.")
     # a newer version made it: the app says so and touches nothing
     time.sleep(.6); http("DELETE", a.u); time.sleep(1); c = sqlite3.connect(db); c.execute("PRAGMA user_version=99"); c.commit(); c.close()
     a.start(); a.wait("!!document.querySelector('.failed.fatal')", "the message, in the language of the system"); assert not a.js("return !!document.querySelector('header, .choices')"); a.shot("reserve-3"); a.close()
