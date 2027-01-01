@@ -9,7 +9,7 @@ Runs on Windows, macOS, Linux and Android.
 
 **[Download the latest version](https://github.com/Smile4ever/WikiManitas/releases/latest)**
 
-![Reviewing a proposed edit in WikiManitas](docs/screenshots/review.png)
+![The start screen](docs/screenshots/start.png)
 
 Everything WikiManitas can do is listed in [docs/features.md](docs/features.md); what changed per version is in the [changelog](CHANGELOG.md).
 How to do it, step by step, is in the [manual](docs/manual/index.md).
@@ -26,7 +26,7 @@ Open the [latest release](https://github.com/Smile4ever/WikiManitas/releases/lat
 - **Linux:** `.deb`, `.rpm` or `.AppImage`
 - **Android:** `.apk`
 
-The package for macOS sometimes follows a few hours after the others. Not there yet? Take it from the [release before](https://github.com/Smile4ever/WikiManitas/releases). You can also [build WikiManitas yourself](docs/development.md#building).
+The package for macOS sometimes follows a few hours after the others. Not there yet? Take it from the [release before](https://github.com/Smile4ever/WikiManitas/releases).
 
 The packages aren't signed. On Windows, SmartScreen may ask once (*More info › Run anyway*); on macOS, allow the app in *System Settings › Privacy & Security*.
 
@@ -48,8 +48,6 @@ After that it asks what you want to do; each part opens in a tab. Later, the sta
 
 Passwords and keys are kept in your system's own keychain, not in WikiManitas's files. WikiManitas never sees your Claude login.
 
-![The start screen](docs/screenshots/start.png)
-
 ## Using it
 
 F1 shows the shortcuts of the screen you are in. Ctrl+T opens a new tab. Ctrl+P goes to any tab, task, setting or page. Drag tabs to reorder them; right-click one to refresh, duplicate or close it, or to put all tabs in a column at the side.
@@ -62,6 +60,8 @@ You work in tasks: a list of pages with the edits you want to make to them. *Tas
 2. *Edits*: find and replace, categories, templates, files, dead links, clean-up, or an instruction for the AI.
 3. *Run*: start the task yourself, or have it start by itself at set times.
 4. *Review*: approve, change or reject each proposal. Your unfinished changes are kept when you close the app.
+
+![Reviewing a proposed edit in WikiManitas](docs/screenshots/review.png)
 
 Everything you published is in the *Log*, with a button to revert it.
 
