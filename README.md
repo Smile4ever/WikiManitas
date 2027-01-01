@@ -7,6 +7,8 @@
 Edit many Wikipedia pages in a row, fight vandalism, repair links and fill in Wikidata, in one app. An alternative to AutoWikiBrowser in which you see and approve every change before it is saved, unless you choose to save automatically.
 Runs on Windows, macOS, Linux and Android.
 
+**[Download the latest version](https://github.com/Smile4ever/WikiManitas/releases/latest)**
+
 ![Reviewing a proposed edit in WikiManitas](docs/screenshots/review.png)
 
 Everything WikiManitas can do is listed in [docs/features.md](docs/features.md); what changed per version is in the [changelog](CHANGELOG.md).
@@ -17,7 +19,14 @@ Want to work on WikiManitas itself? See [docs/development.md](docs/development.m
 
 ## Installing
 
-Download the newest version from [Releases](https://github.com/Smile4ever/WikiManitas/releases): an installer for Windows (`.exe`), an app for macOS (`.dmg`) a package for Linux (`.deb`, `.rpm` or `.AppImage`) or an app for Android (`.apk`). No release there yet? Then [build it yourself](docs/development.md#building).
+Open the [latest release](https://github.com/Smile4ever/WikiManitas/releases/latest) and, under *Assets*, choose the file for your system:
+
+- **Windows:** the installer, `.exe`
+- **macOS:** `.dmg`
+- **Linux:** `.deb`, `.rpm` or `.AppImage`
+- **Android:** `.apk`
+
+The package for macOS sometimes follows a few hours after the others. Not there yet? Take it from the [release before](https://github.com/Smile4ever/WikiManitas/releases). You can also [build WikiManitas yourself](docs/development.md#building).
 
 The packages aren't signed. On Windows, SmartScreen may ask once (*More info › Run anyway*); on macOS, allow the app in *System Settings › Privacy & Security*.
 
