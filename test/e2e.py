@@ -589,7 +589,8 @@ def fresh_article():
     a.click("Translation"); a.fill("Address or title of an", "https://en.wikipedia.org/wiki/Example_tram"); a.click("Start translation"); a.text("0 of 2 sections checked"); a.fill("Translation of History", "== Geschiedenis ==\nDe lijn werd in 1972 met 5,5 km verlengd."); a.js("document.querySelectorAll('article input[type=checkbox]')[1].click()"); a.text("1 of 2 sections"); a.click("Put checked sections"); a.text("1 section added to the article."); t = v(); print(t)
     assert t.index("Geschiedenis") < t.index("{{Appendix") < t.index("Bronvermelding anderstalige Wikipedia|taal=en") and t.rstrip().endswith("[[Categorie:Tram]]") and "Mijn zin." in t
     a.shot("z3-samen"); a.click("Publish"); a.text("Gebruiker:Hoofd/Testtram: published."); e = a.edits()[-1]; print(e["summary"]); assert "[[:Categorie:Tram]]" in e["text"] and "deels vertaald vanaf [[:en:Example tram]]" in e["summary"] and "nog niet volledig nagekeken" in e["summary"]
-    a.fill("Whole text checked", True); a.js("const s=document.querySelector('footer select');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.3); a.click("Publish"); a.wait("document.querySelector('[role=status]').innerText.startsWith('Testtram: published')", "article"); assert a.edits()[-1]["title"] == "Testtram" and ", volledig nagekeken" in a.edits()[-1]["summary"]
+    # After publishing, the app reads the article again; a tick from before that would be gone.
+    time.sleep(1); a.fill("Whole text checked", True); a.js("const s=document.querySelector('footer select');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); time.sleep(.3); a.click("Publish"); a.wait("document.querySelector('[role=status]').innerText.startsWith('Testtram: published')", "article"); assert a.edits()[-1]["title"] == "Testtram" and ", volledig nagekeken" in a.edits()[-1]["summary"]
     # any other page, by its full title: the categories become links there, and it does not have to be checked
     a.fill("Whole text checked", False); a.js("const s=document.querySelector('footer select');s.selectedIndex=2;s.dispatchEvent(new Event('change',{bubbles:true}))"); a.wait("[...document.querySelectorAll('footer input')].some(x=>x.value==='Gebruiker:Hoofd/Testtram')", "the sandbox as an example")
     a.fill("Page title", "Gebruiker:Ander/Tramlijn"); a.text("Becomes Gebruiker:Ander/Tramlijn"); a.click("Publish"); a.text("Gebruiker:Ander/Tramlijn: published."); assert a.edits()[-1]["title"] == "Gebruiker:Ander/Tramlijn" and "[[Categorie:" not in a.edits()[-1]["text"]
@@ -604,7 +605,7 @@ def data():
     a.fill("Title or address", "Gent"); a.click("Open page"); a.wait("!!document.querySelector('textarea.mono')", "field"); a.js("const t=document.querySelector('textarea.mono');t.focus();t.setSelectionRange(0,0)")
     a.click("Template"); a.fill("Template", "Infobox"); a.click("Infobox plaats"); a.text("Gegevens over een plaats"); a.text("required"); a.text("Still to fill in: Naam"); a.click("Suggestions from Wikidata"); a.click("inwonertal: 265.086 (1 januari 2024)"); a.click("land: België"); a.fill("naam", "Gent"); a.shot("q1-sjabloon")
     assert not a.js("return !!document.querySelector('[aria-label=burgemeester]')"); a.click("All 5 parameters"); a.wait("!!document.querySelector('[aria-label=burgemeester]')", "every"); a.click("Insert template"); t = v(); print(t[:90]); assert t.startswith("{{Infobox plaats\n| naam = Gent\n| land = België\n| inwoners = 265.086\n}}'''Gent")
-    a.js("const t=document.querySelector('textarea.mono');t.focus();t.setSelectionRange(25,25)"); a.click("Template"); a.wait("document.querySelector('[aria-label=naam]')?.value==='Gent'", "existing"); a.fill("naam", "Gent (stad)"); a.click("Update template"); assert "| naam = Gent (stad)\n| land = België" in v(), v()[:90]
+    a.js("const t=document.querySelector('textarea.mono');t.focus();t.setSelectionRange(25,25)"); a.click("Template"); a.wait("document.querySelector('[aria-label=naam]')?.value==='Gent'", "existing"); a.fill("naam", "Gent (stad)"); a.click("Update template"); a.wait("document.querySelector('textarea.mono').value.includes('| naam = Gent (stad)\\n| land = België')", "updated template")
     a.click("Wikidata"); a.text("inwonertal"); a.shot("q2-wikidata"); a.click("België"); assert "[[België]]" in v()
     # list from Wikidata, with its data in a template
     a.newtab("Tasks"); a.newtask(); a.fill("Source", "wikidata"); a.fill("Conditions or SPARQL", "P31=Q515; P18="); a.click("Get"); a.text("2 pages found, 2 new"); a.text("Damme (stad)")
@@ -851,8 +852,8 @@ def comfort():
     a.wait("!!document.querySelector('[aria-label=\"Intended page for Mercurius\"]')", "meanings"); a.js("const s=document.querySelector('[aria-label=\"Intended page for Mercurius\"]');s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}))"); a.wait("document.querySelector('textarea.mono').value.startsWith('De [[Mercurius (planeet)|planeet]] is')", "meaning chosen")
     a.js("document.querySelectorAll('section details').forEach(d=>d.open=true)"); time.sleep(.6); a.click("Remove link"); assert "[[Gent]] en stad." in val(), val(); a.shot("c1-check"); a.click("Footnote")
     a.fill(src, dead + "?x"); a.click("Insert footnote"); a.text("Enter the title yourself."); a.fill("Title", "Zelf"); a.click("Insert footnote"); a.wait("document.querySelector('textarea.mono').value.includes('|titel=Zelf |')", "a title of your own")
-    # the preview next to the text, and in the log an edit that somebody else undid
-    a.fill("New text of the page", "Een stad die ongewenst"); a.click("Preview beside the text"); a.wait("!!document.querySelector('.together iframe')", "preview beside"); a.shot("c2-beside"); a.click("Preview beside the text")
+    # the preview next to the text, for which the AI chat has to make room, and in the log an edit that somebody else undid
+    a.fill("New text of the page", "Een stad die ongewenst"); a.click("Ask AI"); a.click("Preview beside the text"); a.wait("!!document.querySelector('.together iframe')", "preview beside"); a.shot("c2-beside"); a.click("Preview beside the text")
     a.fill("Edit summary", "Proef"); a.click("Publish"); a.text("Gent: published."); a.newtab("Log"); a.text("Edits undone by somebody else: 1"); a.text("Undone by somebody else"); a.shot("c3-log")
     a.close()
 
@@ -1042,7 +1043,7 @@ def welcome():
 
 def sections():
     """Settings: a change survives another section, and a wrong value opens its own section."""
-    a = App(begin=None); a.click("Settings"); a.text("App language"); a.fill("Single letters as shortcuts", False)
+    a = App(begin=None); a.text("What do you want to do?"); a.click("Settings"); a.text("App language"); a.fill("Single letters as shortcuts", False)
     a.click("Publish"); a.text("Minimum number of seconds"); a.fill("Minimum number of seconds", "999"); a.click("Storage"); a.click("Save"); a.text("Minimum number of seconds")
     pause = lambda: json.loads(a.db("select value from setting where key='all'")[0][0]); assert pause()["pause"] == 0
     a.fill("Minimum number of seconds", "7"); a.click("Storage"); a.click("Save"); a.text("Settings saved."); i = pause(); assert (i["pause"], i["letters"]) == (7, False); a.shot("s1-sections"); a.close()
@@ -1213,7 +1214,7 @@ def screens():
     h = http("GET", a.u + "/window/handles")["value"]; print(h, http("GET", MOCK + "/iabot-log"))
     here = http("GET", a.u + "/window")["value"]; other = [x for x in h if x != here]
     if other:
-        http("POST", a.u + "/window", {"handle": other[0]}); print(a.js("return [document.querySelector('textarea.mono').value, typeof window.__TAURI_INTERNALS__]")); assert a.js("return document.querySelector('textarea.mono').value") == "Gent\nBrugge"
+        http("POST", a.u + "/window", {"handle": other[0]}); print(a.js("return [document.querySelector('textarea').value, typeof window.__TAURI_INTERNALS__]")); assert a.js("return document.querySelector('textarea').value") == "Gent\nBrugge"
         a.js("window.R='waiting';window.__TAURI_INTERNALS__.invoke('settings').then(()=>window.R='ALLOWED',e=>window.R='refused: '+e)"); time.sleep(1); r = a.js("return window.R"); print(r); assert r.startswith("refused"); http("POST", a.u + "/window", {"handle": here})
     a.tab("Link maintenance"); http("GET", MOCK + "/iabot-klaar"); a.click("See what changed"); a.text("InternetArchiveBot: 1 bron gered"); assert "Brugge:" not in a.js("return document.body.innerText")
     a.click("Find dead links"); a.text("2 pages processed", timeout=40); print(a.tabs()); assert "Dead links: Gent and 1 more" in a.tabs(); a.shot("s7-dodelinks")
