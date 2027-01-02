@@ -1,7 +1,119 @@
 import { invoke } from '@tauri-apps/api/core';
 import { tm } from './i18n.js';
 import { chosen, isSingle, keysOf, shownKeys, usualLetter } from './keys.js';
-// Shared state of the window: one running task, one status line.
+/**
+ * A wiki the user added: `WikiChoice` in src-tauri/src/db.rs.
+ * @typedef {object} WikiChoice
+ * @property {string} host
+ * @property {string} language
+ * @property {boolean} bot the user confirmed that the bot may work here
+ * @property {string[]} cat names of the namespace for categories, the local one first
+ * @property {string[]} file the same for files
+ */
+/**
+ * The settings, as the command `settings` gives them. What each one is for is in `Settings` in src-tauri/src/db.rs.
+ * @typedef {object} Settings
+ * @property {string[]} categories
+ * @property {number} depth
+ * @property {number} max_articles
+ * @property {string[]} words
+ * @property {Record<string, { categories: string[], depth: number, words: string[] }>} sentences
+ * @property {number} per_round
+ * @property {string} model
+ * @property {number} searches
+ * @property {string} api_url
+ * @property {string} user
+ * @property {boolean} botflag
+ * @property {string} mainuser
+ * @property {string[]} accounts
+ * @property {string} oauth_client
+ * @property {boolean} welcomed
+ * @property {string} risk_url
+ * @property {string} wikidata_query
+ * @property {string} language
+ * @property {WikiChoice[]} wikis
+ * @property {boolean} updates
+ * @property {boolean} auto_update
+ * @property {boolean} testmode
+ * @property {number} pause
+ * @property {string} watch
+ * @property {boolean} name_app
+ * @property {boolean} stopswitch
+ * @property {boolean} letters
+ * @property {Record<string, string[]>} shortcuts
+ * @property {boolean} awake
+ * @property {boolean} colours
+ * @property {boolean} vertical_tabs
+ * @property {boolean} versions_daily
+ * @property {boolean} extensions_update
+ * @property {string[]} toolbar
+ * @property {string[]} toolbar_off
+ * @property {string[]} start_parts
+ * @property {string[]} start_off
+ * @property {string} dump_path
+ * @property {number} price_in
+ * @property {number} price_out
+ * @property {number} max_tokens
+ * @property {number} max_cost
+ * @property {boolean} ai_learn
+ * @property {string} ai_route
+ * @property {string} claude_path
+ * @property {string} codex_path
+ * @property {string} copilot_path
+ * @property {string} ollama_url
+ * @property {boolean} openrouter_search
+ * @property {Record<string, string>} agreements
+ * @property {boolean} fallback_api
+ */
+/**
+ * `Account` in src-tauri/src/accounts.rs.
+ * @typedef {object} Account
+ * @property {string} login what you log in with, such as Name@app
+ * @property {string} name
+ * @property {boolean} browser logged in through the browser, without a bot password
+ * @property {boolean} hand in use for edits by hand
+ * @property {boolean} bot in use for bot edits
+ * @property {boolean} robot its name says it is a bot
+ */
+/** @typedef {{ text: string, ready: number, total: number }} Progress how far a long task is */
+/** @typedef {{ version: string, step: string, tried: boolean }} Update a newer version; `version` is empty if there is none */
+/**
+ * The scheduled task that runs now.
+ * @typedef {object} Scheduled
+ * @property {number} id
+ * @property {string} name
+ * @property {number} task
+ * @property {number} done
+ * @property {number} total
+ * @property {Progress | null} progress
+ */
+/**
+ * @typedef {object} Shared
+ * @property {boolean} busy a long command runs
+ * @property {boolean} stopped
+ * @property {boolean} paused
+ * @property {Progress | null} progress
+ * @property {string} text the status line
+ * @property {boolean} error whether that line is an error
+ * @property {Settings | null} inst the settings; null until they are loaded
+ * @property {number} saving how many pages are being saved
+ * @property {{ id: number, text: string }[]} failed pages that could not be saved
+ * @property {{ task: number, what: string, source: string } | null} quarry the query that runs on Quarry for a task
+ * @property {Update | null} update
+ * @property {Account[]} accounts
+ * @property {Record<string, string>} logins per account: 'ok', 'busy' or what went wrong
+ * @property {boolean} customizing the toolbar is being changed
+ * @property {boolean} arranging the start screen is being changed
+ * @property {number | null} versions how many new versions of software wait
+ * @property {Scheduled | null} scheduled
+ * @property {number | null} working the task that `busy` is about
+ * @property {((loggedIn: boolean) => void) | null} login closes the login that is open, with whether it worked
+ * @property {Record<string, string[] | null>} missing per account: the grants it does not have; null while the app asks
+ */
+/**
+ * Shared state of the window: one running task, one status line.
+ * @type {Shared}
+ */
 export const shared = $state({
   busy: false,
   stopped: false,
@@ -74,7 +186,12 @@ export async function loadAccounts() {
   shared.missing = {};
   await Promise.all(shared.accounts.filter((a) => a.hand || a.bot).map((a) => checkAccount(a.login)));
 }
-/** Runs a long command with progress. Returns true if it succeeded. */
+/**
+ * Runs a long command with progress. Returns true if it succeeded.
+ * @param {string} cmd
+ * @param {Record<string, any>} [args]
+ * @param {boolean} [quiet] leave the status line alone
+ */
 export async function runCommand(cmd, args = {}, quiet = false) {
   if (shared.busy) return false;
   shared.busy = true;
@@ -131,7 +248,12 @@ function ring() {
 export function settled(id) {
   if (shared.failed.some((x) => x.id === id)) shared.failed = shared.failed.filter((x) => x.id !== id);
 }
-/** Saves a page in the background. What fails stays on the screen, also when the next save succeeds. */
+/**
+ * Saves a page in the background. What fails stays on the screen, also when the next save succeeds.
+ * @param {string} cmd
+ * @param {{ id: number, title: string }} page
+ * @param {Record<string, any>} [args]
+ */
 export async function saving(cmd, page, args = {}) {
   shared.saving++;
   try {
@@ -147,7 +269,12 @@ export async function saving(cmd, page, args = {}) {
   }
   shared.saving--;
 }
-/** Short command: errors go to the status line. */
+/**
+ * Short command: errors go to the status line, and then there is no answer.
+ * @param {string} cmd
+ * @param {Record<string, any>} [args]
+ * @returns {Promise<any>}
+ */
 export async function call(cmd, args = {}) {
   try {
     return await invoke(cmd, args);
@@ -172,6 +299,9 @@ export async function countVersions(look = false) {
     /* Tries again in ten minutes. */
   }
 }
+/** Puts the focus on the chosen row of a list, so that the arrow keys go on from there. */
+export const focusRow = () =>
+  /** @type {HTMLElement | null} */ (document.querySelector('.row[aria-current=true]'))?.focus();
 /** Digit key regardless of the layout: on azerty, Ctrl+1 otherwise gives another character. */
 export const digit = (e) => Number(/^(?:Digit|Numpad)([1-9])$/.exec(e.code)?.[1] ?? 0);
 const keys = $derived(chosen(shared.inst?.shortcuts, { rtl: document.documentElement.dir === 'rtl' }));

@@ -4,8 +4,27 @@ import { say } from './shared.svelte.js';
 import { t as _t } from './i18n.js';
 import { hostOf } from './wiki.js';
 import * as visits from './visits.js';
-// A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
-// the others take next to no memory. Texts and drafts are in the database.
+/** @typedef {keyof typeof NAMES} Kind which screen a tab shows */
+/**
+ * A tab is a place: kind, name and a few values. Only the active tab exists as a screen;
+ * the others take next to no memory. Texts and drafts are in the database.
+ * @typedef {object} Tab
+ * @property {number} id
+ * @property {Kind} kind
+ * @property {string} name
+ * @property {Record<string, any>} s the values of the screen, such as `id`, `title` or `task`; each screen has its own
+ * @property {string} wiki the host of its wiki; empty is the home wiki
+ * @property {boolean} arriving it is still opening its page
+ * @property {number} [from] the tab it was opened from
+ */
+/**
+ * A closed tab, which can come back.
+ * @typedef {{ kind: Kind, name: string, wiki: string, s: Record<string, any>, session: string, at: number }} ClosedTab
+ */
+/**
+ * A tab that the user keeps. `name` is only there when it differs from that of the screen; `key` says which place it is.
+ * @typedef {{ kind: Kind, host: string, name?: string, s: Record<string, any>, key: string }} Favourite
+ */
 export const NAMES = {
   start: _t('Home'),
   workbench: _t('Tasks'),
@@ -31,6 +50,7 @@ export const NAMES = {
   chat: _t('AI chat'),
   settings: _t('Settings'),
 };
+/** @type {Kind[]} */
 const UNIQUE = [
   'vandalism',
   'sentences',
@@ -49,8 +69,10 @@ const UNIQUE = [
 ];
 /** The core has one task of its own, with an English name. */
 export const taskName = (name) => (name === 'Software versions' ? NAMES.versions : name);
+/** @type {ClosedTab[]} */
 const close = [];
 let counter = 1;
+/** @type {{ list: Tab[], favourites: Favourite[], active: number, ready: boolean, round: number }} */
 export const tabs = $state({ list: [], favourites: [], active: 0, ready: false, round: 0 });
 /** The start screen is always the first tab. It cannot be closed or moved. */
 const home = () => tabs.list[0];
@@ -59,8 +81,10 @@ export const active = () => tabs.list.find((t) => t.id === tabs.active);
 export const tabWiki = () => active()?.wiki ?? '';
 /** "en" for en.wikipedia.org; other wikis in full. */
 export const short = (host) => host.replace(/\.wikipedia\.org$/, '').replace(/\.org$/, '');
+/** @type {Kind[]} */
 const HOME_ONLY = ['settings', 'log', 'figures', 'trash', 'news', 'iabot', 'extension'];
 
+/** @type {(kind: Kind, s?: Record<string, any>, name?: string, wiki?: string) => Tab} */
 const make = (kind, s = {}, name = NAMES[kind], wiki = '') => ({
   id: counter++,
   kind,
@@ -84,7 +108,13 @@ export function choose(id) {
 function leaveHome() {
   if (tabs.active === home().id) home().wiki = '';
 }
-/** Opens a screen on the wiki of this tab. */
+/**
+ * Opens a screen on the wiki of this tab.
+ * @param {Kind} kind
+ * @param {Record<string, any>} [s]
+ * @param {string} [name]
+ * @param {string} [wiki]
+ */
 export function open(kind, s = {}, name = NAMES[kind], wiki = tabWiki()) {
   if (kind === 'start') {
     choose(home().id);
@@ -123,7 +153,14 @@ export function open(kind, s = {}, name = NAMES[kind], wiki = tabWiki()) {
   }
   put(make(kind, s, name, wiki));
 }
-/** Opens a tab for an extension, perhaps behind the others and at a place in the row. */
+/**
+ * Opens a tab for an extension, perhaps behind the others and at a place in the row.
+ * @param {Kind} kind
+ * @param {Record<string, any>} s
+ * @param {string} [name]
+ * @param {string} [wiki]
+ * @param {{ active?: boolean, index?: number }} [options]
+ */
 export function add(kind, s, name, wiki, { active = true, index } = {}) {
   const t = make(kind, s, name, wiki),
     from = tabs.active;
@@ -137,7 +174,10 @@ export function openChat(x, wiki) {
   if (x.page) open('page', { title: x.name }, x.name, wiki);
   else open('chat', { chat: x.name, ...(x.about && { about: JSON.parse(x.about) }) }, x.title, wiki);
 }
-/** Next to the active tab, or at the end when that is the start screen. */
+/**
+ * Next to the active tab, or at the end when that is the start screen.
+ * @param {Tab} t
+ */
 function put(t) {
   const n = tabs.list.findIndex((x) => x.id === tabs.active);
   tabs.list.splice(n > 0 ? n + 1 : tabs.list.length, 0, t);
@@ -209,7 +249,11 @@ export function duplicate(id) {
   tabs.list.splice(n + 1, 0, t);
   choose(t.id);
 }
-/** The place of a tab as a favourite. The wiki is written in full, so that it stays the same with another default wiki. */
+/**
+ * The place of a tab as a favourite. The wiki is written in full, so that it stays the same with another default wiki.
+ * @param {Pick<Tab, 'kind' | 'name' | 's' | 'wiki'>} tab
+ * @returns {Favourite}
+ */
 function favouriteOf({ kind, name, s = {}, wiki }) {
   // A page goes by its title: the draft it has now is gone once it is published.
   const own =
@@ -260,6 +304,7 @@ export function openFavourite(f) {
 }
 // Back and forward go through the places you saw: tabs, and in one tab the pages, articles and steps of a task.
 let went = $state.raw(visits.start());
+/** @type {Kind[]} */
 const OPENS = ['page', 'article', 'translation', 'item'];
 const inTab = ({ kind, s }) =>
   OPENS.includes(kind)
@@ -358,7 +403,11 @@ export const snapshot = () =>
   JSON.stringify(tabs.list.filter((t) => t.kind !== 'start').map((t) => kept(t, t.id === tabs.active)));
 
 // More windows. Each has tabs of its own, but a page, task or conversation is open in only one of them: two editors would overwrite each other's draft.
-/** What a tab has open, as every window calls it. The first one says it best. */
+/**
+ * What a tab has open, as every window calls it. The first one says it best.
+ * @param {Pick<Tab, 'kind' | 'name' | 's' | 'wiki'>} tab
+ * @returns {string[]}
+ */
 export function keysOf({ kind, name, s, wiki }) {
   if (kind === 'settings' || kind === 'iabot') return [kind];
   if (kind === 'workbench') return s.task ? [`${kind} ${s.task}`] : [];

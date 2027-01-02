@@ -3,7 +3,7 @@
   import { tabWiki } from './tabs.svelte.js';
   import { shared, runCommand, call, loadInst, say } from './shared.svelte.js';
   // With a task id this looks for pages for the list; without one it looks for outdated sentences.
-  let { wiki = tabWiki(), task = null, spaces = [0], ready, edits = false, stored } = $props();
+  let { wiki = tabWiki(), task = null, spaces = [0], ready, edits = false, stored = undefined } = $props();
   let path = $state(shared.inst?.dump_path ?? '');
   let v = $state({
     contains: '',

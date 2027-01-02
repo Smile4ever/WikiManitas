@@ -81,7 +81,7 @@
     <div
       class="lines"
       onkeydown={(e) => {
-        if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault();
+        if (e.key === 'Enter' && /** @type {HTMLElement} */ (e.target).tagName === 'INPUT') e.preventDefault();
       }}
     >
       {#each w.lines as l (l.english)}<label>

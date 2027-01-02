@@ -140,7 +140,7 @@ A source is a question to the MediaWiki API that gives page titles.
 
 1. Add a field to `Settings` in `db.rs`, and its first value in `Default` below it. People who already use the app get that value too.
 2. If a wrong value can do harm, limit it in `save_settings` in `preferences.rs`.
-3. Add the field to `src/Settings.svelte` with `bind:value={i.name}` or `bind:checked={i.name}`.
+3. Add the field to the type `Settings` in `src/shared.svelte.js`, and to `src/Settings.svelte` with `bind:value={i.name}` or `bind:checked={i.name}`.
 
 ### Change a table
 

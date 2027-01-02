@@ -159,7 +159,7 @@
     look = null;
     saved = typed;
     await tick();
-    const el = document.querySelector('.write :is(input, textarea)');
+    const el = /** @type {HTMLElement | null} */ (document.querySelector('.write :is(input, textarea)'));
     el?.scrollIntoView({ block: 'center' });
     el?.focus();
   }
@@ -169,7 +169,10 @@
   };
   /** The button of a topic: answers what it began with. */
   const answerTopic = (t) => answer(t, answerable(t)[0]);
-  /** Another comment after all: what you typed goes along. */
+  /**
+   * Another comment after all: what you typed goes along.
+   * @param {{ t: any, x?: any }} place
+   */
   async function turn({ t, x }) {
     const { key, text } = $state.snapshot(c);
     await answer(t, x);

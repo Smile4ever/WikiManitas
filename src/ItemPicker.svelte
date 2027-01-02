@@ -9,7 +9,7 @@
     kind = 'item',
     placeholder = '',
     language = null,
-    different,
+    different = undefined,
   } = $props();
   const wiki = tabWiki();
   let text = $state('');

@@ -5,6 +5,7 @@
   import { LOCALE, tm } from './i18n.js';
   // Reads a result on Quarry. Running a query happens on Quarry itself, in the browser.
   let { task, start = '', ready } = $props();
+  /** @type {[kind: string, name: string, field?: string, usual?: string | number][]} */
   const KINDS = [
     ['no_image', 'Without an image'],
     ['no_item', 'Without a Wikidata item'],
@@ -16,6 +17,7 @@
   ];
   let v = $state({ source: '', table: 0, page: '', mode: 'add' });
   let info = $state(null);
+  /** @type {{ kind: string, category: string, value: string | number }} */
   let q = $state({ kind: 'no_image', category: '', value: '' });
   let made = $state(null);
   // The query that the AI wrote: what you asked, its answer, and the run on Quarry that failed.

@@ -77,6 +77,7 @@ export function ranges(box, text, spots) {
   const out = [];
   let [row, start, k] = [0, 0, 0];
   const rows = text.split('\n');
+  /** @type {(at: number) => [Node, number]} */
   const point = (at) => {
     while (row < rows.length - 1 && at > start + rows[row].length) {
       start += rows[row].length + 1;
@@ -84,7 +85,8 @@ export function ranges(box, text, spots) {
     }
     let [left, node] = [at - start, box.children[row]];
     const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const next = () => /** @type {Text | null} */ (walk.nextNode());
+    for (let n = next(); n; n = next()) {
       if (left <= n.length) return [n, left];
       left -= n.length;
     }

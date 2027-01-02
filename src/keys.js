@@ -92,7 +92,7 @@ export function keysOf(e, mac = MAC) {
 }
 /** "Ctrl+Shift+K" in two parts: the modifiers and the key, which can be + itself. */
 function parts(keys) {
-  const [, before, key] = /^((?:(?:Ctrl|Alt|Shift)\+)*)(.+)$/s.exec(keys) ?? [, '', ''];
+  const [, before, key] = /^((?:(?:Ctrl|Alt|Shift)\+)*)(.+)$/s.exec(keys) ?? ['', '', ''];
   return [before, key];
 }
 /** One character without Ctrl or Alt: the setting for single letters is about these. */
@@ -105,7 +105,12 @@ const TAKEN = /^(Ctrl\+(Shift\+)?[CVXYZ]|Ctrl\+A|Alt\+F4|Shift\+F10|F1[0-2]|Ctrl
 const TAKEN_MAC = /^Ctrl\+([HM,`]|Alt\+.*)$/;
 const MOVES = /^(Arrow.*|Page(Up|Down)|Home|End|Insert|Delete|Backspace|Tab|Escape|Space)$/;
 
-/** Why this action cannot have these keys, without looking at the other actions: a word that Keys.svelte explains, or nothing. */
+/**
+ * Why this action cannot have these keys, without looking at the other actions: a word that Keys.svelte explains, or nothing.
+ * @param {string} id
+ * @param {string} keys
+ * @param {{ mac?: boolean, rtl?: boolean }} [env]
+ */
 export function refused(id, keys, { mac = MAC } = {}) {
   const a = byId[id],
     [before, key] = parts(keys);

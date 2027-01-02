@@ -137,7 +137,6 @@
   let account = $state.raw(null);
   const place = $derived(software ? 'wikidata' : wiki);
   const site = $derived(software ? 'www.wikidata.org' : hostOf(wiki));
-  const publishes = $derived(!!(form ? form.publish : r?.plan.publish));
   function askAccount() {
     account = { busy: true };
     invoke('schedule_account', { wiki: place }).then(
@@ -179,6 +178,7 @@
   // The form: the plan itself, and whether the wiki approved the bot for it.
   let form = $state(null),
     sure = $state(false);
+  const publishes = $derived(!!(form ? form.publish : r?.plan.publish));
   let el = $state();
   const two = (n) => String(n).padStart(2, '0');
   const today = () => {

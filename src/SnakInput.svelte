@@ -6,7 +6,7 @@
   import ItemPicker from './ItemPicker.svelte';
   import MapPicker from './MapPicker.svelte';
   // One property with one value on Wikidata. `s.keep` is there as long as nobody touched it: then it goes back exactly as it was.
-  let { s = $bindable(), label = '', remove } = $props();
+  let { s = $bindable(), label = '', remove = undefined } = $props();
   const touch = () => (s.keep = '');
   const EXAMPLE = {
     time: '1950-05-03',

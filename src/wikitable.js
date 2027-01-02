@@ -36,8 +36,12 @@ function content(src, masked, from, until) {
 
 /** Reads one table, from {| up to and including |}. Gives { table } or { error }: 'nested', 'template' or 'broken'. */
 export function parse(src) {
-  const { masked, ranges } = mask(src),
-    marks = [];
+  const { masked, ranges } = mask(src);
+  /**
+   * Where each part of the table begins. `extra`: a template on a line of its own follows this cell.
+   * @type {{ kind: string, start: number, after: number, nl?: boolean, head?: boolean, extra?: boolean }[]}
+   */
+  const marks = [];
   // On a template page, what is in these is not always there.
   if (/<\/?(?:noinclude|includeonly|onlyinclude)\b/i.test(masked)) return { error: 'template' };
   let ended = false,
@@ -103,8 +107,9 @@ export function parse(src) {
 }
 function build(src, masked, marks) {
   const table = { open: '', caption: null, rows: [], close: '' };
-  let row = null,
-    pending = null,
+  /** @type {{ sep: string, cells: any[], extra?: boolean } | null} */
+  let row = null;
+  let pending = null,
     from = 0;
   for (const [n, m] of marks.entries()) {
     const until = marks[n + 1]?.start ?? src.length;

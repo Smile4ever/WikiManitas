@@ -20,7 +20,7 @@
     refresh().catch(() => {});
   });
   $effect(() => {
-    sessionStorage.setItem(STEP, step);
+    sessionStorage.setItem(STEP, String(step));
     heading?.focus();
   });
   // Logging in can wait until you first publish. Then test mode is on, and there is nothing to choose about that.
@@ -33,7 +33,7 @@
     'Try first or publish right away?',
   ];
   async function language_(k) {
-    sessionStorage.setItem(STEP, 1);
+    sessionStorage.setItem(STEP, '1');
     try {
       await chooseLanguage(k);
     } catch (e) {

@@ -12,7 +12,7 @@
   const rtl = () => document.documentElement.dir === 'rtl';
   function setWidth(w) {
     width = fits(w);
-    localStorage.setItem('sidebar-width', width);
+    localStorage.setItem('sidebar-width', String(width));
   }
   function drag(e) {
     if (!sizing) return;

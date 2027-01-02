@@ -8,7 +8,18 @@
   import { tick, untrack } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
   import { LOCALE, tm } from './i18n.js';
-  import { aiOn, askLogin, call, inField, keyName, letter, runCommand, say, shared } from './shared.svelte.js';
+  import {
+    aiOn,
+    askLogin,
+    call,
+    focusRow,
+    inField,
+    keyName,
+    letter,
+    runCommand,
+    say,
+    shared,
+  } from './shared.svelte.js';
   import { open, refreshed, short } from './tabs.svelte.js';
   import { hostOf, verdictKey } from './wiki.js';
   import { pagediff } from './pagediff.js';
@@ -219,8 +230,7 @@
 
   const focus = () =>
     tick().then(() => {
-      if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))
-        document.querySelector('.row[aria-current=true]')?.focus();
+      if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) focusRow();
     });
   /** Goes to the change after this one, before this one possibly leaves the list. */
   function onward(r) {

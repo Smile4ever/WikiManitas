@@ -16,7 +16,7 @@
   import WikiScripts from './WikiScripts.svelte';
   // `call` runs something, and says what comes back or what went wrong.
   // Two pages of the settings: what is installed, and the catalog. `catalog` goes from the first to the second.
-  let { part = 'installed', call, busy, open = false, catalog } = $props();
+  let { part = 'installed', call, busy, open = false, catalog = undefined } = $props();
   const fromCatalog = $derived(part === 'catalog');
   const mine = $derived(installed.list.filter((x) => x.id !== WIKI_ACCOUNT));
   /** What you chose, from a file or from the catalog; nothing of it is installed yet. */

@@ -19,7 +19,10 @@ export const targetOf = (t, x) => ({
 });
 /** The comments that can be answered here: somebody signed them, and they are on this page itself. */
 export const answerable = (t) => comments(t).filter((x) => x.author && !x.elsewhere);
-/** The comment that belongs to a key, or the topic itself. */
+/**
+ * The comment that belongs to a key, or the topic itself.
+ * @returns {{ t: any, x?: any } | null}
+ */
 export function find(topics, key) {
   for (const t of topics) {
     if (keyOf(t) === key) return { t };
@@ -54,7 +57,11 @@ const words = (html) =>
     .replace(/\s+/g, ' ')
     .trim();
 const simple = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-/** The topics to show. `order`: 'new' for the last activity first, 'page' as on the page. */
+/**
+ * The topics to show. `order`: 'new' for the last activity first, 'page' as on the page.
+ * @param {any[]} topics
+ * @param {{ order?: string, text?: string, only?: boolean, since?: string, own?: string }} [options]
+ */
 export function arrange(topics, { order = 'new', text = '', only = false, since, own } = {}) {
   const q = simple(text.trim());
   const shown = topics.filter(
@@ -87,7 +94,10 @@ export const headerOf = (topics) =>
       isHeader(t) &&
       (words((t.intro ?? '').replace(/<style\b.*?<\/style>/gis, '')) || /<(?:img|video|audio)\b/i.test(t.intro)),
   );
-/** The topics that are open when you come to the page: the three with the latest activity. */
+/**
+ * The topics that are open when you come to the page: the three with the latest activity.
+ * @type {(topics: any[], options?: { since?: string, own?: string }) => any[]}
+ */
 export const openFirst = (topics, { since, own } = {}) =>
   arrange(topics, { since, own })
     .filter((t) => t.heading || news(t, since, own))
@@ -163,6 +173,8 @@ html{overflow:hidden}body{margin:0!important;padding:10px 14px!important;font:15
 /**
  * The HTML of one topic. Everything from the wiki goes in a frame without scripts; the button `data-reply` says which comment it is about.
  * `words`: the texts on the screen; `when` writes a time.
+ * @param {any} t
+ * @param {{ language?: string, since?: string, own?: string, when?: (time: string) => string, words: Record<string, string>, canReply?: boolean }} options
  */
 export function topicHtml(t, { language = 'en', since, own, when = (x) => x, words: w, canReply = true }) {
   const parts = t.items.map((x, n) => {

@@ -29,14 +29,14 @@
   let {
     p,
     approve,
-    modify,
+    modify = undefined,
     reverting,
     single = false,
-    againOpen,
-    differs,
-    typed,
+    againOpen = undefined,
+    differs = undefined,
+    typed = undefined,
     points = $bindable(),
-    proposed,
+    proposed = undefined,
   } = $props();
   const oldDraft = untrack(() => {
     try {
@@ -54,7 +54,7 @@
     if (r) localStorage.setItem('reasons', [r, ...reasons.filter((x) => x !== r)].slice(0, 10).join('\n'));
   };
   if (untrack(() => single))
-    invoke('summaries', { wiki: p.wiki }).then(
+    invoke('summaries', { wiki: untrack(() => p.wiki) }).then(
       (r) => (earlier = [...new Set(r.map((e) => e.replace(/^\/\*.*?\*\/\s*/, '')).filter(Boolean))]),
       () => {},
     );
@@ -139,7 +139,6 @@
   let settled = $state([]),
     instead = $state([]);
   const messages = $derived([...new Set([...p.notes, ...instead, ...extra])].filter((m) => !settled.includes(m)));
-  const canSettle = $derived(open || (!!proposed && p.status === 'skipped'));
   async function settle(url, works, message) {
     if (!open) {
       if ((await call('page_link_settle', { id: p.id, url, works })) !== undefined) await proposed(p.id);
@@ -164,6 +163,7 @@
   let html = $state('');
   let field = $state();
   const open = $derived(p.status === 'ready' || p.status === 'trial');
+  const canSettle = $derived(open || (!!proposed && p.status === 'skipped'));
   // Without a proposal there is no text here to edit; then the page opens in the editor, as from the other screens.
   const elsewhere = $derived(!single && !open && !['waiting', 'saving'].includes(p.status));
   const toEditor = () => openTab('page', { title: p.title }, p.title, p.wiki);
@@ -269,7 +269,7 @@
   );
   let pulling = $state(false);
   const keepWidth = () =>
-    ownWidth ? localStorage.setItem('chatwidth', ownWidth) : localStorage.removeItem('chatwidth');
+    ownWidth ? localStorage.setItem('chatwidth', String(ownWidth)) : localStorage.removeItem('chatwidth');
   /** Drag the edge of the conversation. The width counts from the side where the conversation stands. */
   function pull(e) {
     if (!pulling) return;

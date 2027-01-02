@@ -81,6 +81,7 @@ const REAL = {
 /** For these the system gives the name of another language, or none. */
 const OWN = ['be-tarask', 'cbk-zam', 'fat', 'map-bms', 'sh', 'simple', 'tw'];
 /** The projects without languages, as [address, name]. */
+/** @type {[host: string, name: string][]} */
 export const projects = [
   ['commons.wikimedia.org', 'Wikimedia Commons'],
   ['species.wikimedia.org', 'Wikispecies'],
@@ -92,6 +93,7 @@ export const projects = [
  * All Wikipedias as [address, name]. A language has its own name, as on Wikipedia itself, with the name in the language of the
  * screens behind it: "Suomi (Finnish)". That one is in English if the webview does not know it.
  */
+/** @returns {[host: string, name: string][]} */
 export function wikipedias(locale) {
   const names = new Intl.DisplayNames([locale], { type: 'language', fallback: 'none' });
   const translated = (code, english) => {
@@ -111,6 +113,7 @@ export function wikipedias(locale) {
   return WIKIPEDIAS.map(([code, native, english]) => {
     const own = capital(native),
       other = capital(translated(code, english), locale);
-    return [`${code}.wikipedia.org`, plain(own).includes(plain(other)) ? own : `${own} (${other})`];
+    const name = plain(own).includes(plain(other)) ? own : `${own} (${other})`;
+    return /** @type {[string, string]} */ ([`${code}.wikipedia.org`, name]);
   }).sort((a, b) => a[1].localeCompare(b[1], locale));
 }

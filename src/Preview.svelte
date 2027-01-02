@@ -7,7 +7,7 @@
   // The sandbox also counts for a page of an extension inside it. Its address is not the one of the app, so it cannot reach into it.
   // `wiki` is the one of the tab, unless the screen shows a page of another one.
   // `look` is a class for the screen it is on; `live` keeps the place in the text when the page changes.
-  let { html, title, look = '', live = false, wiki: given } = $props();
+  let { html, title, look = '', live = false, wiki: given = undefined } = $props();
   const wiki = untrack(() => given ?? tabWiki());
   const url = $derived(pageUrl(title, wiki));
   const scripts = $derived(scriptsFor(url));

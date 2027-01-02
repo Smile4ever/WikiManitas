@@ -10,7 +10,7 @@ WikiManitas is a [Tauri 2](https://tauri.app) app: a Rust backend (`src-tauri/`)
 ## What you need
 
 - **Rust** (stable) via <https://rustup.rs>.
-- **Node.js** 20.19 or newer, or 22.12 or newer, with npm.
+- **Node.js** 20.19 or newer, or 22.13 or newer, with npm.
 - **Windows:** the *Visual Studio Build Tools* with "Desktop development with C++". WebView2 normally comes with Windows 10 and 11.
 - **macOS:** the Xcode command line tools (`xcode-select --install`).
 - **Linux (Debian/Ubuntu):**
@@ -93,12 +93,16 @@ cd src-tauri && cargo fmt --check               # layout of the Rust code; witho
 cd src-tauri && cargo test --lib                # backend tests
 cd src-tauri && cargo clippy -- -D warnings     # Rust lints
 npm run format:check                            # layout of the code in src/; npm run format repairs it
+npm run typecheck                               # types in the interface, from comments (JSDoc)
+npm run lint                                    # ESLint: mistakes in the interface, not layout
 npm run i18n                                    # every text translated
 node --test test/*.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with, what is in the bar at the top, the form for a template, names and calls that do not exist, names of buttons in the help of the AI, names of conversations
 npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py
 ```
 
-The last one operates the real app against a simulated Wikipedia, Wikidata and AI (`test/mock_server.py`); nothing is sent to the real ones. On Linux it needs `tauri-driver`, `WebKitWebDriver` and `claude` in the PATH; on Windows only Node.js and `claude`: there `npm run quick`, then `python test/e2e.py`. macOS has no driver. Names after `e2e.py` run only those tests. `SHOTS=folder python3 test/e2e.py docshots` makes the screenshots in `docs/screenshots/`.
+`typecheck` and `lint` cover everything in `src/`, except the files in `unchecked.js`. A new file is covered by itself. `node typecheck.mjs all` also shows what is wrong in the files that are left out. The code stays JavaScript: say what something is in a comment, such as `/** @type {Tab[]} */`. A value without a type counts as `any`, so it is not checked. The types of the shared data are in the module that owns it: `Shared`, `Settings` and `Account` in `shared.svelte.js`, `Tab` in `tabs.svelte.js`, `Chat` in `chats.svelte.js`. A property that a component can do without needs a default, if only `= undefined`.
+
+The last one in the list operates the real app against a simulated Wikipedia, Wikidata and AI (`test/mock_server.py`); nothing is sent to the real ones. On Linux it needs `tauri-driver`, `WebKitWebDriver` and `claude` in the PATH; on Windows only Node.js and `claude`: there `npm run quick`, then `python test/e2e.py`. macOS has no driver. Names after `e2e.py` run only those tests. `SHOTS=folder python3 test/e2e.py docshots` makes the screenshots in `docs/screenshots/`.
 
 The screen tests run up to four at the same time, each in a process of its own with its own ports and data folder, so another run can go on beside it. Each run first removes the data folders of earlier runs that were not used in the last hour. `JOBS=1` runs them one after the other, `JOBS=2` helps when the computer is short of memory. A new test goes in the list `TESTS`, the longest ones first. In a test, use `MOCK` for the address of the simulated server, never a fixed port. Wait with `wait` or `text` for the screen, and with `until` for what the app keeps, rather than a fixed time.
 

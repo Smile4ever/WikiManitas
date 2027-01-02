@@ -2,7 +2,7 @@
   import { aiOn } from './shared.svelte.js';
   import Note from './Note.svelte';
   // Without `run` this is a reading list; in the editor each point gets buttons.
-  let { points = $bindable(), language = 'nl', busy = false, run } = $props();
+  let { points = $bindable(), language = 'nl', busy = false, run = undefined } = $props();
   const KIND = {
     sources: 'Sources',
     outdated: 'Outdated',

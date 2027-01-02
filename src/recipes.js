@@ -208,6 +208,7 @@ const MISTAKES = {
 /**
  * The task for what somebody filled in: { name, source, config }, or { error } if that cannot be right.
  * `names`: what comes before the title in this wiki, such as { 14: ['Catégorie'] }. It may be there or not.
+ * @returns {{ error?: string, name?: string, source?: any, config?: any }}
  */
 export function taskOf(id, values, names = {}) {
   const r = RECIPES.find((x) => x.id === id),

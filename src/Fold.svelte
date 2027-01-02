@@ -1,6 +1,7 @@
 <script>
   import { untrack } from 'svelte';
   // A part of a long form that folds. `used` is how many settings in it are in use, or true; what is in use starts unfolded.
+  /** @type {{ heading: string, used?: number | boolean, open?: boolean, children: import('svelte').Snippet }} */
   let { heading, used = 0, open = false, children } = $props();
   const begin = untrack(() => open || !!used);
 </script>
@@ -8,7 +9,7 @@
 <details open={begin}>
   <summary>
     <h3>{heading}</h3>
-    {#if used}<span class="used">{used > 1 ? `In use: ${used}` : 'In use'}</span>{/if}
+    {#if used}<span class="used">{Number(used) > 1 ? `In use: ${used}` : 'In use'}</span>{/if}
   </summary>
   <div role="group" aria-label={heading}>{@render children()}</div>
 </details>

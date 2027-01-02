@@ -57,6 +57,7 @@
     ['table', 'Table of your own (CSV)', ''],
     ['typos', 'Pages with likely spelling mistakes', ''],
   ];
+  /** @type {[name: string, kinds: string[]][]} */
   const GROUPS = [
     [
       'By subject or title',
@@ -171,9 +172,6 @@
   const FROM = ['all', 'all_redirects', 'protected', 'without_langlinks'];
   let talkToo = $state(false),
     pattern = $state('');
-  const spacesNow = $derived([
-    ...new Set((v.spaces.length ? v.spaces : [0]).flatMap((n) => (talkToo ? [n, n | 1] : [n]))),
-  ]);
   let v = $state({
     kind: untrack(() => search) ? 'search' : 'category',
     value: untrack(() => search),
@@ -183,6 +181,9 @@
     mode: 'add',
     ...untrack(() => from && { kind: from.kind, value: from.value, spaces: from.spaces, depth: from.depth }),
   });
+  const spacesNow = $derived([
+    ...new Set((v.spaces.length ? v.spaces : [0]).flatMap((n) => (talkToo ? [n, n | 1] : [n]))),
+  ]);
   let combo = $state({ others: null, mode: 'keep' });
   let per = $state(500);
   const others = $derived(tasks.filter((t) => t.id !== task.id));

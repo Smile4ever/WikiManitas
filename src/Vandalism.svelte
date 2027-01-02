@@ -4,7 +4,7 @@
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { tick, untrack } from 'svelte';
-  import { aiOn, shared, say, runCommand, call, inField, keyName, letter } from './shared.svelte.js';
+  import { aiOn, focusRow, shared, say, runCommand, call, inField, keyName, letter } from './shared.svelte.js';
   import { open, refreshed } from './tabs.svelte.js';
   import { pagediff } from './pagediff.js';
   import { previewPage } from './preview.js';
@@ -296,7 +296,7 @@
     };
   });
   // Less than a month old: worth a closer look.
-  const fresh = $derived(!!about?.since && Date.now() - new Date(about.since) < 30 * 864e5);
+  const fresh = $derived(!!about?.since && Date.now() - new Date(about.since).getTime() < 30 * 864e5);
   // The page below the difference. A moment later, so that stepping through the list doesn't ask for every page.
   $effect(() => {
     preview = { html: '', error: '' };
@@ -340,8 +340,7 @@
     delete tab.s.verdicts[rev];
     // Saving takes a moment: whoever is typing by then stays in that field.
     tick().then(() => {
-      if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))
-        document.querySelector('.row[aria-current=true]')?.focus();
+      if (!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)) focusRow();
     });
   }
   async function inOrder() {
@@ -378,7 +377,7 @@
       tab.s.recent.rows = [...s.recent.rows, recent].sort((a, b) => (b.risk ?? -1) - (a.risk ?? -1));
     if (v) tab.s.verdicts[r.rev] = v;
     tab.s.chosen = r.rev;
-    tick().then(() => document.querySelector('.row[aria-current=true]')?.focus());
+    tick().then(() => focusRow());
   }
   /** Opens the page in the editor, with the AI's judgement next to it. With `apply` the AI puts its suggestion in the text right away. */
   /** `apply` works out the proposal of the AI, `undo` takes this one change out of the newest text, `fine` also marks it as all right. */
@@ -489,7 +488,7 @@
       const v = s.rows[Math.min(s.rows.length - 1, Math.max(0, s.rows.findIndex((r) => r.rev === s.chosen) + step))];
       if (v) {
         tab.s.chosen = v.rev;
-        tick().then(() => document.querySelector('.row[aria-current=true]')?.focus());
+        tick().then(() => focusRow());
       }
     } else if (letter(e, 't')) back();
     else if (letter(e, 'o')) inOrder();

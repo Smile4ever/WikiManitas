@@ -34,6 +34,11 @@ export const replaceConfig = (find, door) => ({
 /**
  * Makes a task with one rule, and opens it with a search for the pages filled in.
  * With `fill` it opens at the rule, where you still have to say what comes instead. `more` is what else the task needs.
+ * @param {string} wiki
+ * @param {string} name
+ * @param {Record<string, any>} r the rule
+ * @param {string} search
+ * @param {{ fill?: boolean, [more: string]: any }} [options]
  */
 export async function taskWith(wiki, name, r, search, { fill = false, ...more } = {}) {
   const id = await call('task_new', { wiki, name, config: null });

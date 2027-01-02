@@ -11,7 +11,17 @@
   import { open } from './tabs.svelte.js';
   import { languageOf } from './wiki.js';
   import ClaudeLimit from './ClaudeLimit.svelte';
-  import { shared, say, runCommand, loadInst, inField, keyName, letter, isApproveKey } from './shared.svelte.js';
+  import {
+    focusRow,
+    shared,
+    say,
+    runCommand,
+    loadInst,
+    inField,
+    keyName,
+    letter,
+    isApproveKey,
+  } from './shared.svelte.js';
 
   let { tab: given } = $props();
   // The prop follows the visible tab, also while something here still runs. This screen keeps its own.
@@ -29,6 +39,7 @@
   ];
   let filter = $state(untrack(() => tab.s.filter ?? 'proposal'));
   let items = $state([]);
+  /** @type {Record<string, number>} */
   let tally = $state({});
   let chosen = $state(untrack(() => tab.s.chosen ?? null));
   $effect(() => {
@@ -87,14 +98,14 @@
     say(text);
     await load();
     await tick();
-    document.querySelector('.row[aria-current=true]')?.focus();
+    focusRow();
   }
   function shift(d) {
     const n = items.findIndex((i) => i.id === chosen);
     const v = items[Math.min(items.length - 1, Math.max(0, n + d))];
     if (v) {
       chosen = v.id;
-      tick().then(() => document.querySelector('.row[aria-current=true]')?.focus());
+      tick().then(() => focusRow());
     }
   }
   function onkey(e) {

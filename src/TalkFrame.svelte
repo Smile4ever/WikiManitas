@@ -2,7 +2,7 @@
   import { followLinks, previewPage } from './preview.js';
   // Something from a talk page, as high as it is. Others wrote it, so it is closed off from the app and has no scripts.
   // `reply` gets the number of the comment whose button was clicked.
-  let { html, title, reply } = $props();
+  let { html, title, reply = undefined } = $props();
   let height = $state(60);
   function fitted(frame) {
     let seen;

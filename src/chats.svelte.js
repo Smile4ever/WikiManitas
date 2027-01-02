@@ -5,10 +5,45 @@ import { say } from './shared.svelte.js';
 import { hostOf } from './wiki.js';
 import { dealtWith } from './pointed.js';
 import { subject } from './subject.js';
+/**
+ * A question and its answer. `edits` and `proposals` are what the AI wants to change; their `state` is 'open' until you decide.
+ * @typedef {object} Turn
+ * @property {string} question
+ * @property {string} answer
+ * @property {string} message
+ * @property {any[]} edits
+ * @property {any[]} proposals
+ * @property {any[]} seen what the AI looked at
+ * @property {any[]} notes
+ * @property {string} result
+ * @property {string} summary
+ * @property {boolean} waiting there is no answer yet
+ * @property {any} [now] what the AI is looking at
+ * @property {any} [by]
+ * @property {{ was: string, now: string } | null} [newSummary] another edit summary that the AI wrote, until the editor took it over
+ */
+/**
+ * @typedef {object} Chat
+ * @property {string} key
+ * @property {string} wiki
+ * @property {string} name the title of the page, or the number of a conversation of its own
+ * @property {boolean} page it is about a page
+ * @property {any} about the change it is about, if there is one
+ * @property {boolean} open
+ * @property {boolean} busy
+ * @property {string} draft
+ * @property {Turn[]} turns
+ * @property {boolean} loaded what was kept has been read
+ * @property {number} [since] when the last question was asked
+ * @property {boolean} [begun] the editor decided whether it is open from the start
+ * @property {number} [step] how many edits of the AI were applied
+ */
+/** @type {Record<string, Chat>} */
 const chats = $state({});
 /** Per conversation: when what was kept has been read. */
 const read = new Map();
 /** `name` is the title of the page, or with `own` the number of a conversation of its own, about a change in `about`. */
+/** @returns {Chat} */
 export function chatOf(wiki, name, own = false, about = null) {
   const host = hostOf(wiki),
     key = `${host}|${name}`;

@@ -462,13 +462,13 @@
       {#if html}<div class="preview"><Preview {html} title={x.title} /></div>{/if}
       {#if error}<p class="error" role="alert">{tm(error)}</p>{/if}
       <p class="buttons steps">
-        <button class="main" disabled={busy || going || !ready} onclick={publish}>
+        <button class="main" disabled={busy || !!going || !ready} onclick={publish}>
           {busy ? 'Busy' : test ? 'Save (test)' : 'Publish'}
         </button>
         {#if x.kind === 'markup' && ready && !html}<button disabled={busy} onclick={look}>Preview</button>{/if}
-        <button disabled={busy || going} onclick={() => next('skipped')}>Skip</button><button
+        <button disabled={busy || !!going} onclick={() => next('skipped')}>Skip</button><button
           class="link"
-          disabled={busy || going}
+          disabled={busy || !!going}
           onclick={stop}
         >
           Stop

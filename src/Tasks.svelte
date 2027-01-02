@@ -78,7 +78,7 @@
   const rows = $derived(
     all
       .filter((t) => here === null || t.host === here)
-      .sort((a, b) => isBusy(b) - isBusy(a) || a.name.localeCompare(b.name, LOCALE, { numeric: true })),
+      .sort((a, b) => Number(isBusy(b)) - Number(isBusy(a)) || a.name.localeCompare(b.name, LOCALE, { numeric: true })),
   );
   // Those that come back at set times first, then those that you start yourself or that run once.
   const again = (t) => !!t.plan && t.plan.plan.every !== 'once';

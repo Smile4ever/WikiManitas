@@ -17,6 +17,7 @@
   import { tabWiki } from './tabs.svelte.js';
   // The text field for wikitext. The colours are in a layer under it that shows the same text.
   // `marks`: places of what you are searching for, and of mistakes, as [[from, long], ...] for the text `about`.
+  /** @type {{ value?: string, field?: HTMLTextAreaElement, grow?: boolean, marks?: any } & import('svelte/elements').HTMLTextareaAttributes} */
   let { value = $bindable(''), field = $bindable(), grow = false, marks, ...rest } = $props();
   const key = ++count;
   // Above this size typing would become slow.

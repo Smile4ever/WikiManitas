@@ -3,7 +3,7 @@
   import { language } from './i18n.js';
   // What the app makes of a date that is not plain, such as -44 or 7th century, and the calendar if that matters.
   // `julian` is null as long as nobody chose: then it is the calendar that Wikidata would take. `wiki`: read it as in the language of that wiki.
-  let { value, julian = $bindable(null), wiki, touch = () => {}, calendar = true } = $props();
+  let { value, julian = $bindable(null), wiki = undefined, touch = () => {}, calendar = true } = $props();
   let r = $state.raw(null);
   $effect(() => {
     const args = { text: value, language, wiki };

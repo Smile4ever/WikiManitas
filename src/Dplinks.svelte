@@ -17,7 +17,7 @@
             aria-label="Intended page {i + 1}"
             value={own[i] !== undefined ? '+' : choice[i]}
             onchange={(e) => {
-              const v = e.target.value;
+              const v = e.currentTarget.value;
               if (v === '+') {
                 own[i] = '';
                 choice[i] = '';

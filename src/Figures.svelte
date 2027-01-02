@@ -138,12 +138,8 @@
           </div>
           <div class="plot">
             {#each scale as t}<span class="line" class:base={!t} style:bottom="{(t / top) * 100}%"></span>{/each}
-            {#each view.rows as r, i (r.week)}<div
-                class="week"
-                class:on={at === i}
-                onpointerenter={() => (at = i)}
-                onpointerdown={() => (at = i)}
-              >
+            {#each view.rows as r, i (r.week)}<!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div class="week" class:on={at === i} onpointerenter={() => (at = i)} onpointerdown={() => (at = i)}>
                 <div class="stack" style:height="{(r.total / top) * 100}%">
                   {#each view.parts as p, k (p.key)}{#if r.parts[k]}<span
                         class="c{p.colour}"

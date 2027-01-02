@@ -21,7 +21,11 @@ export function inline(s) {
 /** Blocks: { kind: 'heading' | 'text', parts }, { kind: 'block', text } for text between lines with ``` or { kind: 'list', ordered, start, items: [{ depth, parts }] }. */
 export function blocks(s) {
   const out = [];
-  let open = null; // the block that a next line may continue
+  /**
+   * The block that a next line may continue. `gap`: an empty line came after this list.
+   * @type {any}
+   */
+  let open = null;
   let fence = ''; // the backticks that the current block of text began with
   for (const line of s.split(/\r?\n/)) {
     const marks = /^\s*(`{3,})([^`]*)$/.exec(line);

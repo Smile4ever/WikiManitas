@@ -4,7 +4,7 @@
   import { LOCALE } from './i18n.js';
   import { dateOf, dayAfter } from './remind.js';
   // A reminder with a page: a new one, or with `reminder` another day for one that is there. `saved` hears that it worked.
-  let { wiki = '', title, reminder = null, close, saved } = $props();
+  let { wiki = '', title, reminder = null, close, saved = undefined } = $props();
   let when = $state('7'),
     own = $state(''),
     note = $state(untrack(() => reminder?.note ?? '')),

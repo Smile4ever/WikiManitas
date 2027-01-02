@@ -24,9 +24,11 @@
     unclear: 'Its source could not be checked',
   };
   const key = untrack(() => `${wiki}|${title}`);
+  /** @type {{ list: any[] | null, chosen: string[], found: any, facts: any, from: string, error: string }} */
   const s = $state(kept.get(key) ?? { list: null, chosen: [], found: null, facts: null, from: '', error: '' });
   kept.set(key, s);
   let may = $state(false);
+  /** @type {{ subjects?: boolean, sources?: boolean }} */
   let more = $state({});
   const names = new Intl.DisplayNames([LOCALE], { type: 'language', fallback: 'code' });
   /** Some codes of wikis are no codes of languages. */

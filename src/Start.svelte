@@ -1,6 +1,8 @@
 <script module>
   import { aiOn } from './shared.svelte.js';
   import { PHONE } from './phone.js';
+  /** @typedef {[kind: import('./tabs.svelte.js').Kind, name: string, what: string]} Choice */
+  /** @type {Choice[]} */
   export const CHOICES = [
     ['workbench', 'Tasks', PHONE ? 'The same edit on many pages' : 'The same edit on many pages, now or at a set time'],
     ['vandalism', 'Fighting vandalism', 'Check and revert recent changes'],
@@ -16,7 +18,10 @@
     ['chat', 'AI chat', 'Ask about articles, talk pages and users, and get proposals'],
     ['five', 'Five small things', 'Small improvements with an explanation, also if you never edited before'],
   ];
-  /** Without AI, the parts that are about AI have no use. */
+  /**
+   * Without AI, the parts that are about AI have no use.
+   * @returns {Choice[]}
+   */
   export const choices = () =>
     aiOn()
       ? CHOICES

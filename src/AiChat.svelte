@@ -19,15 +19,15 @@
     wiki,
     disabled,
     ask,
-    decide,
-    insert,
+    decide = undefined,
+    insert = undefined,
     full = false,
     side = false,
     examples = [],
     checks = [],
     placeholder = 'Ask something, or say what should change',
     fresh = () => (chat.turns = []),
-    children,
+    children = undefined,
   } = $props();
   const openIn = (t) => t.edits.filter((e) => e.state === 'open');
   let box = $state();
@@ -92,7 +92,7 @@
       {#if !chat.turns.length}<!-- Nothing to clear yet. -->{:else}<button
           type="button"
           disabled={chat.busy}
-          onclick={fresh}
+          onclick={() => fresh()}
         >
           New conversation
         </button>{/if}{#if !full}<button type="button" onclick={() => (chat.open = false)}>Close</button>{/if}

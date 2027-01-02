@@ -6,7 +6,7 @@
   async function install() {
     busy = true;
     // What you typed last is kept as a draft within a second.
-    document.activeElement?.blur();
+    /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
     await new Promise((ready) => setTimeout(ready, 1200));
     await call('update_install');
     busy = false;

@@ -26,7 +26,7 @@
   );
   const title = $derived(text.trim());
   // Where you were, to go back there with Escape.
-  const from = document.activeElement;
+  const from = /** @type {HTMLElement | null} */ (document.activeElement);
   const wiki = tabWiki();
   let work = $state.raw([]);
   /** What you took off "Continue" on the start screen. It is not here either, until you search for it. */
@@ -105,12 +105,18 @@
   );
   // These begin something new. That is for the start screen and the button for a new tab.
   const BEGIN = ['page', 'article', 'chat'];
+  /** @type {{ name: string, what: string, kind: import('./tabs.svelte.js').Kind, section?: string, s?: Record<string, any> }[]} */
   const places = [
     ...choices()
       .filter(([kind]) => !BEGIN.includes(kind))
       .map(([kind, name, what]) => ({ name, what, kind })),
     { name: 'Ready-made tasks', what: NAMES.workbench, kind: 'workbench', s: { recipe: 'all' } },
-    ...SECTIONS.map(([section, name]) => ({ name, what: NAMES.settings, kind: 'settings', section })),
+    ...SECTIONS.map(([section, name]) => ({
+      name,
+      what: NAMES.settings,
+      kind: /** @type {const} */ ('settings'),
+      section,
+    })),
   ];
   /** Only when you search for it. */
   const quiet = [

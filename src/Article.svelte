@@ -537,6 +537,8 @@
             title={a.title}
             ai={false}
             parts={false}
+            original={undefined}
+            steps={undefined}
             bind:table
           />
           <div class="pair" class:together>

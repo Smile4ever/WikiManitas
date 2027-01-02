@@ -30,7 +30,7 @@
   } = $props();
   let fixes = $state([]);
   let test = $state({ title: 'Preview', text: '', out: null });
-  const known = call('fixes', { wiki }).then((r) => (fixes = r ?? []));
+  const known = call('fixes', { wiki: untrack(() => wiki) }).then((r) => (fixes = r ?? []));
   onMount(typoInfo);
 
   const list = (field) => ({
@@ -358,8 +358,8 @@
           type="file"
           accept=".xml,.json,.txt"
           onchange={(e) => {
-            const f = e.target.files[0];
-            e.target.value = '';
+            const f = e.currentTarget.files[0];
+            e.currentTarget.value = '';
             file(f);
           }}
         />
@@ -481,7 +481,11 @@
     <div class="checks">
       {#each fixes as f}
         <label class="checkrow">
-          <input type="checkbox" checked={config.fixes.includes(f.id)} onchange={(e) => fix(f.id, e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={config.fixes.includes(f.id)}
+            onchange={(e) => fix(f.id, e.currentTarget.checked)}
+          />
           {tm(f.name)}{f.cosmetic ? ' (cosmetic)' : ''}
         </label>
       {/each}

@@ -1,7 +1,7 @@
 <script>
   import { call, shared } from './shared.svelte.js';
   import Grants, { askNames, nameOf } from './Grants.svelte';
-  /** The name of the app behind the @; empty for a new password. */
+  // `app` is the name of the app behind the @; empty for a new password.
   let { app = '' } = $props();
   $effect(() => askNames(shared.inst?.api_url ?? ''));
 </script>

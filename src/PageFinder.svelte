@@ -35,6 +35,10 @@
   const bare = (t) => t.slice(t.indexOf(':') + 1);
   let starts = $state.raw(untrack(() => known.get(host)) ?? {});
   const template = $derived(starts.template ?? DEAD[host]);
+  /**
+   * The ways to find pages: [kind, name, what the field asks, an example, whether to take them in random order].
+   * @type {any[][]}
+   */
   const WAYS = $derived([
     ...(deadLinks && template ? [['marked_template', `Marked with the template ${bare(template)}`, '', '', true]] : []),
     ...(deadLinks && starts.category

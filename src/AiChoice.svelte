@@ -6,7 +6,7 @@
   import { PHONE } from './phone.js';
   import OpenRouter from './OpenRouter.svelte';
   // `i` are the settings of the screen, `key` a new API key; `status` tells which keys there already are.
-  let { i = $bindable(), key = $bindable(''), status = {}, wipe, refresh } = $props();
+  let { i = $bindable(), key = $bindable(''), status = {}, wipe = undefined, refresh } = $props();
   const ABOUT = {
     auto: 'Copilot chooses the model, recommended',
     'claude-sonnet-5-6': 'Good balance, recommended',
