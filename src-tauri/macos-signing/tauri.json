@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "macOS": {
+      "entitlements": "macos-signing/entitlements.plist",
+      "infoPlist": "macos-signing/Info.plist"
+    }
+  }
+}

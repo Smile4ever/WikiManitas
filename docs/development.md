@@ -162,6 +162,42 @@ The app installs a new version by itself with `tauri-plugin-updater`. It reads `
 - **Who gets it:** the installer for Windows, the app for macOS and the AppImage. `.deb`, `.rpm`, Android and a copy that you built yourself only get the link.
 - **Test:** `python test/e2e.py updates` uses a key of its own and stops just before installing. Installing itself can only be tried with two real releases.
 
+### Signing for Windows and macOS
+
+Without the secrets below, the packages for Windows and macOS are not signed, and SmartScreen and Gatekeeper warn people. With them, `package.yml` signs by itself. If only some secrets of a system are there, or if they are wrong, the build stops with the reason; remove all of them for that system to go on without signing. Only `main` gets them. This is apart from the key of the updater and that of Android. Prices and conditions are those of 2 January 2027. The signing itself has not run yet: watch the first release with it.
+
+**Windows: [SignPath Foundation](https://signpath.org/terms.html)**, free for open source. Windows then shows *SignPath Foundation* as the publisher. SmartScreen can still warn until enough people have downloaded the app: [no certificate prevents that any more](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). [Azure Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart) is cheap, but takes individuals only from the United States and Canada.
+
+1. Turn on two-factor authentication on GitHub. Put a part *Code signing policy* in the README, also linked from the download page: who writes, reviews and approves (with a link to their GitHub profile), a link to [what the app sends](manual/safety-and-privacy.md), and, once you are accepted, the sentence "Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)".
+2. Apply at <https://signpath.org/apply>. They look at the reputation of the project and may refuse.
+3. At SignPath, make a project with the slug `WikiManitas` and this repository, link the trusted build system *GitHub.com* to it, and paste `.github/signpath.xml` as its default artifact configuration.
+4. Give it a signing policy `release-signing` with the release certificate: a CI user as submitter, and yourself as approver.
+5. On GitHub, add the secrets `SIGNPATH_API_TOKEN` (the token of the CI user) and `SIGNPATH_ORGANIZATION_ID`.
+6. From then on, approve **two** requests at <https://app.signpath.io> for each release: first the app, and some minutes later the installer with that app in it. The release waits for them, two hours each. Too late? Choose *Re-run failed jobs*. Other pushes ask for nothing and stay unsigned.
+
+The uninstaller and the plugins of NSIS in the installer stay unsigned.
+
+**macOS: the [Apple Developer Program](https://developer.apple.com/programs/)**, 99 USD a year, also for individuals. Apple then checks each package (notarization), and macOS only asks whether you want to open an app from the internet. Your legal name is in the signature. There is no free way to this. You don't need a Mac:
+
+1. Turn on two-factor authentication for your Apple Account, and enrol as an individual at <https://developer.apple.com/programs/enroll/>.
+2. In Git Bash, in a folder outside the repository:
+   ```
+   openssl genrsa -out mac.key 2048
+   MSYS_NO_PATHCONV=1 openssl req -new -key mac.key -subj "/CN=WikiManitas" -out mac.csr
+   ```
+3. At <https://developer.apple.com/account/resources/certificates>, make a **Developer ID Application** certificate with `mac.csr`, choose *G2 Sub-CA*, and download it. Also download [the certificate above it](https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer). Then, with a password of your own when it asks:
+   ```
+   openssl x509 -inform der -in developerID_application.cer -out app.pem
+   openssl x509 -inform der -in DeveloperIDG2CA.cer -out g2.pem
+   openssl pkcs12 -export -legacy -inkey mac.key -in app.pem -certfile g2.pem -out mac.p12
+   base64 -w0 mac.p12 > mac.txt
+   ```
+4. In [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), under *Users and Access › Integrations*, make a **team key** with the role *Developer*. You can download the `.p8` only once.
+5. On GitHub, add five secrets: `APPLE_CERTIFICATE` (the content of `mac.txt`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_API_ISSUER` (the issuer ID above the keys), `APPLE_API_KEY` (the ID of the key) and `APPLE_API_KEY_P8` (the content of the `.p8`, with its first and last line).
+6. Keep `mac.key`, `mac.p12`, the password and the `.p8` safe, outside git. From then on every push to `main` makes a signed package. The first check by Apple can take hours.
+
+After the first signed release, change what the [README](../README.md) and [the manual](manual/getting-started.md) say about unsigned packages.
+
 ## Translations
 
 The English text in the code is the key; while building, `i18n-plugin.js` collects the texts from the screens. The translations are in `src/languages/<code>.json`, one per language.

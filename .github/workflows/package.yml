@@ -31,6 +31,35 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev
       - run: npm ci
+      # Signing for Windows and macOS. Without the secrets nothing changes; docs/development.md says how to get them.
+      # Only main gets them.
+      - name: Sign these packages?
+        id: signing
+        if: runner.os != 'Linux'
+        shell: bash
+        env:
+          SIGNPATH_API_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.SIGNPATH_API_TOKEN || '' }}
+          SIGNPATH_ORGANIZATION_ID: ${{ github.ref == 'refs/heads/main' && secrets.SIGNPATH_ORGANIZATION_ID || '' }}
+          APPLE_CERTIFICATE: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_API_ISSUER: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_API_KEY || '' }}
+          APPLE_API_KEY_P8: ${{ github.ref == 'refs/heads/main' && secrets.APPLE_API_KEY_P8 || '' }}
+        run: bash .github/signing.sh ${{ runner.os == 'macOS' && 'macos' || 'windows' }}
+      # Asks Apple for something harmless, so that a wrong key shows now and not after the whole build.
+      - name: Key for Apple
+        if: runner.os == 'macOS' && steps.signing.outputs.sign == 'true'
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          umask 077
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/apple.p8"
+          xcrun notarytool history --key "$RUNNER_TEMP/apple.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" > /dev/null || {
+            echo "::error::Apple refuses the key: check APPLE_API_ISSUER, APPLE_API_KEY and APPLE_API_KEY_P8, and whether there is a new agreement to accept"
+            exit 1
+          }
       # On macOS one app for both Apple silicon and Intel. With the key of the project, the packages are also signed,
       # so that the app can install them by itself. Only main gets the key.
       - name: Build the packages
@@ -38,6 +67,11 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.UPDATE_KEY || '' }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.UPDATE_KEY_PASSWORD || '' }}
+          SIGN_MAC: ${{ runner.os == 'macOS' && steps.signing.outputs.sign == 'true' }}
+          APPLE_CERTIFICATE: ${{ steps.signing.outputs.sign == 'true' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ steps.signing.outputs.sign == 'true' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_API_ISSUER: ${{ steps.signing.outputs.sign == 'true' && secrets.APPLE_API_ISSUER || '' }}
+          APPLE_API_KEY: ${{ steps.signing.outputs.sign == 'true' && secrets.APPLE_API_KEY || '' }}
         run: |
           args=(${{ runner.os == 'macOS' && '--target universal-apple-darwin' || '' }})
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
@@ -45,7 +79,142 @@ jobs:
           else
             unset TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
           fi
+          # Tauri signs the app and has Apple check it as soon as it sees these. It refuses another kind of certificate.
+          if [ "$SIGN_MAC" = true ]; then
+            export APPLE_SIGNING_IDENTITY="Developer ID Application" APPLE_API_KEY_PATH="$RUNNER_TEMP/apple.p8"
+            args+=(--config src-tauri/macos-signing/tauri.json)
+          else
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_ISSUER APPLE_API_KEY
+          fi
           npx tauri build "${args[@]}"
+
+      # Tauri only has the app checked, so the .dmg around it goes to Apple here.
+      - name: Check the signature (macOS)
+        if: runner.os == 'macOS' && steps.signing.outputs.sign == 'true'
+        env:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          cd src-tauri/target/universal-apple-darwin/release/bundle
+          xcrun notarytool submit dmg/*.dmg --key "$RUNNER_TEMP/apple.p8" --key-id "$APPLE_API_KEY" --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple dmg/*.dmg
+          codesign --verify --deep --strict macos/WikiManitas.app
+          xcrun stapler validate macos/WikiManitas.app
+          spctl --assess --type execute --verbose macos/WikiManitas.app
+          spctl --assess --type open --context context:primary-signature --verbose dmg/*.dmg
+      - name: Remove the key for Apple
+        if: always() && runner.os == 'macOS'
+        run: rm -f "$RUNNER_TEMP/apple.p8"
+
+      # Windows looks at the installer and at the app in it, so SignPath signs both, one after the other. SignPath only
+      # takes files that this workflow made and uploaded. Each request waits two hours for somebody to approve it.
+      - name: Take the app out of the installer
+        id: app
+        if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
+        shell: bash
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          setup="src-tauri/target/release/bundle/nsis/WikiManitas_${version}_x64-setup.exe"
+          7z e "$setup" -osigning/unsigned wikimanitas.exe -y
+          test -f signing/unsigned/wikimanitas.exe
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "setup=$setup" >> "$GITHUB_OUTPUT"
+      - name: Upload the app for SignPath
+        id: unsigned-app
+        if: steps.app.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Unsigned-app
+          path: signing/unsigned/wikimanitas.exe
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Sign the app
+        if: steps.app.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: WikiManitas
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.app.outputs.version }}"
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signing/signed
+      # Nothing is compiled again: this makes the same installer, now with the signed app. The configuration goes in a
+      # file, because npx on Windows could change the %1 that Tauri replaces by the name of a program.
+      - name: Make the installer with the signed app
+        if: steps.app.outcome == 'success'
+        shell: bash
+        env:
+          SETUP: ${{ steps.app.outputs.setup }}
+        run: |
+          here=$(cygpath -m "$GITHUB_WORKSPACE")
+          cat > signing/tauri.json <<END
+          { "bundle": { "windows": { "signCommand": { "cmd": "node", "args": [
+            "$here/.github/signed-app.mjs",
+            "$here/signing/unsigned/wikimanitas.exe",
+            "$here/signing/signed/wikimanitas.exe",
+            "%1"
+          ] } } } }
+          END
+          rm -f "$SETUP" "$SETUP.sig"
+          npx tauri bundle --bundles nsis --config signing/tauri.json
+          test -f "$SETUP"
+      - name: Upload the installer for SignPath
+        id: unsigned-setup
+        if: steps.app.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Unsigned-installer
+          path: ${{ steps.app.outputs.setup }}
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Sign the installer
+        if: steps.app.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: WikiManitas
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned-setup.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.app.outputs.version }}"
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: signing/setup
+      - name: Check the signatures (Windows)
+        if: steps.app.outcome == 'success'
+        shell: pwsh
+        env:
+          SETUP: ${{ steps.app.outputs.setup }}
+        run: |
+          Move-Item -Force "signing/setup/$(Split-Path -Leaf $env:SETUP)" $env:SETUP
+          7z e $env:SETUP -osigning/check wikimanitas.exe -y
+          foreach ($file in $env:SETUP, 'signing/check/wikimanitas.exe') {
+            $signature = Get-AuthenticodeSignature $file
+            if ($signature.Status -ne 'Valid') {
+              Write-Output "::error::$file has no valid signature: $($signature.Status) $($signature.StatusMessage)"
+              exit 1
+            }
+            Write-Output "$file is signed by $($signature.SignerCertificate.Subject)"
+          }
+      # The signature for the updater is about the exact content of the installer, so it comes last.
+      - name: Sign the installer for the updater
+        if: steps.app.outcome == 'success'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ github.ref == 'refs/heads/main' && secrets.UPDATE_KEY || '' }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.UPDATE_KEY_PASSWORD || '' }}
+          SETUP: ${{ steps.app.outputs.setup }}
+          VERSION: ${{ steps.app.outputs.version }}
+        run: |
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || exit 0
+          npx tauri signer sign --app-version "$VERSION" "$SETUP" > /dev/null
+          test -s "$SETUP.sig"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: WikiManitas-${{ runner.os }}
