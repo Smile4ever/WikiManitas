@@ -99,7 +99,7 @@ def http(method, url, body=None, timeout=60):
 
 def mock(path):
     """Asks the simulated server what it saw, such as /edits, or has it do something, such as /new_message.
-    What it can do is in `do_GET` of mock_server.py."""
+    What it can do is in `answer_test` in test/mock/server.py."""
     return http("GET", MOCK + path)
 
 
