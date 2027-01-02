@@ -1,5 +1,6 @@
 //! Checking recent changes: Wikimedia's risk score, the AI's verdict, the user's decision.
 use crate::db::db_error;
+use crate::error::Kind;
 use crate::{
     assistant::Assistant,
     db::Settings,
@@ -7,7 +8,7 @@ use crate::{
     progress::report,
     state::AppState,
     vandalfilter::{gather, Filters, Look},
-    wiki::{self, Storage, Wiki},
+    wiki::{Storage, Wiki},
     Res,
 };
 use rusqlite::params;
@@ -289,16 +290,14 @@ async fn series(
 ) -> Res<Series> {
     let (page_id, revs) = wiki.history(title, LOOK_BACK).await?;
     if revs.first().map(|r| r.0) != Some(rev) {
-        return Err(format!(
-            "{title}: edited again or already reverted in the meantime."
-        ));
+        return Err(format!("{title}: edited again or already reverted in the meantime.").into());
     }
     let alone = alone(&revs, LOOK_BACK);
     // Without a version by somebody else, the last change can still be judged.
     let (base, count) = match base(&revs) {
         Some(b) => b,
         None if alone.is_some() => (revs.get(1).map_or(0, |r| r.0), 1),
-        None => return Err(format!("{title}: the username of this change is hidden, so the app cannot see which changes belong together. View it on Wikipedia.")),
+        None => return Err(format!("{title}: the username of this change is hidden, so the app cannot see which changes belong together. View it on Wikipedia.").into()),
     };
     let old = if base == 0 {
         String::new()
@@ -519,7 +518,9 @@ pub async fn vandal_ai(
             _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
         };
         let full = ai.book(&state);
-        let Some((o, _)) = u.map_err(|e| format!("Stopped after {k} edits. {e}"))? else {
+        let Some((o, _)) =
+            u.map_err(|e| e.with_text(|e| format!("Stopped after {k} edits. {e}")))?
+        else {
             dropped += 1;
             continue;
         };
@@ -626,14 +627,12 @@ pub async fn vandal_revert(
     let w = state.logged_in(&settings).await?;
     let d = series(&state, &settings, &w, &title, rev).await?;
     if d.alone.is_some() {
-        return Err(format!(
-            "{title}: there is no version by somebody else to go back to."
-        ));
+        return Err(format!("{title}: there is no version by somebody else to go back to.").into());
     }
     let mut r = w
         .revert_series(d.page_id, rev, d.base, summary.trim())
         .await;
-    if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+    if matches!(&r, Err(e) if e.is(Kind::SessionExpired)) {
         state.session.lock().await.clear();
         r = state
             .logged_in(&settings)
@@ -663,7 +662,7 @@ pub async fn vandal_revert(
                 .map_err(db_error)?;
             Ok(format!("{title}: reverted."))
         }
-        Storage::Conflict(m) => Err(format!("{title}: {m}")),
+        Storage::Conflict(m) => Err(format!("{title}: {m}").into()),
     }
 }
 
@@ -681,7 +680,7 @@ pub async fn vandal_undo(state: State<'_, AppState>, wiki: String, rev: i64) -> 
         .history(&title, 1)
         .await?;
     if page_id == 0 {
-        return Err(format!("{title}: The page no longer exists."));
+        return Err(format!("{title}: The page no longer exists.").into());
     }
     match crate::sentences::reverting(&state, settings, page_id, own, &summary, true).await? {
         Storage::Succeeded(updated) => {
@@ -695,7 +694,7 @@ pub async fn vandal_undo(state: State<'_, AppState>, wiki: String, rev: i64) -> 
                 .map_err(db_error)?;
             Ok(format!("{title}: your revert has been undone."))
         }
-        Storage::Conflict(m) => Err(format!("{title}: {m}")),
+        Storage::Conflict(m) => Err(format!("{title}: {m}").into()),
     }
 }
 
@@ -743,7 +742,7 @@ pub async fn vandal_thank(
         return Ok(format!("You already thanked {user} for this edit."));
     }
     let mut r = state.logged_in(&settings).await?.thank(rev).await;
-    if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+    if matches!(&r, Err(e) if e.is(Kind::SessionExpired)) {
         state.session.lock().await.clear();
         r = state.logged_in(&settings).await?.thank(rev).await;
     }
@@ -781,7 +780,7 @@ pub async fn vandal_message(
         .await?
         .talk(&user, heading, &text)
         .await;
-    if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+    if matches!(&r, Err(e) if e.is(Kind::SessionExpired)) {
         state.session.lock().await.clear();
         r = state
             .logged_in(&settings)

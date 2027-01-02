@@ -3,7 +3,8 @@
 //! to edit, a list of pages. A proposal does nothing by itself. Only a click of the editor posts or opens something.
 use crate::aitools::{headings, title, Reading, Seen, Toolbox};
 use crate::db::Settings;
-use crate::wiki::{Storage, SESSION_EXPIRED};
+use crate::error::{Error, Kind};
+use crate::wiki::Storage;
 use crate::workbench::ai::{
     added_note, existing_archives, given_archives, made_up, missing_notes, new_urls, proposed_text,
 };
@@ -562,14 +563,17 @@ pub async fn talk_post(
                     .await
                 {
                     Ok(Storage::Succeeded(_)) => Ok(()),
-                    Ok(Storage::Conflict(why)) => Err(format!("Message not placed: {why}")),
+                    Ok(Storage::Conflict(why)) => Err(Error::new(
+                        Kind::NotSaved,
+                        format!("Message not placed: {why}"),
+                    )),
                     Err(e) => Err(e),
                 }
             }
         };
         match r {
             // Nothing was placed then, so once more with a new session.
-            Err(e) if e == SESSION_EXPIRED && again => {
+            Err(e) if e.is(Kind::SessionExpired) && again => {
                 again = false;
                 state.session.lock().await.clear();
             }

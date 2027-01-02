@@ -489,7 +489,7 @@ pub async fn abroad_facts(
                 &schema,
             )
             .await?;
-        Ok::<_, String>(facts(&v, &theirs, &mine))
+        Ok::<_, crate::error::Error>(facts(&v, &theirs, &mine))
     };
     let found = claimcheck::unless_stopped(&state, work).await;
     let mut full = ai.book(&state).is_some();

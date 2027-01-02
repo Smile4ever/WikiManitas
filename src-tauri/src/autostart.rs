@@ -40,7 +40,7 @@ pub fn autostart_set(app: AppHandle, on: bool) -> Res<()> {
     } else {
         system.disable()
     };
-    r.map_err(|e| format!("Your system refused this: {e}"))
+    r.map_err(|e| format!("Your system refused this: {e}").into())
 }
 #[cfg(mobile)]
 #[tauri::command]

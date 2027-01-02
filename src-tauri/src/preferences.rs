@@ -73,10 +73,11 @@ pub(crate) fn keychain_set(name: &str, value: &str) -> Res<()> {
     if value.is_empty() {
         return match e.delete_credential() {
             Ok(()) | Err(keychain::Error::NoEntry) => Ok(()),
-            Err(e) => Err(format!("Keychain: {e}")),
+            Err(e) => Err(format!("Keychain: {e}").into()),
         };
     }
-    e.set_password(value).map_err(|e| format!("Keychain: {e}"))
+    e.set_password(value)
+        .map_err(|e| format!("Keychain: {e}").into())
 }
 
 #[tauri::command]

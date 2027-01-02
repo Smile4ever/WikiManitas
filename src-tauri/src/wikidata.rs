@@ -1,4 +1,5 @@
 //! Wikidata: read an item's data, use it in wikitext, make lists and fill in labels in the language of the wiki.
+use crate::error::{Error, Kind};
 use crate::{
     assistant::Assistant, customs, db::Settings, progress::report, state::AppState, translate,
     wdlang, wdtime::When, wiki::Wiki, Res,
@@ -413,7 +414,8 @@ pub async fn fetch_item(w: &Wiki, id: &str, site: &str, language: &str) -> Res<I
         .await?;
     let e = &v["entities"][id];
     if e.get("missing").is_some() || !e.is_object() {
-        return Err(format!("Item {id} does not exist on Wikidata."));
+        let text = format!("Item {id} does not exist on Wikidata.");
+        return Err(Error::new(Kind::NoItem, text));
     }
     let mut ids: BTreeSet<String> = BTreeSet::new();
     let claims = wanted(&e["claims"]);
@@ -495,7 +497,7 @@ pub async fn items(
                 out.insert(crate::rules::first_upper(&t), x.clone());
                 out.insert(t, x);
             }
-            Err(e) if e.contains("does not exist on Wikidata") => {}
+            Err(e) if e.is(Kind::NoItem) => {}
             // Going on would skip pages as if Wikidata knew nothing about them.
             Err(e) => return Err(e),
         }

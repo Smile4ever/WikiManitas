@@ -210,7 +210,7 @@ pub async fn page_rules(state: State<'_, AppState>, id: i64, text: String) -> Re
     }
     match along_program(&t, &p.row.title, &text, &typos).await? {
         Ok(u) => Ok(u.text),
-        Err(why) => Err(why),
+        Err(why) => Err(why.into()),
     }
 }
 
@@ -272,5 +272,5 @@ pub fn open_page(app: AppHandle, state: State<AppState>, id: i64, what: String) 
     }
     app.opener()
         .open_url(u.as_str(), None::<&str>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }

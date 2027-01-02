@@ -1,5 +1,7 @@
 //! Instructions and answer format for the AI, plus the direct route to the API of Anthropic. Never publishes anything.
 use crate::aitools::Toolbox;
+use crate::error::Error;
+use crate::Res;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -22,6 +24,11 @@ pub struct Verdict {
 pub enum Failure {
     Quota(String),
     Different(String),
+}
+impl From<Error> for Failure {
+    fn from(e: Error) -> Self {
+        Failure::Different(e.to_string())
+    }
 }
 impl From<String> for Failure {
     fn from(s: String) -> Self {
@@ -156,7 +163,7 @@ impl Ai {
         schema: &Value,
         tally: &mut Usage,
         own: Option<&Toolbox>,
-    ) -> Result<Value, String> {
+    ) -> Res<Value> {
         if self.key.is_empty() {
             return Err("First enter your Anthropic API key in Settings.".into());
         }
@@ -204,7 +211,7 @@ impl Ai {
                         Err(WAIT.into())
                     };
                     let wrong = r.is_err();
-                    let content = r.unwrap_or_else(|e| e);
+                    let content = r.unwrap_or_else(|e| e.to_string());
                     results.push(json!({"type": "tool_result", "tool_use_id": b["id"], "content": content, "is_error": wrong}));
                 }
                 messages.push(json!({"role": "assistant", "content": v["content"]}));
@@ -235,7 +242,8 @@ impl Ai {
                     return Err(format!(
                         "The AI stopped without an answer ({})",
                         x.unwrap_or("unknown")
-                    ))
+                    )
+                    .into())
                 }
             }
         }
@@ -243,12 +251,12 @@ impl Ai {
     }
 }
 
-pub(crate) fn client(seconds: u64) -> Result<reqwest::Client, String> {
+pub(crate) fn client(seconds: u64) -> Res<reqwest::Client> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(seconds))
         .build()
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 /// How many times the AI may answer before the app gives up.
 pub(crate) fn rounds(own: Option<&Toolbox>) -> usize {
@@ -309,10 +317,10 @@ pub(crate) fn said(v: &Value) -> Option<String> {
     ))
 }
 /// Sends a question to an AI service, and again when the service is busy.
-pub(crate) async fn send(request: impl Fn() -> reqwest::RequestBuilder) -> Result<Value, String> {
+pub(crate) async fn send(request: impl Fn() -> reqwest::RequestBuilder) -> Res<Value> {
     send_explained(request, |_, _| None, 4)
         .await
-        .map_err(|e| e.message)
+        .map_err(|e| e.message.into())
 }
 /// Why a service did not answer.
 pub(crate) struct Refused {

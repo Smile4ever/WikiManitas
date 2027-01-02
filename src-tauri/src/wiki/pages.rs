@@ -39,7 +39,7 @@ impl Wiki {
         let q = &v["query"];
         let language = q["general"]["lang"]
             .as_str()
-            .ok_or("Unreadable answer from Wikipedia")?
+            .ok_or_else(super::unreadable)?
             .to_string();
         let names = |n: i64| {
             let r = &q["namespaces"][n.to_string().as_str()];
@@ -208,7 +208,8 @@ impl Wiki {
                 return Err(format!(
                     "Wikipedia: {}",
                     e["info"].as_str().unwrap_or("unknown error")
-                ));
+                )
+                .into());
             }
             // "gent" and "Gent" can both be asked for, and are the same page.
             let normalized = || v["query"]["normalized"].as_array().into_iter().flatten();

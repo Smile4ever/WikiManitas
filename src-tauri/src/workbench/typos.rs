@@ -58,7 +58,7 @@ pub(super) async fn fetch_typos(
     .await
     .map_err(|e| e.to_string())?;
     if good.is_empty() {
-        return Err(format!("No <Typo> rules found on {title}."));
+        return Err(format!("No <Typo> rules found on {title}.").into());
     }
     state
         .db()

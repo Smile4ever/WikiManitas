@@ -2,6 +2,7 @@
 //! Nothing leaves that computer, except what the AI reads with the tools of the app. Never publishes anything.
 //! It uses the API of Ollama itself, because only there the app can say how much the model must be able to remember.
 //! Without that, Ollama leaves out the beginning of a long question, and does not tell.
+use crate::Res;
 use crate::{ai, aitools::Toolbox};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -27,7 +28,7 @@ pub struct Status {
 }
 
 /// The address as the user entered it; empty is this computer.
-pub fn address(entered: &str) -> Result<String, String> {
+pub fn address(entered: &str) -> Res<String> {
     let entered = entered.trim();
     if entered.is_empty() {
         return Ok(HOME.into());
@@ -45,12 +46,7 @@ pub fn address(entered: &str) -> Result<String, String> {
 }
 
 /// Sends a question, or fetches something when there is no body.
-async fn ask(
-    http: &reqwest::Client,
-    base: &str,
-    path: &str,
-    body: Option<&Value>,
-) -> Result<Value, String> {
+async fn ask(http: &reqwest::Client, base: &str, path: &str, body: Option<&Value>) -> Res<Value> {
     let url = format!("{base}/api/{path}");
     let request = match body {
         Some(b) => http.post(url).json(b),
@@ -69,21 +65,21 @@ async fn ask(
         .await
         .map_err(|_| format!("{NAME} gave no usable answer"))?;
     match v["error"].as_str() {
-        Some(e) => Err(format!("{NAME}: {e}")),
+        Some(e) => Err(format!("{NAME}: {e}").into()),
         None if ok => Ok(v),
-        None => Err(format!("{NAME} gave no usable answer")),
+        None => Err(format!("{NAME} gave no usable answer").into()),
     }
 }
-fn client(patience: Duration) -> Result<reqwest::Client, String> {
+fn client(patience: Duration) -> Res<reqwest::Client> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(5))
         .timeout(patience)
         .build()
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 
-pub async fn status(entered: &str) -> Result<Status, String> {
+pub async fn status(entered: &str) -> Res<Status> {
     let (base, http) = (address(entered)?, client(Duration::from_secs(10))?);
     let version = ask(&http, &base, "version", None).await?;
     let all = ask(&http, &base, "tags", None).await?;
@@ -123,7 +119,7 @@ fn found(content: &str, schema: &Value) -> Option<Value> {
 
 impl Ollama {
     /// What the model can remember at most, whether it can use tools, and whether it can answer without thinking first.
-    async fn abilities(&self, http: &reqwest::Client) -> Result<(u64, bool, bool), String> {
+    async fn abilities(&self, http: &reqwest::Client) -> Res<(u64, bool, bool)> {
         let v = ask(
             http,
             &self.base,
@@ -154,7 +150,7 @@ impl Ollama {
         schema: &Value,
         tally: &mut ai::Usage,
         own: Option<&Toolbox>,
-    ) -> Result<Value, String> {
+    ) -> Res<Value> {
         if self.model.trim().is_empty() {
             return Err("First choose a model for Ollama in Settings.".into());
         }

@@ -1,6 +1,7 @@
 //! While a task saves by itself: were several of its edits undone by others? Then it stops until the user has looked.
 //! What is known is kept with the task (`task.undone`), so that each edit is only looked into once.
 use crate::db::{db_error, Settings};
+use crate::error::{Error, Kind};
 use crate::wiki::Wiki;
 use crate::{state::AppState, Res};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -18,7 +19,6 @@ const LATEST: usize = 200;
 const WHO: usize = 20;
 const EVERY: Duration = Duration::from_secs(5 * 60);
 /// In the message, so that a scheduled task can tell this from a failure.
-pub(super) const WHY: &str = "edits of this task were undone by others.";
 
 #[derive(Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -155,6 +155,14 @@ async fn ask(w: &Wiki, rows: Vec<(i64, String)>) -> Res<Vec<(i64, String, String
     Ok(found)
 }
 
+/// Ends the run, which said `so_far`, because others undid `n` of its edits.
+fn stops(so_far: &str, n: usize) -> Error {
+    let text = format!(
+        "{so_far} {n} edits of this task were undone by others. Look at them before it goes on."
+    );
+    Error::new(Kind::Undone, text)
+}
+
 /// Looks now and then, during a run that saves by itself.
 #[derive(Default)]
 pub(super) struct Guard {
@@ -184,9 +192,7 @@ impl Guard {
         self.last = Some(Instant::now());
         match stopping(&state.db().0, task)?.len() {
             0 => Ok(()),
-            n => Err(format!(
-                "{so_far} {n} {WHY} Look at them before it goes on."
-            )),
+            n => Err(stops(so_far, n)),
         }
     }
 }
@@ -224,6 +230,15 @@ pub fn undone_seen(app: AppHandle, state: State<AppState>, id: i64) -> Res<Strin
 mod tests {
     use super::*;
 
+    #[test]
+    fn says_why_it_stops() {
+        let e = stops("Stopped.", 3);
+        assert!(e.is(Kind::Undone));
+        assert_eq!(
+            e,
+            "Stopped. 3 edits of this task were undone by others. Look at them before it goes on."
+        );
+    }
     fn some(revs: &[i64], user: &str) -> Vec<(i64, String, String)> {
         revs.iter()
             .map(|r| (*r, user.to_string(), "why".to_string()))

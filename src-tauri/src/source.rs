@@ -1,5 +1,7 @@
 //! Checks whether a quote really is on the given page.
+use crate::error::{Error, Kind};
 use crate::scan::normal;
+use crate::Res;
 use regex::Regex;
 use std::collections::VecDeque;
 use std::net::IpAddr;
@@ -69,10 +71,10 @@ impl reqwest::dns::Resolve for Public {
         })
     }
 }
-fn client(local: bool, seconds: u64, name: &str) -> Result<reqwest::Client, String> {
+fn client(local: bool, seconds: u64, name: &str) -> Res<reqwest::Client> {
     builder(local, seconds, name)
         .build()
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 fn builder(local: bool, seconds: u64, name: &str) -> reqwest::ClientBuilder {
     let b = reqwest::Client::builder()
@@ -193,7 +195,7 @@ fn flaw(error: &str) -> Option<Flaw> {
 }
 
 /// HTTP status and final address after redirects, and whether the domain is for sale. Reads only the start of the page.
-pub async fn condition(url: &str, local: bool) -> Result<Condition, String> {
+pub async fn condition(url: &str, local: bool) -> Res<Condition> {
     const START: usize = 64_000;
     let mut u = Url::parse(url).map_err(|_| "Invalid URL".to_string())?;
     // Some hosts drop the connection when the name contains "(compatible; ...)".
@@ -267,7 +269,7 @@ pub async fn condition(url: &str, local: bool) -> Result<Condition, String> {
 }
 
 /// The language of the page if the quote was found, otherwise the reason.
-pub async fn verify(url: &str, quote: &str, local: bool) -> Result<String, String> {
+pub async fn verify(url: &str, quote: &str, local: bool) -> Res<String> {
     let html = fetch_text(url, local).await?;
     if is_in_page(&html, quote) {
         Ok(language(&html))
@@ -276,7 +278,9 @@ pub async fn verify(url: &str, quote: &str, local: bool) -> Result<String, Strin
     }
 }
 
-pub const NONE_SOURCE: &str = "Wikipedia itself is not a source";
+pub fn none_source() -> Error {
+    Error::new(Kind::WikipediaAsSource, "Wikipedia itself is not a source")
+}
 
 /// The code of the language that a page says it is in, such as "es", or empty.
 pub fn language(html: &str) -> String {
@@ -354,7 +358,7 @@ pub fn decode(b: &[u8], kind: &str) -> String {
 }
 
 /// The text of a PDF as simple HTML, one heading for each page, so that everything that reads web pages can read it too.
-fn pdf_html(b: &[u8]) -> Result<String, String> {
+fn pdf_html(b: &[u8]) -> Res<String> {
     static HYPHEN: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"(\p{Ll})[-\u{ad}][ \t]*\r?\n\s*(\p{Ll}+)").unwrap());
     // The library stops with a panic at some damaged files.
@@ -398,7 +402,7 @@ fn pdf_html(b: &[u8]) -> Result<String, String> {
 static PDFS: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
 
 /// HTML of a public web page, or the text of a public PDF as HTML.
-pub async fn fetch_text(url: &str, local: bool) -> Result<String, String> {
+pub async fn fetch_text(url: &str, local: bool) -> Res<String> {
     let known = || PDFS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, t)) = known().iter().find(|(u, _)| u == url) {
         return Ok(t.clone());
@@ -421,7 +425,7 @@ pub async fn fetch_text(url: &str, local: bool) -> Result<String, String> {
     Ok(t)
 }
 /// HTML of a public web page.
-pub async fn fetch(url: &str, local: bool) -> Result<String, String> {
+pub async fn fetch(url: &str, local: bool) -> Res<String> {
     let (b, kind) = download(url, local, false).await?;
     Ok(decode(&b, &kind))
 }
@@ -436,7 +440,7 @@ pub async fn request(
     headers: Vec<(String, String)>,
     body: Vec<u8>,
     local: bool,
-) -> Result<(u16, Vec<(String, String)>, Vec<u8>), String> {
+) -> Res<(u16, Vec<(String, String)>, Vec<u8>)> {
     const MOST: usize = 20 << 20;
     let u = Url::parse(url).map_err(|_| "Invalid address".to_string())?;
     if !allowed(&u, local).await {
@@ -475,12 +479,12 @@ pub async fn request(
     Ok((status, given, b))
 }
 /// The content of a public address, and its type.
-async fn download(url: &str, local: bool, pdf: bool) -> Result<(Vec<u8>, String), String> {
+async fn download(url: &str, local: bool, pdf: bool) -> Res<(Vec<u8>, String)> {
     let mut u = Url::parse(url).map_err(|_| "Invalid source URL".to_string())?;
     if u.host_str()
         .is_some_and(|h| h == "wikipedia.org" || h.ends_with(".wikipedia.org"))
     {
-        return Err(NONE_SOURCE.into());
+        return Err(none_source());
     }
     let http = client(
         local,
@@ -506,10 +510,7 @@ async fn download(url: &str, local: bool, pdf: bool) -> Result<(Vec<u8>, String)
             continue;
         }
         if !r.status().is_success() {
-            return Err(format!(
-                "The source page returned HTTP {}",
-                r.status().as_u16()
-            ));
+            return Err(format!("The source page returned HTTP {}", r.status().as_u16()).into());
         }
         let kind = r
             .headers()
@@ -687,6 +688,14 @@ mod tests {
         let at = out.len();
         out += &format!("xref\n0 6\n0000000000 65535 f \n{table}trailer<</Size 6/Root 1 0 R>>\nstartxref\n{at}\n%%EOF");
         out.into_bytes()
+    }
+    #[tokio::test]
+    async fn wikipedia_is_not_a_source() {
+        // This is refused before anything is asked.
+        let page = "https://nl.wikipedia.org/wiki/Koffie";
+        let e = fetch_text(page, false).await.unwrap_err();
+        assert!(e.is(Kind::WikipediaAsSource));
+        assert_eq!(e, "Wikipedia itself is not a source");
     }
     #[test]
     fn reads_a_pdf() {

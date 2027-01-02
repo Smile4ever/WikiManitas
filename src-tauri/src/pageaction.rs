@@ -1,4 +1,5 @@
 //! Move, delete, protect or watch one page. Always after a click and a confirmation, never as part of a task.
+use crate::error::Kind;
 use crate::{db::Settings, state::AppState, Res};
 use serde::Deserialize;
 use tauri::State;
@@ -116,9 +117,7 @@ pub async fn carry_out(
                 .map(|_| ())
         };
         match r {
-            Err(e) if again && e == crate::wiki::SESSION_EXPIRED => {
-                state.session.lock().await.clear()
-            }
+            Err(e) if again && e.is(Kind::SessionExpired) => state.session.lock().await.clear(),
             r => {
                 r?;
                 break;

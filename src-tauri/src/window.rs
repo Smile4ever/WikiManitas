@@ -147,7 +147,7 @@ pub(crate) async fn window_open(app: AppHandle, tabs: String) -> Res<()> {
         return Err("This does not work on this computer.".into());
     }
     let label = format!("{MORE}{}", NUMBER.fetch_add(1, SeqCst));
-    build(&app, &label, tabs).map_err(|e| format!("The window could not open: {e}"))
+    build(&app, &label, tabs).map_err(|e| format!("The window could not open: {e}").into())
 }
 
 #[derive(Serialize)]

@@ -670,8 +670,9 @@ pub async fn settle(
     match archive(&http, url, year.map(|y| y.as_str())).await {
         Err(()) => Err(format!(
             "The Internet Archive did not respond. Try this link again later: {url}"
-        )),
-        Ok(None) => Err(format!("Dead, without an archived version: {url}")),
+        )
+        .into()),
+        Ok(None) => Err(format!("Dead, without an archived version: {url}").into()),
         Ok(Some((a, d))) => {
             for l in &links {
                 out.replace_range(l.whole.clone(), &archived(l, text, host, &a, d));
@@ -829,7 +830,7 @@ fn moved(l: &Sourcelink, to: &str, general: &std::collections::HashSet<String>) 
 async fn check(
     http: &reqwest::Client,
     l: &Sourcelink,
-    visit: Result<source::Condition, String>,
+    visit: crate::Res<source::Condition>,
     general: &std::collections::HashSet<String>,
 ) -> Found {
     static YEAR: LazyLock<Regex> =
@@ -987,7 +988,7 @@ pub(crate) async fn first_dead(
     None
 }
 
-type Visit = Result<source::Condition, String>;
+type Visit = crate::Res<source::Condition>;
 /// What is there now at each link. `known`: the website is gone, so what responds there says nothing.
 async fn visit(
     links: Vec<Sourcelink>,
@@ -996,7 +997,7 @@ async fn visit(
     local: bool,
 ) -> Vec<(Sourcelink, Visit)> {
     if known {
-        return links.into_iter().map(|l| (l, Err(String::new()))).collect();
+        return links.into_iter().map(|l| (l, Err("".into()))).collect();
     }
     let mut tasks = tokio::task::JoinSet::new();
     for l in links {

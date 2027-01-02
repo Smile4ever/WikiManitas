@@ -462,7 +462,8 @@ impl Wiki {
                 return Err(format!(
                     "Wikipedia: {}",
                     e["info"].as_str().unwrap_or("unknown error")
-                ));
+                )
+                .into());
             }
             let from: std::collections::HashMap<&str, &str> = v["query"]["normalized"]
                 .as_array()

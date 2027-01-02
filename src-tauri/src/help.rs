@@ -63,7 +63,7 @@ pub fn page(name: &str) -> Res<&'static str> {
     let found = MANUAL.iter().find(|(n, _)| *n == name);
     found.map(|(_, t)| *t).ok_or_else(|| {
         let all: Vec<&str> = MANUAL.iter().map(|(n, _)| *n).collect();
-        format!("There is no such page. The pages are: {}.", all.join(", "))
+        format!("There is no such page. The pages are: {}.", all.join(", ")).into()
     })
 }
 pub fn definition() -> (&'static str, &'static str, Value) {

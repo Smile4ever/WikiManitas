@@ -156,7 +156,8 @@ async fn categorized(
         return Err(format!(
             "The category {} has no articles, or does not exist.",
             f.category.trim()
-        ));
+        )
+        .into());
     }
     let all = rows.len();
     rows.retain(|r| r.time.as_str() >= since);

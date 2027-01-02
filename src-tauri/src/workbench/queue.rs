@@ -8,6 +8,7 @@ use super::typos::{fetch_typos, typokey};
 use super::undone::Guard;
 use super::{fitting, sample, set_status, settings_for_task, task};
 use crate::db::{db_error, Settings};
+use crate::error::{Error, Kind};
 use crate::rules::{Rule, Task};
 use crate::wiki::{Page, Wiki};
 use crate::{assistant::Assistant, progress::report, state::AppState, Res};
@@ -315,7 +316,10 @@ async fn several(
         let Some((pid, title, p, r)) = next else {
             return Ok(end.map(|end| match end {
                 Ok(m) => Ok(format!("{} {m}", c.says(""))),
-                Err(e) if ai.is_some() => Err(format!("{} {e}", c.says("Stopped. "))),
+                Err(e) if ai.is_some() => {
+                    let so_far = c.says("Stopped. ");
+                    Err(e.with_text(|e| format!("{so_far} {e}")))
+                }
                 Err(e) => Err(e),
             }));
         };
@@ -327,11 +331,11 @@ async fn several(
             }
             // With an AI error (limit, login) there is no point in going on; the page keeps waiting.
             // Without a connection every next page would fail too. What is busy may still finish.
-            Err(e) if ai.is_some() || e == crate::wiki::NO_CONNECTION => {
+            Err(e) if ai.is_some() || e.is(Kind::NoConnection) => {
                 c.viewed -= 1;
                 end.get_or_insert(Err(e));
             }
-            Err(e) => set_status(state, pid, "error", &e)?,
+            Err(e) => set_status(state, pid, "error", &e.to_string())?,
         }
         if let Some(m) = full {
             end.get_or_insert(Ok(m));
@@ -355,17 +359,13 @@ fn saved_line(testmode: bool, saved: usize) -> String {
     }
 }
 /// Wikipedia or the connection is gone for a while. Then the app tries again every minute, half an hour long.
-pub(super) fn is_away(e: &str) -> bool {
-    [
-        crate::wiki::NO_CONNECTION,
-        "Wikipedia does not answer",
-        "Wikipedia cannot be reached",
-        "Wikipedia is overloaded",
-        "Wikipedia returned HTTP 5",
-        "Unreadable answer from Wikipedia",
-    ]
-    .iter()
-    .any(|x| e.contains(x))
+/// `waits` is how many minutes it already waited.
+pub(super) fn can_wait(e: &Error, waits: usize) -> bool {
+    e.wiki_is_away() && waits < 30
+}
+/// Every next page would fail in the same way, so there is no point in going on.
+pub(super) fn every_page_fails(state: &AppState, e: &Error) -> bool {
+    e.is(Kind::NoConnection) || has_message(state)
 }
 pub(super) async fn wait_a_minute(app: &AppHandle, state: &AppState, saved: usize, target: usize) {
     report(
@@ -394,7 +394,7 @@ pub(super) async fn wait_for_turn(state: &AppState, settings: &Settings) {
     hold(state).await;
 }
 /// The emergency stop is on, because somebody wrote on the talk page.
-pub(super) fn has_message(state: &AppState) -> bool {
+fn has_message(state: &AppState) -> bool {
     let stop = state.stopswitch.lock().unwrap_or_else(|e| e.into_inner());
     stop.is_some()
 }
@@ -496,7 +496,7 @@ pub(super) async fn save_round(
         match propose(app, state, id, part).await {
             Ok(_) => asked = true,
             Err(e) if saving.can_wait(&e) => saving.wait_for_connection().await,
-            Err(e) => return Err(saving.stopped_by(&e)),
+            Err(e) => return Err(e.with_text(|e| saving.stopped_by(&e))),
         }
     }
     let start = if saving.stopped() { "Stopped. " } else { "" };
@@ -568,7 +568,7 @@ impl Saving<'_> {
         }
         let now = settings_for_task(self.state, self.id)?;
         if let Some(why) = changed(&self.settings, &now, self.planned) {
-            return Err(self.stopped_by(why));
+            return Err(self.stopped_by(why).into());
         }
         let so_far = format!("Stopped. {}", self.line());
         self.check_undone(&so_far).await?;
@@ -598,17 +598,16 @@ impl Saving<'_> {
             }
             Err(e) => {
                 self.errors_in_a_row += 1;
-                let every_page = e.contains(crate::wiki::NO_CONNECTION) || has_message(self.state);
-                if every_page || self.errors_in_a_row >= 3 {
-                    return Err(self.stopped_by(&e));
+                if every_page_fails(self.state, &e) || self.errors_in_a_row >= 3 {
+                    return Err(e.with_text(|e| self.stopped_by(&e)));
                 }
             }
         }
         Ok(())
     }
 
-    fn can_wait(&self, error: &str) -> bool {
-        is_away(error) && self.waits < 30
+    fn can_wait(&self, error: &Error) -> bool {
+        can_wait(error, self.waits)
     }
 
     async fn wait_for_connection(&mut self) {
@@ -652,6 +651,14 @@ pub(super) fn certain(c: &rusqlite::Connection, task: i64) -> Res<Vec<i64>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn waits_half_an_hour_for_the_wiki_and_for_nothing_else() {
+        let gone = Error::no_connection().with_text(|e| format!("London: {e}"));
+        assert!(can_wait(&gone, 0) && can_wait(&gone, 29) && !can_wait(&gone, 30));
+        assert!(!can_wait(&Error::session_expired(), 0));
+        // The sentence alone says nothing.
+        assert!(!can_wait(&gone.to_string().into(), 0));
+    }
     #[test]
     fn only_waiting_goes_side_by_side() {
         let mut t = Task::default();

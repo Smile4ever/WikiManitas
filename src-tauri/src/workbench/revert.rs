@@ -53,11 +53,7 @@ pub async fn task_revert(app: AppHandle, state: State<'_, AppState>, id: i64) ->
     if missed.is_empty() {
         Ok(base)
     } else {
-        Err(format!(
-            "{base} {} failed, for example: {}",
-            missed.len(),
-            missed[0]
-        ))
+        Err(format!("{base} {} failed, for example: {}", missed.len(), missed[0]).into())
     }
 }
 
@@ -82,7 +78,8 @@ pub(super) async fn revert_page(state: &AppState, id: i64) -> Res<String> {
         return Err(format!(
             "{}: you cannot revert a new page. Request deletion on Wikipedia.",
             p.row.title
-        ));
+        )
+        .into());
     }
     let (Some(pid), Some(rev), "published") = (
         pid,
@@ -108,7 +105,7 @@ pub(super) async fn revert_page(state: &AppState, id: i64) -> Res<String> {
             state.db().0.execute("UPDATE page SET status='reverted',new_revision=?2,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, r]).map_err(db_error)?;
             Ok(format!("{}: reverted.", p.row.title))
         }
-        Storage::Conflict(m) => Err(format!("{}: {m}", p.row.title)),
+        Storage::Conflict(m) => Err(format!("{}: {m}", p.row.title).into()),
     }
 }
 

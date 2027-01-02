@@ -52,7 +52,7 @@ async fn latest() -> Res<String> {
         return Ok(String::new());
     }
     if !r.status().is_success() {
-        return Err(format!("GitHub returned HTTP {}", r.status().as_u16()));
+        return Err(format!("GitHub returned HTTP {}", r.status().as_u16()).into());
     }
     let v: Value = r
         .json()

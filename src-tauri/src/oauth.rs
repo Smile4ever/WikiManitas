@@ -1,6 +1,7 @@
 //! Logging in through the browser, with OAuth 2.0 and PKCE. The app never sees a password.
 //! A desktop app cannot keep a secret, so it is registered as a public ("non-confidential") client: the client ID is all there is.
 use crate::db::Settings;
+use crate::error::{Error, Kind};
 use crate::Res;
 use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
@@ -130,7 +131,10 @@ fn way_back(ready: bool, text: &str) -> String {
         button
     }
 }
-const REFUSED: &str = "You did not give permission in the browser.";
+fn refused() -> Error {
+    let text = "You did not give permission in the browser.";
+    Error::new(Kind::PermissionRefused, text)
+}
 
 /// The page that says how it went. Its first sentence is the title. Everything is in the page itself: this door closes right after it.
 fn page(ready: bool, text: &str, link: &str) -> String {
@@ -201,7 +205,7 @@ impl Attempt {
             ("code_challenge_method", "S256"),
         ];
         Url::parse_with_params(&format!("{}/oauth2/authorize", self.base), q)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string().into())
     }
     /// Waits for the browser.
     pub async fn wait(self, texts: &Texts<'_>) -> Res<(Permission, Token)> {
@@ -254,11 +258,11 @@ impl Door {
             let (status, text) = match &answer {
                 None => ("404 Not Found", texts.failed),
                 Some(Ok(_)) => ("200 OK", texts.ready),
-                Some(Err(e)) if e == REFUSED => ("200 OK", texts.refused),
+                Some(Err(e)) if e.is(Kind::PermissionRefused) => ("200 OK", texts.refused),
                 Some(Err(_)) => ("200 OK", texts.failed),
             };
             let mut link = match (&answer, &texts.logout) {
-                (Some(Err(e)), Some((text, to))) if e == REFUSED => format!(
+                (Some(Err(e)), Some((text, to))) if e.is(Kind::PermissionRefused) => format!(
                     "<a href=\"{}\">{}</a>",
                     html_escape::encode_double_quoted_attribute(to),
                     html_escape::encode_text(text)
@@ -297,7 +301,7 @@ impl Door {
             // MediaWiki leaves out the state when you click "Cancel", and calls that "unauthorized_client".
             // Anybody could send this, so it can only end the attempt, and nothing from it is shown.
             return match q("error")?.as_str() {
-                "unauthorized_client" | "access_denied" => Some(Err(REFUSED.into())),
+                "unauthorized_client" | "access_denied" => Some(Err(refused())),
                 _ => Some(Err("Login failed: unknown reason".into())),
             };
         };
@@ -306,14 +310,15 @@ impl Door {
         }
         Some(match (q("code"), q("error").as_deref()) {
             (Some(c), None) => Ok(c),
-            (_, Some("access_denied")) => Err(REFUSED.into()),
+            (_, Some("access_denied")) => Err(refused()),
             (_, e) => Err(format!(
                 "Login failed: {}",
                 q("error_description")
                     .as_deref()
                     .or(e)
                     .unwrap_or("unknown reason")
-            )),
+            )
+            .into()),
         })
     }
 }
@@ -368,11 +373,11 @@ async fn exchange(base: &str, client: &str, form: &[(&str, &str)]) -> Res<(Permi
         ));
     }
     if status.is_server_error() || status.as_u16() == 429 {
-        return Err(format!("Wikipedia returned HTTP {status}"));
+        return Err(crate::wiki::returned(status));
     }
     // Used up, withdrawn on the wiki, or too old.
     if form[0].1 == "refresh_token" && matches!(v["error"].as_str(), Some("invalid_grant")) {
-        return Err(EXPIRED.into());
+        return Err(expired());
     }
     Err(format!(
         "Login failed: {}",
@@ -380,9 +385,13 @@ async fn exchange(base: &str, client: &str, form: &[(&str, &str)]) -> Res<(Permi
             .or(t("message"))
             .or(t("error"))
             .unwrap_or_else(|| format!("HTTP {status}"))
-    ))
+    )
+    .into())
 }
-pub const EXPIRED: &str = "Your permission has expired or was withdrawn. Log in again.";
+pub fn expired() -> Error {
+    let text = "Your permission has expired or was withdrawn. Log in again.";
+    Error::new(Kind::PermissionExpired, text)
+}
 
 /// A new access token. The old refresh token may then no longer work, so store the new one at once.
 pub async fn renew(p: &Permission) -> Res<(Permission, Token)> {
@@ -639,7 +648,7 @@ mod tests {
             logout: Some(("Out <b>", logout("https://meta.wikimedia.org/w/rest.php"))),
             ..TEXTS
         };
-        assert_eq!(a.wait(&texts).await.err().unwrap(), REFUSED);
+        assert_eq!(a.wait(&texts).await.err().unwrap(), refused());
         let (code, other, cancel) = b.await.unwrap();
         assert!(code.contains("Not") && other.contains("Not") && cancel.contains("Refused"));
         // Only there you can log out, to try again with another account.
@@ -659,8 +668,9 @@ mod tests {
             client: "c".into(),
             refresh: "r".into(),
         };
-        assert_eq!(renew(&p).await.err().unwrap(), EXPIRED);
+        assert_eq!(renew(&p).await.err().unwrap(), expired());
         // A failure of the server says nothing about the permission.
-        assert!(renew(&p).await.err().unwrap().contains("503"));
+        let e = renew(&p).await.err().unwrap();
+        assert!(e.contains("503") && e.wiki_is_away());
     }
 }

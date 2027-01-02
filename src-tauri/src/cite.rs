@@ -336,7 +336,7 @@ async fn make(settings: &Settings, what: &str, title: &str) -> Res<Cited> {
                 .is_some_and(|h| h == "wikipedia.org" || h.ends_with(".wikipedia.org"))
         })
     {
-        return Err(source::NONE_SOURCE.into());
+        return Err(source::none_source());
     }
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
     let (found, map) = tokio::join!(

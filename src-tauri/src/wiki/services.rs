@@ -1,5 +1,6 @@
 //! Services next to the wiki: Wikidata queries, Quarry, Citoid and the risk model.
 use super::{Res, Wiki};
+use crate::error::{Error, Kind};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -30,14 +31,17 @@ impl Wiki {
             .get(format!("{base}/{path}"))
             .send()
             .await
-            .map_err(|_| "Quarry cannot be reached.".to_string())?;
+            .map_err(|_| Error::new(Kind::SourceAway, "Quarry cannot be reached."))?;
         match r.status().as_u16() {
             200..=299 => r
                 .json()
                 .await
                 .map_err(|_| "Unreadable answer from Quarry.".into()),
             404 | 500 => Err("Quarry has no result for this query. Run it there first.".into()),
-            n => Err(format!("Quarry cannot be reached. (HTTP {n})")),
+            n => {
+                let text = format!("Quarry cannot be reached. (HTTP {n})");
+                Err(Error::new(Kind::SourceAway, text))
+            }
         }
     }
 
@@ -134,7 +138,7 @@ impl Wiki {
         match r.status().as_u16() {
             200..=299 => {}
             429 => return Err("Wikimedia's risk service asks you to wait a moment.".into()),
-            401 | 403 | 404 | 410 => return Err(format!("Wikimedia's risk service refuses the request (HTTP {}). Wikimedia is changing these addresses step by step; check the address in Settings.", r.status().as_u16())),
+            401 | 403 | 404 | 410 => return Err(format!("Wikimedia's risk service refuses the request (HTTP {}). Wikimedia is changing these addresses step by step; check the address in Settings.", r.status().as_u16()).into()),
             _ => return Ok(None),
         }
         let v: Value = r.json().await.unwrap_or_default();

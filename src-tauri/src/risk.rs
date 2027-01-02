@@ -195,7 +195,7 @@ async fn risk(state: &AppState, id: i64, config: Task) -> Res<Value> {
         .flat_map(|x| rules::pattern::errors(&t.rules[x.index], 0))
         .next()
     {
-        return Err(e);
+        return Err(e.into());
     }
     let left_out = tried.len().saturating_sub(RULES);
     tried.truncate(RULES);

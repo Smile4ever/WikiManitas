@@ -95,7 +95,7 @@ pub async fn vandal_by(
     let edits = edits.map_or(&[][..], Vec::as_slice);
     let who = &v["query"]["users"][0];
     if who["missing"] == true && edits.is_empty() {
-        return Err(format!("{user} is not a user on this wiki."));
+        return Err(format!("{user} is not a user on this wiki.").into());
     }
     let mut rows = groups(edits);
     // The name as the wiki writes it, such as with a capital.

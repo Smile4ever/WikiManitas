@@ -3,8 +3,9 @@ use super::page::fetch;
 use super::tasks::is_single;
 use super::{set_status, settings_for_task, unattended};
 use crate::db::{db_error, Settings};
+use crate::error::Kind;
 use crate::preferences::account;
-use crate::wiki::{Page, Storage, Wiki, SESSION_EXPIRED};
+use crate::wiki::{Page, Storage, Wiki};
 use crate::{state::AppState, Res};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
@@ -79,29 +80,31 @@ pub(super) async fn approve(
             saved = Ok(Storage::Succeeded(revision));
         }
     }
-    let out = match saved {
+    let out: Res<String> = match saved {
         Ok(Storage::Succeeded(revision)) => {
             published(state, &settings, id, revision, single)?;
             Ok("published.".into())
         }
         // The problem list itself must not go through the rules of the task.
-        Ok(Storage::Conflict(why)) if p.row.is_list => Err(forget_list(state, id, &why)?),
-        Ok(Storage::Conflict(why)) if single => {
-            Err(keep_own_text(state, &settings, id, &title, &p.old, &text, &why).await?)
-        }
+        Ok(Storage::Conflict(why)) if p.row.is_list => Err(forget_list(state, id, &why)?.into()),
+        Ok(Storage::Conflict(why)) if single => Err(keep_own_text(
+            state, &settings, id, &title, &p.old, &text, &why,
+        )
+        .await?
+        .into()),
         // Have it computed again: the rules then work on the newest revision.
         Ok(Storage::Conflict(why)) => {
             set_status(state, id, "waiting", &why)?;
-            Err(format!("{why} The page is back in the queue."))
+            Err(format!("{why} The page is back in the queue.").into())
         }
         Err(why) => {
-            set_status(state, id, "ready", &why)?;
+            set_status(state, id, "ready", &why.to_string())?;
             Err(why)
         }
     };
     let _ = app.emit("refreshed", ());
     let with_title = |message: String| format!("{title}: {message}");
-    out.map(with_title).map_err(with_title)
+    out.map(with_title).map_err(|e| e.with_text(with_title))
 }
 
 /// Claims the page in one step, so that a double click does not save twice.
@@ -274,7 +277,7 @@ pub(super) async fn make_new(
         .await?
         .make_page(title, text, summary, settings.botflag)
         .await;
-    if matches!(&r, Err(e) if e == SESSION_EXPIRED) {
+    if matches!(&r, Err(e) if e.is(Kind::SessionExpired)) {
         state.session.lock().await.clear();
         r = state
             .logged_in(settings)
@@ -323,7 +326,7 @@ pub(super) async fn save_to_wiki(
         .await?
         .edit_page(pid, rev, text, summary, minor, settings.botflag)
         .await;
-    if matches!(&r, Err(e) if e == SESSION_EXPIRED) {
+    if matches!(&r, Err(e) if e.is(Kind::SessionExpired)) {
         state.session.lock().await.clear();
         return state
             .logged_in(settings)

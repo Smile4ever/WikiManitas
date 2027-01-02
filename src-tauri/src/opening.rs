@@ -4,6 +4,7 @@
 //! The system starts the app with the address. If the app is open already, that new copy leaves the address
 //! in the folder `open` next to the database, and stops. The open app looks there.
 use crate::db::{wikihost, Settings};
+use crate::error::Error;
 use crate::{problemlist::title_on, state::AppState, Res};
 use serde::Serialize;
 use std::sync::Mutex;
@@ -82,7 +83,7 @@ fn opened(link: &str, settings: &Settings) -> Opened {
         };
     }
     let found = page(link)
-        .ok_or("This is not the address of a page on a wiki.".to_string())
+        .ok_or(Error::from("This is not the address of a page on a wiki."))
         .and_then(|(host, title)| {
             if host == settings.host() || host == settings.real_host() {
                 return Ok((String::new(), title));
@@ -91,7 +92,7 @@ fn opened(link: &str, settings: &Settings) -> Opened {
         });
     let ((wiki, title), error) = match found {
         Ok(p) => (p, String::new()),
-        Err(e) => (Default::default(), e),
+        Err(e) => (Default::default(), e.to_string()),
     };
     Opened {
         wiki,

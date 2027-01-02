@@ -107,7 +107,7 @@ pub async fn single_open(
             time: String::new(),
             author: String::new(),
         },
-        None => return Err(format!("{PRESENT_NOT}{t}")),
+        None => return Err(format!("{PRESENT_NOT}{t}").into()),
     };
     let task = match single_id(&state, &settings.host())? {
         Some(t) => t,
@@ -125,7 +125,7 @@ pub async fn single_open(
     let existing: Option<(i64, String, Option<i64>, bool)> = db.0.query_row("SELECT id,status,revision,draft<>'' OR updated<>old FROM page WHERE task_id=?1 AND title=?2", params![task, p.title], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).optional().map_err(db_error)?;
     if let Some((id, status, _, work)) = &existing {
         if status == "saving" {
-            return Err(format!("{} is being saved.", p.title));
+            return Err(format!("{} is being saved.", p.title).into());
         }
         if !fresh && matches!(status.as_str(), "ready" | "trial") && *work {
             let id = *id;
@@ -198,7 +198,7 @@ pub async fn page_move(
             .values()
             .any(|f| !f.missing);
         if there {
-            return Err(format!("There is already a page with this title: {to}"));
+            return Err(format!("There is already a page with this title: {to}").into());
         }
         format!("The new page is now called {to}. Nothing has been published.")
     } else {

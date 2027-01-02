@@ -26,7 +26,8 @@ fn address(engine: &str, words: &str, host: &str) -> Res<Url> {
         "bing" => "https://www.bing.com/search",
         _ => "https://duckduckgo.com/",
     });
-    Url::parse_with_params(base, [("q", format!("{words} site:{host}"))]).map_err(|e| e.to_string())
+    Url::parse_with_params(base, [("q", format!("{words} site:{host}"))])
+        .map_err(|e| e.to_string().into())
 }
 
 /// Whether an address belongs to a search engine. Everything else opens in the ordinary browser.
@@ -165,9 +166,7 @@ pub async fn websearch_take(app: AppHandle, state: State<'_, AppState>, id: i64)
     let links: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
     let titles = titles(&links, &host);
     if titles.is_empty() {
-        return Err(format!(
-            "There are no links to pages on {host} in the window."
-        ));
+        return Err(format!("There are no links to pages on {host} in the window.").into());
     }
     workbench::list::combine(&state, id, &titles, "add")
 }

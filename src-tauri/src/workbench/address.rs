@@ -52,7 +52,7 @@ impl Change {
         (self.old, self.new) = (self.old.trim().into(), self.new.trim().into());
         for x in [&self.old, &self.new] {
             if parts(x).is_none() {
-                return Err(format!("This is not a full web address: {x}. It starts with http:// or https:// and has no spaces."));
+                return Err(format!("This is not a full web address: {x}. It starts with http:// or https:// and has no spaces.").into());
             }
         }
         if self.old == self.new {

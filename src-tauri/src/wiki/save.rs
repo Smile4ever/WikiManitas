@@ -1,6 +1,12 @@
 //! Everything that changes something on the wiki.
-use super::{Res, Storage, Wiki, SESSION_EXPIRED};
+use super::{Res, Storage, Wiki};
+use crate::error::{Error, Kind};
 use serde_json::Value;
+
+/// The error for an edit that the wiki refused, so that it is certain that nothing was saved.
+pub(super) fn not_saved(why: &str) -> Error {
+    Error::new(Kind::NotSaved, format!("Not saved: {why}"))
+}
 
 /// Why an edit was not saved. Without a real error the wiki only says "Failure", with the reason next to it.
 pub(super) fn refusal(v: &Value) -> String {
@@ -55,11 +61,8 @@ impl Wiki {
         let v = self.question(&q, true).await?;
         match v.get("error") {
             None => Ok(()),
-            Some(e) if e["code"] == "assertuserfailed" => Err(SESSION_EXPIRED.into()),
-            Some(e) => Err(format!(
-                "Not saved: {}",
-                e["info"].as_str().unwrap_or("unknown error")
-            )),
+            Some(e) if e["code"] == "assertuserfailed" => Err(Error::session_expired()),
+            Some(e) => Err(not_saved(e["info"].as_str().unwrap_or("unknown error"))),
         }
     }
 
@@ -270,8 +273,8 @@ impl Wiki {
                 "Later edits make automatic reverting impossible. Do it on Wikipedia itself."
                     .into(),
             )),
-            Some("assertuserfailed") => Err(SESSION_EXPIRED.into()),
-            _ => Err(format!("Not reverted: {}", refusal(&v))),
+            Some("assertuserfailed") => Err(Error::session_expired()),
+            _ => Err(format!("Not reverted: {}", refusal(&v)).into()),
         }
     }
 
@@ -313,8 +316,8 @@ impl Wiki {
                         .into(),
                 ),
             )),
-            Some("assertuserfailed") => Err(SESSION_EXPIRED.into()),
-            _ => Err(format!("Not published: {}", refusal(&v))),
+            Some("assertuserfailed") => Err(Error::session_expired()),
+            _ => Err(format!("Not published: {}", refusal(&v)).into()),
         }
     }
 
@@ -348,14 +351,15 @@ impl Wiki {
             return Ok(());
         }
         if v["error"]["code"] == "assertuserfailed" {
-            return Err(SESSION_EXPIRED.into());
+            return Err(Error::session_expired());
         }
         Err(format!(
             "Not thanked: {}",
             v["error"]["info"]
                 .as_str()
                 .unwrap_or("Wikipedia did not confirm it")
-        ))
+        )
+        .into())
     }
 
     /// Adds text at the end of a page that exists.
@@ -374,7 +378,7 @@ impl Wiki {
         if v["edit"]["result"] == "Success" {
             return Ok(());
         }
-        Err(format!("Not saved: {}", refusal(&v)))
+        Err(not_saved(&refusal(&v)))
     }
 
     /// Gives a page another title, with its history. The old title leads to the new one.
@@ -392,7 +396,7 @@ impl Wiki {
         if v["move"]["to"].is_string() {
             return Ok(());
         }
-        Err(format!("Not saved: {}", refusal(&v)))
+        Err(not_saved(&refusal(&v)))
     }
 
     /// New heading on somebody's talk page.
@@ -429,9 +433,12 @@ impl Wiki {
             return Ok(());
         }
         if v["error"]["code"] == "assertuserfailed" {
-            return Err(SESSION_EXPIRED.into());
+            return Err(Error::session_expired());
         }
-        Err(format!("Message not placed: {}", refusal(&v)))
+        Err(Error::new(
+            Kind::NotSaved,
+            format!("Message not placed: {}", refusal(&v)),
+        ))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -478,9 +485,9 @@ impl Wiki {
             ));
         }
         if v["error"]["code"] == "assertuserfailed" {
-            return Err(SESSION_EXPIRED.into());
+            return Err(Error::session_expired());
         }
-        Err(format!("Not saved: {}", refusal(&v)))
+        Err(not_saved(&refusal(&v)))
     }
 }
 

@@ -205,9 +205,9 @@ pub fn permissions(m: &Map<String, Value>) -> Res<(Vec<String>, Vec<String>)> {
         } else if MISSING.contains(&p.as_str()) {
             missing.push(p);
         } else if !is_pattern(&p) {
-            return Err(format!(
-                "This extension asks for '{p}', which WikiManitas does not give."
-            ));
+            return Err(
+                format!("This extension asks for '{p}', which WikiManitas does not give.").into(),
+            );
         }
     }
     Ok((given, missing))
@@ -240,7 +240,7 @@ pub fn page(m: &Map<String, Value>, files: &package::Files) -> Res<Page> {
         let js: Vec<String> = strings(&part["js"]).iter().map(|s| path(s)).collect();
         let css: Vec<String> = strings(&part["css"]).iter().map(|s| path(s)).collect();
         if !js.iter().chain(&css).all(|s| files.contains_key(s)) {
-            return Err(missing());
+            return Err(missing().into());
         }
         let matches = strings(&part["matches"]);
         hosts.extend(matches.clone());
@@ -671,7 +671,7 @@ pub(crate) fn extension_stored(state: State<AppState>, id: String) -> Res<Value>
 #[tauri::command]
 pub(crate) fn extension_store(state: State<AppState>, id: String, data: Value) -> Res<()> {
     if data.to_string().len() > store::MOST_STORED {
-        return Err(format!("{id} wants to remember more than 1 MB."));
+        return Err(format!("{id} wants to remember more than 1 MB.").into());
     }
     store::keep(&state.db(), &id, &data)
 }

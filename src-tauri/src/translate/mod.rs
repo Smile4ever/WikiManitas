@@ -9,13 +9,14 @@ pub mod importing;
 pub mod target;
 
 use crate::db::db_error;
+use crate::error::Kind;
 use crate::{
     assistant::Assistant,
     db::Settings,
     progress::report,
     state::AppState,
     templates,
-    wiki::{self, Storage, Wiki},
+    wiki::{Storage, Wiki},
     Res,
 };
 use convert::{convert as convert_to, english_spaces, names, Losses, Map};
@@ -655,10 +656,10 @@ pub async fn translate_ai(
             _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
         };
         let full = ai.book(&state);
-        let (o, _) = u.map_err(|e| format!("Stopped after {n} sections. {e}"))?;
+        let (o, _) = u.map_err(|e| e.with_text(|e| format!("Stopped after {n} sections. {e}")))?;
         let raw = o["translation"].as_str().unwrap_or("").trim();
         if raw.is_empty() {
-            return Err(format!("The AI gave no translation for {heading}."));
+            return Err(format!("The AI gave no translation for {heading}.").into());
         }
         let (text, mut m) = repair(raw, &pieces, &plain);
         crate::rules::at(&target.host);
@@ -798,7 +799,8 @@ pub async fn translate_publish(
         return Err(format!(
             "Still to check: {} sections. Meanwhile, put it in your sandbox.",
             open + empty
-        ));
+        )
+        .into());
     }
     let to = Target::of(&state.db(), &settings)?;
     let text = together(&state, &to, id, sandbox)?;
@@ -928,7 +930,7 @@ pub async fn write(
         }
     };
     let mut r = one(state.logged_in(settings).await?).await;
-    if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+    if matches!(&r, Err(e) if e.is(Kind::SessionExpired)) {
         state.session.lock().await.clear();
         r = one(state.logged_in(settings).await?).await;
     }
@@ -941,7 +943,7 @@ pub async fn write(
                 Some(rev),
             ))
         }
-        (_, Storage::Conflict(m)) => Err(format!("{target}: {m}")),
+        (_, Storage::Conflict(m)) => Err(format!("{target}: {m}").into()),
     }
 }
 

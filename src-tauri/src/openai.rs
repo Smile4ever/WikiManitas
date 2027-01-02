@@ -1,6 +1,7 @@
 //! The route through the API of OpenAI, with the models behind ChatGPT. Never publishes anything.
 //! It does the same as `ai.rs`, in the words of OpenAI: see "Responses" in their documentation.
 //! OpenRouter speaks the same language, for the models of many makers.
+use crate::Res;
 use crate::{ai, aitools::Toolbox};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
@@ -114,7 +115,7 @@ impl OpenAi {
         http: &reqwest::Client,
         body: &mut Value,
         input: &mut Vec<Value>,
-    ) -> Result<Value, String> {
+    ) -> Res<Value> {
         let models = crate::openrouter::in_turn(&self.model);
         let mut first = None;
         loop {
@@ -134,7 +135,7 @@ impl OpenAi {
             if last || !go_on {
                 // The next question starts with the chosen model again.
                 self.turn.store(0, SeqCst);
-                return Err(said.clone());
+                return Err(said.clone().into());
             }
             self.turn.store(at + 1, SeqCst);
             // One model cannot read the reasoning of another.
@@ -156,7 +157,7 @@ impl OpenAi {
         schema: &Value,
         tally: &mut ai::Usage,
         own: Option<&Toolbox>,
-    ) -> Result<Value, String> {
+    ) -> Res<Value> {
         if self.key.is_empty() {
             return Err(match self.service {
                 Service::OpenAi => "First enter your OpenAI API key in Settings.",
@@ -193,14 +194,16 @@ impl OpenAi {
                         x => format!(
                             "The AI stopped without an answer ({})",
                             x.unwrap_or("unknown")
-                        ),
+                        )
+                        .into(),
                     })
                 }
                 Some("failed") => {
                     return Err(format!(
                         "AI service: {}",
                         ai::said(&answer).unwrap_or_else(|| "unknown error".into())
-                    ))
+                    )
+                    .into())
                 }
                 _ => {}
             }

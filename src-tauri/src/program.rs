@@ -85,7 +85,7 @@ fn new_file(path: &std::path::Path, text: &str) -> Res<()> {
         &mut new.open(path).map_err(|e| e.to_string())?,
         text.as_bytes(),
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string().into())
 }
 /// Runs the program, with `input` as its standard input.
 async fn output(mut c: tokio::process::Command, input: Option<&str>) -> Res<std::process::Output> {
@@ -101,7 +101,7 @@ async fn output(mut c: tokio::process::Command, input: Option<&str>) -> Res<std:
     };
     let (_, out) = tokio::join!(give, p.wait_with_output());
     family.ready();
-    out.map_err(|e| e.to_string())
+    out.map_err(|e| e.to_string().into())
 }
 /// The last line of the error output says what went wrong.
 fn failed(said: &str, code: Option<i32>) -> String {
@@ -153,7 +153,8 @@ pub async fn run(host: &str, program: &str, args: &str, title: &str, text: &str)
         if let Some(c) = unsafe_in(program, &parts, title) {
             return Err(format!(
                 "The title holds a character that this program could run as a command: {c}"
-            ));
+            )
+            .into());
         }
     }
     let mut c = tokio::process::Command::new(program);
@@ -176,7 +177,7 @@ pub async fn run(host: &str, program: &str, args: &str, title: &str, text: &str)
         out.map_err(|_| format!("The program did not finish within {SECONDS} seconds."))??;
     let said = String::from_utf8_lossy(&out.stderr).into_owned();
     if !out.status.success() {
-        return Err(failed(&said, out.status.code()));
+        return Err(failed(&said, out.status.code()).into());
     }
     let told = |k: &str| {
         said.lines()
@@ -351,7 +352,8 @@ pub async fn run_module(code: &str, title: &str, text: &str, wiki: &str) -> Res<
                     .trim(),
                 300
             )
-        ));
+        )
+        .into());
     }
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     let part: Vec<String> = said

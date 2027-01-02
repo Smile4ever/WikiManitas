@@ -1,6 +1,7 @@
 //! Optional link with an unmodified Claude Code CLI installed by the user.
 //! The app does not read, keep or change login data; logging in happens with `claude auth login`.
 use crate::ai::{Failure, Usage};
+use crate::Res;
 use crate::{aitools::Toolbox, archive, claude_limit, family};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -31,7 +32,7 @@ pub struct Status {
 pub(crate) const NAME: &str = "Claude Code";
 const NOT_LOGGEDIN: &str = "Claude Code is not logged in. Run 'claude auth login' in a terminal.";
 
-pub fn locate(configured: &str) -> Result<PathBuf, String> {
+pub fn locate(configured: &str) -> Res<PathBuf> {
     let names: &[&str] = if cfg!(windows) {
         &["claude.exe", "claude.cmd"]
     } else {
@@ -45,13 +46,13 @@ pub(crate) fn find_program(
     configured: &str,
     names: &[&str],
     extra: Vec<PathBuf>,
-) -> Result<PathBuf, String> {
+) -> Res<PathBuf> {
     if !configured.trim().is_empty() {
         let p = PathBuf::from(configured.trim());
         return if p.is_file() {
             Ok(p)
         } else {
-            Err(format!("{name} is not at {}.", p.display()))
+            Err(format!("{name} is not at {}.", p.display()).into())
         };
     }
     let mut folders: Vec<PathBuf> = std::env::var_os("PATH")
@@ -70,9 +71,7 @@ pub(crate) fn find_program(
         .iter()
         .flat_map(|n| folders.iter().map(move |m| m.join(n)))
         .find(|p| p.is_absolute() && p.is_file() && !stands_in(p))
-        .ok_or(format!(
-            "{name} was not found. Install it, or enter the path in Settings."
-        ))
+        .ok_or(format!("{name} was not found. Install it, or enter the path in Settings.").into())
 }
 
 /// VS Code puts a script called `copilot` on the PATH, which only says that Copilot CLI is not there.
@@ -95,7 +94,7 @@ pub(crate) fn instruction(path: &Path, map: &Path) -> Command {
     c
 }
 
-pub(crate) async fn turn(name: &str, mut c: Command, seconds: u64) -> Result<Output, String> {
+pub(crate) async fn turn(name: &str, mut c: Command, seconds: u64) -> Res<Output> {
     let failed = |e| format!("{name} does not start: {e}");
     let (child, family) = family::start(&mut c).map_err(failed)?;
     let out = tokio::time::timeout(Duration::from_secs(seconds), child.wait_with_output())
@@ -106,7 +105,7 @@ pub(crate) async fn turn(name: &str, mut c: Command, seconds: u64) -> Result<Out
     Ok(out)
 }
 
-pub async fn status(path: &Path, map: &Path) -> Result<Status, String> {
+pub async fn status(path: &Path, map: &Path) -> Res<Status> {
     let mut v = instruction(path, map);
     v.arg("--version");
     let mut a = instruction(path, map);
@@ -187,7 +186,7 @@ fn read(stdout: &[u8], stderr: &[u8]) -> Result<(Value, Usage), Failure> {
 /// File for or from a program for the AI, outside its own folder. Disappears by itself.
 pub(crate) struct Temporary(pub PathBuf);
 impl Temporary {
-    pub fn with(name: &str, text: &str) -> Result<Self, String> {
+    pub fn with(name: &str, text: &str) -> Res<Self> {
         let f = Self(crate::program::temporary()?);
         std::fs::write(&f.0, text).map_err(|e| format!("{name}: {e}"))?;
         Ok(f)
@@ -208,7 +207,7 @@ pub(crate) struct OwnTools {
     _config: Option<Temporary>,
 }
 impl OwnTools {
-    pub fn new(name: &str, own: &Toolbox) -> Result<Self, String> {
+    pub fn new(name: &str, own: &Toolbox) -> Res<Self> {
         let log = Temporary(crate::program::temporary()?);
         let app = std::env::current_exe().map_err(|e| format!("{name}: {e}"))?;
         let mut args = vec![archive::ARGUMENT.to_string(), log.0.display().to_string()];
@@ -232,7 +231,7 @@ pub(crate) async fn run(
     mut c: Command,
     text: &str,
     own: Option<(&Toolbox, &OwnTools)>,
-) -> Result<Output, String> {
+) -> Res<Output> {
     // When the user stops or it takes too long, this ends the program and all it started.
     let (mut kind, family) =
         family::start(&mut c).map_err(|e| format!("{name} does not start: {e}"))?;

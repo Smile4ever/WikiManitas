@@ -305,7 +305,8 @@ fn info(b: &Source, v: &Value, site: &str) -> Res<Info> {
             return Err(format!(
                 "The query failed on Quarry: {}",
                 run["extra"]["error"].as_str().unwrap_or("unknown error")
-            ))
+            )
+            .into())
         }
         Some(_) => {
             return Err("The last run was stopped on Quarry. Run the query there again.".into())

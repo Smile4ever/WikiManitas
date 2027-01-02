@@ -131,7 +131,7 @@ fn client() -> Res<reqwest::Client> {
         .https_only(site() == SITE)
         .user_agent(concat!("WikiManitas/", env!("CARGO_PKG_VERSION")))
         .build()
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 /// The bytes at an address and what kind they are. Stops when there are more than expected.
 async fn get(http: &reqwest::Client, url: Url, most: usize) -> Res<(Vec<u8>, String)> {
@@ -144,7 +144,7 @@ async fn get(http: &reqwest::Client, url: Url, most: usize) -> Res<(Vec<u8>, Str
     let gone = |_| format!("{name} cannot be reached.");
     let mut r = http.get(url).send().await.map_err(gone)?;
     if !r.status().is_success() {
-        return Err(format!("{name} returned HTTP {}", r.status().as_u16()));
+        return Err(format!("{name} returned HTTP {}", r.status().as_u16()).into());
     }
     let kind = r.headers().get("content-type");
     let kind = kind.and_then(|k| k.to_str().ok()).unwrap_or("").to_string();
@@ -188,7 +188,7 @@ async fn script(http: &reqwest::Client, id: &str, path: &str) -> Res<(Vec<u8>, M
     let bytes = userscript::complete(file).await?;
     let m = manifest::read(&package::read(&bytes)?, &language())?;
     if m.id != id {
-        return Err(damaged());
+        return Err(damaged().into());
     }
     Ok((bytes, m))
 }
@@ -249,13 +249,13 @@ fn checked(bytes: &[u8], e: &Entry) -> Res<Manifest> {
         .map(|b| format!("{b:02x}"))
         .collect();
     if e.hash != format!("sha256:{hash}") {
-        return Err(damaged());
+        return Err(damaged().into());
     }
     let m = manifest::read(&package::read(bytes)?, &language())?;
     if m.id == e.id {
         Ok(m)
     } else {
-        Err(damaged())
+        Err(damaged().into())
     }
 }
 /// Downloads an extension of the catalog and shows what it may do. `extension_install` installs it.

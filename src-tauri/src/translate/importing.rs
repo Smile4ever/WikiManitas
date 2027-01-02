@@ -1,11 +1,12 @@
 //! The German Wikipedia wants the history of the source in the article. You ask for that on a page; an administrator
 //! imports the source into your user space, you put the translation on top of it, and move that page to the articles.
 use super::target::Target;
+use crate::error::Kind;
 use crate::{
     db::{db_error, Db, Settings},
     preferences::account,
     state::AppState,
-    wiki::{Wiki, SESSION_EXPIRED},
+    wiki::Wiki,
     Res,
 };
 use rusqlite::params;
@@ -139,7 +140,7 @@ pub async fn translate_import_ask(state: State<'_, AppState>, id: i64) -> Res<St
         .await?
         .unwrap_or_default();
     if there.contains(&link) {
-        return Err(format!("{PAGE} already has a request for {link}."));
+        return Err(format!("{PAGE} already has a request for {link}.").into());
     }
     if settings.testmode {
         return Ok("Test mode: the request was not placed.".into());
@@ -153,7 +154,7 @@ pub async fn translate_import_ask(state: State<'_, AppState>, id: i64) -> Res<St
             .await?
             .append(PAGE, &text, &summary)
             .await;
-        if matches!(&done, Err(e) if e == SESSION_EXPIRED) {
+        if matches!(&done, Err(e) if e.is(Kind::SessionExpired)) {
             state.session.lock().await.clear();
             let wiki = state.logged_in(&settings).await?;
             done = wiki.append(PAGE, &text, &summary).await;
@@ -190,7 +191,8 @@ pub async fn translate_import_check(state: State<'_, AppState>, id: i64) -> Res<
         return Err(format!(
             "Somebody changed {} after the import. Look at that page first.",
             i.page
-        ));
+        )
+        .into());
     }
     let mut placed = r.placed;
     placed.insert(i.page.clone(), (found.page_id, found.revision));

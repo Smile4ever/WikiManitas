@@ -1,6 +1,7 @@
 //! What the AI may use while it answers: reading the wiki and web pages, and the tool for archive links.
 //! Everything here only reads public pages. Nothing logs in, and nothing is published.
 //! Claude Code gets the same tools, through this app started as an MCP server without a window.
+use crate::error::Kind;
 use crate::wiki::Wiki;
 use crate::{ai::Usage, archive, db, help, source, vandal, wikidata, Res};
 use serde::{Deserialize, Serialize};
@@ -95,11 +96,11 @@ pub fn title(v: &Value, k: &str) -> Res<String> {
         || t.chars().count() > 255
         || t.contains(['|', '[', ']', '{', '}', '<', '>', '\n'])
     {
-        return Err(format!("Give one valid title in {k}."));
+        return Err(format!("Give one valid title in {k}.").into());
     }
     Ok(t.split('#').next().unwrap_or("").trim().to_string()).and_then(|t| {
         if t.is_empty() {
-            Err(format!("Give one valid title in {k}."))
+            Err(format!("Give one valid title in {k}.").into())
         } else {
             Ok(t)
         }
@@ -446,7 +447,7 @@ impl Reading {
             &self.language,
         )
         .await?;
-        serde_json::to_value(item).map_err(|e| e.to_string())
+        serde_json::to_value(item).map_err(|e| e.to_string().into())
     }
 }
 
@@ -460,7 +461,7 @@ async fn page_history(w: &Wiki, v: &Value) -> Res<Value> {
         .edits_from(&t, v["from_revision"].as_i64().unwrap_or(0))
         .await?;
     if edits.is_empty() {
-        return Err(format!("There is no page {t}."));
+        return Err(format!("There is no page {t}.").into());
     }
     let edits: Vec<Value> = edits.iter().map(|e| json!({"revision": e.rev, "user": e.user, "time": e.time, "summary": e.summary, "size_change": e.diff})).collect();
     Ok(json!({"title": t, "edits": edits, "more": edits.len() == 50}))
@@ -684,7 +685,7 @@ fn web_address(url: &str) -> Res<String> {
 async fn read_web_page(url: &str, v: &Value) -> Res<Value> {
     let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
     let html = source::fetch_text(url, local).await.map_err(|e| {
-        if e == source::NONE_SOURCE {
+        if e.is(Kind::WikipediaAsSource) {
             "This is a page of Wikipedia: use read_page.".into()
         } else {
             e
@@ -785,7 +786,7 @@ fn reply(v: &Value, tools: &Toolbox, log: Option<&Path>) -> Result<Value, &'stat
             lines.extend(tools.given().into_iter().skip(before).map(Line::Archive));
             write(log, &lines);
             let wrong = r.is_err();
-            let text = r.unwrap_or_else(|e| e);
+            let text = r.unwrap_or_else(|e| e.to_string());
             Ok(json!({"content": [{"type": "text", "text": text}], "isError": wrong}))
         }
         _ => Err("Unknown method"),

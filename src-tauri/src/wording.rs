@@ -169,7 +169,8 @@ pub fn wording_save(state: State<'_, AppState>, wiki: String, lines: Own) -> Res
         if !fits(english, &text) {
             return Err(format!(
                 "Keep the marks between braces, and at most 200 characters: {text}"
-            ));
+            )
+            .into());
         }
         kept.insert(english.into(), text);
     }

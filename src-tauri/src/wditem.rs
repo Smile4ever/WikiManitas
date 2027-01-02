@@ -415,7 +415,8 @@ pub(crate) fn amount(s: &str) -> Res<String> {
         return Err(format!(
             "Does {s} have thousands or decimals? Write {}{rest}, or {s}0 for decimals.",
             &c[2]
-        ));
+        )
+        .into());
     }
     let sign = if &c[1] == "-" { "-" } else { "+" };
     let dot = if rest.is_empty() { "" } else { "." };

@@ -1,11 +1,12 @@
 //! Archiving a user talk page by year: whole topics go to a page below it, one for each year. The year of a topic is
 //! that of its last comment. The archive is saved first, so nothing is ever lost if it stops halfway.
 use crate::aitools::headings;
+use crate::error::{Error, Kind};
 use crate::preferences::account;
 use crate::state::AppState;
 use crate::talk::one_title;
 use crate::talktext::{blanked, moments, plain, signature};
-use crate::wiki::{Storage, Wiki, SESSION_EXPIRED};
+use crate::wiki::{Storage, Wiki};
 use crate::{scan, Res};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -316,13 +317,13 @@ pub async fn talk_years(
                 .iter()
                 .map(|b| json!({"heading": b.heading, "year": b.year, "open": b.open}))
                 .collect();
-            Ok::<_, String>(
+            Ok::<_, Error>(
                 json!({"title": title, "revision": p.revision, "now": crate::days::year(), "topics": topics,
                 "listed": list.is_some_and(|l| !listed(&l.text, &title).is_empty())}),
             )
         };
         match r.await {
-            Err(e) if e == SESSION_EXPIRED && again => {
+            Err(e) if e.is(Kind::SessionExpired) && again => {
                 again = false;
                 state.session.lock().await.clear();
             }
@@ -360,7 +361,7 @@ pub async fn talk_archive(
         let r = archive(&w, &page, revision, &topics, &name, &overview, word, &own);
         match r.await {
             // What is in an archive already is not added twice.
-            Err(e) if e == SESSION_EXPIRED && again => {
+            Err(e) if e.is(Kind::SessionExpired) && again => {
                 again = false;
                 state.session.lock().await.clear();
             }
@@ -443,9 +444,9 @@ async fn to_archive(w: &Wiki, title: &str, new: &[&str], summary: &str) -> Res<(
         let r = match text_of(w, title).await? {
             None => w.make_page(title, &with("", new), summary, false).await?.1,
             Some(p) if scan::is_redirect(&p.text) => {
-                return Err(format!(
-                    "{title} is a redirect. Choose another name for the archives."
-                ))
+                return Err(
+                    format!("{title} is a redirect. Choose another name for the archives.").into(),
+                )
             }
             Some(p) => {
                 let all = with(&p.text, new);
@@ -461,9 +462,7 @@ async fn to_archive(w: &Wiki, title: &str, new: &[&str], summary: &str) -> Res<(
             Storage::Conflict(x) => why = x,
         }
     }
-    Err(format!(
-        "{title} was not saved, and nothing was removed from the talk page. {why}"
-    ))
+    Err(format!("{title} was not saved, and nothing was removed from the talk page. {why}").into())
 }
 /// Takes the topics off the talk page. Who wrote there in the meantime keeps their words: a topic that changed stays.
 async fn from_talk(
@@ -488,7 +487,7 @@ async fn from_talk(
         {
             Ok(Storage::Succeeded(_)) => return Ok(changed),
             Ok(Storage::Conflict(x)) => why = x,
-            Err(e) if e == SESSION_EXPIRED => return Err(e),
+            Err(e) if e.is(Kind::SessionExpired) => return Err(e),
             Err(e) => {
                 // Without an answer it can be saved after all.
                 if let Ok((now, who, said)) = w.last_revision(talk).await {
@@ -496,14 +495,14 @@ async fn from_talk(
                         return Ok(changed);
                     }
                 }
-                why = e;
+                why = e.to_string();
                 break;
             }
         }
         let p = text_of(w, talk).await?.ok_or(CHANGED)?;
         (text, revision) = (p.text, p.revision);
     }
-    Err(format!("The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {why}"))
+    Err(format!("The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {why}").into())
 }
 async fn to_list(w: &Wiki, overview: &str, talk: &str, names: &[String], word: &str) -> Res<()> {
     let Some(p) = text_of(w, overview).await? else {
@@ -524,7 +523,7 @@ async fn to_list(w: &Wiki, overview: &str, talk: &str, names: &[String], word: &
         .await?
     {
         Storage::Succeeded(_) => Ok(()),
-        Storage::Conflict(why) => Err(why),
+        Storage::Conflict(why) => Err(why.into()),
     }
 }
 

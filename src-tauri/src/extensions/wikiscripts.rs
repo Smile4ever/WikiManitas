@@ -215,7 +215,7 @@ async fn text(url: &Url) -> Res<Option<String>> {
     let mut u = url.clone();
     for _ in 0..5 {
         if !on_wikimedia(&u) {
-            return Err(gone());
+            return Err(gone().into());
         }
         let (status, headers, bytes) =
             crate::source::request("GET", u.as_str(), vec![], vec![], false)
@@ -229,7 +229,7 @@ async fn text(url: &Url) -> Res<Option<String>> {
             _ => break,
         }
     }
-    Err(gone())
+    Err(gone().into())
 }
 /// Your name on the wiki, without that of a bot password.
 fn user(settings: &Settings) -> Res<String> {
@@ -378,7 +378,7 @@ impl Bundle {
                         Some(t) => t,
                         // What you choose now has to be there. Something that it loads can be gone for years.
                         None if must && deep == 0 => {
-                            return Err(format!("This script cannot be fetched: {}", l.url))
+                            return Err(format!("This script cannot be fetched: {}", l.url).into())
                         }
                         None => continue,
                     };

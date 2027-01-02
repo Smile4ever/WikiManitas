@@ -1,11 +1,12 @@
 //! Talk pages as a conversation: the topics of a page with who said what, and answering without wikitext.
 //! Reading and answering go through DiscussionTools of the wiki. Where that is missing, `talktext.rs` does it.
 use crate::chat::heading_ok;
+use crate::error::{Error, Kind};
 use crate::preferences::account;
 use crate::state::AppState;
-use crate::talktext::{self, Target, GONE};
+use crate::talktext::{self, gone, Target};
 use crate::wiki::talk::{Placed, TalkPage};
-use crate::wiki::{Storage, Wiki, NO_CONNECTION, SESSION_EXPIRED};
+use crate::wiki::{Storage, Wiki};
 use crate::{db::Settings, Res};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -140,7 +141,7 @@ pub async fn talk_load(state: State<'_, AppState>, wiki: String, page: String) -
     let asked = one_title(&page)?;
     let (mut w, mut known) = reader(&state, &settings).await?;
     let mut p = w.talk_page(&asked).await;
-    if p.as_ref().is_err_and(|e| e == SESSION_EXPIRED) {
+    if p.as_ref().is_err_and(|e| e.is(Kind::SessionExpired)) {
         state.session.lock().await.clear();
         (w, known) = reader(&state, &settings).await?;
         p = w.talk_page(&asked).await;
@@ -276,7 +277,7 @@ pub async fn talk_place(
         let r = place(&w, &page, &heading, &text, to.as_ref(), &account(&settings)).await;
         match r {
             // Nothing was placed then, so once more with a new session.
-            Err(e) if e == SESSION_EXPIRED && again => {
+            Err(e) if e.is(Kind::SessionExpired) && again => {
                 again = false;
                 state.session.lock().await.clear();
             }
@@ -285,10 +286,9 @@ pub async fn talk_place(
     }
 }
 /// Without an answer of the wiki, a message can be on the page after all.
-fn unclear(e: &str) -> bool {
-    !e.starts_with("Message not placed")
-        && !e.starts_with("Not saved")
-        && ![SESSION_EXPIRED, NO_CONNECTION, GONE, ELSEWHERE].contains(&e)
+fn unclear(e: &Error) -> bool {
+    let certain = [Kind::NotSaved, Kind::SessionExpired, Kind::NoConnection];
+    !certain.iter().any(|kind| e.is(*kind))
 }
 const ELSEWHERE: &str = "This comment is on another page, which is shown here. Reply there.";
 async fn place(
@@ -305,8 +305,8 @@ async fn place(
         Some(t) if t.id.is_empty() => in_text(w, page, t, text).await,
         Some(t) => match w.answer(page, &t.id, text).await {
             Ok(Placed::Yes) => Ok(()),
-            Ok(Placed::Gone) => Err(GONE.into()),
-            Ok(Placed::Elsewhere) => Err(ELSEWHERE.into()),
+            Ok(Placed::Gone) => Err(gone()),
+            Ok(Placed::Elsewhere) => Err(Error::new(Kind::NotSaved, ELSEWHERE)),
             Err(e) => Err(e),
         },
     };
@@ -317,7 +317,7 @@ async fn place(
     match w.last_revision(page).await {
         Ok((now, who, _)) if now != before && who == own => Ok(()),
         // After a timeout it can still be on its way.
-        Ok((now, ..)) if now == before && !e.contains("does not answer") => Err(e),
+        Ok((now, ..)) if now == before && !e.is(Kind::WikiSilent) => Err(e),
         _ => Err("Wikipedia gave no clear answer. Look at the page before you post again: your message may be there already.".into()),
     }
 }
@@ -327,7 +327,7 @@ async fn in_text(w: &Wiki, page: &str, to: &Target, text: &str) -> Res<()> {
     let mut conflict = String::new();
     for _ in 0..2 {
         let p = w.pages(&[page.to_string()]).await?;
-        let p = p.into_iter().next().ok_or(GONE)?.1;
+        let p = p.into_iter().next().ok_or_else(gone)?.1;
         let all = talktext::with_answer(&p.text, to, text, &spaces)?;
         let summary = format!("/* {} */", to.heading);
         match w
@@ -338,7 +338,10 @@ async fn in_text(w: &Wiki, page: &str, to: &Target, text: &str) -> Res<()> {
             Storage::Conflict(why) => conflict = why,
         }
     }
-    Err(format!("Message not placed: {conflict}"))
+    Err(Error::new(
+        Kind::NotSaved,
+        format!("Message not placed: {conflict}"),
+    ))
 }
 
 #[cfg(test)]
@@ -427,8 +430,11 @@ mod tests {
     }
     #[test]
     fn only_looks_again_when_it_is_not_clear() {
-        assert!(unclear("Wikipedia returned HTTP 502 Bad Gateway"));
-        assert!(!unclear(GONE) && !unclear("Message not placed: Protected"));
-        assert!(!unclear(NO_CONNECTION) && !unclear(SESSION_EXPIRED));
+        assert!(unclear(&crate::wiki::returned(
+            reqwest::StatusCode::BAD_GATEWAY
+        )));
+        assert!(unclear(&Error::new(Kind::WikiSilent, "")) && unclear(&"Other".into()));
+        assert!(!unclear(&gone()) && !unclear(&Error::new(Kind::NotSaved, "")));
+        assert!(!unclear(&Error::no_connection()) && !unclear(&Error::session_expired()));
     }
 }

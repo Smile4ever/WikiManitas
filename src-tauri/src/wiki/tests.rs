@@ -88,6 +88,63 @@ async fn shaky(lost: usize, last: &'static str) -> (Wiki, std::sync::Arc<AtomicU
 const FINE: &str =
     "HTTP/1.1 200 OK\r\ncontent-length: 11\r\nconnection: close\r\n\r\n{\"good\":1} ";
 
+/// What the wiki answers, as one text.
+fn answer(head: &str, body: &str) -> &'static str {
+    let size = body.len();
+    let all =
+        format!("HTTP/1.1 {head}\r\ncontent-length: {size}\r\nconnection: close\r\n\r\n{body}");
+    Box::leak(all.into_boxed_str())
+}
+#[tokio::test]
+async fn says_which_errors_go_away() {
+    // With an edit, because that is never sent again.
+    let edit = [("action", "edit"), ("text", "x"), ("token", "t")];
+    for (head, body, away, said) in [
+        (
+            "502 Bad Gateway",
+            "",
+            true,
+            "Wikipedia returned HTTP 502 Bad Gateway",
+        ),
+        (
+            "404 Not Found",
+            "",
+            false,
+            "Wikipedia returned HTTP 404 Not Found",
+        ),
+        ("200 OK", "<html>", true, "Unreadable answer from Wikipedia"),
+    ] {
+        let (w, _) = shaky(0, answer(head, body)).await;
+        let e = w.question(&edit, true).await.unwrap_err();
+        assert_eq!((e.wiki_is_away(), e.to_string().as_str()), (away, said));
+    }
+}
+#[tokio::test]
+async fn says_when_the_session_has_expired_or_the_edit_is_refused() {
+    let login = [("action", "edit"), ("assert", "user")];
+    let (mut w, _) = shaky(0, answer("401 Unauthorized", "")).await;
+    w.bearer = Some("x".into());
+    let e = w.question(&login, true).await.unwrap_err();
+    assert_eq!(e, Error::session_expired());
+    let body = r#"{"error":{"code":"assertuserfailed","info":"Why"}}"#;
+    let (w, _) = shaky(0, answer("200 OK", body)).await;
+    let e = w.own(&[("action", "query")], ["", ""]).await.unwrap_err();
+    assert_eq!(e, Error::session_expired());
+    // A refusal is certain: nothing was saved, and logging in again does not help.
+    let e = save::not_saved("Why");
+    assert!(e.is(Kind::NotSaved) && !e.wiki_is_away());
+    assert_eq!(e, "Not saved: Why");
+}
+#[tokio::test]
+async fn silence_is_something_else_than_no_connection() {
+    let s = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/", s.local_addr().unwrap());
+    let http = Client::builder().timeout(Duration::from_millis(100));
+    let r = http.build().unwrap().get(address).send().await;
+    let e = unreachable(r.unwrap_err());
+    assert!(e.is(Kind::WikiSilent) && e.wiki_is_away());
+    assert_eq!(e, "Wikipedia does not answer. Try again in a moment.");
+}
 // One test, because "Stop" counts for every request in this process.
 #[tokio::test]
 async fn a_lost_connection() {
@@ -118,7 +175,7 @@ async fn a_lost_connection() {
     let api = format!("http://{}/w/api.php", gone.local_addr().unwrap());
     drop(gone);
     let r = Wiki::new(&api, "").unwrap().question(&ask, false).await;
-    assert_eq!(r.unwrap_err(), NO_CONNECTION);
+    assert_eq!(r.unwrap_err(), Error::no_connection());
     // "Stop" ends the wait, and an earlier one does not count.
     let (w, asked) = shaky(
         0,

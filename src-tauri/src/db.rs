@@ -1,14 +1,15 @@
+use crate::error::Error;
 use crate::scan::Find;
 use crate::{customs, signals};
 use rusqlite::{functions::FunctionFlags, params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
-pub type Res<T> = Result<T, String>;
+pub type Res<T> = crate::Res<T>;
 
 /// For `.map_err(db_error)`: turns an error of the database into a message for the user.
-pub fn db_error(e: impl std::fmt::Display) -> String {
-    format!("Database: {e}")
+pub fn db_error(e: impl std::fmt::Display) -> Error {
+    format!("Database: {e}").into()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -423,7 +424,7 @@ impl Settings {
         all.as_object_mut()
             .ok_or("Invalid settings")?
             .extend(values);
-        serde_json::from_value(all).map_err(|e| format!("Invalid settings: {e}"))
+        serde_json::from_value(all).map_err(|e| format!("Invalid settings: {e}").into())
     }
     /// What the AI must keep to on the wiki these settings apply to.
     pub fn agreement(&self) -> &str {
@@ -519,7 +520,8 @@ impl Settings {
             return Err(format!(
                 "Your bot is not approved on {} yet. Confirm it in Settings once it is.",
                 self.host()
-            ));
+            )
+            .into());
         }
         Ok(())
     }
@@ -620,7 +622,7 @@ pub fn mark(text: &str) -> String {
 const SCHEMA: i64 = 3;
 
 /// Columns that came later: where an extension works, the title that the AI proposes and which model that was, who published something, the trial
-/// of a task (sample.rs) and its edits that others undid (undone.rs). Without a new number for the
+/// of a task (sample.rs), its edits that others undid (undone.rs), and whether a run failed because something was away (schedule.rs). Without a new number for the
 /// tables, because older versions can go on with these.
 fn later_columns(c: &Connection) -> Res<()> {
     for (table, column, kind) in [
@@ -634,6 +636,7 @@ fn later_columns(c: &Connection) -> Res<()> {
         ("task", "sample", "TEXT NOT NULL DEFAULT ''"),
         ("task", "undone", "TEXT NOT NULL DEFAULT ''"),
         ("page", "sample", "INTEGER NOT NULL DEFAULT 0"),
+        ("run", "away", "INTEGER NOT NULL DEFAULT 0"),
     ] {
         let there: bool = c
             .query_row(
@@ -645,7 +648,25 @@ fn later_columns(c: &Connection) -> Res<()> {
         if !there {
             c.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {kind}"))
                 .map_err(db_error)?;
+            if (table, column) == ("run", "away") {
+                runs_that_were_away(c)?;
+            }
         }
+    }
+    Ok(())
+}
+/// Runs of older versions only have the sentence, so this is the one time that it decides. These are the sentences of
+/// those versions: they stay as they are here, also when the messages change.
+fn runs_that_were_away(c: &Connection) -> Res<()> {
+    for sentence in [
+        "No connection to Wikipedia. Check your internet connection.",
+        "Tweakers cannot be reached.",
+        "Quarry cannot be reached.",
+        "PetScan cannot be reached.",
+        "PagePile cannot be reached.",
+    ] {
+        c.execute("UPDATE run SET away=1 WHERE instr(text,?1)>0", [sentence])
+            .map_err(db_error)?;
     }
     Ok(())
 }
@@ -1118,6 +1139,21 @@ mod wikitests {
             HashMap::from([("candidate".into(), 1)])
         );
         assert_eq!(d.fetch(it.id).unwrap().wiki, "en.wikipedia.org");
+    }
+    #[test]
+    fn older_runs_keep_why_they_failed() {
+        let d = Db::open(std::path::Path::new(":memory:")).unwrap();
+        d.0.execute_batch("ALTER TABLE run DROP COLUMN away; INSERT INTO run(schedule_id,state,text) VALUES
+            (1,'failed','Stopped. 3 pages saved automatically. No connection to Wikipedia. Check your internet connection.'),
+            (1,'failed','Quarry cannot be reached. (HTTP 502)'),(1,'failed','This page is protected.')").unwrap();
+        // The second time there is nothing left to do.
+        for _ in 0..2 {
+            later_columns(&d.0).unwrap();
+            let away: String =
+                d.0.query_row("SELECT group_concat(away,'') FROM run", [], |r| r.get(0))
+                    .unwrap();
+            assert_eq!(away, "110");
+        }
     }
     #[test]
     fn opens_again_but_not_a_newer_one() {

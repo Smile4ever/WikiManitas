@@ -66,7 +66,19 @@ The rules (`rules/`) don't know about the internet, the database or the screen: 
 
 ## Rules of the house
 
-**Errors are sentences for the user.** Nearly every function returns `Res<T>`, which is `Result<T, String>`. Write the message in English, say what the user can do, and pass it on with `?`. For an error of the database, use `.map_err(db_error)?`. There is no `unwrap()` on anything that comes from outside: only on what can't fail, such as a fixed pattern.
+**Errors are sentences for the user.** Nearly every function returns `Res<T>`, which is `Result<T, Error>` with the `Error` of `error.rs`. A `String` or `&str` becomes one by itself, with `?` or `.into()`. Write the message in English, say what the user can do, and pass it on with `?`. For an error of the database, use `.map_err(db_error)?`. There is no `unwrap()` on anything that comes from outside: only on what can't fail, such as a fixed pattern.
+
+**Code never decides on the sentence of an error.** Somebody who improves a sentence would then change what the app does. An `Error` also has a `Kind`, for the few errors that code treats in its own way, such as no connection or an expired session:
+
+```rust
+Err(e) if e.is(Kind::SessionExpired) => { /* log in and try again */ }
+Err(e) => return Err(e.with_text(|e| format!("Stopped. {e}"))),   // another sentence, the same kind
+```
+
+- Do you need a new decision? Add a `Kind`, give it where the error begins with `Error::new(Kind::..., "...")`, and add a test.
+- Do you add something to a sentence? Use `with_text`. `format!("... {e}").into()` makes it an ordinary message, and the code further on no longer recognises it.
+- The interface only gets the sentence, never the kind. It looks at a few of them itself: `NO_ACCOUNT` in `shared.svelte.js`, and `This page does not exist: ` and `Logging in was stopped.` where those are used. Change such a sentence in both places.
+- What another program or website says has no kind: SQLite, an AI program, Wikimedia's search. Look at such a text in one place, close to where it comes in. The limit of an AI subscription becomes `Failure::Quota` in `ai.rs` there.
 
 **Don't hold the database while you wait.** `state.db()` gives a lock that everybody shares. Fetch what you need, let it go, and only then use `.await`:
 
@@ -169,7 +181,7 @@ Then run the screen test of the part you changed, for example `python test/e2e.p
 
 | In the code | Means |
 |---|---|
-| `Res<T>` | a value, or a sentence that says what went wrong |
+| `Res<T>` | a value, or an `Error`: a sentence that says what went wrong, and a `Kind` for the code |
 | `state`, `settings`, `wiki` | what the app shares while it runs; the user's settings; a connection to one wiki |
 | `t` | the text or the task that a function works on |
 | `u` | the outcome (`Outcome`) that the rules fill in, in `rules/` |

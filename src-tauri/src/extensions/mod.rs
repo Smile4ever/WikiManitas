@@ -91,7 +91,10 @@ pub(crate) fn extensions(state: State<AppState>) -> Res<Vec<Shown>> {
             p.slot = i.slot;
         }
         Shown {
-            problem: about.as_ref().err().cloned().unwrap_or_default(),
+            problem: about
+                .as_ref()
+                .err()
+                .map_or(String::new(), |e| e.to_string()),
             id: i.id,
             on: i.on,
             log: i.log,
@@ -208,9 +211,9 @@ fn understood(name: &str, r: Option<Reply>) -> Res<Reply> {
     let r = r.ok_or_else(|| format!("{name} took too long and was stopped."))?;
     match &r.error {
         Some(e) if e == "interrupted" || e.contains("Error: interrupted") => {
-            Err(format!("{name} took too long and was stopped."))
+            Err(format!("{name} took too long and was stopped.").into())
         }
-        Some(e) => Err(format!("{name} failed: {}", line(e, 300))),
+        Some(e) => Err(format!("{name} failed: {}", line(e, 300)).into()),
         None => Ok(r),
     }
 }
@@ -225,7 +228,7 @@ fn answer(m: &Manifest, v: &Value) -> Res<Answer> {
         _ => Err(wrong(&m.name)),
     };
     if !v.is_null() && !v.is_object() {
-        return Err(wrong(&m.name));
+        return Err(wrong(&m.name).into());
     }
     let a = Answer {
         text: text("text")?,
@@ -235,7 +238,7 @@ fn answer(m: &Manifest, v: &Value) -> Res<Answer> {
     };
     let proposes = a.text.is_some() || a.replace.is_some();
     if (a.text.is_some() && a.replace.is_some()) || (proposes && !allowed(m, "page.propose")) {
-        return Err(wrong(&m.name));
+        return Err(wrong(&m.name).into());
     }
     Ok(a)
 }
@@ -249,7 +252,7 @@ fn remarks(m: &Manifest, v: &Value, long: usize) -> Res<Vec<Remark>> {
     for r in &mut all {
         let large = r.fix.as_ref().is_some_and(|x| x.len() > MOST_TEXT);
         if r.start > r.end || r.end > long || large {
-            return Err(wrong(&m.name));
+            return Err(wrong(&m.name).into());
         }
         r.message = line(&r.message, 300);
         r.fix = r.fix.take().filter(|_| allowed(m, "page.propose"));
@@ -290,15 +293,15 @@ async fn run<T>(
             .as_ref()
             .is_some_and(|d| d.to_string().len() > store::MOST_STORED);
         match (r.heard, large) {
-            (false, _) => Err(wrong(&m.name)),
-            (_, true) => Err(format!("{} wants to remember more than 1 MB.", m.name)),
+            (false, _) => Err(wrong(&m.name).into()),
+            (_, true) => Err(format!("{} wants to remember more than 1 MB.", m.name).into()),
             _ => read(&m, &r.result),
         }
     });
     let keep = data.filter(|_| result.is_ok() && allowed(&m, "storage"));
     let off = store::ran(&state.db(), id, result.is_ok(), &log, keep.as_ref())?;
     match result {
-        Err(_) if off => Err(format!("{} failed three times in a row and is switched off. You can switch it on again in Settings.", m.name)),
+        Err(_) if off => Err(format!("{} failed three times in a row and is switched off. You can switch it on again in Settings.", m.name).into()),
         r => r,
     }
 }

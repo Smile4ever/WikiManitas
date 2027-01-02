@@ -1,11 +1,12 @@
 //! Writing to Wikidata, each time after a click, and comparing an infobox with the item.
+use crate::error::Kind;
 use crate::{
     db::Settings,
     scan,
     state::AppState,
     templatehelp, templates, translate, wditem, wdlang,
     wdtime::{self, When},
-    wiki::{self, Wiki},
+    wiki::Wiki,
     wikidata::{self, Candidate, Fact},
     Res,
 };
@@ -23,7 +24,7 @@ async fn saving(state: &AppState, settings: &Settings, params: &[(&str, &str)]) 
         ..settings.clone()
     };
     let mut r = state.logged_in(&j).await?.with_token(params).await;
-    if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+    if matches!(&r, Err(e) if e.is(Kind::SessionExpired)) {
         state.session.lock().await.clear();
         r = state.logged_in(&j).await?.with_token(params).await;
     }
@@ -44,7 +45,7 @@ fn log(
             rusqlite::params![id, summary, rev, crate::preferences::account(settings)],
         )
         .map(|_| ())
-        .map_err(|e| format!("Database: {e}"))
+        .map_err(|e| format!("Database: {e}").into())
 }
 /// One edit of an existing item. `rev` is the revision it is based on, so that Wikidata notices a conflict.
 pub(crate) async fn edit(
@@ -88,7 +89,7 @@ pub(crate) async fn read(settings: &Settings, id: &str, props: &str) -> Res<Valu
         .await?;
     let e = v["entities"][id].clone();
     if e.get("missing").is_some() || !e.is_object() {
-        Err(format!("Item {id} does not exist on Wikidata."))
+        Err(format!("Item {id} does not exist on Wikidata.").into())
     } else {
         Ok(e)
     }
@@ -162,10 +163,10 @@ pub async fn wd_set(
         _ => return Err("Unknown edit".into()),
     };
     if now == w {
-        return Err(format!("This is already on Wikidata: {w}"));
+        return Err(format!("This is already on Wikidata: {w}").into());
     }
     if now != was {
-        return Err(format!("Wikidata now shows something else: {now}. Nothing was overwritten; check the article again."));
+        return Err(format!("Wikidata now shows something else: {now}. Nothing was overwritten; check the article again.").into());
     }
     edit(
         &state,
@@ -289,7 +290,7 @@ pub async fn wd_new(
         .await?
         .is_empty()
     {
-        return Err(format!("The page {title} does not exist."));
+        return Err(format!("The page {title} does not exist.").into());
     }
     if wiki
         .wikidata_ids(std::slice::from_ref(&title))
@@ -368,9 +369,9 @@ pub async fn wd_revert(state: State<'_, AppState>, id: i64) -> Res<String> {
             )
         }
         Err(e) => {
-            return Err(format!(
-                "{q}: the revert failed, perhaps because of later edits. {e}"
-            ))
+            return Err(
+                format!("{q}: the revert failed, perhaps because of later edits. {e}").into(),
+            )
         }
     }
     state
@@ -765,7 +766,8 @@ pub async fn wd_add(
         return Err(format!(
             "{AL_EEN}{}. Only add one if both are correct.",
             show.join(", ")
-        ));
+        )
+        .into());
     }
     if settings.testmode {
         return Ok(format!("Test mode: {id} was not changed."));

@@ -352,6 +352,7 @@ The backend is in `src-tauri/src/`:
 | `backup.rs` | a daily copy of the database, putting one back, and starting with a damaged one |
 | `carried.rs` | which preferences go along in a backup for another place, as an explicit list; other settings stay out |
 | `db.rs` | SQLite; raise `SCHEMA` when a table changes, and convert older databases there |
+| `error.rs` | the error of nearly every function: a sentence for the user, and a kind for the code |
 | `update/` | looks for a newer version on GitHub; `install.rs` downloads it, checks the signature and installs it |
 
 Some Dutch in the code is meant to be there: template and parameter names of the Dutch Wikipedia, edit summaries for it, words that signal an outdated sentence, and example text in the tests.

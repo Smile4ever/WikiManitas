@@ -177,7 +177,7 @@ pub fn startup(s: tauri::State<AppState>) -> Res<Option<(i64, String, String, bo
             if wiki == here { String::new() } else { wiki },
             start,
         ))),
-        _ => Err(format!("There is no task called {name}.")),
+        _ => Err(format!("There is no task called {name}.").into()),
     }
 }
 

@@ -400,7 +400,7 @@ fn folder(app: &AppHandle, slot: i64) -> Res<std::path::PathBuf> {
 #[tauri::command]
 pub(crate) async fn extension_site_close(app: AppHandle, id: String) -> Res<()> {
     app.get_webview_window(&label(super::store::slot(&id)))
-        .map_or(Ok(()), |w| w.close().map_err(|e| e.to_string()))
+        .map_or(Ok(()), |w| w.close().map_err(|e| e.to_string().into()))
 }
 /// The extension is removed: its logins too.
 pub(super) async fn forget(app: &AppHandle, id: &str) {

@@ -134,7 +134,7 @@ impl AppState {
                 .clone()
         };
         if let Some(n) = current() {
-            return Err(n.text);
+            return Err(n.text.into());
         }
         let account = account(settings);
         let key = format!("talk:{}:{account}", settings.api_url);
@@ -167,7 +167,7 @@ impl AppState {
             wiki: settings.tab(),
             page: format!("User talk:{account}"),
         });
-        Err(text)
+        Err(text.into())
     }
     pub(crate) fn start(&self) -> Res<Busy<'_>> {
         if self.busy.swap(true, SeqCst) {

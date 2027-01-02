@@ -55,10 +55,7 @@ pub(crate) async fn dump_search(
     let here = settings.for_wiki(&wiki)?;
     if let Some(site) = dumped_wiki(&question.path).filter(|d| task.is_none() && *d != here.site())
     {
-        return Err(format!(
-            "This is a dump of {site}. Choose one of {}.",
-            here.site()
-        ));
+        return Err(format!("This is a dump of {site}. Choose one of {}.", here.site()).into());
     }
     if settings.dump_path != question.path {
         settings.dump_path = question.path.clone();

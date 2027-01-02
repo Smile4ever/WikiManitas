@@ -1,6 +1,8 @@
 //! The same change on many pages, judged once; and which part of the task changed what.
 use super::approve::{approve, By};
-use super::queue::{changed, has_message, hold, is_away, wait_a_minute, wait_for_turn, CERTAIN};
+use super::queue::{
+    can_wait, changed, every_page_fails, hold, wait_a_minute, wait_for_turn, CERTAIN,
+};
 use super::tasks::is_single;
 use super::{row, settings_for_task, task, ListRow, COLS};
 use crate::db::db_error;
@@ -379,7 +381,7 @@ async fn approve_all(app: &AppHandle, state: &AppState, id: i64, g: Confirmed) -
             return Ok(format!("Stopped. {}", line(saved)));
         }
         if let Some(why) = changed(&i, &settings_for_task(state, id)?, true) {
-            return Err(format!("Stopped. {} {why}", line(saved)));
+            return Err(format!("Stopped. {} {why}", line(saved)).into());
         }
         // Others may have undone this change on the pages before.
         let so_far = format!("Stopped. {}", line(saved));
@@ -406,15 +408,15 @@ async fn approve_all(app: &AppHandle, state: &AppState, id: i64, g: Confirmed) -
         match r {
             Ok(_) => (saved, in_a_row, waits) = (saved + 1, 0, 0),
             // If it was saved just before the connection was lost, saving again gives a conflict and not a second edit.
-            Err(e) if is_away(&e) && waits < 30 => {
+            Err(e) if can_wait(&e, waits) => {
                 waits += 1;
                 wait_a_minute(app, state, n, g.pages.len()).await;
                 continue;
             }
             Err(e) => {
                 in_a_row += 1;
-                if e.contains(crate::wiki::NO_CONNECTION) || has_message(state) || in_a_row >= 3 {
-                    return Err(format!("Stopped. {} {e}", line(saved)));
+                if every_page_fails(state, &e) || in_a_row >= 3 {
+                    return Err(e.with_text(|e| format!("Stopped. {} {e}", line(saved))));
                 }
             }
         }

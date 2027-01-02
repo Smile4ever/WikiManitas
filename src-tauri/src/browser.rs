@@ -44,7 +44,7 @@ pub(crate) fn open_address(
     }
     app.opener()
         .open_url(u.as_str(), None::<&str>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 
 /// The page to make or change the password of one app; with its name behind it, that is filled in already.
@@ -100,7 +100,7 @@ pub(crate) fn open_wiki(
     };
     app.opener()
         .open_url(u.as_str(), None::<&str>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 
 /// Opens the translated source revision or the Wikidata item in the browser.
@@ -128,7 +128,7 @@ pub(crate) fn open_source(
     };
     app.opener()
         .open_url(u, None::<&str>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 
 /// Opens a link from an AI answer in the browser; only ordinary web addresses.
@@ -141,7 +141,7 @@ pub(crate) fn open_web(app: AppHandle, url: String) -> Res<()> {
     }
     app.opener()
         .open_url(u.as_str(), None::<&str>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 
 /// The form on GitHub for a new report, filled in with what the makers need to know. Nothing about the user or the pages,
@@ -184,7 +184,7 @@ pub(crate) fn report_problem(app: AppHandle, text: String, wiki: String) -> Res<
     let u = report(&text, &wiki, home.ok().as_deref())?;
     app.opener()
         .open_url(u.as_str(), None::<&str>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 
 /// For "Open link in new window" in the ordinary menu of a window of the app, which does nothing by itself. The interface opens the link,

@@ -2,6 +2,7 @@
 //! The tool decides the namespaces. Items on Wikidata become the pages of this wiki; a list for another wiki is refused,
 //! because the same title is another page there.
 use crate::db::Settings;
+use crate::error::{Error, Kind};
 use crate::{problemlist::title_on, scan, wiki::Wiki, wikidata, Res};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -87,7 +88,7 @@ fn from_petscan(v: &Value) -> Res<Found> {
         return Err(if e.contains("internal server error") {
             "PetScan could not run this query. Try it there, or try again later.".into()
         } else {
-            format!("PetScan could not run this query: {e}")
+            format!("PetScan could not run this query: {e}").into()
         });
     }
     if !v["pages"].is_array() {
@@ -126,10 +127,11 @@ fn from_pagepile(v: &Value, nr: &str) -> Res<Found> {
     if v["status"].as_str().is_some_and(|s| s.starts_with("ERROR")) {
         return Err(format!(
             "PagePile has no list with the number {nr}, or its pages are no longer there."
-        ));
+        )
+        .into());
     }
     if !v["pages"].is_array() {
-        return Err("PagePile cannot be reached.".into());
+        return Err(Error::new(Kind::SourceAway, "PagePile cannot be reached."));
     }
     let titles = titles(v);
     Ok(Found {
@@ -144,7 +146,7 @@ fn from_pagepile(v: &Value, nr: &str) -> Res<Found> {
 
 /// Errors of these tools also come as JSON, so only an answer without JSON means that the tool is not there.
 async fn ask(tool: &str, address: &str, form: &[(String, String)]) -> Res<Value> {
-    let away = || format!("{tool} cannot be reached.");
+    let away = || Error::new(Kind::SourceAway, format!("{tool} cannot be reached."));
     let mut r = reqwest::Client::builder()
         // A heavy query on PetScan takes minutes.
         .timeout(Duration::from_secs(300))
@@ -169,7 +171,8 @@ async fn ask(tool: &str, address: &str, form: &[(String, String)]) -> Res<Value>
         if status.is_success() {
             away()
         } else {
-            format!("{tool} cannot be reached. (HTTP {})", status.as_u16())
+            let code = status.as_u16();
+            away().with_text(|e| format!("{e} (HTTP {code})"))
         }
     })
 }
@@ -232,7 +235,7 @@ fn of_this_wiki(wiki: &str, site: &str) -> Res<bool> {
     if wiki == WIKIDATA {
         return Ok(false);
     }
-    Err(format!("This list is for {wiki}, and this task works on {site}. Make a list for {site}, or one with items on Wikidata."))
+    Err(format!("This list is for {wiki}, and this task works on {site}. Make a list for {site}, or one with items on Wikidata.").into())
 }
 fn clean(titles: Vec<String>, host: &str) -> Vec<String> {
     let mut seen = HashSet::new();
@@ -368,6 +371,14 @@ mod tests {
         let gone = json!({"status": "ERROR: This pile's data is no longer available."});
         assert!(from_pagepile(&gone, "1").unwrap_err().contains("number 1,"));
         assert!(from_pagepile(&json!({}), "1").is_err());
+    }
+    #[test]
+    fn a_tool_that_is_away_is_not_a_wrong_list() {
+        let away = from_pagepile(&json!({}), "1").unwrap_err();
+        assert!(away.is(Kind::SourceAway));
+        assert_eq!(away, "PagePile cannot be reached.");
+        let wrong = from_pagepile(&json!({"status": "ERROR"}), "1").unwrap_err();
+        assert!(wrong.is(Kind::Message));
     }
     #[test]
     fn only_pages_of_this_wiki() {

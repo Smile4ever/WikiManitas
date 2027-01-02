@@ -189,9 +189,7 @@ impl Wiki {
             .await?;
         let p = &v["query"]["pages"][0];
         if p["categoryinfo"]["size"].as_i64().unwrap_or(0) == 0 {
-            return Err(format!(
-                "{start} does not exist or is empty. Check the name."
-            ));
+            return Err(format!("{start} does not exist or is empty. Check the name.").into());
         }
         let start = p["title"].as_str().unwrap_or(&start).to_string();
         let mut seen = HashSet::from([start.clone()]);
@@ -625,7 +623,8 @@ impl Wiki {
                 return Err(format!(
                     "Wikipedia: {}",
                     e["info"].as_str().unwrap_or("unknown error")
-                ));
+                )
+                .into());
             }
             let map = |k: &str| -> std::collections::HashMap<String, String> {
                 v["query"][k]
@@ -679,7 +678,8 @@ impl Wiki {
                     return Err(format!(
                         "Wikipedia: {}",
                         e["info"].as_str().unwrap_or("unknown error")
-                    ));
+                    )
+                    .into());
                 }
                 for k in ["normalized", "redirects"] {
                     door.extend(

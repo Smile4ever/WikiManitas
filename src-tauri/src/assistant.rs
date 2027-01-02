@@ -341,7 +341,7 @@ impl Assistant {
                     return Ok((o, "Claude Code"));
                 }
                 Err(ai::Failure::Quota(_)) if self.api.is_some() => self.quota.store(true, SeqCst),
-                Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => return Err(m),
+                Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => return Err(m.into()),
             }
         }
         if let Some(c) = &self.codex {
@@ -350,7 +350,7 @@ impl Assistant {
                     self.tally(codex::NAME, t);
                     Ok((o, codex::NAME))
                 }
-                Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => Err(m),
+                Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => Err(m.into()),
             };
         }
         if let Some(c) = &self.copilot {
@@ -359,7 +359,7 @@ impl Assistant {
                     self.tally(copilot::NAME, t);
                     Ok((o, copilot::NAME))
                 }
-                Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => Err(m),
+                Err(ai::Failure::Quota(m) | ai::Failure::Different(m)) => Err(m.into()),
             };
         }
         // Also counted when the user stops halfway.

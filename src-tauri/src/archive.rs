@@ -1,5 +1,6 @@
 //! The tool `archive_url` for the AI: finds an archived copy of a source, or has the Wayback Machine make one.
 //! An archive address only ever comes from an answer of the Internet Archive.
+use crate::Res;
 use crate::{links, source};
 use regex::Regex;
 use serde_json::{json, Value};
@@ -50,7 +51,7 @@ fn base(variable: &str, real: &str) -> String {
 }
 
 /// The AI chooses the address, so only ordinary public ones.
-fn address(url: &str, local: bool) -> Result<String, String> {
+fn address(url: &str, local: bool) -> Res<String> {
     let mut u = Url::parse(url.trim()).map_err(|_| "Invalid URL")?;
     let public = match u.host() {
         Some(Host::Domain(d)) => d.trim_end_matches('.').contains('.') && !d.ends_with(".local"),
@@ -90,7 +91,7 @@ fn for_wikitext(url: &str) -> String {
 }
 
 /// Finds an archived version, or saves the page and waits until that is finished.
-pub async fn find_or_save(url: &str) -> Result<Archived, String> {
+pub async fn find_or_save(url: &str) -> Res<Archived> {
     let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
     let url = address(url, local)?;
     let http = reqwest::Client::builder()
@@ -115,12 +116,12 @@ pub async fn find_or_save(url: &str) -> Result<Archived, String> {
 }
 
 /// The answer of a capture is the redirect itself, so it must not be followed.
-fn no_redirects() -> Result<reqwest::Client, String> {
+fn no_redirects() -> Res<reqwest::Client> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .user_agent("WikiManitas archive links")
         .build()
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 
 /// The day, time and original address in the address of a capture.
@@ -132,12 +133,7 @@ static SORRY: LazyLock<Regex> =
 
 /// Saves a page the way a browser does. The answer only comes when the capture is finished:
 /// a redirect to it, or a page with the reason why there is none.
-async fn save(
-    http: &reqwest::Client,
-    base: &str,
-    url: &str,
-    patience: Duration,
-) -> Result<Archived, String> {
+async fn save(http: &reqwest::Client, base: &str, url: &str, patience: Duration) -> Res<Archived> {
     let lost = |e: reqwest::Error| {
         if e.is_timeout() {
             format!(
@@ -169,7 +165,8 @@ async fn save(
         return Err(format!(
             "The Internet Archive could not save this page: {}",
             c[1].trim().chars().take(300).collect::<String>()
-        ));
+        )
+        .into());
     }
     Err(if status.as_u16() == 429 {
         TOO_BUSY
@@ -180,7 +177,7 @@ async fn save(
 }
 
 /// The capture to which Save Page Now redirects.
-fn captured(to: &str, asked: &str) -> Result<Archived, String> {
+fn captured(to: &str, asked: &str) -> Res<Archived> {
     let found = CAPTURE.captures(to).and_then(|c| {
         let (_, [ts, original]) = c.extract();
         let date = crate::days::stamp(ts)?;
@@ -192,7 +189,7 @@ fn captured(to: &str, asked: &str) -> Result<Archived, String> {
     };
     // This is the address after redirects.
     if links::silently_gone(asked, original) {
-        return Err(format!("The page now leads to a home or error page, so the capture does not show the source: {original}"));
+        return Err(format!("The page now leads to a home or error page, so the capture does not show the source: {original}").into());
     }
     Ok(Archived {
         url: for_wikitext(&links::without_port(&format!(
@@ -209,7 +206,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     /// One answer to a capture: status, extra headers and page.
-    async fn run(answer: &'static str) -> (Result<Archived, String>, String) {
+    async fn run(answer: &'static str) -> (Res<Archived>, String) {
         let s = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}/save", s.local_addr().unwrap());
         let seen = tokio::spawn(async move {

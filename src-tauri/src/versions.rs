@@ -2,6 +2,7 @@
 //! The app only proposes, unless you schedule it to publish (`workbench/software.rs`). What it cannot be sure about,
 //! such as an item with several current versions, it leaves to you.
 use crate::days;
+use crate::error::{Error, Kind};
 use crate::{
     db::{Db, Settings},
     progress::report,
@@ -473,7 +474,9 @@ fn address() -> String {
         .unwrap_or_else(|| FEED.into())
 }
 
-pub(crate) const UNREACHABLE: &str = "Tweakers cannot be reached.";
+fn unreachable() -> Error {
+    Error::new(Kind::SourceAway, "Tweakers cannot be reached.")
+}
 const LIST: &str = "versions";
 /// What nobody saved within this many days leaves the list.
 const KEPT: i64 = 30;
@@ -570,7 +573,7 @@ pub async fn versions_daily(state: State<'_, AppState>, look: bool) -> Res<usize
 async fn look_again(app: Option<&AppHandle>, state: &AppState, settings: &Settings) -> Res<Saved> {
     let xml = source::fetch(&address(), local())
         .await
-        .map_err(|_| UNREACHABLE)?;
+        .map_err(|_| unreachable())?;
     let mut rows = feed(&xml);
     if rows.is_empty() {
         return Err("Unreadable answer from Tweakers.".into());

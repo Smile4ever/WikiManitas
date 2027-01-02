@@ -3,6 +3,7 @@
 use crate::ai::{Failure, Usage};
 use crate::aitools::Toolbox;
 use crate::claude_code::{find_program, instruction, run, turn, OwnTools, Status, Temporary};
+use crate::Res;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -21,7 +22,7 @@ pub struct Codex {
     pub price_out: f64,
 }
 
-pub fn locate(configured: &str) -> Result<PathBuf, String> {
+pub fn locate(configured: &str) -> Res<PathBuf> {
     let mut extra = vec![];
     if let Some(m) = std::env::var_os("LOCALAPPDATA").filter(|_| cfg!(windows)) {
         extra.push(PathBuf::from(m).join("Programs/OpenAI/Codex/bin"));
@@ -64,7 +65,7 @@ fn program_behind(path: PathBuf) -> PathBuf {
         .unwrap_or(path)
 }
 
-pub async fn status(path: &Path, map: &Path) -> Result<Status, String> {
+pub async fn status(path: &Path, map: &Path) -> Res<Status> {
     let mut v = instruction(path, map);
     v.arg("--version");
     let mut a = instruction(path, map);

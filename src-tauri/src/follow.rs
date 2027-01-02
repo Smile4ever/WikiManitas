@@ -1,12 +1,6 @@
 //! Following pages: the changes on your watchlist, your notifications, and marking edits as patrolled.
-use crate::{
-    db::Settings,
-    preferences::account,
-    state::AppState,
-    vandal::Edit,
-    wiki::{Wiki, SESSION_EXPIRED},
-    Res,
-};
+use crate::error::{Error, Kind};
+use crate::{db::Settings, preferences::account, state::AppState, vandal::Edit, wiki::Wiki, Res};
 use futures_util::stream::{self, StreamExt};
 use serde::Serialize;
 use serde_json::Value;
@@ -139,7 +133,7 @@ where
     Fut: Future<Output = Res<T>>,
 {
     match ask(state.logged_in(settings).await?).await {
-        Err(e) if e == SESSION_EXPIRED => {
+        Err(e) if e.is(Kind::SessionExpired) => {
             state.session.lock().await.clear();
             ask(state.logged_in(settings).await?).await
         }
@@ -248,12 +242,12 @@ fn together(found: Vec<(String, Res<Vec<Watched>>)>, home: &str) -> Res<Everywhe
             })),
             Err(why) => missing.push(Missing {
                 wiki: if wiki.is_empty() { home.into() } else { wiki },
-                why,
+                why: why.to_string(),
             }),
         }
     }
     if missing.len() == all {
-        return Err(missing.swap_remove(0).why);
+        return Err(missing.swap_remove(0).why.into());
     }
     rows.sort_by(|a, b| b.row.time.cmp(&a.row.time));
     Ok(Everywhere { rows, missing })
@@ -299,7 +293,7 @@ pub async fn watch_diff(
 pub async fn changed(w: &Wiki, title: &str, rev: i64, since: &str) -> Res<Changed> {
     let mut edits = w.edits_from(title, rev).await?;
     if edits.first().map(|e| e.rev) != Some(rev) {
-        return Err(format!("{title}: this edit is no longer in the history."));
+        return Err(format!("{title}: this edit is no longer in the history.").into());
     }
     let times: Vec<_> = edits.iter().map(|e| (e.rev, e.time.clone())).collect();
     let (n, base, more) = new_since(&times, since, 50);
@@ -476,8 +470,8 @@ pub async fn follow_news(state: State<'_, AppState>, wiki: String) -> Res<News> 
     }
     logged_in(&state, &settings, |w| async move {
         let (changes, notices) = tokio::join!(w.unseen(), w.unread());
-        if matches!(&changes, Err(e) if e == SESSION_EXPIRED) {
-            return Err(SESSION_EXPIRED.into());
+        if matches!(&changes, Err(e) if e.is(Kind::SessionExpired)) {
+            return Err(Error::session_expired());
         }
         Ok(News {
             changes: changes.unwrap_or(0),
@@ -531,7 +525,7 @@ mod tests {
         );
         // Nothing worked, such as without an account: then it is an ordinary error.
         let none = vec![(String::new(), Err("No account".into()))];
-        assert_eq!(together(none, "x").err().as_deref(), Some("No account"));
+        assert_eq!(together(none, "x").err().unwrap(), "No account");
     }
     #[test]
     fn notifications_as_plain_text() {

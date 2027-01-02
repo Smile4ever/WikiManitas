@@ -1,4 +1,5 @@
 //! A copy of the database every day, and putting one back. Tasks, drafts and the log are only in that one file.
+use crate::error::{Error, Kind};
 use crate::{carried::Carried, db::Db, state::AppState, Res};
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
@@ -37,8 +38,8 @@ pub struct Copy {
     size: u64,
 }
 
-fn f(e: impl std::fmt::Display) -> String {
-    e.to_string()
+fn f(e: impl std::fmt::Display) -> Error {
+    e.to_string().into()
 }
 
 /// The copies, newest first.
@@ -92,10 +93,14 @@ fn write_with(from: &Path, to: &Path, change: impl FnOnce(&Db) -> Res<()>) -> Re
     check(&part)?;
     std::fs::rename(&part, to).map_err(f)
 }
+fn no_backup() -> Error {
+    let text = "This is not a backup of WikiManitas, or it is damaged.";
+    Error::new(Kind::Damaged, text)
+}
 /// Is this a whole database of WikiManitas?
 fn check(path: &Path) -> Res<()> {
     let c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(f)?;
-    let no = |_| "This is not a backup of WikiManitas, or it is damaged.".to_string();
+    let no = |_| no_backup();
     let good: String = c
         .query_row("PRAGMA quick_check(1)", [], |r| r.get(0))
         .map_err(no)?;
@@ -109,7 +114,7 @@ fn check(path: &Path) -> Res<()> {
         )
         .map_err(no)?;
     if good != "ok" || tables != 4 || foreign > 0 {
-        return Err("This is not a backup of WikiManitas, or it is damaged.".into());
+        return Err(no_backup());
     }
     Ok(())
 }
@@ -182,10 +187,13 @@ fn swap(new: &Path, db: &Path) -> Res<()> {
         }
     }
 }
-fn damaged(e: &str) -> bool {
-    ["not a database", "malformed", "or it is damaged"]
-        .iter()
-        .any(|x| e.contains(x))
+/// The other two sentences are not ours, but of SQLite.
+fn damaged(e: &Error) -> bool {
+    let said = e.to_string();
+    e.is(Kind::Damaged)
+        || ["not a database", "malformed"]
+            .iter()
+            .any(|x| said.contains(x))
 }
 
 /// Opens the database. A damaged one is put aside and replaced by the newest good copy.
@@ -205,7 +213,7 @@ pub fn open(folder: &Path) -> (Db, Place) {
         return (
             empty(),
             place(Some(Trouble {
-                text: first,
+                text: first.to_string(),
                 fatal: true,
             })),
         );
@@ -237,7 +245,7 @@ pub fn open(folder: &Path) -> (Db, Place) {
         Err(e) => (
             empty(),
             place(Some(Trouble {
-                text: e,
+                text: e.to_string(),
                 fatal: true,
             })),
         ),
@@ -491,6 +499,14 @@ mod tests {
             folder: d,
             trouble: Mutex::new(None),
         }
+    }
+    #[test]
+    fn only_a_damaged_file_is_replaced() {
+        for said in ["file is not a database", "database disk image is malformed"] {
+            assert!(damaged(&crate::db::db_error(said)), "{said}");
+        }
+        assert!(damaged(&no_backup()));
+        assert!(!damaged(&"Database: database is locked".into()));
     }
     fn names(d: &Db) -> Vec<String> {
         let mut q = d.0.prepare("SELECT name FROM task ORDER BY id").unwrap();

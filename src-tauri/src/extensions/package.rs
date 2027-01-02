@@ -12,14 +12,14 @@ pub fn read(bytes: &[u8]) -> Res<Files> {
     let bad = |_| "This file is not a readable .zip or .xpi.".to_string();
     let big = || "This extension is too large.".to_string();
     if bytes.len() as u64 > MOST_ZIPPED {
-        return Err(big());
+        return Err(big().into());
     }
     if let Some(files) = super::userscript::files(bytes) {
         return files;
     }
     let mut z = zip::ZipArchive::new(Cursor::new(bytes)).map_err(bad)?;
     if z.len() > MOST_FILES {
-        return Err(big());
+        return Err(big().into());
     }
     let (mut all, mut size) = (Files::new(), 0);
     for n in 0..z.len() {
@@ -35,7 +35,7 @@ pub fn read(bytes: &[u8]) -> Res<Files> {
             .map_err(|_| "This file is not a readable .zip or .xpi.".to_string())?;
         size += b.len() as u64;
         if size > MOST {
-            return Err(big());
+            return Err(big().into());
         }
         all.insert(name, b);
     }

@@ -7,6 +7,7 @@ use super::tasks::make_task;
 use super::{list, settings_for_task, software, task, unattended, undone};
 use crate::days;
 use crate::db::{db_error, Settings};
+use crate::error::{Error, Kind};
 use crate::progress::report;
 use crate::rules::Task;
 use crate::{pagesets, preferences::account, quarry, state::AppState, versions, Res};
@@ -69,6 +70,9 @@ pub struct Run {
     skipped: i64,
     errors: i64,
     text: String,
+    /// It failed because the connection or a source was away.
+    #[serde(skip)]
+    away: bool,
 }
 
 #[derive(Serialize)]
@@ -107,13 +111,9 @@ static ASKED: Mutex<Vec<i64>> = Mutex::new(vec![]);
 const FAILURES: usize = 3;
 const KEEP: i64 = 30;
 /// Without a connection, or when a source is away, nothing is wrong with the task itself.
-const AWAY: [&str; 5] = [
-    crate::wiki::NO_CONNECTION,
-    versions::UNREACHABLE,
-    "Quarry cannot be reached.",
-    "PetScan cannot be reached.",
-    "PagePile cannot be reached.",
-];
+fn is_away(e: &Error) -> bool {
+    e.is(Kind::NoConnection) || e.is(Kind::SourceAway)
+}
 /// From this age, a run says how old the result of Quarry is: nobody but you can run the query again.
 const OLD: i64 = 7;
 
@@ -243,7 +243,7 @@ fn checked(mut p: Plan) -> Res<Plan> {
     Ok(p)
 }
 
-const RUN: &str = "id,started,finished,state,account,total,saved,ready,skipped,errors,text";
+const RUN: &str = "id,started,finished,state,account,total,saved,ready,skipped,errors,text,away";
 /// SQLite has the time without a zone; the window must know that it is UTC.
 fn utc(s: String) -> String {
     s.replace(' ', "T") + "Z"
@@ -268,6 +268,7 @@ fn runs(c: &Connection, schedule: i64) -> Res<Vec<Run>> {
                 skipped: r.get(8)?,
                 errors: r.get(9)?,
                 text: r.get(10)?,
+                away: r.get(11)?,
             })
         })
         .map_err(db_error)?
@@ -684,7 +685,7 @@ pub(super) async fn bot(state: &AppState, settings: &Settings) -> Res<String> {
         return Err(format!(
             "{name} has no bot flag on {}. A task that publishes by itself needs an approved bot account.",
             settings.host()
-        ));
+        ).into());
     }
     Ok(name)
 }
@@ -722,6 +723,7 @@ pub fn watch(app: AppHandle) {
                     id,
                     "failed",
                     "The app made a mistake during this run.",
+                    false,
                 );
             }
             RUNNING.store(0, SeqCst);
@@ -741,8 +743,8 @@ fn due(c: &Connection) -> Option<i64> {
     .flatten()
 }
 
-/// Ends the run that is open, and pauses the schedule when it keeps failing.
-fn finish(c: &Connection, schedule: i64, state: &str, text: &str) -> Res<String> {
+/// Ends the run that is open, and pauses the schedule when it keeps failing. `away`: it failed, but that says nothing about the task.
+fn finish(c: &Connection, schedule: i64, state: &str, text: &str, away: bool) -> Res<String> {
     let run: Option<i64> = c
         .query_row(
             "SELECT id FROM run WHERE schedule_id=?1 AND state='running' ORDER BY id DESC LIMIT 1",
@@ -756,13 +758,13 @@ fn finish(c: &Connection, schedule: i64, state: &str, text: &str) -> Res<String>
     };
     tally(c, run)?;
     c.execute(
-        "UPDATE run SET state=?2,text=?3,finished=CURRENT_TIMESTAMP WHERE id=?1",
-        params![run, state, text],
+        "UPDATE run SET state=?2,text=?3,away=?4,finished=CURRENT_TIMESTAMP WHERE id=?1",
+        params![run, state, text, away],
     )
     .map_err(db_error)?;
     c.execute("DELETE FROM run WHERE schedule_id=?1 AND id NOT IN (SELECT id FROM run WHERE schedule_id=?1 ORDER BY id DESC LIMIT ?2)", params![schedule, KEEP]).map_err(db_error)?;
     let last = runs(c, schedule)?;
-    let bad = |r: &Run| r.state == "failed" && !AWAY.iter().any(|x| r.text.contains(x));
+    let bad = |r: &Run| r.state == "failed" && !r.away;
     if last.len() < FAILURES || !last.iter().take(FAILURES).all(bad) {
         return Ok(text.into());
     }
@@ -782,6 +784,17 @@ struct Over {
     name: String,
     text: String,
     failed: bool,
+}
+
+/// How a run ended, as the window shows it.
+fn outcome(r: &Res<String>, stopped: bool) -> &'static str {
+    match r {
+        // It did what it should; the user has to look first.
+        Err(e) if e.is(Kind::Undone) => "stopped",
+        Err(_) => "failed",
+        Ok(_) if stopped => "stopped",
+        Ok(_) => "done",
+    }
 }
 
 async fn start(app: &AppHandle, id: i64) {
@@ -807,17 +820,16 @@ async fn start(app: &AppHandle, id: i64) {
     RUNNING.store(id, SeqCst);
     let _ = app.emit("schedule", ());
     let r = work(app, &state, task, &plan, ai, run).await;
-    let (how, text) = match &r {
-        // It did what it should; the user has to look first.
-        Err(e) if e.contains(undone::WHY) => {
-            let _ = hold(&state.db().0, id, task);
-            ("stopped", e.as_str())
-        }
-        Err(e) => ("failed", e.as_str()),
-        Ok(t) if state.stop.load(SeqCst) => ("stopped", t.as_str()),
-        Ok(t) => ("done", t.as_str()),
+    let how = outcome(&r, state.stop.load(SeqCst));
+    if r.as_ref().is_err_and(|e| e.is(Kind::Undone)) {
+        let _ = hold(&state.db().0, id, task);
+    }
+    let away = r.as_ref().is_err_and(is_away);
+    let text = match &r {
+        Ok(text) => text.clone(),
+        Err(e) => e.to_string(),
     };
-    let text = finish(&state.db().0, id, how, text).unwrap_or_else(|e| e);
+    let text = finish(&state.db().0, id, how, &text, away).unwrap_or_else(|e| e.to_string());
     let _ = app.emit("refreshed", ());
     let _ = app.emit(
         "schedule-over",
@@ -1130,18 +1142,19 @@ mod tests {
         assert_eq!(due(&d.0), Some(s));
         // Only what was handled since the start counts, and waiting pages do not.
         d.0.execute_batch(&format!("INSERT INTO page(task_id,title,status,changed) VALUES({t},'Old','published','2020-01-01 00:00:00'),({t},'A','published','2099-01-01 00:00:00'),({t},'B','skipped','2099-01-01 00:00:00'),({t},'C','waiting','2099-01-01 00:00:00')")).unwrap();
-        let fail = |text: &str| {
+        let failed = |e: Error| {
             d.0.execute("INSERT INTO run(schedule_id) VALUES(?1)", [s])
                 .unwrap();
-            finish(&d.0, s, "failed", text).unwrap()
+            finish(&d.0, s, "failed", &e.to_string(), is_away(&e)).unwrap()
         };
+        let fail = |text: &str| failed(text.into());
         fail("x");
         let r = &runs(&d.0, s).unwrap()[0];
         assert_eq!((r.saved, r.skipped, r.ready, r.errors), (1, 1, 0, 0));
         assert!(r.finished.is_some() && r.started.ends_with('Z'));
         // Being offline is no reason to pause.
-        fail(crate::wiki::NO_CONNECTION);
-        fail("Quarry cannot be reached. (HTTP 502)");
+        failed(Error::no_connection().with_text(|e| format!("Stopped. {e}")));
+        failed(Error::new(Kind::SourceAway, "Quarry cannot be reached."));
         fail("x");
         fail("x");
         assert_eq!(number(&d.0, "SELECT enabled FROM schedule"), 1);
@@ -1158,6 +1171,20 @@ mod tests {
         );
     }
     #[test]
+    fn undone_edits_are_no_failure() {
+        let undone = Err(Error::new(Kind::Undone, "x"));
+        assert_eq!(outcome(&undone, false), "stopped");
+        assert_eq!(outcome(&Err("x".into()), true), "failed");
+        assert_eq!(outcome(&Ok(String::new()), true), "stopped");
+        assert_eq!(outcome(&Ok(String::new()), false), "done");
+    }
+    #[test]
+    fn only_a_source_or_the_connection_is_no_fault_of_the_task() {
+        assert!(is_away(&Error::no_connection()));
+        assert!(is_away(&Error::new(Kind::SourceAway, "")));
+        assert!(!is_away(&Error::new(Kind::WikiAway, "")) && !is_away(&"x".into()));
+    }
+    #[test]
     fn what_a_run_publishes_does_not_wait_for_you() {
         let d = tables();
         let t = make_task(&d, "", "T", Some(Task::default())).unwrap();
@@ -1168,7 +1195,7 @@ mod tests {
         d.0.execute("INSERT INTO run(schedule_id) VALUES(?1)", [s])
             .unwrap();
         assert_eq!(passing(&d.0, s).unwrap(), 1);
-        finish(&d.0, s, "stopped", "").unwrap();
+        finish(&d.0, s, "stopped", "", false).unwrap();
         assert_eq!(passing(&d.0, s).unwrap(), 0);
     }
     #[test]

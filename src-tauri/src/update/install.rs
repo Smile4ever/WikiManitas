@@ -72,12 +72,12 @@ fn install(app: &AppHandle, restart: bool) -> Res<()> {
         .set_value("update_tried", &update.version)?;
     let package = std::fs::read(file(app)).map_err(|e| e.to_string())?;
     if test_key().is_some() {
-        return update.verify(&package).map_err(|e| e.to_string());
+        return update.verify(&package).map_err(|e| e.to_string().into());
     }
     update
         .restart_after_install(restart)
         .install(package)
-        .map_err(|e| format!("The new version could not be installed: {e}"))
+        .map_err(|e| format!("The new version could not be installed: {e}").into())
 }
 
 /// Installs right away and starts the new version.

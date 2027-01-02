@@ -1,4 +1,5 @@
 //! More to do with the list of a task: choose by namespace, follow redirects, refresh pages, and titles from a web page or Check Wikipedia.
+use crate::error::Error;
 use crate::{progress::report, state::AppState, wiki::Wiki, workbench, Res};
 use rusqlite::params;
 use std::collections::HashMap;
@@ -6,8 +7,8 @@ use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
 use tauri::{AppHandle, State};
 
-fn f(e: impl std::fmt::Display) -> String {
-    e.to_string()
+fn f(e: impl std::fmt::Display) -> Error {
+    e.to_string().into()
 }
 fn waiting(state: &AppState, id: i64) -> Res<Vec<(i64, String)>> {
     let db = state.db();
@@ -123,10 +124,7 @@ async fn get(url: &str) -> Res<String> {
         .await
         .map_err(|e| format!("The page cannot be fetched: {}", e.without_url()))?;
     if !r.status().is_success() {
-        return Err(format!(
-            "The page cannot be fetched: HTTP {}",
-            r.status().as_u16()
-        ));
+        return Err(format!("The page cannot be fetched: HTTP {}", r.status().as_u16()).into());
     }
     let kind = r.headers().get("content-type");
     let kind = kind.and_then(|h| h.to_str().ok()).unwrap_or("").to_string();

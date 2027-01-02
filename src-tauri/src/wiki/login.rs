@@ -1,5 +1,6 @@
 //! Logging in, and messages for the account.
-use super::{Res, Wiki, SESSION_EXPIRED};
+use super::{Res, Wiki};
+use crate::error::Error;
 
 impl Wiki {
     /// Who the wiki thinks is asking.
@@ -12,7 +13,7 @@ impl Wiki {
             .as_str()
             .filter(|_| u["anon"] != true)
             .map(String::from)
-            .ok_or(SESSION_EXPIRED.into())
+            .ok_or_else(Error::session_expired)
     }
 
     /// Does this wiki know the account as a bot? A bot password without that right still belongs to a bot.
@@ -75,6 +76,6 @@ impl Wiki {
             .or(v["login"]["reason"]["text"].as_str())
             .or(v["error"]["info"].as_str())
             .unwrap_or("unknown reason");
-        Err(format!("Login failed: {reason}"))
+        Err(format!("Login failed: {reason}").into())
     }
 }

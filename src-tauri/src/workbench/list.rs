@@ -436,7 +436,8 @@ pub fn list_split(state: State<AppState>, id: i64, per: usize) -> Res<String> {
         return Err(format!(
             "Only {} pages are waiting; splitting is not needed.",
             ids.len()
-        ));
+        )
+        .into());
     }
     if ids.len().div_ceil(per) > 100 {
         return Err("That gives more than 100 tasks. Choose larger parts.".into());
@@ -528,7 +529,8 @@ pub(crate) fn equal_wiki(text: &str, settings: &crate::db::Settings) -> Res<()> 
     different.map_or(Ok(()), |h| {
         Err(format!(
             "This address belongs to {h}, and this tab works on {here}. Open a tab for {h}."
-        ))
+        )
+        .into())
     })
 }
 

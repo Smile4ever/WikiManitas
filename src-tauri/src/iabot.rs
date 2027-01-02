@@ -191,18 +191,18 @@ pub async fn iabot_do(window: tauri::Window, what: String) -> Res<()> {
             return window
                 .opener()
                 .open_url(u.as_str(), None::<&str>)
-                .map_err(|e| e.to_string());
+                .map_err(|e| e.to_string().into());
         }
         _ => Ok(()),
     }
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string().into())
 }
 
 /// The tab was closed.
 #[cfg(desktop)]
 #[tauri::command]
 pub async fn iabot_close(window: tauri::Window) -> Res<()> {
-    here(&window).map_or(Ok(()), |v| v.close().map_err(|e| e.to_string()))
+    here(&window).map_or(Ok(()), |v| v.close().map_err(|e| e.to_string().into()))
 }
 
 #[tauri::command]
@@ -245,7 +245,8 @@ pub async fn iabot_open(
                 .copied()
                 .collect::<Vec<_>>()
                 .join(", ")
-        ));
+        )
+        .into());
     }
     let start: Vec<Base> = titles
         .iter()

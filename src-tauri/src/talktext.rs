@@ -1,6 +1,7 @@
 //! A talk page from its wikitext: who said what, and where an answer goes. For wikis without DiscussionTools, and for
 //! topics where nobody signed. Also makes wikitext of what somebody typed as ordinary text.
 use crate::aitools::headings;
+use crate::error::{Error, Kind};
 use crate::Res;
 use serde::Deserialize;
 
@@ -202,7 +203,9 @@ pub fn topics(text: &str, spaces: &[String]) -> Vec<Topic> {
     out
 }
 
-pub const GONE: &str = "This comment is no longer on the page. It may have been changed or moved to an archive. Your text is kept.";
+pub fn gone() -> Error {
+    Error::new(Kind::NotSaved, "This comment is no longer on the page. It may have been changed or moved to an archive. Your text is kept.")
+}
 const TWICE: &str =
     "The app cannot tell where this answer belongs. Open the page in the editor and reply there.";
 
@@ -212,7 +215,7 @@ pub fn with_answer(text: &str, to: &Target, answer: &str, spaces: &[String]) -> 
     let heading = plain(&to.heading);
     let mut fits = all.iter().filter(|t| t.heading == heading);
     let (place, prefix) = if to.author.is_empty() {
-        let t = fits.next().ok_or(GONE)?;
+        let t = fits.next().ok_or_else(gone)?;
         if fits.next().is_some() {
             return Err(TWICE.into());
         }
@@ -223,7 +226,7 @@ pub fn with_answer(text: &str, to: &Target, answer: &str, spaces: &[String]) -> 
             let places = t.said.iter().enumerate().filter(move |(_, s)| mine(s));
             places.map(move |(n, _)| (t, n))
         });
-        let (t, n) = found.next().ok_or(GONE)?;
+        let (t, n) = found.next().ok_or_else(gone)?;
         if found.next().is_some() {
             return Err(TWICE.into());
         }
@@ -421,8 +424,8 @@ mod tests {
     #[test]
     fn refuses_when_the_place_is_gone_or_unclear() {
         let e = |t: &Target| with_answer(PAGE, t, "x", &[]).unwrap_err();
-        assert_eq!(e(&to("A cup", "Di", "10:05, 1 May 2026 (UTC)")), GONE);
-        assert_eq!(e(&to("Gone", "", "")), GONE);
+        assert_eq!(e(&to("A cup", "Di", "10:05, 1 May 2026 (UTC)")), gone());
+        assert_eq!(e(&to("Gone", "", "")), gone());
         assert_eq!(e(&to("Same", "", "")), TWICE);
         let twice = PAGE.replace("10:06, 1 May", "10:00, 1 May");
         let t = to("A cup", "An", "10:00, 1 May 2026 (UTC)");

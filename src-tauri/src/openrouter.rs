@@ -66,7 +66,7 @@ fn address(door: &Door) -> Res<Url> {
         ("key_label", "WikiManitas"),
         ("state", &door.state),
     ];
-    Url::parse_with_params(&format!("{SITE}/auth"), q).map_err(|e| e.to_string())
+    Url::parse_with_params(&format!("{SITE}/auth"), q).map_err(|e| e.to_string().into())
 }
 
 /// Trades the code of the browser for a key.
@@ -76,7 +76,7 @@ async fn trade(base: &str, code: &str, verifier: &str) -> Res<String> {
     let (status, v) = ask(http.post(format!("{base}/v1/auth/keys")).json(&body)).await?;
     match v["key"].as_str().filter(|k| !k.is_empty()) {
         Some(key) if status == 200 => Ok(key.into()),
-        _ => Err(format!("Login failed: {}", message(status, &v))),
+        _ => Err(format!("Login failed: {}", message(status, &v)).into()),
     }
 }
 

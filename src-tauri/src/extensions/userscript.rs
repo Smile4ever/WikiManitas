@@ -90,9 +90,7 @@ fn pattern(s: &str) -> Res<String> {
     } else if GOOD.is_match(&wide) {
         Ok(wide)
     } else {
-        Err(format!(
-            "WikiManitas does not understand this address in the user script: {s}"
-        ))
+        Err(format!("WikiManitas does not understand this address in the user script: {s}").into())
     }
 }
 /// The picture of `@icon`, as a file of the extension, or nothing. Only one that is in the script itself: nothing is downloaded for it.
@@ -190,7 +188,7 @@ async fn download(need: Need, local: bool) -> Res<Got> {
         let kind = kind.split(';').next().unwrap_or("").trim().to_string();
         return Ok(Got { need, kind, bytes });
     }
-    Err(unreachable(need.url.as_str()))
+    Err(unreachable(need.url.as_str()).into())
 }
 /// A user script that needs other files becomes a package with those files. They are only fetched now, so what you allow is what runs.
 /// Anything else stays as it is.
@@ -221,9 +219,7 @@ fn made(header: &[(String, String)], bytes: &[u8], got: &[Got]) -> Res<Files> {
         these.map(|(_, v)| v.as_str()).collect()
     };
     let refused = |what: &str| {
-        Err(format!(
-            "This extension asks for '{what}', which WikiManitas does not give."
-        ))
+        Err(format!("This extension asks for '{what}', which WikiManitas does not give.").into())
     };
     // `complete` fetches these first.
     if all(&["require", "resource"]).len() != got.len() {

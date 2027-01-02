@@ -1,11 +1,12 @@
 //! The screen "Outdated sentences": finding them, asking for a proposal, approving and reverting.
 use crate::assistant::Assistant;
 use crate::db::{Item, Settings};
+use crate::error::{Error, Kind};
 use crate::progress::report;
 use crate::state::AppState;
 use crate::wiki::{Storage, Wiki};
 use crate::Res;
-use crate::{ai, proposal, rules, scan, signals, source, wiki, workbench};
+use crate::{ai, proposal, rules, scan, signals, source, workbench};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering::SeqCst;
@@ -99,9 +100,10 @@ pub(crate) async fn find(app: AppHandle, state: State<'_, AppState>, wiki: Strin
         }
     }
     let base = format!("{updated} new candidates in {} articles.", seen.len());
+    let errors: Vec<String> = errors.iter().map(Error::to_string).collect();
     match (errors.is_empty(), seen.is_empty()) {
         (true, _) => Ok(base),
-        (_, true) => Err(errors.join(" ")),
+        (_, true) => Err(errors.join(" ").into()),
         _ => Ok(format!("{base} {}", errors.join(" "))),
     }
 }
@@ -182,7 +184,7 @@ pub(crate) async fn make_proposal(
                     .push_str(&proposal::footnote(&o, today, &settings.host(), &language))
             }
             Err(e) => {
-                it.source_error = Some(e);
+                it.source_error = Some(e.to_string());
                 it.status = "doubt".into();
             }
         }
@@ -230,7 +232,7 @@ pub(crate) async fn make_proposals(
             _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => continue,
         };
         let full = ai.book(&state);
-        let it = r.map_err(|e| format!("Stopped after {k} sentences. {e}"))?;
+        let it = r.map_err(|e| e.with_text(|e| format!("Stopped after {k} sentences. {e}")))?;
         good += (it.status == "proposal") as usize;
         state.db().save(&it)?;
         let _ = app.emit("refreshed", ());
@@ -314,7 +316,7 @@ pub(crate) async fn approve(
                 settings.botflag,
             )
             .await;
-        if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+        if matches!(&r, Err(e) if e.is(Kind::SessionExpired)) {
             state.session.lock().await.clear();
             r = state
                 .logged_in(&settings)
@@ -437,7 +439,7 @@ pub(crate) async fn reverting(
         .await?
         .revert_edit(page_id, revision, &short, settings.botflag)
         .await;
-    if matches!(&r, Err(e) if e == wiki::SESSION_EXPIRED) {
+    if matches!(&r, Err(e) if e.is(Kind::SessionExpired)) {
         state.session.lock().await.clear();
         return state
             .logged_in(&settings)
@@ -462,13 +464,13 @@ pub(crate) async fn sentence_revert(state: State<'_, AppState>, id: i64) -> Res<
             state.db().save(&it)?;
             Ok(format!("{}: reverted.", it.title))
         }
-        Storage::Conflict(m) => Err(format!("{}: {m}", it.title)),
+        Storage::Conflict(m) => Err(format!("{}: {m}", it.title).into()),
     }
 }
 
 #[tauri::command]
 pub(crate) fn sentence_draft(state: State<AppState>, id: i64, draft: String) -> Res<()> {
-    state.db().0.execute("UPDATE item SET draft=?2 WHERE id=?1 AND status IN ('proposal','doubt','trial','conflict')", rusqlite::params![id, draft]).map(|_| ()).map_err(|e| e.to_string())
+    state.db().0.execute("UPDATE item SET draft=?2 WHERE id=?1 AND status IN ('proposal','doubt','trial','conflict')", rusqlite::params![id, draft]).map(|_| ()).map_err(|e| e.to_string().into())
 }
 
 #[derive(Serialize)]
@@ -495,7 +497,7 @@ pub(crate) fn usage(state: State<AppState>) -> Res<Vec<UsageRow>> {
         })
         .map_err(|e| e.to_string())?
         .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string());
+        .map_err(|e| e.to_string().into());
     r
 }
 
@@ -563,7 +565,7 @@ pub(crate) fn open_link(app: AppHandle, state: State<AppState>, id: i64, what: S
     }
     app.opener()
         .open_url(u, None::<&str>)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 
 #[cfg(test)]

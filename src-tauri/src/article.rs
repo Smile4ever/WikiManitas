@@ -3,6 +3,7 @@
 //! ⟦N1⟧ is a page it found itself: the app reads that page and adds it to the sources first.
 //! Footnotes it writes or changes itself only stay if they are about something that is known: see `footnotes_on`.
 use crate::db::db_error;
+use crate::error::Kind;
 use crate::{
     aitools::{Reading, Toolbox},
     assistant::Assistant,
@@ -894,7 +895,7 @@ pub async fn article_source(state: State<'_, AppState>, id: i64, url: String) ->
     }
     let (mut new, missed) = match read_source(&url).await {
         Ok(new) => (new, None),
-        Err(e) if e == source::NONE_SOURCE => return Err(e),
+        Err(e) if e.is(Kind::WikipediaAsSource) => return Err(e),
         Err(e) => (Source::unread(&url), Some(e)),
     };
     // The footnote needs the citation template of this wiki.
@@ -939,7 +940,8 @@ pub fn article_source_delete(state: State<AppState>, id: i64, nr: usize) -> Res<
     if used {
         return Err(format!(
             "Source {nr} is still used as a footnote in the text. Remove that first."
-        ));
+        )
+        .into());
     }
     b.retain(|x| x.nr != nr);
     set_sources(&state, id, &b)

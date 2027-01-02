@@ -1,5 +1,6 @@
 //! The Wikipedia accounts: logging in, switching and logging out. Passwords are only in the keychain.
 use crate::db::{Db, Settings};
+use crate::error::Kind;
 use crate::wiki::Wiki;
 use crate::{keychain, oauth, preferences::keychain_set, state::AppState, Res};
 use serde::Serialize;
@@ -43,12 +44,12 @@ pub fn permission(login: &str) -> Res<oauth::Permission> {
             .rev()
             .find(|x| x.0 == login)
             .map(|x| x.1.clone())
-            .ok_or(oauth::EXPIRED.into());
+            .ok_or_else(oauth::expired);
     }
     match keychain::entry(&entry(login)).and_then(|e| e.get_secret()) {
-        Ok(b) => serde_json::from_slice(&b).map_err(|_| oauth::EXPIRED.into()),
-        Err(keychain::Error::NoEntry) => Err(oauth::EXPIRED.into()),
-        Err(e) => Err(format!("Keychain: {e}")),
+        Ok(b) => serde_json::from_slice(&b).map_err(|_| oauth::expired()),
+        Err(keychain::Error::NoEntry) => Err(oauth::expired()),
+        Err(e) => Err(format!("Keychain: {e}").into()),
     }
 }
 fn permission_set(login: &str, p: &oauth::Permission) -> Res<()> {
@@ -62,14 +63,14 @@ fn permission_set(login: &str, p: &oauth::Permission) -> Res<()> {
     let b = serde_json::to_vec(p).map_err(|e| e.to_string())?;
     keychain::entry(&entry(login))
         .and_then(|e| e.set_secret(&b))
-        .map_err(|e| format!("Keychain: {e}"))
+        .map_err(|e| format!("Keychain: {e}").into())
 }
 /// A new access token for this account.
 pub async fn renew(login: &str) -> Res<oauth::Token> {
     let old = permission(login)?;
     let (p, t) = match oauth::renew(&old).await {
         // A second window of the app may have renewed it just now; then its new permission is in the keychain.
-        Err(e) if e == oauth::EXPIRED => match permission(login)? {
+        Err(e) if e.is(Kind::PermissionExpired) => match permission(login)? {
             p if p != old => oauth::renew(&p).await?,
             _ => return Err(e),
         },

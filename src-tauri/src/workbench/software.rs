@@ -4,6 +4,7 @@ use super::queue::{changed, wait_for_turn};
 use super::schedule::{bot, Plan};
 use super::unattended;
 use crate::db::{db_error, Settings, WikiChoice};
+use crate::error::Kind;
 use crate::{preferences::account, progress::report, state::AppState, versions, wikidata, Res};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::sync::atomic::Ordering::SeqCst;
@@ -128,7 +129,7 @@ pub(super) async fn run(
             format!("Stopped. {so_far} {why}").replace("  ", " ")
         };
         if let Some(why) = changed(&settings, &read()?, true) {
-            return Err(stopped_by(why));
+            return Err(stopped_by(why).into());
         }
         let text = format!("Saving on Wikidata: {}", v.title());
         report(app, text, saved + left, new.len());
@@ -148,9 +149,9 @@ pub(super) async fn run(
             }
             Err(e) => {
                 errors_in_a_row += 1;
-                note(&state.db().0, task, v, "error", &e)?;
-                if errors_in_a_row >= 3 || e.contains(crate::wiki::NO_CONNECTION) {
-                    return Err(stopped_by(&e));
+                note(&state.db().0, task, v, "error", &e.to_string())?;
+                if errors_in_a_row >= 3 || e.is(Kind::NoConnection) {
+                    return Err(e.with_text(|e| stopped_by(&e)));
                 }
             }
         }

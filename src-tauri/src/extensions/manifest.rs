@@ -177,7 +177,7 @@ fn actions(v: &Value, most: usize, messages: &Map<String, Value>) -> Res<Vec<Act
     };
     let twice = (1..list.len()).any(|n| list[..n].iter().any(|a| a.id == list[n].id));
     if list.len() > most || twice || !list.iter().all(id) {
-        return Err(wrong());
+        return Err(wrong().into());
     }
     let list = list.into_iter().map(|a| Action {
         title: Some(filled(&a.title, messages))
@@ -206,9 +206,9 @@ fn permissions(m: &Map<String, Value>, own: &Value) -> Res<Vec<String>> {
         )
         .next();
     if let Some(p) = bad {
-        return Err(format!(
-            "This extension asks for '{p}', which WikiManitas does not give."
-        ));
+        return Err(
+            format!("This extension asks for '{p}', which WikiManitas does not give.").into(),
+        );
     }
     let asked = |p: &&str| ours.iter().chain(&browser).any(|x| x == p);
     Ok(["page.read", "page.propose", "storage"]
@@ -238,9 +238,9 @@ pub fn read(files: &Files, language: &str) -> Res<Manifest> {
         return Err("This extension has nothing that works in WikiManitas.".into());
     }
     if let Some(k) = REFUSED.iter().find(|k| !pages && m.contains_key(**k)) {
-        return Err(format!(
-            "This extension asks for '{k}', which WikiManitas does not give."
-        ));
+        return Err(
+            format!("This extension asks for '{k}', which WikiManitas does not give.").into(),
+        );
     }
     match own["api"].as_i64() {
         _ if pages => {}

@@ -14,6 +14,7 @@ mod carried;
 pub mod crash;
 mod days;
 pub mod db;
+pub mod error;
 pub mod extensions;
 mod family;
 mod keychain;
@@ -138,7 +139,7 @@ use std::sync::Mutex;
 use tauri::Manager;
 
 /// What nearly every function returns: a value, or a message for the user in English. The interface translates it.
-type Res<T> = Result<T, String>;
+type Res<T> = Result<T, error::Error>;
 
 /// The window of the app, and with more of them the one you used last. Not with `get_webview_window`: that finds nothing while a website is in a tab.
 #[cfg(desktop)]

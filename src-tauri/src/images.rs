@@ -1,4 +1,5 @@
 //! Finds images on Wikimedia Commons to put in an article.
+use crate::error::Error;
 use crate::{db::Settings, state::AppState, wiki::Wiki, Res};
 use regex::Regex;
 use serde::Serialize;
@@ -72,6 +73,11 @@ fn image(p: &Value) -> Option<Image> {
     })
 }
 
+/// This sentence is not ours: Wikimedia gives it, and `Wiki::query` passes it on.
+fn too_busy(e: &Error) -> bool {
+    e.to_string().contains("too busy")
+}
+
 #[tauri::command]
 pub async fn images_find(
     state: State<'_, AppState>,
@@ -111,13 +117,13 @@ pub async fn images_find(
         ("gsroffset", from.as_str()),
     ]);
     let mut found = commons.query(&q).await;
-    if matches!(&found, Err(e) if e.contains("too busy")) {
+    if found.as_ref().is_err_and(too_busy) {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         found = commons.query(&q).await;
     }
     let v = match found {
         // The search of Commons is overloaded now and then. Many subjects have a category with the same name.
-        Err(e) if e.contains("too busy") => {
+        Err(e) if too_busy(&e) => {
             let category = format!("Category:{}", text.trim());
             let mut q = about.to_vec();
             q.extend([
@@ -151,6 +157,11 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn knows_when_the_search_is_too_busy() {
+        assert!(too_busy(&"Wikimedia: Search is currently too busy.".into()));
+        assert!(!too_busy(&Error::no_connection()));
+    }
     #[test]
     fn what_is_shown_of_an_image() {
         let p = json!({"title": "File:A: b.jpg", "imageinfo": [{"thumburl": "https://thumb.wikimedia.org/a.jpg?utm_source=x", "descriptionurl": "https://commons.wikimedia.org/wiki/File:A", "width": 10, "height": 5,

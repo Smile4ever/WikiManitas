@@ -119,7 +119,7 @@ pub(crate) fn crash_forget() -> Res<()> {
     FOLDER
         .get()
         .map_or(Ok(()), |f| forget(f))
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string().into())
 }
 
 #[cfg(test)]

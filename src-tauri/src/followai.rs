@@ -1,5 +1,6 @@
 //! Help of the AI with a long watchlist: what to check first, and which pages can go.
 //! It only sorts and ticks. Marking as seen and unwatching is up to the user.
+use crate::error::Error;
 use crate::{
     assistant::Assistant, db::Settings, follow::changed, progress::report, state::AppState,
     vandal::core_of, wiki::Wiki, Res,
@@ -131,12 +132,12 @@ pub async fn watch_sort(
             let question = json!({"wiki": settings.real_host(), "changes": list});
             let text = format!("Sort these changes on the watchlist:\n{question:#}");
             let (v, _) = ai.question(SYSTEM, &text, &schema).await?;
-            Ok::<_, String>(sorted(&revs, &v))
+            Ok::<_, Error>(sorted(&revs, &v))
         };
         let r = unless_stopped(&state, one).await;
         let full = ai.book(&state);
         let Some(r) = r else { break };
-        let r = r.map_err(|e| format!("Stopped after {done} edits. {e}"))?;
+        let r = r.map_err(|e| e.with_text(|e| format!("Stopped after {done} edits. {e}")))?;
         done += part.len();
         n += r.len();
         dropped += part.len() - r.len();

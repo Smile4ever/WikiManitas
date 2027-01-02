@@ -167,7 +167,7 @@ async fn write(state: &AppState, id: i64, config: Task, wish: &str, chat: &str) 
                 looked = pages.len();
                 (n, shown, notes) = tried(&t, &rule, &pages);
             }
-            Err(e) => notes.push(e),
+            Err(e) => notes.push(e.to_string()),
         }
     }
     out["rule"] = json!(rule);

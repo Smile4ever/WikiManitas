@@ -1,6 +1,7 @@
 //! Talk pages: reading them with DiscussionTools, the extension that wikis of Wikimedia have for this, and posting.
 use super::save::refusal;
-use super::{Res, Wiki, SESSION_EXPIRED};
+use super::{Res, Wiki};
+use crate::error::{Error, Kind};
 use serde_json::{json, Value};
 
 /// What is known of a talk page before its text is read.
@@ -32,7 +33,7 @@ fn without_module(v: &Value) -> bool {
 fn placed(v: &Value) -> Res<Placed> {
     let code = v["error"]["code"].as_str().unwrap_or("");
     if code == "assertuserfailed" {
-        return Err(SESSION_EXPIRED.into());
+        return Err(Error::session_expired());
     }
     if code.contains("discussiontools") && code.ends_with("-notfound") {
         return Ok(Placed::Gone);
@@ -45,7 +46,10 @@ fn placed(v: &Value) -> Res<Placed> {
         return Ok(Placed::Yes);
     }
     let why = json!({"error": v["error"], "edit": r["edit"]});
-    Err(format!("Message not placed: {}", refusal(&why)))
+    Err(Error::new(
+        Kind::NotSaved,
+        format!("Message not placed: {}", refusal(&why)),
+    ))
 }
 
 impl Wiki {
@@ -107,7 +111,7 @@ impl Wiki {
         }
         if let Some(e) = v.get("error") {
             let info = e["info"].as_str().unwrap_or("unknown error");
-            return Err(format!("Wikipedia: {info}"));
+            return Err(format!("Wikipedia: {info}").into());
         }
         let mut info = v["discussiontoolspageinfo"].clone();
         let any = info["threaditemshtml"]
@@ -197,13 +201,16 @@ mod tests {
         );
         assert_eq!(
             placed(&error("assertuserfailed")),
-            Err(SESSION_EXPIRED.into())
+            Err(Error::session_expired())
         );
         assert_eq!(
             placed(&error("protectedpage")),
-            Err("Message not placed: Why".into())
+            Err(Error::new(Kind::NotSaved, "Message not placed: Why"))
         );
         let filter = json!({"discussiontoolsedit": {"result": "error", "edit": {"result": "Failure", "info": "Filter"}}});
-        assert_eq!(placed(&filter), Err("Message not placed: Filter".into()));
+        assert_eq!(
+            placed(&filter),
+            Err(Error::new(Kind::NotSaved, "Message not placed: Filter"))
+        );
     }
 }

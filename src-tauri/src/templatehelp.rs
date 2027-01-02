@@ -383,9 +383,7 @@ async fn documentation(settings: &crate::db::Settings, name: &str) -> Res<Info> 
         .await?
         .ok_or_else(|| format!("Template {name} does not exist."))?;
     if scan::is_redirect(&code) {
-        return Err(format!(
-            "Template {name} is a redirect. Use the name it points to."
-        ));
+        return Err(format!("Template {name} is a redirect. Use the name it points to.").into());
     }
     Ok(from_code(&name, &code))
 }

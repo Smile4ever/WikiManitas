@@ -1,5 +1,6 @@
 //! What you follow: your watchlist and your notifications, and marking edits as patrolled.
-use super::{Res, Wiki, SESSION_EXPIRED};
+use super::{Res, Wiki};
+use crate::error::Error;
 use crate::follow::{Notice, Watched};
 use serde_json::Value;
 
@@ -29,12 +30,13 @@ impl Wiki {
         let v = self.question(&q, false).await?;
         match v["error"]["code"].as_str() {
             None => Ok(v),
-            Some("assertuserfailed") => Err(SESSION_EXPIRED.into()),
+            Some("assertuserfailed") => Err(Error::session_expired()),
             Some("permissiondenied") => Err(missing[usize::from(self.bearer.is_none())].into()),
             Some(_) => Err(format!(
                 "Wikipedia: {}",
                 v["error"]["info"].as_str().unwrap_or("unknown error")
-            )),
+            )
+            .into()),
         }
     }
 
@@ -170,10 +172,9 @@ impl Wiki {
         let v = self.question(&q, true).await?;
         match v.get("error") {
             None => Ok(()),
-            Some(e) if e["code"] == "assertuserfailed" => Err(SESSION_EXPIRED.into()),
-            Some(e) => Err(format!(
-                "Not saved: {}",
-                e["info"].as_str().unwrap_or("unknown error")
+            Some(e) if e["code"] == "assertuserfailed" => Err(Error::session_expired()),
+            Some(e) => Err(super::save::not_saved(
+                e["info"].as_str().unwrap_or("unknown error"),
             )),
         }
     }

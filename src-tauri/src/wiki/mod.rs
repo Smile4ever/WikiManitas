@@ -10,12 +10,13 @@ pub mod talk;
 #[cfg(test)]
 mod tests;
 pub mod vandal;
+use crate::error::{Error, Kind};
 use reqwest::Client;
 use serde_json::Value;
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
-pub type Res<T> = Result<T, String>;
+pub type Res<T> = crate::Res<T>;
 
 #[derive(Clone)]
 pub struct Page {
@@ -52,8 +53,6 @@ pub struct Sourcearticle {
     pub existing: String,
     pub wikidata: String,
 }
-
-pub const SESSION_EXPIRED: &str = "You are no longer logged in to Wikipedia.";
 
 fn page(p: &Value) -> Option<Page> {
     let r = &p["revisions"][0];
@@ -176,18 +175,30 @@ fn kin(from: &url::Url, to: &url::Url) -> bool {
 }
 
 /// Why a request failed, without technical details where the user can do something about it.
-pub fn unreachable(e: reqwest::Error) -> String {
+pub fn unreachable(e: reqwest::Error) -> Error {
     if e.is_connect() {
-        NO_CONNECTION.into()
+        Error::no_connection()
     } else if e.is_timeout() {
-        "Wikipedia does not answer. Try again in a moment.".into()
+        let text = "Wikipedia does not answer. Try again in a moment.";
+        Error::new(Kind::WikiSilent, text)
     } else {
-        format!("Wikipedia cannot be reached: {}", e.without_url())
+        let text = format!("Wikipedia cannot be reached: {}", e.without_url());
+        Error::new(Kind::WikiAway, text)
     }
 }
 
-const UNREADABLE: &str = "Unreadable answer from Wikipedia";
-pub const NO_CONNECTION: &str = "No connection to Wikipedia. Check your internet connection.";
+fn unreadable() -> Error {
+    Error::new(Kind::WikiAway, "Unreadable answer from Wikipedia")
+}
+/// For an answer with an error status. Only an error of the server goes away by itself.
+pub fn returned(status: reqwest::StatusCode) -> Error {
+    let kind = if status.is_server_error() {
+        Kind::WikiAway
+    } else {
+        Kind::Message
+    };
+    Error::new(kind, format!("Wikipedia returned HTTP {status}"))
+}
 
 pub struct Facts {
     /// The title as the wiki writes it.
@@ -379,15 +390,15 @@ impl Wiki {
                 continue;
             }
             if status.as_u16() == 401 && self.bearer.is_some() {
-                return Err(SESSION_EXPIRED.into());
+                return Err(Error::session_expired());
             }
             if !status.is_success() {
-                return Err(format!("Wikipedia returned HTTP {status}"));
+                return Err(returned(status));
             }
-            let v: Value = serde_json::from_slice(&r.body).map_err(|_| UNREADABLE)?;
+            let v: Value = serde_json::from_slice(&r.body).map_err(|_| unreadable())?;
             // The access token is no longer valid; nothing was done, so it can be tried again with a new one.
             if self.bearer.is_some() && v["error"]["code"] == "mwoauth-invalid-authorization" {
-                return Err(SESSION_EXPIRED.into());
+                return Err(Error::session_expired());
             }
             if v["error"]["code"] == "maxlag" {
                 if attempt == LAST {
@@ -398,11 +409,12 @@ impl Wiki {
             }
             return Ok(v);
         }
-        Err("Wikipedia is overloaded; try again later".into())
+        let text = "Wikipedia is overloaded; try again later";
+        Err(Error::new(Kind::WikiAway, text))
     }
 
     /// Sends a request once. An error comes with whether the connection was lost, so that it can be sent again.
-    async fn send(&self, p: &[(&str, &str)], post: bool) -> Result<Answer, (String, bool)> {
+    async fn send(&self, p: &[(&str, &str)], post: bool) -> Result<Answer, (Error, bool)> {
         let r = if post {
             self.http.post(&self.api).form(p)
         } else {
@@ -419,7 +431,7 @@ impl Wiki {
         let (status, wait) = (r.status(), r.headers().get("retry-after"));
         let wait = wait.and_then(|h| h.to_str().ok()?.parse().ok());
         let body = if status.is_success() {
-            let all = r.bytes().await.map_err(|_| (UNREADABLE.into(), true))?;
+            let all = r.bytes().await.map_err(|_| (unreadable(), true))?;
             all.to_vec()
         } else {
             vec![]
@@ -433,7 +445,8 @@ impl Wiki {
             Some(e) => Err(format!(
                 "Wikipedia: {}",
                 e["info"].as_str().unwrap_or("unknown error")
-            )),
+            )
+            .into()),
             None => Ok(v),
         }
     }
@@ -445,7 +458,8 @@ impl Wiki {
             Some(e) => Err(format!(
                 "Wikimedia: {}",
                 e["info"].as_str().unwrap_or("unknown error")
-            )),
+            )
+            .into()),
             None => Ok(v),
         }
     }
@@ -458,8 +472,8 @@ impl Wiki {
         let v = self.question(&q, true).await?;
         match v.get("error") {
             None => Ok(v),
-            Some(e) if e["code"] == "assertuserfailed" => Err(SESSION_EXPIRED.into()),
-            Some(_) => Err(format!("Not saved: {}", save::refusal(&v))),
+            Some(e) if e["code"] == "assertuserfailed" => Err(Error::session_expired()),
+            Some(_) => Err(save::not_saved(&save::refusal(&v))),
         }
     }
 }

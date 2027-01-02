@@ -3,6 +3,7 @@
 use crate::ai::{Failure, Usage};
 use crate::aitools::Toolbox;
 use crate::claude_code::{find_program, instruction, run, OwnTools};
+use crate::Res;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -44,7 +45,7 @@ pub struct Model {
     pub name: String,
 }
 
-pub fn locate(configured: &str) -> Result<PathBuf, String> {
+pub fn locate(configured: &str) -> Res<PathBuf> {
     let mut extra = vec![];
     if let Some(m) = std::env::var_os("LOCALAPPDATA").filter(|_| cfg!(windows)) {
         extra.push(PathBuf::from(m).join("Microsoft/WinGet/Links"));
@@ -107,7 +108,7 @@ fn program_behind(path: PathBuf) -> PathBuf {
 /// plugins, hooks and instructions, and what Copilot writes down about the conversation disappears with it.
 struct Home(PathBuf);
 impl Home {
-    fn new() -> Result<Self, String> {
+    fn new() -> Res<Self> {
         let path = crate::program::temporary()?.with_extension("copilot");
         #[cfg(not(unix))]
         let folder = std::fs::DirBuilder::new();
@@ -124,7 +125,7 @@ impl Home {
         )?;
         Ok(home)
     }
-    fn write(&self, name: &str, text: &str) -> Result<PathBuf, String> {
+    fn write(&self, name: &str, text: &str) -> Res<PathBuf> {
         let file = self.0.join(name);
         std::fs::create_dir_all(file.parent().unwrap_or(&self.0))
             .and_then(|()| std::fs::write(&file, text))
@@ -174,7 +175,7 @@ fn start(path: &Path, workdir: &Path, home: &Home) -> Command {
 
 /// Copilot has no command that tells whether you are logged in. As an assistant for an editor (`--acp`)
 /// it opens a conversation only if you are, and then also names the models. No question goes to an AI.
-pub async fn status(path: &Path, map: &Path) -> Result<Status, String> {
+pub async fn status(path: &Path, map: &Path) -> Res<Status> {
     let home = Home::new()?;
     let mut c = start(path, map, &home);
     c.args(["--acp", "--disable-builtin-mcps"]);
@@ -191,7 +192,7 @@ pub async fn status(path: &Path, map: &Path) -> Result<Status, String> {
     s.path = path.display().to_string();
     Ok(s)
 }
-fn introduced(stdout: &[u8], stderr: &[u8]) -> Result<Status, String> {
+fn introduced(stdout: &[u8], stderr: &[u8]) -> Res<Status> {
     let (mut version, mut opened) = (None, None);
     for v in events(stdout) {
         match v["id"].as_u64() {
@@ -205,12 +206,12 @@ fn introduced(stdout: &[u8], stderr: &[u8]) -> Result<Status, String> {
         }
     }
     let (Some(version), Some(opened)) = (version, opened) else {
-        return Err(format!("{NAME}: {}", complaint(stderr)));
+        return Err(format!("{NAME}: {}", complaint(stderr)).into());
     };
     // -32000 is the only answer that means: log in first.
     if let Some(e) = opened.get("error").filter(|e| e["code"] != -32000) {
         let m = e["message"].as_str().unwrap_or("no answer");
-        return Err(format!("{NAME}: {}", short(m)));
+        return Err(format!("{NAME}: {}", short(m)).into());
     }
     let models = opened["result"]["models"]["availableModels"]
         .as_array()
@@ -347,7 +348,7 @@ fn fits(v: &Value, schema: &Value) -> bool {
 }
 
 impl Copilot {
-    pub fn new(i: &crate::db::Settings, workdir: &Path) -> Result<Self, String> {
+    pub fn new(i: &crate::db::Settings, workdir: &Path) -> Res<Self> {
         Ok(Self {
             path: locate(&i.copilot_path)?,
             workdir: workdir.into(),

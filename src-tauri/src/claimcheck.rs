@@ -1,5 +1,6 @@
 //! Does the source say this? Puts a sentence next to its source, and on request the AI judges that one question.
 //! The app checks what the AI says, and only ever makes the verdict more careful. Nothing here changes a text.
+use crate::error::{Error, Kind};
 use crate::{
     assessment::Point,
     assistant::Assistant,
@@ -277,7 +278,7 @@ async fn read(s: &Source) -> Res<Read> {
         (true, _) => fetch(&s.archive, true).await,
         (false, own) => match own.await {
             // Wikipedia is no source, and its copy is none either.
-            Err(e) if e != source::NONE_SOURCE => {
+            Err(e) if !e.is(Kind::WikipediaAsSource) => {
                 let copy = if s.archive.is_empty() {
                     copy_of(&s.url).await
                 } else {
@@ -405,7 +406,7 @@ pub(crate) fn assistant(settings: &Settings, state: &AppState) -> Res<Assistant>
 async fn judge(ai: &Assistant, sentence: &str, s: &Source, about: &About<'_>) -> Res<Verdict> {
     let r = match read(s).await {
         Ok(r) => r,
-        Err(e) => return Ok(Verdict::unclear(&e)),
+        Err(e) => return Ok(Verdict::unclear(&e.to_string())),
     };
     let copied = copied::find(sentence, &r.lines, &r.title);
     let (text, whole) = excerpt(&r.lines, sentence, MOST.min(ai.takes()));
@@ -618,7 +619,7 @@ pub async fn claim_all(
             if c.sources.iter().any(|s| s.url.is_empty()) {
                 v.push((String::new(), Verdict::unclear(NO_ADDRESS)));
             }
-            Ok::<_, String>(v)
+            Ok::<_, Error>(v)
         };
         let r = unless_stopped(&state, one).await;
         limit = ai.book(&state);
@@ -627,7 +628,7 @@ pub async fn claim_all(
             Ok(r) => r,
             // What was found so far is worth keeping.
             Err(e) if done > 0 => {
-                limit = Some(e);
+                limit = Some(e.to_string());
                 break;
             }
             Err(e) => return Err(e),
