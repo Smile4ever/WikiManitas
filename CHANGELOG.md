@@ -18,6 +18,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 - Text that the AI writes no longer has links with a needless label, such as `[[Geometry shader|''geometry shader'']]`. It is now `''[[geometry shader]]''`, in edits, new articles, translations and outdated sentences. Links that were on the page already stay as they are. The standard correction "Simplify links" does this too.
 - A proposal of the AI to find and replace text with a new line in it, such as a template on a line of its own, is no longer left out as incomplete. In the proposal, a new line is `\n`. If a proposal is left out for another reason, the AI now knows that when you ask again. [More about it](docs/manual/using-ai.md#ai-chat).
+- In "Assess articles", an article that opens slowly no longer comes in front when you went to another tab in the meantime.
 
 ## 0.23.0 (2027-01-01)
 

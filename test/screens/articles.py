@@ -286,6 +286,7 @@ def reviewing():
     """Find points in a list of articles, bring in the AI and solve them in the editor."""
     app = App(begin="Assess and improve", testmode=False, mainuser="Hoofd@x")
     check_a_list_of_articles(app)
+    leave_before_the_editor_opens(app)
     look_at_the_points(app)
     put_an_article_aside(app)
     let_the_ai_check_too(app)
@@ -337,6 +338,17 @@ def check_a_list_of_articles(app):
         "!!document.querySelector('aside') && !!document.querySelector('textarea.mono')",
         "the first article in the editor",
     )
+    app.tab("Assess articles")
+
+
+def leave_before_the_editor_opens(app):
+    """Who goes to another tab while an article is still opening, stays there."""
+    app.js(
+        "[...document.querySelectorAll('nav .rowbutton')].find(b=>b.innerText.startsWith('Gent')).click();"
+        "document.querySelector('.tab.home .name').click()"
+    )
+    time.sleep(2)
+    assert app.js("return !!document.querySelector('.tab.home[data-active=true]')"), "the editor came in front"
     app.tab("Assess articles")
 
 

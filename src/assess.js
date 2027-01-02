@@ -16,11 +16,13 @@ export async function runLong(cmd, args, quiet = false) {
     shared.progress = null;
   }
 }
-/** Opens an article from the list in the editor, with its points next to it. True if that worked. */
+/** Opens an article from the list in the editor, with its points next to it, unless you went to another tab in the meantime. False if it cannot be opened. */
 export async function improve(row, wiki) {
-  const { title, points } = row;
+  const { title, points } = row,
+    from = tabs.active;
   const id = await call('single_open', { wiki, title, fresh: false, create: false });
   if (!id) return false;
+  if (tabs.active !== from) return true;
   // What you ticked off in the editor stays ticked off.
   const old = tabs.list.find((t) => t.kind === 'page' && t.s.id === id)?.s.points ?? [];
   open('page', { id, points: ticked(points, old) }, title, wiki);

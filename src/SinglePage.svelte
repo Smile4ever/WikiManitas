@@ -140,7 +140,9 @@
     allRight(s, p.title);
     const next = $state.snapshot(s.rows.find((r) => r.title === s.chosen));
     loading = true;
-    if (next.fine || !(await improve(next, tab.wiki))) open('assessment', {}, undefined, tab.wiki);
+    const opened = !next.fine && (await improve(next, tab.wiki));
+    // Not when you went to another tab in the meantime.
+    if (!opened && tabs.active === tab.id) open('assessment', {}, undefined, tab.wiki);
     loading = false;
     closetab(tab.id);
   }
