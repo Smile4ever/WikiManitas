@@ -264,6 +264,17 @@ Above the text field of an article is `Toolbar.svelte`. It keeps the edit summar
 | `VisualWork.svelte` | what comes back from the visual editor of the wiki |
 | `TableInText.svelte` | opens the table at the cursor as a grid, and puts it back |
 
+`Workbench.svelte` is the screen of a task. It keeps the task, its pages and the page you review, and all commands that change them. Its parts only show something and call what they are given:
+
+| File | Contents |
+|---|---|
+| `TaskHeader.svelte`, `TaskBusy.svelte`, `ComputerOff.svelte` | above every step: the name and the steps, how far a busy task is, and the countdown before the computer goes off |
+| `List.svelte`, `Rules.svelte`, `TaskRun.svelte` | steps 1, 2 and 3 |
+| `TaskPages.svelte`, `PageDetail.svelte`, `ReviewNotice.svelte` | step 4: the pages on the left, and beside them the page you review, or why there is none |
+| `PagesPerRound.svelte` | a field that steps 3 and 4 share |
+| `SoftwarePlan.svelte` | the task that looks for new versions of software |
+| `taskconfig.js` | whether the settings of a task would change anything |
+
 The backend is in `src-tauri/src/`:
 
 | File | Contents |

@@ -1,12 +1,25 @@
 <script>
-  import { tm } from './i18n.js';
-  import { fileText } from './filetext.js';
-  import { PHONE, fromTop } from './phone.js';
-  import { percent } from './percent.js';
+  // A task: the list of tasks, or one of them in its steps. What the steps share is here: the task, its pages, and the page you review.
+  // Each step has its own component. Nothing is published without `approve`, `approveGroup` or `autosave`.
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { onMount, tick, untrack } from 'svelte';
-  import ClaudeLimit from './ClaudeLimit.svelte';
+  import ComputerOff from './ComputerOff.svelte';
+  import Confirm from './Confirm.svelte';
+  import { fileText } from './filetext.js';
+  import Groups from './Groups.svelte';
+  import { tm } from './i18n.js';
+  import Insight from './Insight.svelte';
+  import List from './List.svelte';
+  import NewTask from './NewTask.svelte';
+  import PageDetail from './PageDetail.svelte';
+  import PagesPerRound from './PagesPerRound.svelte';
+  import { PHONE, fromTop } from './phone.js';
+  import Plan from './Plan.svelte';
+  import Recipes from './Recipes.svelte';
+  import { RECIPES } from './recipes.js';
+  import ReviewNotice from './ReviewNotice.svelte';
+  import Rules from './Rules.svelte';
   import {
     shared,
     say,
@@ -22,35 +35,22 @@
     isApproveKey,
     isSaveKey,
   } from './shared.svelte.js';
+  import SoftwarePlan from './SoftwarePlan.svelte';
   import { tabs, NAMES, choose as chooseTab, closetab, open } from './tabs.svelte.js';
-  import List from './List.svelte';
-  import Rules from './Rules.svelte';
-  import PageDetail from './PageDetail.svelte';
-  import Insight from './Insight.svelte';
-  import Groups from './Groups.svelte';
-  import Confirm from './Confirm.svelte';
-  import Recipes from './Recipes.svelte';
-  import NewTask from './NewTask.svelte';
-  import Plan from './Plan.svelte';
+  import TaskBusy from './TaskBusy.svelte';
+  import { doesSomething } from './taskconfig.js';
+  import TaskHeader from './TaskHeader.svelte';
+  import TaskPages, { FILTERS } from './TaskPages.svelte';
+  import TaskRun from './TaskRun.svelte';
   import Tasks from './Tasks.svelte';
-  import { RECIPES } from './recipes.js';
   import Trial from './Trial.svelte';
-  import Undone from './Undone.svelte';
   import { verdict } from './trial.js';
+  import Undone from './Undone.svelte';
   let { tab: given } = $props();
   // The property follows the visible tab; this screen belongs to one tab, also after a wait.
   const tab = untrack(() => given);
   const begin = untrack(() => ({ ...tab.s }));
 
-  const FILTERS = [
-    ['ready', 'To review'],
-    ['trial', 'Approved (test)'],
-    ['published', 'Published'],
-    ['reverted', 'Reverted'],
-    ['rejected', 'Rejected'],
-    ['skipped', 'Skipped'],
-    ['error', 'Error'],
-  ];
   let tasks = $state([]);
   let loaded = $state(false);
   let taskId = $state(null);
@@ -74,7 +74,6 @@
   // Which statuses are ticked above the list. A tab from an older version remembers one.
   let shown = $state(begin.shown ?? [begin.filter ?? 'ready']);
   const statuses = $derived(FILTERS.map(([k]) => k).filter((k) => shown.includes(k)));
-  const nameOf = (status) => FILTERS.find(([k]) => k === status)?.[1] ?? '';
   // Only the pages that this rule or other part changed; and which parts there are, with their number of pages.
   let cause = $state(''),
     causes = $state.raw([]);
@@ -88,6 +87,16 @@
   }
   function tickStatus(k, on) {
     shown = on ? [...shown, k] : shown.filter((x) => x !== k);
+    loadRows();
+  }
+  function byCause(c) {
+    cause = c;
+    loadRows();
+  }
+  /** Shows only the pages with this status. */
+  function view(k) {
+    shown = [k];
+    chosen = null;
     loadRows();
   }
   /** What is ready must be in the list; what else you ticked stays. */
@@ -141,25 +150,7 @@
   const tally = $derived(task?.counts ?? {});
   const inGroups = $derived(grouping && tally.ready > 0);
   const total = $derived(Object.values(tally).reduce((a, b) => a + b, 0));
-  // Is there anything the task would do on a page?
-  const edits = $derived(
-    !!config &&
-      (config.rules.some((r) => r.on && (r.find || r.sub.length)) ||
-        config.templates.length > 0 ||
-        config.dead_links ||
-        config.dead_links_plain ||
-        config.dp ||
-        (config.module_on && !!config.module.trim()) ||
-        [
-          config.fixes,
-          config.category_added,
-          config.category_removed,
-          config.cat_replace,
-          config.files,
-          config.unlink,
-        ].some((x) => x.some((y) => y.trim())) ||
-        [config.prepend, config.append, config.typo_page, config.ai_instruction, config.program].some((x) => x.trim())),
-  );
+  const edits = $derived(doesSomething(config));
   let calculating = $state(false);
   // Pages are being saved without review.
   let auto = $state(false);
@@ -266,22 +257,6 @@
   }
   // The new name while you type it in the title.
   let typed = $state(null);
-  function named() {
-    const to = typed?.trim();
-    typed = null;
-    if (to && to !== name) rename(to);
-  }
-  function nameKey(e) {
-    if (e.key === 'Escape') typed = null;
-    else if (e.key !== 'Enter' || e.isComposing) return;
-    e.preventDefault();
-    e.stopPropagation();
-    e.currentTarget.blur();
-  }
-  const putCursor = (el) => {
-    el.focus();
-    el.select();
-  };
   async function remove(id) {
     if ((await call('task_delete', { id })) === undefined && shared.error) return;
     say('The task is in the trash for 30 days.');
@@ -792,19 +767,7 @@
     close={endTrial}
   />{/snippet}
 {#if !loaded}<p></p>
-{:else if !task && software}
-  <section class="run">
-    <header>
-      <h2>{NAMES.versions}</h2>
-      <span class="space"></span><button onclick={() => open('versions')}>Open</button><button onclick={overview}>
-        All tasks
-      </button>
-    </header>
-    <p class="muted">
-      The app compares the latest articles of Tweakers, a Dutch website about software, with Wikidata.
-    </p>
-    <Plan review={() => open('versions')} />
-  </section>
+{:else if !task && software}<SoftwarePlan {overview} />
 {:else if !task && recipe && RECIPES.some((r) => r.id === recipe)}<Recipes
     wiki={tab.wiki}
     bind:which={recipe}
@@ -827,75 +790,22 @@
   />
 {:else if !task}<Tasks {enter} software={() => (software = true)} add={adding} file={fileButton} />
 {:else}
-  <div class="bar">
-    {#if typed === null}<h2 class="title" dir="auto">
-        <button title="Click to rename: {name}" onclick={() => (typed = name)}>{name}</button>
-      </h2>
-    {:else}<input
-        class="title"
-        dir="auto"
-        aria-label="Name of the task"
-        maxlength="200"
-        bind:value={typed}
-        onkeydown={nameKey}
-        onblur={named}
-        {@attach putCursor}
-      />{/if}
-    <div class="steps" role="group" aria-label="Steps">
-      <button aria-current={step === 'list' ? 'step' : undefined} onclick={() => (step = 'list')}>
-        1. List ({total})
-      </button>
-      <button aria-current={step === 'rules' ? 'step' : undefined} onclick={() => (step = 'rules')}>
-        2. Edits{dirty ? ' (not saved)' : ''}
-      </button>
-      <button aria-current={step === 'run' ? 'step' : undefined} onclick={() => (step = 'run')}>3. Run</button>
-      <button aria-current={step === 'reviewing' ? 'step' : undefined} onclick={() => (step = 'reviewing')}>
-        4. Review ({tally.ready ?? 0})
-      </button>
-      <button aria-current={step === 'insight' ? 'step' : undefined} onclick={() => (step = 'insight')}>Insight</button>
-    </div>
-    <div class="right"><button onclick={overview}>All tasks</button><button onclick={adding}>New task</button></div>
-  </div>
+  <TaskHeader {name} bind:typed bind:step {total} ready={tally.ready ?? 0} {dirty} {rename} {overview} {adding} />
   {#if left}
     <!-- In every step, because the computer goes off in every step. -->
-    <section class="off">
-      <h2 id="off">
-        {after === 'sleep'
-          ? `The computer goes to sleep in ${left} seconds`
-          : `The computer shuts down in ${left} seconds`}
-      </h2>
-      <button
-        class="main"
-        aria-describedby="off"
-        onclick={() => {
-          left = 0;
-          after = '';
-        }}
-        {@attach (el) => el.focus()}
-      >
-        Cancel
-      </button>
-    </section>
+    <ComputerOff
+      {after}
+      {left}
+      cancel={() => {
+        left = 0;
+        after = '';
+      }}
+    />
   {/if}
 
   {#if live}
     <!-- In every step: otherwise a task that is busy looks like one that does nothing. -->
-    <section class="live" aria-label="This task is busy">
-      <strong>{shared.paused ? 'Paused' : 'This task is busy'}</strong>
-      <progress max={live.total || undefined} value={live.total ? live.ready : undefined} aria-label="This task is busy"
-      ></progress>
-      {#if live.total}<strong>{percent(live.ready, live.total)}</strong><span>{live.ready} of {live.total}</span>{/if}
-      <span class="muted what">{live.text ?? ''}</span>
-      <button onclick={() => invoke('pause', { on: !shared.paused })}>{shared.paused ? 'Go on' : 'Pause'}</button>
-      <button
-        onclick={() => {
-          shared.stopped = true;
-          invoke('stop');
-        }}
-      >
-        Stop
-      </button>
-    </section>
+    <TaskBusy {live} />
   {/if}
 
   {#if step === 'list'}
@@ -977,73 +887,40 @@
         />{/key}
     </div>
   {:else if step === 'run'}
-    <div class="role run">
-      {#if !edits}
-        <h3>No edits chosen yet</h3>
-        <p class="muted">Choose in step 2 what should happen on these pages.</p>
-        <p><button class="main" onclick={() => (step = 'rules')}>Choose edits</button></p>
-      {:else}
-        <section class="self">
-          <h3>Start it yourself</h3>
-          {#if !total}<p class="muted">This task has no pages yet.</p>
-            <p><button class="main" onclick={() => (step = 'list')}>Get pages</button></p>
-          {:else}
-            <p class="muted">First you get proposals. Nothing is published until you approve it.</p>
-            <p class="row-of">
-              {#if repeat && !live}{@render againButton()}{:else}<button
-                  class="main"
-                  disabled={shared.busy || !!shared.scheduled || !tally.waiting}
-                  onclick={() => preparing()}
-                >
-                  Calculate proposals
-                </button>{/if}
-              <label class="target">
-                {ai ? 'Pages per round' : 'Until this many are ready'}<input
-                  type="number"
-                  min="1"
-                  max="1000"
-                  bind:value={target}
-                />
-              </label>
-              <span class="muted">Waiting: {tally.waiting ?? 0}</span>{#if ai}<ClaudeLimit />{/if}
-            </p>
-            {#if !ai && !config.dp}<div class="row-of">
-                {#key taskId}<Confirm
-                    label="Save automatically"
-                    yes={shared.inst?.testmode
-                      ? `Yes: approve up to ${target} pages in test mode`
-                      : `Yes: save up to ${target} pages without review`}
-                    note={autoNote}
-                    disabled={shared.busy || !!shared.scheduled || !(tally.waiting || tally.ready)}
-                    action={() => autosave()}
-                  />{/key}
-                <button
-                  aria-expanded={trying}
-                  disabled={shared.busy || !!shared.scheduled || !tally.waiting}
-                  onclick={() => (trying = !trying)}
-                >
-                  Trial first
-                </button>
-              </div>
-              {#if trying && !live && !calculating}{@render trialForm()}{/if}{/if}
-          {/if}
-        </section>
-        {#if !PHONE}{#key taskId}<Plan
-              task={taskId}
-              wiki={tab.wiki}
-              {name}
-              withAi={ai}
-              from={came?.task === taskId ? came : null}
-              ready={async () => !dirty || (await save()) || !dirty}
-              review={() => {
-                showReady();
-                step = 'reviewing';
-                loadRows();
-              }}
-              changed={load}
-            />{/key}{/if}
-      {/if}
-    </div>
+    {#snippet plan()}{#key taskId}<Plan
+          task={taskId}
+          wiki={tab.wiki}
+          {name}
+          withAi={ai}
+          from={came?.task === taskId ? came : null}
+          ready={async () => !dirty || (await save()) || !dirty}
+          review={() => {
+            showReady();
+            step = 'reviewing';
+            loadRows();
+          }}
+          changed={load}
+        />{/key}{/snippet}
+    <TaskRun
+      {taskId}
+      {edits}
+      {total}
+      {tally}
+      {ai}
+      alone={!ai && !config.dp}
+      busy={!!live}
+      {calculating}
+      {repeat}
+      {autoNote}
+      bind:target
+      bind:trying
+      bind:step
+      {preparing}
+      {autosave}
+      {againButton}
+      {trialForm}
+      {plan}
+    />
   {:else}
     <div class="bar swipe">
       {#if repeat && edits && !live}{@render againButton()}{:else}<button
@@ -1053,16 +930,7 @@
         >
           Calculate proposals
         </button>{/if}
-      <label class="target">
-        {ai ? 'Pages per round' : 'Until this many are ready'}<input
-          type="number"
-          min="1"
-          max="1000"
-          bind:value={target}
-        />
-      </label>
-      <span class="muted">Waiting: {tally.waiting ?? 0}</span>
-      {#if ai}<ClaudeLimit />{/if}
+      <PagesPerRound bind:target {ai} waiting={tally.waiting ?? 0} />
       <span class="space"></span>
       <!-- The log lists what happened to the pages; there is nothing in it while they all wait. -->
       {#if !PHONE && total > (tally.waiting ?? 0)}<button onclick={() => exportfile('log')}>Export log</button>{/if}
@@ -1070,108 +938,35 @@
     {#if checks.undone?.length && !live}<Undone task={taskId} wiki={tab.wiki} edits={checks.undone} done={load} />{/if}
     {#if (trying || trial) && !live && !calculating && edits && !ai && !config.dp}{@render trialForm()}{/if}
     <main class="split" {@attach fromTop(page?.id)}>
-      <nav aria-label="Pages">
-        {#if group}<p class="all"><button onclick={toGroups}>Back to the groups</button></p>{:else}
-          <div class="show" role="group" aria-label="Show">
-            <span class="muted">Show</span>
-            {#each FILTERS.filter(([k]) => k === 'ready' || shown.includes(k) || tally[k]) as [k, n] (k)}<label
-                class="checkrow"
-              >
-                <input
-                  type="checkbox"
-                  value={k}
-                  checked={shown.includes(k)}
-                  onchange={(e) => tickStatus(k, e.currentTarget.checked)}
-                /> <span>{n} ({tally[k] ?? 0})</span>
-              </label>{/each}
-          </div>
-          {#if causes.length > 1 || cause}<label class="by">
-              <span class="muted">Changed by</span><select
-                value={cause}
-                onchange={(e) => {
-                  cause = e.currentTarget.value;
-                  loadRows();
-                }}
-              >
-                <option value="">All rules and parts</option>{#each causes as [c, n] (c)}<option value={c}>
-                    {tm(c)} ({n})
-                  </option>{/each}
-              </select>
-            </label>{/if}
-          {#if shown.includes('ready') && (tally.ready > 1 || inGroups) && !auto}<p class="all">
-              <button aria-pressed={inGroups} onclick={() => (inGroups ? pick(chosen) : toGroups())}>
-                Group identical changes
-              </button>
-            </p>{/if}
-        {/if}
-        {#if redo.length && !cause && !group}<p class="all">
-            {#key redo.join()}<Confirm
-                label={`Recalculate all (${redo.reduce((n, k) => n + tally[k], 0)})`}
-                yes={'Yes, put them back in the queue'}
-                disabled={shared.busy || !!shared.scheduled}
-                action={again}
-              />{/key}
-          </p>{/if}
-        {#if rows.length > 8 || find}<input
-            class="find"
-            aria-label="Search in these pages"
-            placeholder="Search in these pages"
-            bind:value={find}
-            oninput={search}
-          />{/if}
-        {#if long && !find}<p class="all muted">{rows.length} of {inList}</p>{/if}
-        <ul>
-          {#each seen as r (r.id)}
-            <li>
-              <button
-                class="row"
-                data-page={r.title}
-                aria-current={!inGroups && r.id === chosen}
-                onclick={() => pick(r.id)}
-              >
-                <strong dir="auto">{r.title}</strong><span class="muted">
-                  {statuses.length > 1 ? nameOf(r.status) + '. ' : ''}{trial?.open.includes(r.id)
-                    ? 'Trial' + '. '
-                    : ''}{r.draft ? 'Draft. ' : ''}{r.warn ? 'Attention. ' : ''}{r.dp_count
-                    ? `${r.dp_count} ${r.dp_count === 1 ? 'disambiguation link' : 'disambiguation links'}. `
-                    : ''}{r.actions.join('; ') || tm(r.reason)}
-                </span>
-              </button>
-            </li>
-          {/each}
-        </ul>
-        {#if rejected}<p class="passed">
-            <button title={rejected.title} onclick={putBack}>Put back: {rejected.title}</button>
-          </p>{/if}
-        <!-- Below the list, away from what you click all the time. One page has its own button; a search would hide what else is reverted. -->
-        {#if shown.includes('published') && tally.published > 1 && !find && !cause && !group}<div class="all undo">
-            {#key taskId}<Confirm
-                danger
-                label={`Revert everything (${tally.published})`}
-                yes={`Yes: revert all ${tally.published} on Wikipedia`}
-                typed={tally.published}
-                disabled={shared.busy || !!shared.scheduled || shared.inst?.testmode}
-                action={revertAll}
-              />{/key}
-          </div>{/if}
-      </nav>
-      {#if auto}
-        <section class="empty">
-          <h2>Saving automatically</h2>
-          <p class="muted">
-            You can stop at any time. What was saved is under Published, where you can also revert it.
-          </p>
-          {#if !PHONE}<label>
-              When this is finished<select bind:value={after}>
-                <option value="">Do nothing</option><option value="sleep">Put the computer to sleep</option><option
-                  value="shutdown"
-                >
-                  Shut down the computer
-                </option>
-              </select>
-            </label>{/if}{#if after}<p class="muted">Keep this tab open, otherwise the computer stays on.</p>{/if}
-        </section>
-      {:else if inGroups}
+      <TaskPages
+        {taskId}
+        {tally}
+        {shown}
+        {statuses}
+        {rows}
+        {seen}
+        {chosen}
+        bind:find
+        {long}
+        {inList}
+        {causes}
+        {cause}
+        {group}
+        {inGroups}
+        {auto}
+        {trial}
+        {redo}
+        {rejected}
+        {tickStatus}
+        {byCause}
+        {search}
+        {pick}
+        {toGroups}
+        {again}
+        {putBack}
+        {revertAll}
+      />
+      {#if !auto && inGroups}
         <Groups
           id={taskId}
           {cause}
@@ -1183,45 +978,21 @@
           {look}
           open={pick}
         />
-      {:else if page}
+      {:else if !auto && page}
         {#key page}<PageDetail bind:this={detail} p={page} {approve} {modify} {reverting} {proposed} />{/key}
       {:else}
-        <section class="empty">
-          {#if !shown.includes('ready')}<p class="muted">This list is empty.</p>
-          {:else if calculating || live}<h2>Calculating proposals</h2>
-            <p class="muted">The first one appears here as soon as it is ready.</p>
-          {:else if !total}<h2>Nothing to review</h2>
-            <p class="muted">Add pages in step 1 and choose in step 2 what should happen.</p>
-            <p><button class="main" onclick={() => (step = 'list')}>Get pages</button></p>
-          {:else if tally.waiting && !edits}<h2>No edits chosen yet</h2>
-            <p class="muted">Choose in step 2 what should happen on these pages.</p>
-            <p><button class="main" onclick={() => (step = 'rules')}>Choose edits</button></p>
-          {:else if tally.waiting}
-            {#if tally.waiting === total}<h2>Nothing calculated yet</h2>{:else}<h2>Everything reviewed so far</h2>{/if}
-            <p class="muted">Click Calculate proposals to process the next pages.</p>
-          {:else if tally.skipped === total}<h2>No page was changed</h2>
-            <p class="muted">All pages were skipped. See why, or change the edits in step 2.</p>
-            <p><button class="main" onclick={() => (step = 'rules')}>Choose edits</button></p>
-          {:else}<h2>This task is finished</h2>
-            <p class="muted">Every page in the list has been handled.</p>{/if}
-          {#if repeat && tally.skipped && edits && shown.includes('ready') && !calculating && !live}<p class="muted">
-              Nothing was changed on the skipped pages. Click Skipped to see why, or Start again to check them once
-              more.
-            </p>{/if}
-          {#if shown.includes('ready') && !calculating && !live && total > (tally.waiting ?? 0)}
-            <p class="outcome">
-              {#each FILTERS.filter(([k]) => k !== 'ready' && tally[k]) as [k, n]}<button
-                  onclick={() => {
-                    shown = [k];
-                    chosen = null;
-                    loadRows();
-                  }}
-                >
-                  {n} ({tally[k]})
-                </button>{/each}
-            </p>
-          {/if}
-        </section>
+        <ReviewNotice
+          {auto}
+          bind:after
+          bind:step
+          {shown}
+          {tally}
+          {total}
+          {edits}
+          busy={calculating || !!live}
+          {repeat}
+          {view}
+        />
       {/if}
     </main>
   {/if}
@@ -1231,78 +1002,7 @@
   .space {
     flex: 1;
   }
-  .live {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 12px;
-    padding: 8px 14px;
-    border-block: 1px solid var(--accent);
-    background: var(--choose);
-  }
-  .live progress {
-    flex: 1 1 140px;
-    max-width: 320px;
-    height: 12px;
-    accent-color: var(--accent);
-  }
-  .live .what {
-    flex: 1 1 160px;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .title {
-    display: flex;
-    max-width: 360px;
-    font-size: 16px;
-  }
-  h2.title {
-    margin-inline-start: -9px;
-  }
-  .title button {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    border-color: transparent;
-    background: none;
-    padding: 5px 8px;
-    font-weight: 650;
-    cursor: text;
-  }
-  .title button:hover {
-    border-color: var(--edge);
-  }
-  .bar input.title {
-    width: 360px;
-    font-weight: 650;
-  }
-  .outcome {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .right {
-    display: flex;
-    gap: 8px;
-    margin-inline-start: auto;
-  }
-  .steps {
-    display: flex;
-    gap: 4px;
-  }
-  .steps button {
-    background: none;
-  }
-  .steps button[aria-current='step'] {
-    background: var(--choose);
-    border-color: var(--accent);
-    font-weight: 600;
-  }
-  .name,
-  .target {
+  .name {
     display: flex;
     gap: 8px;
     align-items: center;
@@ -1310,38 +1010,11 @@
   .name input {
     width: 260px;
   }
-  .target input {
-    width: 84px;
-  }
   .role {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     border-top: 1px solid var(--edge);
-  }
-  .find {
-    margin: 0 9px 8px;
-    width: auto;
-    font-size: 13px;
-    padding: 5px 9px;
-  }
-  .all {
-    padding: 6px 9px;
-    display: grid;
-    gap: 6px;
-    font-size: 14px;
-  }
-  .passed {
-    padding: 6px;
-    border-top: 1px solid var(--edge);
-  }
-  .passed button {
-    width: 100%;
-    text-align: start;
-    font-size: 13px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   main {
     flex: 1;
@@ -1350,171 +1023,26 @@
     grid-template-columns: minmax(200px, 270px) 1fr;
     border-top: 1px solid var(--edge);
   }
-  nav {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    border-inline-end: 1px solid var(--edge);
-  }
-  .show {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    padding: 9px 12px;
-    font-size: 13px;
-  }
-  .show > .muted {
-    flex-basis: 100%;
-  }
-  .show label {
-    gap: 6px;
-  }
-  .all button[aria-pressed='true'] {
-    border-color: var(--accent);
-    font-weight: 600;
-  }
-  .by {
-    display: grid;
-    gap: 4px;
-    padding: 0 9px 8px;
-    font-size: 13px;
-  }
-  .by select {
-    width: 100%;
-    min-width: 0;
-  }
-  .undo {
-    border-top: 1px solid var(--edge);
-  }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0 6px 12px;
-    overflow-y: auto;
-    flex: 1;
-  }
-  .row {
-    width: 100%;
-    text-align: start;
-    border-color: transparent;
-    background: none;
-    display: flex;
-    flex-direction: column;
-    padding: 6px 10px;
-  }
-  .row span {
-    font-size: 13px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .row[aria-current='true'] {
-    background: var(--choose);
-    border-color: var(--accent);
-  }
   .insight {
     padding: 14px 20px;
-  }
-  .run {
-    padding: 18px 26px 28px;
-  }
-  section.run {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    border-top: 1px solid var(--edge);
-    display: grid;
-    align-content: start;
-    gap: 12px;
-  }
-  .run > :global(*) {
-    max-width: 860px;
-  }
-  .run header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-  }
-  .run h3 {
-    font-size: 16px;
-  }
-  .run p {
-    margin-top: 6px;
-  }
-  .self {
-    display: grid;
-    gap: 8px;
-    margin-bottom: 26px;
-    padding-bottom: 22px;
-    border-bottom: 1px solid var(--edge);
-  }
-  .row-of {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 16px;
   }
   .insight h2 {
     font-size: 18px;
     margin-bottom: 10px;
   }
-  /* A narrow window: the name and the task buttons on one line, the steps below. */
   @container screen (max-width: 900px) {
-    .right {
-      order: 1;
-    }
-    .steps {
-      order: 2;
-    }
     main {
       grid-template-columns: 200px minmax(0, 1fr);
     }
   }
   @container screen (max-width: 600px) {
-    .steps {
-      width: 100%;
-      gap: 2px;
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-    .steps button {
-      flex: 1 0 auto;
-      padding-inline: 5px;
-    }
     .name input {
       width: 100%;
     }
-    .empty,
-    .run {
-      padding: 20px 16px;
-    }
-  }
-  .off {
-    display: flex;
-    gap: 16px;
-    align-items: center;
-    padding: 10px 20px;
-    background: var(--dropped);
-  }
-  .off h2 {
-    font-size: 16px;
-    font-variant-numeric: tabular-nums;
   }
   .failed {
     padding: 4px 9px;
     border-radius: 6px;
     font-size: 14px;
-  }
-  .empty {
-    padding: 44px;
-    max-width: 560px;
-  }
-  .empty h2 {
-    font-size: 20px;
-    margin-bottom: 6px;
-  }
-  .empty p {
-    margin-top: 8px;
   }
 </style>
