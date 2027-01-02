@@ -195,7 +195,7 @@ def work_without_ai(app):
     assert "Ask AI" not in app.body_text()
     app.js(
         "window.__TAURI_INTERNALS__.invoke('chat_ask',{wiki:'',chat:'x',question:'x',about:null,"
-        "conversation:[]}).then(()=>window.R='ALLOWED',e=>window.R=String(e))"
+        "conversation:[],tasks:false}).then(()=>window.R='ALLOWED',e=>window.R=String(e))"
     )
     app.wait("window.R === 'AI is turned off. You can turn it on in Settings.'", "refused")
     assert app.requests_to_the_ai() == request_count
