@@ -3173,5 +3173,12 @@
 "The list on {0} could not be updated. Add the archives there yourself.": "Daftar di {0} tidak dapat diperbarui. Tambahkan sendiri arsipnya di sana.",
 "{0} is a redirect. Choose another name for the archives.": "{0} adalah pengalihan. Pilih nama lain untuk arsip.",
 "{0} was not saved, and nothing was removed from the talk page. {1}": "{0} tidak disimpan, dan tidak ada yang dihapus dari halaman pembicaraan. {1}",
-"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "Topik sudah ada di arsip, tetapi juga masih di halaman pembicaraan. Arsipkan lagi: tidak ada yang ditambahkan dua kali. {0}"
+"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "Topik sudah ada di arsip, tetapi juga masih di halaman pembicaraan. Arsipkan lagi: tidak ada yang ditambahkan dua kali. {0}",
+"Your own task": "Tugas Anda sendiri",
+"Started": "Dimulai",
+"This task publishes by itself or runs a program, so only you can start it.": "Tugas ini menerbitkan sendiri atau menjalankan program, jadi hanya Anda yang dapat memulainya.",
+"Open task": "Buka tugas",
+"The app did this for the AI, because you allow that. The edits wait until you review them.": "Aplikasi melakukan ini untuk AI karena Anda mengizinkannya. Suntingan menunggu sampai Anda meninjaunya.",
+"The AI may make, open and start tasks when I ask for it": "AI boleh membuat, membuka, dan memulai tugas saat saya memintanya",
+"The AI cannot publish with this. All edits wait until you review them.": "AI tidak dapat menerbitkan dengan ini. Semua suntingan menunggu sampai Anda meninjaunya."
 }

@@ -3173,5 +3173,12 @@
 "The list on {0} could not be updated. Add the archives there yourself.": "Listan på {0} kunde inte uppdateras. Lägg till arkiven där själv.",
 "{0} is a redirect. Choose another name for the archives.": "{0} är en omdirigering. Välj ett annat namn för arkiven.",
 "{0} was not saved, and nothing was removed from the talk page. {1}": "{0} sparades inte, och inget togs bort från diskussionssidan. {1}",
-"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "Ämnena finns i arkivet, men också kvar på diskussionssidan. Arkivera dem igen: inget läggs till två gånger. {0}"
+"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "Ämnena finns i arkivet, men också kvar på diskussionssidan. Arkivera dem igen: inget läggs till två gånger. {0}",
+"Your own task": "Din egen uppgift",
+"Started": "Startad",
+"This task publishes by itself or runs a program, so only you can start it.": "Den här uppgiften publicerar av sig själv eller kör ett program, så bara du kan starta den.",
+"Open task": "Öppna uppgift",
+"The app did this for the AI, because you allow that. The edits wait until you review them.": "Appen gjorde detta åt AI:n, eftersom du tillåter det. Redigeringarna väntar tills du granskar dem.",
+"The AI may make, open and start tasks when I ask for it": "AI:n får skapa, öppna och starta uppgifter när jag ber om det",
+"The AI cannot publish with this. All edits wait until you review them.": "AI:n kan inte publicera med detta. Alla redigeringar väntar tills du granskar dem."
 }

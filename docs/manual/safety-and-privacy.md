@@ -25,7 +25,7 @@ This chapter also covers backups.
 **Against the AI**
 
 - The AI cannot publish, unless you schedule a task with the AI and choose that it publishes by itself. That only works with an approved bot account. It cannot read your files or start programs. In a conversation it can read public pages of Wikimedia wikis and web pages through the app, without your login and never in your local network. Otherwise Claude Code, Codex and GitHub Copilot only get web search and a tool of the app for archive links.
-- What the AI proposes in a conversation, such as a message, only happens when you click. You see the full text first.
+- What the AI proposes in a conversation, such as a message, only happens when you click. You see the full text first. The one exception is a task: with a box below the conversation you can [let the AI make, open and start tasks](using-ai.md#ai-chat). Their edits still wait for your review.
 - An edit by the AI only counts if the old text occurs exactly once.
 
 **Against others**

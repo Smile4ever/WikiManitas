@@ -253,6 +253,7 @@ pub async fn single_help(
     chat: Option<String>,
     points: Option<Vec<Value>>,
     summary: Option<String>,
+    tasks: Option<bool>,
 ) -> Res<Value> {
     let home = state.db().settings()?;
     let settings = home.for_wiki(&wiki)?;
@@ -280,6 +281,7 @@ pub async fn single_help(
         _ => return Err("Write an instruction for the AI first.".into()),
     }
     let t = fitting(t, &settings);
+    let own_tasks = super::schedule::for_ai(&state, &settings, tasks == Some(true))?;
     let w = Wiki::new(&settings.api_url, &settings.user)?;
     let ai = if what == "ai" {
         Some(Assistant::new(&settings, &state.workdir)?)
@@ -323,6 +325,7 @@ pub async fn single_help(
             crate::chat::Asked::new(&app, &chat, &home, &settings)
                 .with_points(points)
                 .with_summary(summary)
+                .with_tasks(own_tasks)
         }),
     };
     let r = crate::chat::stoppable(&chat, compute(&t, &p, "", "", &round)).await;

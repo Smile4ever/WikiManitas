@@ -4,6 +4,7 @@
   import { aiOn, call, say, shared } from './shared.svelte.js';
   import { NAMES, open } from './tabs.svelte.js';
   import { askIn, chatOf } from './chats.svelte.js';
+  import { allowed, carryOut } from './aitasks.svelte.js';
   import { inChat } from './factcheck.js';
   import { subject } from './subject.js';
   import AiChat from './AiChat.svelte';
@@ -35,7 +36,8 @@
   function ask(question) {
     if (chat.busy) return;
     say('');
-    askIn(chat, question, (conversation) => call('chat_ask', { wiki: tab.wiki, chat: chat.key, question: whole(question), about: about ? $state.snapshot(about) : null, conversation }), (turn, r) => (turn.notes = r.notes));
+    const tasks = allowed.on;
+    askIn(chat, question, (conversation) => call('chat_ask', { wiki: tab.wiki, chat: chat.key, question: whole(question), about: about ? $state.snapshot(about) : null, conversation, tasks }), (turn, r) => { turn.notes = r.notes; if (tasks) carryOut(tab.wiki, turn.proposals); });
   }
 </script>
 

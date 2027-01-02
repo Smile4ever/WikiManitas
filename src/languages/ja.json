@@ -3173,5 +3173,12 @@
 "The list on {0} could not be updated. Add the archives there yourself.": "{0} の一覧を更新できませんでした。過去ログを自分で追加してください。",
 "{0} is a redirect. Choose another name for the archives.": "{0} はリダイレクトです。過去ログに別の名前を選んでください。",
 "{0} was not saved, and nothing was removed from the talk page. {1}": "{0} は保存されず、トークページからは何も削除されていません。{1}",
-"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "話題は過去ログにありますが、トークページにも残っています。もう一度過去ログ化してください。二重に追加されることはありません。{0}"
+"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "話題は過去ログにありますが、トークページにも残っています。もう一度過去ログ化してください。二重に追加されることはありません。{0}",
+"Your own task": "自分のタスク",
+"Started": "開始しました",
+"This task publishes by itself or runs a program, so only you can start it.": "このタスクは自動で公開するかプログラムを実行するため、開始できるのはあなただけです。",
+"Open task": "タスクを開く",
+"The app did this for the AI, because you allow that. The edits wait until you review them.": "あなたが許可しているため、アプリが AI に代わって実行しました。編集はあなたが確認するまで保留されます。",
+"The AI may make, open and start tasks when I ask for it": "私が頼んだときに AI がタスクを作成、表示、開始してもよい",
+"The AI cannot publish with this. All edits wait until you review them.": "これで AI が公開することはできません。すべての編集はあなたが確認するまで保留されます。"
 }

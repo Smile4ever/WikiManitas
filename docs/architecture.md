@@ -59,7 +59,7 @@ Every file starts with a line or two about what it is for. The full list is in [
 | what the AI is told | the file of that part, for example `vandal.rs`; how it is asked is in `assistant.rs` |
 | what the AI can look up on a wiki and on web pages | `aitools.rs` |
 | how conversations with the AI are kept | `conversations.rs`, `src/chats.svelte.js` |
-| what the AI can propose in a conversation | `chat.rs`, `src/Proposal.svelte` |
+| what the AI can propose in a conversation | `chat.rs`, `src/Proposal.svelte`, `src/aitasks.svelte.js` |
 | a table or a setting | `db.rs`, `preferences.rs` |
 
 The rules (`rules/`) don't know about the internet, the database or the screen: text goes in, text comes out. That makes them easy to test, and a good place to start.

@@ -386,6 +386,10 @@ def about_wiki(t, read):
         c = w["conversation_so_far"]; p = c[0]["your_proposals"]
         assert [x["decision"] for x in p] == ["posted", "posted", "opened", "opened", "refused"] and p[0]["text"] == "Hallo, welkom.", c
         return {"answer": "Klaar.", "proposals": []}
+    if v == "Maak en start de taak.":
+        if "your_tasks" not in w: return {"answer": "Mag niet.", "proposals": [{"kind": "replace", "find": "netjes", "replace": "net", "do": "start", "name": "Nette taak", "why": "vraag"}]}
+        assert any(x["name"] == "Twee steden" and not x["starts_with_a_click"] for x in w["your_tasks"]), w
+        return {"answer": "De app start de taak.", "proposals": [{"kind": "replace", "find": "netjes", "replace": "net", "do": "start", "name": "Nette taak", "why": "vraag"}]}
     if v.startswith("Lees "):
         if not read: return ("read_web_page", {"url": v[5:]})
         p = json.loads(read[0]); return {"answer": f"{p['title']}: {p['text'].splitlines()[1]}", "proposals": []}

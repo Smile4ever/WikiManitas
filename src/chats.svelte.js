@@ -99,9 +99,9 @@ export const stopChat = (chat) => invoke('chat_stop', { chat: chat.key });
 export const proposalsOf = (r) => r.proposals.map((p) => ({ ...p, state: 'open' }));
 /** The conversation so far, in the words of the core. */
 export const said = (chat) => chat.turns.map((t) => ({
-  editor: t.question, you: t.answer,
+  editor: t.question, you: t.answer, ...(t.notes?.length && { app_notes: [...t.notes] }),
   your_edits: t.edits.map((e) => ({ old: e.old, updated: e.updated, decision: e.state === 'open' ? 'undecided' : e.state })),
-  your_proposals: t.proposals.map(({ kind, page, to, heading, text, instruction, name, find, replace, source, value, every, time, date, days, hours, state }) => ({ kind, page, new_title: to, heading, text, instruction, name, find, replace, source, value, every, time, date, days, hours, decision: state === 'open' ? 'undecided' : state })),
+  your_proposals: t.proposals.map(({ kind, task, page, to, heading, text, instruction, name, find, replace, source, value, every, time, date, days, hours, state }) => ({ kind, task, page, new_title: to, heading, text, instruction, name, find, replace, source, value, every, time, date, days, hours, decision: state === 'open' ? 'undecided' : state })),
 }));
 /** Asks something. `send` calls the core; what comes back goes to `answered`. A question that fails goes back to the input. */
 export async function askIn(chat, question, send, answered) {

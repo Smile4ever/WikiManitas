@@ -1,6 +1,6 @@
 # Using AI
 
-AI is never required. Almost everything in WikiManitas works without it. The AI makes proposals; it cannot publish, read your files or start programs.
+AI is never required. Almost everything in WikiManitas works without it. The AI makes proposals; it cannot publish, read your files or start programs. It can only start a task if [you allow that](#ai-chat).
 
 - [Where can you use it?](#where-can-you-use-it)
 - [AI, help me!](#ai-help-me)
@@ -68,7 +68,16 @@ Under "Fact check and update" are ready-made questions: fact check an article, f
 | "New title for a page" | change the title or the reason, click "Move" and confirm |
 | "Change on Wikidata" | check the statement, label or description, change it if you like, then click "Save". Removing a statement asks you to confirm |
 
-**Find and replace, now or later.** Ask for example "Replace http://old.example/page with https://new.example/page everywhere, now" or "Do that every night at 3". This becomes a [task that starts by itself](scheduled-tasks.md). The edits wait for you in the task, unless you choose "Publish by itself", which needs a bot account with a bot flag; the AI cannot choose that for you. The text is replaced exactly as it is written, and links to a web archive stay as they are. This is not there on Android.
+**Find and replace, now or later.** Ask for example "Replace http://old.example/page with https://new.example/page everywhere, now" or "Do that every night at 3". This becomes a [task that starts by itself](scheduled-tasks.md). The edits wait for you in the task, unless you choose "Publish by itself", which needs a bot account with a bot flag; the AI cannot choose that for you. The text is replaced exactly as it is written; `\n` in it is a new line, for example to put a template on a line of its own. Links to a web archive stay as they are. This is not there on Android.
+
+**Have the AI make, open and start tasks.** Tick "The AI may make, open and start tasks when I ask for it", below the conversation. It is off until you tick it, and then counts for every conversation. If you then ask for it, for example "Make that task and start it" or "Open my task about bridges", the app does so right after the answer, without another click.
+
+- The edits always wait for you in step 4, "Review". The AI cannot choose "Publish by itself".
+- A task of your own that publishes by itself, or that runs a program or module, only starts when you click "Start task".
+- While the box is ticked, the AI gets the names of your newest 100 tasks on that wiki, with the number of pages and the first three.
+- A task with an AI instruction that had no times yet looks at no more than 25 pages in such a run, because each page adds to your usage.
+
+Without the tick, the AI makes a proposal and you click. This is not there on Android.
 
 "Do not use" puts a proposal aside. The AI remembers what you did with its proposals for the rest of the conversation. In test mode, no message is posted.
 

@@ -3173,5 +3173,12 @@
 "The list on {0} could not be updated. Add the archives there yourself.": "无法更新 {0} 上的列表。请自行在那里添加存档。",
 "{0} is a redirect. Choose another name for the archives.": "{0} 是重定向。请为存档选择其他名称。",
 "{0} was not saved, and nothing was removed from the talk page. {1}": "{0} 未保存，讨论页上没有删除任何内容。{1}",
-"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "话题已在存档中，但仍留在讨论页上。请再次存档：不会重复添加。{0}"
+"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "话题已在存档中，但仍留在讨论页上。请再次存档：不会重复添加。{0}",
+"Your own task": "你自己的任务",
+"Started": "已开始",
+"This task publishes by itself or runs a program, so only you can start it.": "此任务会自动发布或运行程序，因此只有你能启动它。",
+"Open task": "打开任务",
+"The app did this for the AI, because you allow that. The edits wait until you review them.": "应用替 AI 执行了此操作，因为你允许这样做。编辑会等待你审核。",
+"The AI may make, open and start tasks when I ask for it": "当我要求时，AI 可以创建、打开和启动任务",
+"The AI cannot publish with this. All edits wait until you review them.": "AI 无法借此发布内容。所有编辑都会等待你审核。"
 }

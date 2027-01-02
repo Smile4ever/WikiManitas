@@ -12,7 +12,7 @@ use tauri::State;
 
 #[derive(Serialize)]
 pub struct TaskRow {
-    id: i64,
+    pub(super) id: i64,
     pub(super) name: String,
     /// Empty on the home wiki.
     pub(super) wiki: String,

@@ -5,6 +5,8 @@
   import { blocks } from './markdown.js';
   import { diff } from './diff.js';
   import { stopChat } from './chats.svelte.js';
+  import { allow, allowed } from './aitasks.svelte.js';
+  import { PHONE } from './phone.js';
   import { addressOf } from './looked.js';
   import AiModel from './AiModel.svelte';
   import AiNote from './AiNote.svelte';
@@ -63,7 +65,8 @@
             {/each}</ol>
           {/if}
           {#if t.proposals.length}
-            <p class="muted">Nothing happens until you click. You can change the text first.</p>
+            {#if t.proposals.some((p) => p.auto)}<p class="muted">The app did this for the AI, because you allow that. The edits wait until you review them.</p>{/if}
+            {#if t.proposals.some((p) => !p.auto)}<p class="muted">Nothing happens until you click. You can change the text first.</p>{/if}
             <ul class="edits">{#each t.proposals as _, n}<Proposal bind:p={t.proposals[n]} {wiki} />{/each}</ul>
           {/if}
           {#if t.notes?.length}<ul class="block caution">{#each t.notes as n}<li><Note text={n} /></li>{/each}</ul>{/if}
@@ -83,7 +86,9 @@
   </div>{/if}
   {#if !full && examples.length && !chat.busy && !chat.draft.trim()}<div class="examples">{#each examples as x}<button type="button" {disabled} onclick={() => ask(x)}>{x}</button>{/each}</div>{/if}
   {#if !full && checks.length && !chat.busy && !chat.draft.trim()}<div class="examples" role="group" aria-label="Fact check and update"><span class="muted">Fact check and update</span>{#each checks as x}<button type="button" {disabled} onclick={() => ask(x)}>{x}</button>{/each}<small class="muted">How reliable this is depends on the AI model. Choose one of the most capable models for the best result. Even those make mistakes.</small></div>{/if}
-  <div class="note"><AiModel /><AiNote /></div>
+  <div class="note"><AiModel /><AiNote />
+    {#if !PHONE}<label class="checkrow" title="The AI cannot publish with this. All edits wait until you review them."><input type="checkbox" checked={allowed.on} onchange={(e) => allow(e.currentTarget.checked)} /> The AI may make, open and start tasks when I ask for it</label>{/if}
+  </div>
   <form onsubmit={(e) => { e.preventDefault(); send(); }}>
     <textarea rows={side ? 3 : 2} aria-label="Message to the AI" {placeholder} bind:this={field} bind:value={chat.draft} {@attach begun} onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); send(); } }}></textarea>
     <button class="main" disabled={disabled || !chat.draft.trim()}>Send</button>
@@ -137,6 +142,7 @@
   ins { background: var(--at); }
   .link { display: inline; text-align: start; user-select: text; }
   form { display: flex; gap: 8px; align-items: end; padding: 8px; }
+  .note label { padding: 2px 13px 0; font-size: 13px; }
   header ~ form { border-top: 1px solid var(--edge); }
   textarea { flex: 1; resize: vertical; }
 </style>

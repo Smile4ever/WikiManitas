@@ -13,6 +13,7 @@
   import { open, tabWiki } from './tabs.svelte.js';
   import AiChat from './AiChat.svelte';
   import { askIn, chatOf, follow } from './chats.svelte.js';
+  import { allowed, carryOut } from './aitasks.svelte.js';
   import { afterStep, atText, memoOf, tagged } from './summary.js';
   import TemplateHelp from './TemplateHelp.svelte';
   import Check from './Check.svelte';
@@ -397,9 +398,9 @@
     // The points beside the text; a proposal of a task has no such list.
     const given = steps ? null : $state.snapshot(todo ?? []);
     const known = warnings.length ? asis(`${whole}\n\nFor your information, the app shows the editor these warnings about the text:\n${warnings.map((x) => `- ${x}`).join('\n')}`) : whole;
-    const was = summary ?? '';
+    const was = summary ?? '', tasks = allowed.on;
     say('');
-    await askIn(chat, instruction, (conversation) => call('single_help', { wiki, title, text, original, what: 'ai', instruction: known, conversation, chat: chat.key, points: given, summary: was }), (turn, r) => {
+    await askIn(chat, instruction, (conversation) => call('single_help', { wiki, title, text, original, what: 'ai', instruction: known, conversation, chat: chat.key, points: given, summary: was, tasks }), (turn, r) => {
       const edits = r.edits.map((e) => ({ ...e, state: 'open', point: given?.[e.point - 1] && pointKey(given[e.point - 1]) }));
       const meant = [...points, ...(given ?? []).filter((p) => edits.some((e) => e.point === pointKey(p)) && !points.some((x) => pointKey(x) === pointKey(p)))];
       Object.assign(turn, { points: meant.map(({ kind, text, quote }) => ({ kind, text, quote })), result: r.text, summary: r.summary, edits });
@@ -410,6 +411,7 @@
       turn.notes = [...new Set(r.notes.filter((x) => !own.includes(x)))];
       turn.message = r.answer || r.edits.length || r.proposals.length || turn.notes.length || r.new_summary ? '' : tm(r.reason);
       if (r.new_summary) turn.newSummary = { was, now: r.new_summary };
+      if (tasks) carryOut(wiki, turn.proposals);
     });
   }
   const WIKIFY = asis(`Wikify this text: turn it into good wikitext, without changing the words, facts, footnotes or their order.

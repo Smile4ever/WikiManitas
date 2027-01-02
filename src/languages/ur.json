@@ -3173,5 +3173,12 @@
 "The list on {0} could not be updated. Add the archives there yourself.": "{0} کی فہرست اپڈیٹ نہ ہو سکی۔ وہاں وثق خود شامل کریں۔",
 "{0} is a redirect. Choose another name for the archives.": "{0} ایک رجوع مکرر ہے۔ وثق کے لیے دوسرا نام منتخب کریں۔",
 "{0} was not saved, and nothing was removed from the talk page. {1}": "{0} محفوظ نہیں ہوا، اور تبادلۂ خیال صفحے سے کچھ نہیں ہٹایا گیا۔ {1}",
-"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "موضوعات وثق میں ہیں، لیکن تبادلۂ خیال صفحے پر بھی موجود ہیں۔ انہیں دوبارہ وثق کریں: کچھ بھی دو بار شامل نہیں ہوگا۔ {0}"
+"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "موضوعات وثق میں ہیں، لیکن تبادلۂ خیال صفحے پر بھی موجود ہیں۔ انہیں دوبارہ وثق کریں: کچھ بھی دو بار شامل نہیں ہوگا۔ {0}",
+"Your own task": "آپ کا اپنا کام",
+"Started": "شروع ہو گیا",
+"This task publishes by itself or runs a program, so only you can start it.": "یہ کام خود شائع کرتا ہے یا کوئی پروگرام چلاتا ہے، اس لیے صرف آپ اسے شروع کر سکتے ہیں۔",
+"Open task": "کام کھولیں",
+"The app did this for the AI, because you allow that. The edits wait until you review them.": "ایپ نے یہ AI کے لیے کیا، کیونکہ آپ اس کی اجازت دیتے ہیں۔ ترامیم آپ کے جائزے کا انتظار کرتی ہیں۔",
+"The AI may make, open and start tasks when I ask for it": "جب میں کہوں تو AI کام بنا، کھول اور شروع کر سکتا ہے",
+"The AI cannot publish with this. All edits wait until you review them.": "AI اس سے شائع نہیں کر سکتا۔ تمام ترامیم آپ کے جائزے کا انتظار کرتی ہیں۔"
 }

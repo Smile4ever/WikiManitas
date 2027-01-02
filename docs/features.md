@@ -203,7 +203,7 @@ WikiManitas does nearly everything AutoWikiBrowser does with a list of pages, an
 ## AI
 
 - GitHub Copilot (`copilot`, the default, also with the free plan), OpenRouter (also with free models), Ollama on your own computer, Claude Code (`claude -p`), Codex (`codex exec`), the Anthropic API or the OpenAI API with the models behind ChatGPT, with your own login or key. The Anthropic API can take over when Claude Code reaches its limit (off by default)
-- *AI chat*: ask about pages, talk pages, users, changes, guidelines and Wikidata on any Wikimedia wiki. The AI looks things up itself, also on web pages, and you see what it looked at, which AI and model you use, and which model gave each answer. It can also propose find and replace on many pages, which you start now or schedule
+- *AI chat*: ask about pages, talk pages, users, changes, guidelines and Wikidata on any Wikimedia wiki. The AI looks things up itself, also on web pages, and you see what it looked at, which AI and model you use, and which model gave each answer. It can also propose find and replace on many pages, which you start now or schedule. If you allow it, it makes, opens and starts tasks itself when you ask; their edits wait for your review
 - It can propose a message or a reply on a talk page, a page to edit, or a list for a task. You can change the text first, and nothing happens until you click
 - Conversations and their proposals are kept until you delete them, so that you can go on later without asking again
 - *AI, help me!*: a button at the top that explains how something works in the app, with the manual, the screen you are on and the error you see

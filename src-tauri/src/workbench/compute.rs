@@ -157,9 +157,12 @@ fn in_conversation(
     system = format!(
         "{system}\n\n{NEW_TEXT}\n\n{}\n\n{}",
         chat.tools.rules(),
-        crate::chat::proposals()
+        crate::chat::proposals(chat.own_tasks.is_some())
     );
-    schema["properties"]["proposals"] = crate::chat::proposal_schema();
+    schema["properties"]["proposals"] = crate::chat::proposal_schema(chat.own_tasks.is_some());
+    if let Some(tasks) = &chat.own_tasks {
+        question["your_tasks"] = json!(tasks);
+    }
     if let Some(summary) = &chat.summary {
         question["edit_summary"] = json!(summary);
         system = format!("{system}\n\n{NEW_SUMMARY}");

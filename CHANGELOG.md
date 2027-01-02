@@ -5,6 +5,10 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 
 ## 0.24.0 (not released yet)
 
+### Added
+
+- The AI can make, open and start tasks when you ask for it, in AI chat and in "Ask AI" in the editor. Tick the box for it below the conversation first; it is off by default. The edits still wait for your review, and a task that publishes by itself or runs a program only starts when you click. [More about it](docs/manual/using-ai.md#ai-chat).
+
 ### Changed
 
 - On Android, the browser goes back to the app by itself after you log in or connect to OpenRouter. If your browser does not allow that, tap "Back to WikiManitas" on the page. [More about it](docs/manual/android.md#logging-in).
@@ -13,6 +17,7 @@ Everything WikiManitas can do now is listed in [docs/features.md](docs/features.
 ### Fixed
 
 - Text that the AI writes no longer has links with a needless label, such as `[[Geometry shader|''geometry shader'']]`. It is now `''[[geometry shader]]''`, in edits, new articles, translations and outdated sentences. Links that were on the page already stay as they are. The standard correction "Simplify links" does this too.
+- A proposal of the AI to find and replace text with a new line in it, such as a template on a line of its own, is no longer left out as incomplete. In the proposal, a new line is `\n`. If a proposal is left out for another reason, the AI now knows that when you ask again. [More about it](docs/manual/using-ai.md#ai-chat).
 
 ## 0.23.0 (2027-01-01)
 

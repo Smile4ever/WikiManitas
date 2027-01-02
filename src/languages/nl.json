@@ -3173,5 +3173,12 @@
 "The list on {0} could not be updated. Add the archives there yourself.": "De lijst op {0} kon niet bijgewerkt worden. Zet de archieven er zelf bij.",
 "{0} is a redirect. Choose another name for the archives.": "{0} is een doorverwijzing. Kies een andere naam voor de archieven.",
 "{0} was not saved, and nothing was removed from the talk page. {1}": "{0} is niet opgeslagen, en er is niets van de overlegpagina verwijderd. {1}",
-"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "De onderwerpen staan in het archief, maar ook nog op de overlegpagina. Archiveer ze opnieuw: er komt niets dubbel bij. {0}"
+"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "De onderwerpen staan in het archief, maar ook nog op de overlegpagina. Archiveer ze opnieuw: er komt niets dubbel bij. {0}",
+"Your own task": "Je eigen taak",
+"Started": "Gestart",
+"This task publishes by itself or runs a program, so only you can start it.": "Deze taak publiceert vanzelf of voert een programma uit, dus alleen jij kunt ze starten.",
+"Open task": "Taak openen",
+"The app did this for the AI, because you allow that. The edits wait until you review them.": "De app deed dit voor de AI, omdat je dat toestaat. De bewerkingen wachten tot je ze nakijkt.",
+"The AI may make, open and start tasks when I ask for it": "De AI mag taken maken, openen en starten als ik daarom vraag",
+"The AI cannot publish with this. All edits wait until you review them.": "De AI kan hiermee niet publiceren. Alle bewerkingen wachten tot je ze nakijkt."
 }

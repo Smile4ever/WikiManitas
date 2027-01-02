@@ -3173,5 +3173,12 @@
 "The list on {0} could not be updated. Add the archives there yourself.": "{0} की सूची अपडेट नहीं हो सकी। वहाँ पुरालेख स्वयं जोड़ें।",
 "{0} is a redirect. Choose another name for the archives.": "{0} एक अनुप्रेषण है। पुरालेखों के लिए दूसरा नाम चुनें।",
 "{0} was not saved, and nothing was removed from the talk page. {1}": "{0} सहेजा नहीं गया, और वार्ता पृष्ठ से कुछ नहीं हटाया गया। {1}",
-"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "विषय पुरालेख में हैं, लेकिन अब भी वार्ता पृष्ठ पर भी हैं। उन्हें फिर से पुरालेखित करें: कुछ भी दो बार नहीं जुड़ेगा। {0}"
+"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "विषय पुरालेख में हैं, लेकिन अब भी वार्ता पृष्ठ पर भी हैं। उन्हें फिर से पुरालेखित करें: कुछ भी दो बार नहीं जुड़ेगा। {0}",
+"Your own task": "आपका अपना कार्य",
+"Started": "शुरू हुआ",
+"This task publishes by itself or runs a program, so only you can start it.": "यह कार्य अपने आप प्रकाशित करता है या कोई प्रोग्राम चलाता है, इसलिए केवल आप इसे शुरू कर सकते हैं।",
+"Open task": "कार्य खोलें",
+"The app did this for the AI, because you allow that. The edits wait until you review them.": "ऐप ने यह AI के लिए किया, क्योंकि आप इसकी अनुमति देते हैं। संपादन आपकी समीक्षा की प्रतीक्षा करते हैं।",
+"The AI may make, open and start tasks when I ask for it": "मेरे कहने पर AI कार्य बना, खोल और शुरू कर सकता है",
+"The AI cannot publish with this. All edits wait until you review them.": "AI इससे प्रकाशित नहीं कर सकता। सभी संपादन आपकी समीक्षा की प्रतीक्षा करते हैं।"
 }

@@ -3173,5 +3173,12 @@
 "The list on {0} could not be updated. Add the archives there yourself.": "Không thể cập nhật danh sách trên {0}. Hãy tự thêm các trang lưu trữ vào đó.",
 "{0} is a redirect. Choose another name for the archives.": "{0} là trang đổi hướng. Hãy chọn tên khác cho các trang lưu trữ.",
 "{0} was not saved, and nothing was removed from the talk page. {1}": "{0} chưa được lưu, và không có gì bị xóa khỏi trang thảo luận. {1}",
-"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "Các chủ đề đã ở trang lưu trữ nhưng vẫn còn trên trang thảo luận. Hãy lưu trữ lại: không có gì bị thêm hai lần. {0}"
+"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "Các chủ đề đã ở trang lưu trữ nhưng vẫn còn trên trang thảo luận. Hãy lưu trữ lại: không có gì bị thêm hai lần. {0}",
+"Your own task": "Tác vụ của chính bạn",
+"Started": "Đã bắt đầu",
+"This task publishes by itself or runs a program, so only you can start it.": "Tác vụ này tự xuất bản hoặc chạy một chương trình, nên chỉ bạn mới có thể bắt đầu nó.",
+"Open task": "Mở tác vụ",
+"The app did this for the AI, because you allow that. The edits wait until you review them.": "Ứng dụng đã làm việc này thay AI vì bạn cho phép. Các sửa đổi chờ bạn xem lại.",
+"The AI may make, open and start tasks when I ask for it": "AI được tạo, mở và bắt đầu tác vụ khi tôi yêu cầu",
+"The AI cannot publish with this. All edits wait until you review them.": "AI không thể xuất bản bằng cách này. Mọi sửa đổi đều chờ bạn xem lại."
 }

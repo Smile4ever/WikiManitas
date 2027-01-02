@@ -2,7 +2,7 @@
   // Find and replace on many pages, as the AI proposes it: now or at a set time. Your click makes the task and its schedule.
   import { call, say, shared } from './shared.svelte.js';
   import { open } from './tabs.svelte.js';
-  import { replaceConfig } from './newtask.js';
+  import { startReplace } from './aitasks.svelte.js';
   import { DAYS, SOURCES, VALUES } from './Plan.svelte';
   let { p = $bindable(), wiki, busy = $bindable(false) } = $props();
   // The AI cannot choose these two; they are not kept with the conversation either.
@@ -16,10 +16,7 @@
     busy = true;
     // Better to hear now that there is no bot account than when the task starts.
     if (!publish || shared.inst?.testmode || (await call('schedule_account', { wiki })) !== undefined) {
-      const { find, replace, source, value: from, every, time, date, days, hours, pages } = $state.snapshot(p);
-      const plan = { every: now ? 'once' : every, now, time, date, days, hours, pages: pages || 0, publish, again: false, source, value: value ? from : '' };
-      const id = await call('schedule_save', { task: null, wiki, name: p.name.trim() || `${find} → ${replace}`.slice(0, 80), config: replaceConfig(find, replace), plan, software: false });
-      if (id !== undefined) { p.state = 'scheduled'; say(now ? 'Saved. The task starts now.' : 'Saved. The task starts by itself at that time.'); }
+      if ((await startReplace(wiki, p, publish)) !== undefined) { p.state = 'scheduled'; say(now ? 'Saved. The task starts now.' : 'Saved. The task starts by itself at that time.'); }
     }
     busy = false;
   }
@@ -49,7 +46,7 @@
     {/if}
   {/if}
   <p class="row">
-    {#if p.state === 'scheduled'}<span class="muted" aria-hidden="true">✓</span><button type="button" onclick={() => open('workbench')}>Tasks</button>
+    {#if p.state === 'scheduled' || p.state === 'opened'}<span class="muted" aria-hidden="true">✓</span><button type="button" onclick={() => open('workbench')}>Tasks</button>
     {:else if p.state === 'open'}<button class="main" disabled={off || !p.find || p.find === p.replace}>{now ? 'Start task' : 'Schedule'}</button><button type="button" disabled={busy} onclick={() => (p.state = 'refused')}>Do not use</button>
     {:else}<span class="muted">Not used</span><button type="button" onclick={() => (p.state = 'open')}>Change</button>{/if}
   </p>

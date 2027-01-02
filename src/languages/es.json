@@ -3173,5 +3173,12 @@
 "The list on {0} could not be updated. Add the archives there yourself.": "No se pudo actualizar la lista de {0}. Añade allí los archivos tú mismo.",
 "{0} is a redirect. Choose another name for the archives.": "{0} es una redirección. Elige otro nombre para los archivos.",
 "{0} was not saved, and nothing was removed from the talk page. {1}": "{0} no se guardó, y no se quitó nada de la página de discusión. {1}",
-"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "Los temas están en el archivo, pero también siguen en la página de discusión. Archívalos otra vez: nada se añade dos veces. {0}"
+"The topics are in the archive, but still on the talk page too. Archive them again: nothing is added twice. {0}": "Los temas están en el archivo, pero también siguen en la página de discusión. Archívalos otra vez: nada se añade dos veces. {0}",
+"Your own task": "Tu propia tarea",
+"Started": "Iniciada",
+"This task publishes by itself or runs a program, so only you can start it.": "Esta tarea publica por sí sola o ejecuta un programa, así que solo tú puedes iniciarla.",
+"Open task": "Abrir tarea",
+"The app did this for the AI, because you allow that. The edits wait until you review them.": "La aplicación lo hizo por la IA, porque tú lo permites. Las ediciones esperan a que las revises.",
+"The AI may make, open and start tasks when I ask for it": "La IA puede crear, abrir e iniciar tareas cuando se lo pido",
+"The AI cannot publish with this. All edits wait until you review them.": "La IA no puede publicar con esto. Todas las ediciones esperan a que las revises."
 }

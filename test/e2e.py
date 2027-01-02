@@ -516,6 +516,11 @@ def chatting():
     a.tab("Schrijf"); a.js("[...document.querySelectorAll('button')].filter(b=>b.innerText==='Do not use').at(-1).click()"); a.text("Not used")
     a.fill(T, "En nu?"); a.click("Send"); a.text("Klaar.", timeout=90)
     a.fill(T, "Wacht."); a.click("Send"); a.click("Stop"); a.text("Stopped."); a.wait("document.querySelector('form textarea').value === 'Wacht.'", "question back in the input")
+    # A task only starts by itself with the box ticked. Its edits wait for you.
+    started = "window.__TAURI_INTERNALS__.invoke('schedules').then(r=>window.R=r.filter(x=>x.name==='Nette taak').length)"; box = "The AI may make, open and start tasks when I ask for it"
+    a.fill(T, "Maak en start de taak."); a.click("Send"); a.text("Mag niet.", timeout=90); a.js(started); a.wait("window.R === 0", "nothing started")
+    a.fill(box, True); a.fill(T, "Maak en start de taak."); a.click("Send"); a.wait("document.title.includes('Nette taak')", "the task is open", timeout=90); a.js(started); a.wait("window.R === 1", "one task"); assert len(edits()) == 2, edits()
+    a.tab("Schrijf"); a.text("The app did this for the AI"); a.fill(box, False)
     # A web page: the AI reads the text itself, and the address is in the list.
     a.fill(T, f"Lees {MOCK}/bron"); a.click("Send"); a.text("Jaarverslag 2025: In 2025 telde het net 52 haltes.", timeout=90)
     a.js("[...document.querySelectorAll('details')].at(-1).open = true"); a.text(f"Web page: {MOCK}/bron")

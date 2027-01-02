@@ -379,6 +379,41 @@ pub fn schedules(state: State<AppState>) -> Res<Vec<Row>> {
         .collect()
 }
 
+/// The tasks on a wiki as the AI hears about them, if the editor lets it open and start tasks. The newest first.
+/// Two kinds only start with a click: those that publish by themselves, and those that run a program.
+pub(crate) fn for_ai(
+    state: &AppState,
+    settings: &Settings,
+    allowed: bool,
+) -> Res<Option<Vec<serde_json::Value>>> {
+    if !allowed || cfg!(mobile) {
+        return Ok(None);
+    }
+    told(&state.db().0, &settings.host()).map(Some)
+}
+fn told(c: &Connection, host: &str) -> Res<Vec<serde_json::Value>> {
+    let mut rows = super::tasks::task_rows(c, Some(host), "")?;
+    rows.sort_by_key(|t| std::cmp::Reverse(t.id));
+    rows.truncate(100);
+    let mut plan = c
+        .prepare("SELECT plan FROM schedule WHERE task_id=?1")
+        .map_err(db_error)?;
+    rows.into_iter()
+        .map(|t| {
+            let p: Option<String> = plan
+                .query_row([t.id], |r| r.get(0))
+                .optional()
+                .map_err(db_error)?;
+            let p: Plan = p
+                .and_then(|p| serde_json::from_str(&p).ok())
+                .unwrap_or_default();
+            let does = by(&t.config);
+            Ok(serde_json::json!({"number": t.id, "name": t.name, "does": does, "pages": t.counts, "first_pages": t.first,
+                "starts_with_a_click": p.publish || does == "script"}))
+        })
+        .collect()
+}
+
 /// Makes or changes a schedule. Without a task, `name` and `config` make a new one.
 /// With `software` it looks for new versions of software, and there is no list of pages.
 #[tauri::command]
@@ -918,6 +953,32 @@ mod tests {
             pages: 25,
             ..Default::default()
         }
+    }
+    #[test]
+    fn the_ai_hears_which_tasks_need_a_click() {
+        let db = crate::db::Db::open(std::path::Path::new(":memory:")).unwrap();
+        let c = &db.0;
+        c.execute_batch("INSERT INTO task(id,name,config,wiki) VALUES(901,'Rules','{}','a.org'),(902,'Publishes','{}','a.org'),(903,'Program','{\"program\":\"x\"}','a.org'),(904,'Elsewhere','{}','b.org')").unwrap();
+        store(
+            c,
+            902,
+            &Plan {
+                publish: true,
+                ..plan("day")
+            },
+        )
+        .unwrap();
+        let all: Vec<(i64, bool)> = told(c, "a.org")
+            .unwrap()
+            .iter()
+            .map(|t| {
+                (
+                    t["number"].as_i64().unwrap(),
+                    t["starts_with_a_click"] == true,
+                )
+            })
+            .collect();
+        assert_eq!(all, [(903, true), (902, true), (901, false)]);
     }
     #[test]
     fn the_next_time() {
