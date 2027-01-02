@@ -238,7 +238,24 @@ Each account keeps its client ID and refresh token in the keychain. Wikimedia re
 
 New here? Read [architecture.md](architecture.md) first: it follows one click through the code and has recipes for the most common changes. [extensions-plan.md](extensions-plan.md) explains the choices behind extensions, and what may come later. [dream-plan.md](dream-plan.md) is about where WikiManitas could go in the long run.
 
-The interface is in `src/`, one Svelte file per screen. `WikiText.svelte` is the text field for wikitext: an ordinary text field with a layer of colours under it, made by `highlight.js`. `mask.js` covers what is not markup of the page itself (comments, templates, links); `wikitable.js` reads and writes tables with it, and `section.js` is the view on one section. `phone.js` says whether the app runs on Android. The backend is in `src-tauri/src/`:
+The interface is in `src/`, one Svelte file per screen. `App.svelte` is the window around them; its parts are listed below. `WikiText.svelte` is the text field for wikitext: an ordinary text field with a layer of colours under it, made by `highlight.js`. `mask.js` covers what is not markup of the page itself (comments, templates, links); `wikitable.js` reads and writes tables with it, and `section.js` is the view on one section. `phone.js` says whether the app runs on Android.
+
+The parts of the window:
+
+| File | Contents |
+| --- | --- |
+| `App.svelte` | puts the parts together, and keeps what they share: where the tabs are, what is in the toolbar, the settings, and the start of the app |
+| `overlay.svelte.js` | what is open over the screens: a menu, a panel, the shortcuts, what you are dragging |
+| `TopBar.svelte`, `HeaderPanel.svelte` | the toolbar, and the panel that opens under one of its buttons |
+| `TabRow.svelte`, `TabColumn.svelte` | the open tabs, and the column around them when they are at the side |
+| `TabScreen.svelte` | which screen belongs to which kind of tab |
+| `ContextMenu.svelte` | the menu of a right-click |
+| `StatusLine.svelte`, `Alerts.svelte`, `StopSwitch.svelte` | the line at the bottom, and the messages that stay until you close them |
+| `AppKeys.svelte` | the keys that work everywhere. Those of one screen are in that screen |
+| `TabKeeper.svelte`, `BackgroundWork.svelte`, `WindowTitle.svelte` | show nothing: keeping the tabs, what happens by itself (reminders, updates, scheduled tasks), and the title of the window |
+| `talkmessage.svelte.js` | a new message on your own talk page |
+
+The backend is in `src-tauri/src/`:
 
 | File | Contents |
 |---|---|
