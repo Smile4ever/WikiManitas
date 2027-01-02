@@ -1,0 +1,4 @@
+# Layout of the Python code here: black test (pip install black==26.12.0)
+[tool.black]
+line-length = 120
+target-version = ["py310"]
