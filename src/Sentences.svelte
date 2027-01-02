@@ -208,7 +208,6 @@
         trial={inst?.testmode}
         {ready}
         {say}
-        reload={load}
       />{/key}
   {:else}
     <section class="empty">

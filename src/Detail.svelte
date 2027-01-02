@@ -9,7 +9,7 @@
   import { sentencePoint, withPoints } from './pointed.js';
   import { open as openTab, tabs } from './tabs.svelte.js';
   import { isSaveKey } from './shared.svelte.js';
-  let { item, wiki = '', language = 'nl', trial, ready, say, reload } = $props();
+  let { item, wiki = '', language = 'nl', trial, ready, say } = $props();
 
   const oldDraft = untrack(() => {
     try {

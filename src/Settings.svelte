@@ -38,7 +38,6 @@
   import Report from './Report.svelte';
   import ExtensionSettings from './ExtensionSettings.svelte';
   import { loadCatalog } from './extensions.svelte.js';
-  import Fold from './Fold.svelte';
   import { keyOf, priced } from './models.js';
   import { ofWindow, putKept } from './carried.js';
   import UpdateNotice from './UpdateNotice.svelte';

@@ -1,7 +1,6 @@
 <script>
   // Earlier conversations with the AI, to go on with later. Those with a proposal you did not decide about come first.
   import { onMount } from 'svelte';
-  import { invoke } from '@tauri-apps/api/core';
   import { LOCALE } from './i18n.js';
   import { call, say } from './shared.svelte.js';
   import { hostOf } from './wiki.js';
