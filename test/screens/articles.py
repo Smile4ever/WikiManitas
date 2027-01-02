@@ -1,5 +1,6 @@
 """Writing, translating and assessing articles."""
 
+import json
 import time
 
 from screens.app import App
@@ -297,11 +298,19 @@ def reviewing():
 
 
 def choose_article(app, title):
-    """Chooses an article in the list. The click also opens the editor, so this goes back to the list."""
-    app.js(
-        "[...document.querySelectorAll('nav .rowbutton')].find(b=>b.innerText.startsWith(arguments[0])).click()", title
+    """Chooses an article in the list, and goes back to the list when the click also opened the editor."""
+    row = app.js(
+        "const row = [...document.querySelectorAll('nav .rowbutton')].find(b=>b.innerText.startsWith(arguments[0]));"
+        "const text = row.innerText; row.click(); return text",
+        title,
     )
-    time.sleep(1)
+    # Only an article with points opens. That can take a while, and would then cover the list after going back to it.
+    if "Points: " in row or "Still open: " in row:
+        app.wait(
+            "document.querySelector('.tab[data-active=true] .name').innerText.trim().startsWith(%s)"
+            % json.dumps(title),
+            f"the editor with {title}",
+        )
     app.tab("Assess articles")
     time.sleep(0.3)
 
