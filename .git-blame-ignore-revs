@@ -1,3 +1,5 @@
 # git blame skips these commits: git config blame.ignoreRevsFile .git-blame-ignore-revs
 # Rust code formatted with rustfmt
 61346617a83315a9939383d9045ac6a8f7c23894
+# Interface formatted with Prettier
+16216e7bc884f10bc233ee0bbe1c7972679c88b8
