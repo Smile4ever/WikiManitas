@@ -117,7 +117,7 @@ What stays risky:
 - extensions for pages on the same preview share its document, and can get in each other's way;
 - an extension for pages has no limit on time or memory.
 
-The unit tests in `src-tauri/src/extensions/` try hostile scripts, packages and answers. The screen tests `extensions`, `userscript` and `pages_extension` in `test/e2e.py` try the whole way, also whether a script in a page can reach the app.
+The unit tests in `src-tauri/src/extensions/` try hostile scripts, packages and answers. The screen tests `extensions`, `userscript` and `pages_extension` in `test/screens/extensions.py` try the whole way, also whether a script in a page can reach the app.
 
 ## What may come
 
