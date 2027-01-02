@@ -85,6 +85,8 @@
     });
   });
   let panel = $state('');
+  // No $state: an open panel does not change, and a new one reads it.
+  // svelte-ignore non_reactive_update
   let comparing = false;
   /** A source from another language that becomes a footnote. */
   let given = $state('');
@@ -422,6 +424,7 @@
   }
   // Around what is selected; the same keys again take it away.
   const MARKS = { bold: ["'''", "'''"], italic: ["''", "''"], link: ['[[', ']]'] };
+  /** @param {string[]} signs */
   function mark([a, b]) {
     const [from, until] = [field.selectionStart, field.selectionEnd],
       chosen = text.slice(from, until);

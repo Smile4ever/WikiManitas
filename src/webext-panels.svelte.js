@@ -8,7 +8,12 @@ export function showOptions(x) {
   if (x.page.in_tab && x.page.options) showPage(x, x.page.options);
   else if (x.page.options) shown.page = { x, path: x.page.options };
 }
-/** A page of an extension in a tab of the app. The same page has one tab, unless the extension itself asks for more. */
+/**
+ * A page of an extension in a tab of the app. The same page has one tab, unless the extension itself asks for more.
+ * @param {any} x
+ * @param {string} path
+ * @param {{ fresh?: boolean, active?: boolean, index?: number }} [options]
+ */
 export function showPage(x, path, { fresh = false, ...how } = {}) {
   if (shown.page?.popup) shown.page = null;
   const there =
@@ -47,7 +52,10 @@ function setPanel(x, key, value) {
   if (value === null) delete sidebar.set[x.id][key];
   else sidebar.set[x.id][key] = value;
 }
-/** What extensions can call: see webext-api.js. */
+/**
+ * What extensions can call: see webext-api.js.
+ * @type {import('./webext-api.js').Calls}
+ */
 export const panelsApi = {
   'sidebarAction.open': async (x) => {
     if (x.page.sidebar) setSidebar(x, true);

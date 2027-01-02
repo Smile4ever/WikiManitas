@@ -27,7 +27,13 @@ function inject(x, tab, what, at = pageIn(x, tab)) {
     });
   });
 }
-function dress(x, tab, { css, code, file, files }, off = false, at = pageIn(x, tab)) {
+function dress(
+  x,
+  tab,
+  /** @type {Record<string, any>} */ { css, code, file, files },
+  off = false,
+  at = pageIn(x, tab),
+) {
   const [w, f] = at,
     text = css ?? code,
     slot = x.page.slot;
@@ -100,7 +106,10 @@ const keeping = (kind, permission) => {
 };
 const contentScripts = keeping('content', 'scripting'),
   userScripts = keeping('user', 'userScripts');
-/** What extensions can call: see webext-api.js. */
+/**
+ * What extensions can call: see webext-api.js.
+ * @type {import('./webext-api.js').Calls}
+ */
 export const scriptsApi = {
   'tabs.executeScript': async (x, args, f) => {
     const [t, { file, code } = {}] = target(args, f);

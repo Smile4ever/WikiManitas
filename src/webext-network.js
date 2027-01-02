@@ -80,7 +80,10 @@ listen('extension-cookies', ({ payload: { id, changes } }) => {
           { cookie: cookieSeen(cookie), removed, cause: removed ? 'expired' : 'explicit' },
         ]);
 }).catch((e) => console.error(e));
-/** What extensions can call: see webext-api.js. */
+/**
+ * What extensions can call: see webext-api.js.
+ * @type {import('./webext-api.js').Calls}
+ */
 export const networkApi = {
   'net.fetch': (x, [how]) => request(x, how),
   'cookies.get': async (x, [{ url, name } = {}]) => {

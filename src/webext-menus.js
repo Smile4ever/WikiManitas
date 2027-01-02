@@ -244,7 +244,10 @@ async function keepMenu(x) {
 }
 /** The items that this frame may change: the list itself. */
 const menuOf = (x, f) => (x.page.userscript ? f.menu : (listed[x.id] ??= []));
-/** What extensions can call: see webext-api.js. */
+/**
+ * What extensions can call: see webext-api.js.
+ * @type {import('./webext-api.js').Calls}
+ */
 export const menusApi = {
   'contextMenus.create': async (x, [item = {}], f) => {
     needs(x, 'contextMenus');

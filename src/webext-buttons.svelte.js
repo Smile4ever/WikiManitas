@@ -84,7 +84,10 @@ export function shortcut(e) {
       }
   return false;
 }
-/** What extensions can call: see webext-api.js. */
+/**
+ * What extensions can call: see webext-api.js.
+ * @type {import('./webext-api.js').Calls}
+ */
 export const buttonsApi = {
   'action.setIcon': async (x, [{ icon, tabId } = {}]) => setButton(x, tabId, 'icon', iconOf(icon)),
   'action.setTitle': async (x, [{ title, tabId } = {}]) =>

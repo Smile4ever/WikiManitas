@@ -15,7 +15,11 @@ import { say } from './shared.svelte.js';
 /** No colours, as Firefox says with its default theme. An extension then uses its own for light and dark, and the CSS that somebody
  * wrote for it counts: Tab Center Reborn puts the colours of a theme on its page in a way that wins from that CSS. */
 const THEME = { colors: null, images: null, properties: null };
-/** Every function: (extension, its arguments, the frame that asks, its window). */
+/** @typedef {Record<string, (x: any, args: any[], f?: any, w?: any) => any>} Calls what extensions can call: the extension, what it gives, and the frame that asks with its window */
+/**
+ * Every function: (extension, its arguments, the frame that asks, its window).
+ * @type {Calls}
+ */
 export const API = {
   ...storageApi,
   ...networkApi,

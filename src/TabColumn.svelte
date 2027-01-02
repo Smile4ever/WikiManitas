@@ -13,7 +13,7 @@
   let { far } = $props();
   function setWidth(w) {
     width = fits(w);
-    localStorage.setItem('tabs-width', width);
+    localStorage.setItem('tabs-width', String(width));
   }
   const rtl = () => document.documentElement.dir === 'rtl';
   function sizeKey(e) {

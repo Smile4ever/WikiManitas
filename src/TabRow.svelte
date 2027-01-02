@@ -28,6 +28,7 @@
       if (Math.hypot(e.clientX - overlay.drag.x, e.clientY - overlay.drag.y) < 7) return;
       overlay.drag = { ...overlay.drag, on: true };
     }
+    /** @type {HTMLElement} */
     const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.tab');
     if (!over || Number(over.dataset.id) === overlay.drag.id) return;
     const from = tabs.list.findIndex((t) => t.id === overlay.drag.id),

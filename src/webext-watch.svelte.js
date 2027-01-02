@@ -41,6 +41,7 @@ $effect.root(() => {
     const now = new Map(tabs.list.map((t) => [t.id, { name: t.name, url: urlOf(t), icon: tabIcon(t) }])),
       on = tabs.active;
     untrack(() => {
+      /** @type {[string, (x: any) => any[]][]} */
       const news = [];
       for (const id of before.keys())
         if (!now.has(id)) {

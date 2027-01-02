@@ -11,7 +11,7 @@ export async function mediawiki(x, title, wiki) {
   if (!WIKIS.test(new URL(origin).hostname)) return null;
   if (facts.has(key)) return facts.get(key);
   const lang = document.documentElement.lang || 'en';
-  const url = `${origin}/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', formatversion: 2, titles: title, prop: 'info|pageprops', ppprop: 'wikibase_item', meta: 'siteinfo', siprop: 'general|namespaces' })}`;
+  const url = `${origin}/w/api.php?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', titles: title, prop: 'info|pageprops', ppprop: 'wikibase_item', meta: 'siteinfo', siprop: 'general|namespaces' })}`;
   const r = await invoke('extension_fetch', { method: 'GET', url, headers: [], body: '', jar: null });
   const {
     pages: [p] = [{}],
@@ -67,7 +67,7 @@ export async function mediawiki(x, title, wiki) {
   const found = {
     slot: x.page.slot,
     config,
-    loader: `${origin}/w/load.php?${new URLSearchParams({ lang, modules: 'startup', only: 'scripts', raw: 1, skin: 'vector' })}`,
+    loader: `${origin}/w/load.php?${new URLSearchParams({ lang, modules: 'startup', only: 'scripts', raw: '1', skin: 'vector' })}`,
   };
   if (facts.size > 50) facts.clear();
   facts.set(key, found);

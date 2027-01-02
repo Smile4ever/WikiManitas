@@ -9,6 +9,11 @@ export const stopAlarms = (id) => {
   alarms.delete(id);
 };
 const MINUTE = 60000;
+/**
+ * @param {any} x
+ * @param {string} name
+ * @param {{ when?: number, delayInMinutes?: number, periodInMinutes?: number }} [options]
+ */
 function setAlarm(x, name, { when, delayInMinutes, periodInMinutes } = {}) {
   if (!alarms.has(x.id)) alarms.set(x.id, new Map());
   const mine = alarms.get(x.id),
@@ -39,7 +44,10 @@ function setAlarm(x, name, { when, delayInMinutes, periodInMinutes } = {}) {
   mine.set(name, a);
   wait();
 }
-/** What extensions can call: see webext-api.js. */
+/**
+ * What extensions can call: see webext-api.js.
+ * @type {import('./webext-api.js').Calls}
+ */
 export const alarmsApi = {
   'alarms.create': async (x, [name, info]) => {
     needs(x, 'alarms');

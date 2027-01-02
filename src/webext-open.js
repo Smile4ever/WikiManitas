@@ -88,7 +88,17 @@ async function picture(x, id, { format = 'png', quality = 92 } = {}) {
   return c.toDataURL(format === 'jpeg' ? 'image/jpeg' : 'image/png', quality / 100);
 }
 /** Opens a page of the wiki of this tab here, and anything else in the browser. */
-async function openTab({ url, active = true, index, windowId, openerTabId }, from, x) {
+async function openTab(
+  /** @type {{ url?: string, active?: boolean, index?: number, windowId?: number, openerTabId?: number }} */ {
+    url,
+    active = true,
+    index,
+    windowId,
+    openerTabId,
+  },
+  from,
+  x,
+) {
   // The button for a new tab opens the start screen, as it does in the app itself.
   if (!url || /^about:(newtab|home|blank)$/.test(url) || tabs.list.some((t) => url === `about:${t.kind}`)) {
     if (active) openScreen('start');
@@ -116,7 +126,10 @@ export const missing = (text) => async () => {
   say(text, true);
   throw new Error(text);
 };
-/** What extensions can call: see webext-api.js. */
+/**
+ * What extensions can call: see webext-api.js.
+ * @type {import('./webext-api.js').Calls}
+ */
 export const openApi = {
   'tabs.query': async (x, [q]) => {
     const { active, highlighted = active, url, title, index, windowId, pinned } = q ?? {},

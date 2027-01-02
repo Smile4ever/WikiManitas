@@ -29,6 +29,7 @@
     call,
     inField,
     digit,
+    focusRow,
     isKey,
     keyName,
     letter,
@@ -257,11 +258,6 @@
   }
   // The new name while you type it in the title.
   let typed = $state(null);
-  async function remove(id) {
-    if ((await call('task_delete', { id })) === undefined && shared.error) return;
-    say('The task is in the trash for 30 days.');
-    await load();
-  }
   // Examples with the rules that do not come out right. A warning: you can save and start anyway.
   let failed = $state(0);
   // Goes up when the edits are read again, so that the form starts afresh.
@@ -361,6 +357,7 @@
   }
 
   // How the trial of this task went, and its edits that others undid if those stopped it.
+  /** @type {Record<string, any>} */
   let checks = $state.raw({});
   let trying = $state(false);
   const trial = $derived(checks.trial);
@@ -603,7 +600,7 @@
     rows = rows.filter((r) => r.id !== chosen);
     await show(v?.id ?? null);
     await tick();
-    document.querySelector('.row[aria-current=true]')?.focus();
+    focusRow();
   }
   // The user can go on at once; saving runs in the background, with the configured pause.
   async function approve(p, text, summary, minor, computed, byHand) {
@@ -692,7 +689,7 @@
       if (v)
         pick(v.id)
           .then(tick)
-          .then(() => document.querySelector('.row[aria-current=true]')?.focus());
+          .then(() => focusRow());
     } else if (letter(e, 'gabvh')) detail?.onkey(k);
     else return;
     e.preventDefault();

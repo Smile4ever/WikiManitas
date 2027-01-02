@@ -45,7 +45,10 @@ const areaOf = (a) => {
   if (!['local', 'sync', 'session'].includes(a)) throw new Error('Unknown storage area');
   return a;
 };
-/** What extensions can call: see webext-api.js. */
+/**
+ * What extensions can call: see webext-api.js.
+ * @type {import('./webext-api.js').Calls}
+ */
 export const storageApi = {
   'storage.get': async (x, [area, keys]) => {
     const all = (await storage(x))[areaOf(area)];
