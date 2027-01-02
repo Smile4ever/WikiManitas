@@ -96,37 +96,14 @@ pub(super) async fn run(
     let stopped = || state.stop.load(SeqCst);
     // Only looking needs no account.
     if plan.publish {
-        let who = if settings.testmode {
-            account(&settings)
-        } else {
-            bot(state, &there).await?
-        };
-        state
-            .db()
-            .0
-            .execute("UPDATE run SET account=?2 WHERE id=?1", params![run, who])
-            .map_err(db_error)?;
-        if !settings.testmode {
-            let wiki = state.logged_in(&there).await?;
-            state.verify_stopswitch(&there, &wiki).await?;
-        }
+        choose_account(state, &settings, &there, run).await?;
     }
     let new = versions::look(app, state, &settings).await?;
     if stopped() {
         return Ok("Stopped.".into());
     }
-    {
-        let db = state.db();
-        db.0.execute("DELETE FROM page WHERE task_id=?1", [task])
-            .and_then(|_| {
-                db.0.execute(
-                    "UPDATE run SET total=?2 WHERE id=?1",
-                    params![run, new.len() as i64],
-                )
-            })
-            .map_err(db_error)?;
-    }
-    let (mut saved, mut left, mut in_a_row) = (0, 0, 0);
+    start_list(&state.db().0, task, run, new.len())?;
+    let (mut saved, mut left, mut errors_in_a_row) = (0, 0, 0);
     for v in &new {
         let doubt = if plan.publish {
             versions::doubt(&state.db(), v)?
@@ -146,24 +123,22 @@ pub(super) async fn run(
                 continue;
             }
         }
-        let line = || told(settings.testmode, saved, 0).replace("No new versions found.", "");
+        let stopped_by = |why: &str| {
+            let so_far = told(settings.testmode, saved, 0).replace("No new versions found.", "");
+            format!("Stopped. {so_far} {why}").replace("  ", " ")
+        };
         if let Some(why) = changed(&settings, &read()?, true) {
-            return Err(format!("Stopped. {} {why}", line()).replace("  ", " "));
+            return Err(stopped_by(why));
         }
-        report(
-            app,
-            format!("Saving on Wikidata: {}", v.title()),
-            saved + left,
-            new.len(),
-        );
+        let text = format!("Saving on Wikidata: {}", v.title());
+        report(app, text, saved + left, new.len());
         if !settings.testmode {
-            let wiki = state.logged_in(&there).await?;
-            state.verify_stopswitch(&there, &wiki).await?;
+            check_stopswitch(state, &there).await?;
             state.wait_turn(&settings).await;
         }
         match versions::publish(state, &settings, v).await {
             Ok(()) => {
-                (saved, in_a_row) = (saved + 1, 0);
+                (saved, errors_in_a_row) = (saved + 1, 0);
                 let status = if settings.testmode {
                     "trial"
                 } else {
@@ -172,10 +147,10 @@ pub(super) async fn run(
                 note(&state.db().0, task, v, status, "")?;
             }
             Err(e) => {
-                in_a_row += 1;
+                errors_in_a_row += 1;
                 note(&state.db().0, task, v, "error", &e)?;
-                if in_a_row >= 3 || e.contains(crate::wiki::NO_CONNECTION) {
-                    return Err(format!("Stopped. {} {e}", line()).replace("  ", " "));
+                if errors_in_a_row >= 3 || e.contains(crate::wiki::NO_CONNECTION) {
+                    return Err(stopped_by(&e));
                 }
             }
         }
@@ -186,6 +161,47 @@ pub(super) async fn run(
     } else {
         text
     })
+}
+
+/// Writes down which account this run saves with, and checks that it may.
+async fn choose_account(
+    state: &AppState,
+    settings: &Settings,
+    there: &Settings,
+    run: i64,
+) -> Res<()> {
+    let who = if settings.testmode {
+        account(settings)
+    } else {
+        bot(state, there).await?
+    };
+    state
+        .db()
+        .0
+        .execute("UPDATE run SET account=?2 WHERE id=?1", params![run, who])
+        .map_err(db_error)?;
+    if !settings.testmode {
+        check_stopswitch(state, there).await?;
+    }
+    Ok(())
+}
+
+async fn check_stopswitch(state: &AppState, there: &Settings) -> Res<()> {
+    let wiki = state.logged_in(there).await?;
+    state.verify_stopswitch(there, &wiki).await
+}
+
+/// Forgets the versions of the last run, and writes down how many this one has.
+fn start_list(c: &Connection, task: i64, run: i64, total: usize) -> Res<()> {
+    c.execute("DELETE FROM page WHERE task_id=?1", [task])
+        .and_then(|_| {
+            c.execute(
+                "UPDATE run SET total=?2 WHERE id=?1",
+                params![run, total as i64],
+            )
+        })
+        .map(|_| ())
+        .map_err(db_error)
 }
 
 #[cfg(test)]

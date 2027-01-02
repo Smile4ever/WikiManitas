@@ -145,84 +145,85 @@ pub(super) async fn build(
     } else {
         "0".into()
     };
-    if kind == "wikidata" {
-        let t = crate::wikidata::list(&settings, &value, max.clamp(1, 50_000)).await?;
-        if mode != "add" && t.len() >= max {
+    let most = max.clamp(1, 1_000_000);
+    let stop = || state.stop.load(SeqCst);
+    // With an incomplete source, comparing would remove the wrong pages.
+    let comparing = mode != "add";
+    let complete = |found: usize| {
+        if comparing && found >= max {
             return Err(format!(
                 "The source has at least {max} pages. Raise the maximum to compare correctly."
             ));
         }
-        return combine(state, id, &t, &mode);
-    }
-    let most = max.clamp(1, 1_000_000);
-    if kind == "checkwiki" || kind == "web" {
-        let host = settings.real_host();
-        let t = if kind == "checkwiki" {
+        Ok(())
+    };
+    let titles = match kind.as_str() {
+        "wikidata" => crate::wikidata::list(&settings, &value, max.clamp(1, 50_000)).await?,
+        "checkwiki" => {
+            let host = settings.real_host();
             crate::listtools::checkwiki(&settings.api_url, &host, &value, most).await?
-        } else {
+        }
+        "web" => {
             // The address first, the pattern on the next line.
             let (address, pattern) = value.split_once('\n').unwrap_or((&value, ""));
-            crate::listtools::web(address, pattern, &host, most).await?
-        };
-        if mode != "add" && t.len() >= max {
-            return Err(format!(
-                "The source has at least {max} pages. Raise the maximum to compare correctly."
-            ));
+            crate::listtools::web(address, pattern, &settings.real_host(), most).await?
         }
-        return combine(state, id, &t, &mode);
-    }
-    if kind == "petscan" || kind == "pagepile" {
-        let stop = || state.stop.load(SeqCst);
-        let p = crate::pagesets::get(&settings, &kind, &value, most, stop).await?;
-        if mode != "add" && stop() {
-            return Err("Stopped. The list did not change.".into());
+        "petscan" | "pagepile" => {
+            let pages = crate::pagesets::get(&settings, &kind, &value, most, stop).await?;
+            if comparing && stop() {
+                return Err(STOPPED.into());
+            }
+            complete(if pages.more { max } else { pages.titles.len() })?;
+            return Ok(combine(state, id, &pages.titles, &mode)? + &pages.says());
         }
-        if mode != "add" && (p.more || p.titles.len() >= max) {
-            return Err(format!(
-                "The source has at least {max} pages. Raise the maximum to compare correctly."
-            ));
+        "typos" => {
+            let typos = super::queue::spelling_list(app, state, &settings, &value).await?;
+            if typos.is_empty() {
+                return Err("Enter a title.".into());
+            }
+            let wiki = Wiki::new(&settings.api_url, &settings.user)?;
+            let titles = crate::typoscan::find(&wiki, &typos, &spaces, most, stop).await?;
+            // Every time gives other pages, so there is nothing to compare with.
+            return combine(state, id, &titles, "add");
         }
-        return Ok(combine(state, id, &p.titles, &mode)? + &p.says());
-    }
-    if kind == "typos" {
-        let typos = super::queue::spelling_list(app, state, &settings, &value).await?;
-        if typos.is_empty() {
-            return Err("Enter a title.".into());
+        _ => {
+            let titles = from_wiki(state, &settings, &kind, &value, &spaces, most, depth).await?;
+            if comparing && stop() {
+                return Err(STOPPED.into());
+            }
+            titles
         }
-        let w = Wiki::new(&settings.api_url, &settings.user)?;
-        let stop = || state.stop.load(SeqCst);
-        // Every time gives other pages, so there is nothing to compare with.
-        let t = crate::typoscan::find(&w, &typos, &spaces, most, stop).await?;
-        return combine(state, id, &t, "add");
-    }
-    let w = list_wiki(state, &settings, &kind).await?;
-    let (mut t, mut seen) = (vec![], std::collections::HashSet::new());
-    for value in several(&kind, &value) {
-        let r = w
-            .list(
-                &kind,
-                &on_wiki(&settings, &kind, value),
-                &spaces,
-                most - t.len(),
-                depth.min(100),
-                || state.stop.load(SeqCst),
-            )
+    };
+    complete(titles.len())?;
+    combine(state, id, &titles, &mode)
+}
+const STOPPED: &str = "Stopped. The list did not change.";
+
+/// Pages from a source that the wiki has itself, such as a category or a search. What it has so far if you press Stop.
+async fn from_wiki(
+    state: &AppState,
+    settings: &crate::db::Settings,
+    kind: &str,
+    value: &str,
+    spaces: &str,
+    most: usize,
+    depth: u32,
+) -> Res<Vec<String>> {
+    let wiki = list_wiki(state, settings, kind).await?;
+    let stop = || state.stop.load(SeqCst);
+    let (mut titles, mut seen) = (vec![], std::collections::HashSet::new());
+    for value in several(kind, value) {
+        let value = on_wiki(settings, kind, value);
+        let left = most - titles.len();
+        let found = wiki
+            .list(kind, &value, spaces, left, depth.min(100), stop)
             .await?;
-        t.extend(r.into_iter().filter(|x| seen.insert(x.clone())));
-        if t.len() >= most || state.stop.load(SeqCst) {
+        titles.extend(found.into_iter().filter(|x| seen.insert(x.clone())));
+        if titles.len() >= most || stop() {
             break;
         }
     }
-    // With an incomplete source, comparing would remove the wrong pages.
-    if mode != "add" && state.stop.load(SeqCst) {
-        return Err("Stopped. The list did not change.".into());
-    }
-    if mode != "add" && t.len() >= max {
-        return Err(format!(
-            "The source has at least {max} pages. Raise the maximum to compare correctly."
-        ));
-    }
-    combine(state, id, &t, &mode)
+    Ok(titles)
 }
 
 /// "A|B" stands for several categories, templates or pages: no title can contain that character. Searching uses it itself.

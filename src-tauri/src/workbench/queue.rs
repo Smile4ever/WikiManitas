@@ -459,108 +459,162 @@ pub(super) async fn save_round(
     target: usize,
     planned: Option<&HashSet<i64>>,
 ) -> Res<String> {
-    let (t, i) = (task(state, id)?, settings_for_task(state, id)?);
-    let ai = !t.ai_instruction.trim().is_empty();
+    let (t, settings) = (task(state, id)?, settings_for_task(state, id)?);
+    let with_ai = !t.ai_instruction.trim().is_empty();
     refuse(state, id, planned.is_some())?;
-    if !i.testmode {
-        i.bot_allowed()?;
+    if !settings.testmode {
+        settings.bot_allowed()?;
     }
-    let line = |saved: usize| saved_line(i.testmode, saved);
-    let stopped = || state.stop.load(SeqCst);
-    let (mut saved, mut in_a_row, mut waits) = (0, 0, 0);
-    // A page that failed or changed in the meantime is not tried again in this run.
-    let mut tried = planned.filter(|_| ai).cloned().unwrap_or_default();
+    let mut saving = Saving {
+        app,
+        state,
+        id,
+        settings,
+        target,
+        planned: planned.is_some(),
+        saved: 0,
+        errors_in_a_row: 0,
+        waits: 0,
+        tried: planned.filter(|_| with_ai).cloned().unwrap_or_default(),
+        guard: Guard::default(),
+    };
+    // At the start too: what was undone since the last run, before the AI costs anything.
+    saving.check_undone("Stopped.").await?;
     // Every page costs usage, so the AI gets one round of at most `target` pages.
     let mut asked = false;
-    // At the start too: what was undone since the last run, before the AI costs anything.
-    let mut guard = Guard::default();
-    guard.check(state, id, &i, "Stopped.").await?;
-    'all: loop {
-        loop {
-            let sure = certain(&state.db().0, id)?;
-            let Some(pid) = sure.into_iter().find(|x| !tried.contains(x)) else {
-                break;
-            };
-            if saved >= target {
-                break 'all;
-            }
-            // Stopping during the pause means that the next page is not saved any more.
-            if !i.testmode {
-                wait_for_turn(state, &i).await;
-            } else {
-                hold(state).await;
-            }
-            if stopped() {
-                break 'all;
-            }
-            if let Some(why) = changed(&i, &settings_for_task(state, id)?, planned.is_some()) {
-                return Err(format!("Stopped. {} {why}", line(saved)));
-            }
-            let so_far = format!("Stopped. {}", line(saved));
-            guard.check(state, id, &i, &so_far).await?;
-            if stopped() {
-                break 'all;
-            }
-            tried.insert(pid);
-            let p = fetch(state, pid)?;
-            report(
-                app,
-                format!("Saving automatically: {}", p.row.title),
-                saved,
-                target,
-            );
-            match approve(
-                app,
-                state,
-                pid,
-                p.updated.clone(),
-                p.summary,
-                p.minor,
-                p.updated,
-                if planned.is_some() {
-                    By::Planned
-                } else {
-                    By::Task
-                },
-            )
-            .await
-            {
-                Ok(_) => (saved, in_a_row, waits) = (saved + 1, 0, 0),
-                // If it was saved just before the connection was lost, saving again gives a conflict and not a second edit.
-                Err(e) if is_away(&e) && waits < 30 => {
-                    waits += 1;
-                    tried.remove(&pid);
-                    wait_a_minute(app, state, saved, target).await;
-                }
-                Err(e) => {
-                    in_a_row += 1;
-                    let all = e.contains(crate::wiki::NO_CONNECTION) || has_message(state);
-                    if all || in_a_row >= 3 {
-                        return Err(format!("Stopped. {} {e}", line(saved)));
-                    }
-                }
-            }
-        }
-        if stopped()
-            || saved >= target
-            || (ai && asked)
-            || count(&state.db().0, id, "waiting")? == 0
-        {
+    while !saving.save_ready().await? {
+        let finished = saving.stopped() || saving.saved >= target || (with_ai && asked);
+        if finished || count(&state.db().0, id, "waiting")? == 0 {
             break;
         }
         // In small groups, so that little time passes between reading and saving.
-        let part = if ai { target } else { (target - saved).min(25) };
+        let part = if with_ai {
+            target
+        } else {
+            (target - saving.saved).min(25)
+        };
         match propose(app, state, id, part).await {
             Ok(_) => asked = true,
-            Err(e) if is_away(&e) && waits < 30 => {
-                waits += 1;
-                wait_a_minute(app, state, saved, target).await;
-            }
-            Err(e) => return Err(format!("Stopped. {} {e}", line(saved))),
+            Err(e) if saving.can_wait(&e) => saving.wait_for_connection().await,
+            Err(e) => return Err(saving.stopped_by(&e)),
         }
     }
-    let start = if stopped() { "Stopped. " } else { "" };
-    Ok(format!("{start}{}{}", line(saved), left(state, id)?))
+    let start = if saving.stopped() { "Stopped. " } else { "" };
+    Ok(format!("{start}{}{}", saving.line(), left(state, id)?))
+}
+
+/// How far `save_round` is.
+struct Saving<'a> {
+    app: &'a AppHandle,
+    state: &'a AppState,
+    id: i64,
+    /// As they were at the start. If they change, the round stops.
+    settings: Settings,
+    target: usize,
+    planned: bool,
+    saved: usize,
+    errors_in_a_row: usize,
+    /// How many minutes it waited for the connection since the last page that was saved.
+    waits: usize,
+    /// A page that failed or changed in the meantime is not tried again in this run.
+    tried: HashSet<i64>,
+    guard: Guard,
+}
+
+impl Saving<'_> {
+    fn line(&self) -> String {
+        saved_line(self.settings.testmode, self.saved)
+    }
+
+    fn stopped(&self) -> bool {
+        self.state.stop.load(SeqCst)
+    }
+
+    /// The error that ends the round, with what was saved before it.
+    fn stopped_by(&self, why: &str) -> String {
+        format!("Stopped. {} {why}", self.line())
+    }
+
+    async fn check_undone(&mut self, so_far: &str) -> Res<()> {
+        self.guard
+            .check(self.state, self.id, &self.settings, so_far)
+            .await
+    }
+
+    /// Saves the proposals that need nobody, one by one. True if the whole round ends here, false if there are none left.
+    async fn save_ready(&mut self) -> Res<bool> {
+        loop {
+            let sure = certain(&self.state.db().0, self.id)?;
+            let Some(page) = sure.into_iter().find(|x| !self.tried.contains(x)) else {
+                return Ok(false);
+            };
+            if self.saved >= self.target || !self.may_save_next().await? {
+                return Ok(true);
+            }
+            self.save(page).await?;
+        }
+    }
+
+    /// Waits until the next page may be saved. False if you stopped it, an error if something changed in the meantime.
+    async fn may_save_next(&mut self) -> Res<bool> {
+        if self.settings.testmode {
+            hold(self.state).await;
+        } else {
+            wait_for_turn(self.state, &self.settings).await;
+        }
+        // Stopping during the pause means that the next page is not saved any more.
+        if self.stopped() {
+            return Ok(false);
+        }
+        let now = settings_for_task(self.state, self.id)?;
+        if let Some(why) = changed(&self.settings, &now, self.planned) {
+            return Err(self.stopped_by(why));
+        }
+        let so_far = format!("Stopped. {}", self.line());
+        self.check_undone(&so_far).await?;
+        Ok(!self.stopped())
+    }
+
+    /// Saves one page. An error only if there is no point in going on with the next one.
+    async fn save(&mut self, page: i64) -> Res<()> {
+        self.tried.insert(page);
+        let p = fetch(self.state, page)?;
+        let title = format!("Saving automatically: {}", p.row.title);
+        report(self.app, title, self.saved, self.target);
+        let by = if self.planned { By::Planned } else { By::Task };
+        let (text, computed) = (p.updated.clone(), p.updated);
+        let result = approve(
+            self.app, self.state, page, text, p.summary, p.minor, computed, by,
+        );
+        match result.await {
+            Ok(_) => {
+                self.saved += 1;
+                (self.errors_in_a_row, self.waits) = (0, 0);
+            }
+            // If it was saved just before the connection was lost, saving again gives a conflict and not a second edit.
+            Err(e) if self.can_wait(&e) => {
+                self.tried.remove(&page);
+                self.wait_for_connection().await;
+            }
+            Err(e) => {
+                self.errors_in_a_row += 1;
+                let every_page = e.contains(crate::wiki::NO_CONNECTION) || has_message(self.state);
+                if every_page || self.errors_in_a_row >= 3 {
+                    return Err(self.stopped_by(&e));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn can_wait(&self, error: &str) -> bool {
+        is_away(error) && self.waits < 30
+    }
+
+    async fn wait_for_connection(&mut self) {
+        self.waits += 1;
+        wait_a_minute(self.app, self.state, self.saved, self.target).await;
+    }
 }
 fn left(state: &AppState, id: i64) -> Res<String> {
     Ok(match count(&state.db().0, id, "ready")? {

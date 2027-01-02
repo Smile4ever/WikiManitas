@@ -258,29 +258,7 @@ pub async fn single_help(
     let home = state.db().settings()?;
     let settings = home.for_wiki(&wiki)?;
     let chat = chat.unwrap_or_default();
-    // Whoever clicks the button wants the result, also when it is only cosmetic.
-    let mut t = Task {
-        redirects_skip: false,
-        dp_skip: false,
-        skip_templates_over: vec![],
-        only_minor_skip: false,
-        ..Default::default()
-    };
-    match what.as_str() {
-        "cleanup" => {
-            t.tight_columns = true;
-            t.fixes = rules::fixes::FIXES
-                .iter()
-                .map(|x| x.id)
-                .filter(|x| !rules::skip::BY_CHOICE.contains(x))
-                .map(String::from)
-                .collect()
-        }
-        "links" => (t.dead_links, t.dead_links_plain) = (true, true),
-        "ai" if !instruction.trim().is_empty() => t.ai_instruction = instruction,
-        _ => return Err("Write an instruction for the AI first.".into()),
-    }
-    let t = fitting(t, &settings);
+    let t = fitting(help_task(&what, instruction)?, &settings);
     let own_tasks = super::schedule::for_ai(&state, &settings, tasks == Some(true))?;
     let w = Wiki::new(&settings.api_url, &settings.user)?;
     let ai = if what == "ai" {
@@ -333,23 +311,65 @@ pub async fn single_help(
         a.book(&state);
     }
     let b = r?;
-    // What the AI says itself gets its own place on the screen.
-    let answer = if what != "ai" {
-        ""
-    } else if b.status == "ready" {
-        &b.reason
-    } else {
-        b.reason.strip_prefix("No change. AI: ").unwrap_or("")
-    };
+    let answer = if what == "ai" { ai_answer(&b) } else { "" };
     let by = round.ai.as_ref().map(Assistant::answered_by);
     let points = round.chat.as_ref().map(|c| c.points_changed());
     let new_summary = round.chat.as_ref().map(|c| c.new_summary());
     let (proposals, seen) = round
         .chat
         .map_or_else(Default::default, crate::chat::Asked::result);
-    Ok(
-        json!({"by": by, "points": points, "new_summary": new_summary, "proposals": proposals, "seen": seen, "answer": answer, "edits": b.ai_edits, "actions": b.u.actions, "text": b.u.text, "changed": b.u.text != p.text && b.status == "ready", "summary": b.summary, "substantive": b.u.substantive, "notes": b.u.notes, "reason": b.reason}),
-    )
+    Ok(json!({
+        "by": by,
+        "points": points,
+        "new_summary": new_summary,
+        "proposals": proposals,
+        "seen": seen,
+        "answer": answer,
+        "edits": b.ai_edits,
+        "actions": b.u.actions,
+        "text": b.u.text,
+        "changed": b.u.text != p.text && b.status == "ready",
+        "summary": b.summary,
+        "substantive": b.u.substantive,
+        "notes": b.u.notes,
+        "reason": b.reason,
+    }))
+}
+
+/// The task behind a button for help: "cleanup", "links" or "ai".
+fn help_task(what: &str, instruction: String) -> Res<Task> {
+    // Whoever clicks the button wants the result, also when it is only cosmetic.
+    let mut t = Task {
+        redirects_skip: false,
+        dp_skip: false,
+        skip_templates_over: vec![],
+        only_minor_skip: false,
+        ..Default::default()
+    };
+    match what {
+        "cleanup" => {
+            t.tight_columns = true;
+            t.fixes = rules::fixes::FIXES
+                .iter()
+                .map(|x| x.id)
+                .filter(|x| !rules::skip::BY_CHOICE.contains(x))
+                .map(String::from)
+                .collect()
+        }
+        "links" => (t.dead_links, t.dead_links_plain) = (true, true),
+        "ai" if !instruction.trim().is_empty() => t.ai_instruction = instruction,
+        _ => return Err("Write an instruction for the AI first.".into()),
+    }
+    Ok(t)
+}
+
+/// What the AI says itself gets its own place on the screen.
+fn ai_answer(b: &super::compute::Computed) -> &str {
+    if b.status == "ready" {
+        &b.reason
+    } else {
+        b.reason.strip_prefix("No change. AI: ").unwrap_or("")
+    }
 }
 
 #[cfg(test)]

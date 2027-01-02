@@ -2,7 +2,7 @@
 use super::page::fetch;
 use super::tasks::is_single;
 use super::{set_status, settings_for_task, unattended};
-use crate::db::db_error;
+use crate::db::{db_error, Settings};
 use crate::preferences::account;
 use crate::wiki::{Page, Storage, Wiki, SESSION_EXPIRED};
 use crate::{state::AppState, Res};
@@ -68,86 +68,129 @@ pub(super) async fn approve(
     if text.trim().is_empty() || text == p.old {
         return Err("The new text is empty or the same as the old one.".into());
     }
-    // Claims the page in one step, so that a double click does not save twice.
-    let n = state.db().0.execute("UPDATE page SET status='saving',dp='[]',draft='',adjusted=max(adjusted,?5),computed=CASE WHEN ?5=1 THEN ?6 ELSE computed END,updated=?2,summary=?3,minor=?4,changed=CURRENT_TIMESTAMP WHERE id=?1 AND status IN ('ready','trial')",
-        params![id, text, summary.trim(), minor, text != computed, computed]).map_err(db_error)?;
-    if n == 0 {
-        return Err("This page has already been handled.".into());
-    }
+    claim(state, id, &text, summary.trim(), minor, &computed)?;
     if settings.testmode {
         set_status(state, id, "trial", "")?;
         return Ok(format!("{title}: approved in test mode, not published."));
     }
-    let mut r = save_to_wiki(state, &settings, id, &text, summary.trim(), minor).await;
-    if matches!(r, Ok(Storage::Conflict(_))) {
-        if let Some(rev) = already_there(&settings, &title, &text).await {
-            r = Ok(Storage::Succeeded(rev));
+    let mut saved = save_to_wiki(state, &settings, id, &text, summary.trim(), minor).await;
+    if matches!(saved, Ok(Storage::Conflict(_))) {
+        if let Some(revision) = already_there(&settings, &title, &text).await {
+            saved = Ok(Storage::Succeeded(revision));
         }
     }
-    let out = match r {
-        Ok(Storage::Succeeded(rev)) => {
-            state.db().0.execute("UPDATE page SET status='published',reason='',new_revision=?2,account=?3,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, rev, account(&settings)]).map_err(db_error)?;
-            super::figures::count(&state.db(), id);
-            if single {
-                // The edit itself succeeded, so a mistake here stops nothing.
-                let _ = crate::sentences::published_with(&state.db(), id, &settings.host());
-            }
-            Ok(format!("{title}: published."))
+    let out = match saved {
+        Ok(Storage::Succeeded(revision)) => {
+            published(state, &settings, id, revision, single)?;
+            Ok("published.".into())
         }
-        Ok(Storage::Conflict(m)) => {
-            // The problem list itself must not go through the rules of the task.
-            if p.row.is_list {
-                state
-                    .db()
-                    .0
-                    .execute("DELETE FROM page WHERE id=?1", [id])
-                    .map_err(db_error)?;
-                let _ = app.emit("refreshed", ());
-                return Err(format!(
-                    "{title}: {m} Make the proposal for the problem list again."
-                ));
-            }
-            // Never throw away your own text: compare it with the newest revision and let the user merge.
-            if single {
-                let now = Wiki::new(&settings.api_url, &settings.user)?
-                    .pages(std::slice::from_ref(&title))
-                    .await
-                    .ok()
-                    .and_then(|v| v.into_iter().next());
-                // In different places: put both together, and let the user check it before it is published.
-                if let Some((now, both)) = now
-                    .as_ref()
-                    .and_then(|(_, now)| {
-                        Some((now, crate::merge::merge(&p.old, &text, &now.text)?))
-                    })
-                    .filter(|x| x.1 != x.0.text)
-                {
-                    state.db().0.execute("UPDATE page SET status='ready',old=?2,updated=?3,revision=?4,notes=?5,page_id=?6 WHERE id=?1", params![id, now.text, both, now.revision, json!([both_note(&now.author)]).to_string(), now.id]).map_err(db_error)?;
-                    let _ = app.emit("refreshed", ());
-                    return Err(format!("{title}: {m} Nothing was saved yet. Both edits are in your text now: check it and publish again."));
-                }
-                if let Some((_, now)) = now {
-                    state.db().0.execute("UPDATE page SET status='ready',old=?2,revision=?3,notes=?4,page_id=?5 WHERE id=?1", params![id, now.text, now.revision,
-                        json!([format!("{} edited this page in the meantime. The comparison now uses the newest revision: what is on the left and missing on the right will be lost unless you copy it.", if now.author.is_empty() { "Somebody" } else { &now.author })]).to_string(), now.id]).map_err(db_error)?;
-                } else {
-                    set_status(state, id, "ready", &m)?;
-                }
-                let _ = app.emit("refreshed", ());
-                return Err(format!(
-                    "{title}: {m} Nothing was saved; your text is kept."
-                ));
-            }
-            // Have it computed again: the rules then work on the newest revision.
-            set_status(state, id, "waiting", &m)?;
-            Err(format!("{title}: {m} The page is back in the queue."))
+        // The problem list itself must not go through the rules of the task.
+        Ok(Storage::Conflict(why)) if p.row.is_list => Err(forget_list(state, id, &why)?),
+        Ok(Storage::Conflict(why)) if single => {
+            Err(keep_own_text(state, &settings, id, &title, &p.old, &text, &why).await?)
         }
-        Err(e) => {
-            set_status(state, id, "ready", &e)?;
-            Err(format!("{title}: {e}"))
+        // Have it computed again: the rules then work on the newest revision.
+        Ok(Storage::Conflict(why)) => {
+            set_status(state, id, "waiting", &why)?;
+            Err(format!("{why} The page is back in the queue."))
+        }
+        Err(why) => {
+            set_status(state, id, "ready", &why)?;
+            Err(why)
         }
     };
     let _ = app.emit("refreshed", ());
-    out
+    let with_title = |message: String| format!("{title}: {message}");
+    out.map(with_title).map_err(with_title)
+}
+
+/// Claims the page in one step, so that a double click does not save twice.
+fn claim(
+    state: &AppState,
+    id: i64,
+    text: &str,
+    summary: &str,
+    minor: bool,
+    computed: &str,
+) -> Res<()> {
+    let n = state.db().0.execute("UPDATE page SET status='saving',dp='[]',draft='',adjusted=max(adjusted,?5),computed=CASE WHEN ?5=1 THEN ?6 ELSE computed END,updated=?2,summary=?3,minor=?4,changed=CURRENT_TIMESTAMP WHERE id=?1 AND status IN ('ready','trial')",
+        params![id, text, summary, minor, text != computed, computed]).map_err(db_error)?;
+    if n == 0 {
+        return Err("This page has already been handled.".into());
+    }
+    Ok(())
+}
+
+/// Writes down that the edit is on the wiki.
+fn published(
+    state: &AppState,
+    settings: &Settings,
+    id: i64,
+    revision: i64,
+    single: bool,
+) -> Res<()> {
+    state.db().0.execute("UPDATE page SET status='published',reason='',new_revision=?2,account=?3,changed=CURRENT_TIMESTAMP WHERE id=?1", params![id, revision, account(settings)]).map_err(db_error)?;
+    super::figures::count(&state.db(), id);
+    if single {
+        // The edit itself succeeded, so a mistake here stops nothing.
+        let _ = crate::sentences::published_with(&state.db(), id, &settings.host());
+    }
+    Ok(())
+}
+
+/// After a conflict on a problem list. Gives the message for the user.
+fn forget_list(state: &AppState, id: i64, why: &str) -> Res<String> {
+    state
+        .db()
+        .0
+        .execute("DELETE FROM page WHERE id=?1", [id])
+        .map_err(db_error)?;
+    Ok(format!(
+        "{why} Make the proposal for the problem list again."
+    ))
+}
+
+/// After a conflict on a page you edited yourself. Never throws away your own text: it is put together with the newest
+/// revision, or else compared with it, so that you can merge them. Gives the message for the user.
+async fn keep_own_text(
+    state: &AppState,
+    settings: &Settings,
+    id: i64,
+    title: &str,
+    old: &str,
+    text: &str,
+    why: &str,
+) -> Res<String> {
+    let kept = format!("{why} Nothing was saved; your text is kept.");
+    let newest = Wiki::new(&settings.api_url, &settings.user)?
+        .pages(&[title.to_string()])
+        .await
+        .ok()
+        .and_then(|pages| pages.into_iter().next());
+    let Some((_, now)) = newest else {
+        set_status(state, id, "ready", why)?;
+        return Ok(kept);
+    };
+    // In different places: put both together, and let the user check it before it is published.
+    if let Some(both) = crate::merge::merge(old, text, &now.text).filter(|both| *both != now.text) {
+        let notes = json!([both_note(&now.author)]).to_string();
+        state.db().0.execute("UPDATE page SET status='ready',old=?2,updated=?3,revision=?4,notes=?5,page_id=?6 WHERE id=?1", params![id, now.text, both, now.revision, notes, now.id]).map_err(db_error)?;
+        return Ok(format!("{why} Nothing was saved yet. Both edits are in your text now: check it and publish again."));
+    }
+    let notes = json!([newest_note(&now.author)]).to_string();
+    state
+        .db()
+        .0
+        .execute(
+            "UPDATE page SET status='ready',old=?2,revision=?3,notes=?4,page_id=?5 WHERE id=?1",
+            params![id, now.text, now.revision, notes, now.id],
+        )
+        .map_err(db_error)?;
+    Ok(kept)
+}
+
+fn newest_note(author: &str) -> String {
+    format!("{} edited this page in the meantime. The comparison now uses the newest revision: what is on the left and missing on the right will be lost unless you copy it.", if author.is_empty() { "Somebody" } else { author })
 }
 
 /// The connection can be lost after Wikipedia saved the edit. The next time, your own text is then already there: that is no conflict.

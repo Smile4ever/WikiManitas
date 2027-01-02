@@ -245,41 +245,55 @@ impl Plain {
         Some(url.host_str()?.to_string()).filter(|h| known(h))
     }
     fn put(&self, s: &mut Settings) {
+        self.put_window(s);
+        self.put_limits(s);
+        // The wikis first: the lists and tasks of the file are about them.
+        self.put_wikis(s);
+        self.put_sentences(s);
+        for (host, text) in &self.agreements {
+            if known(host) && !text.trim().is_empty() {
+                s.agreements
+                    .insert(host.clone(), text.chars().take(4000).collect());
+            }
+        }
+    }
+
+    /// How the app looks and works: shortcuts, language, buttons and the start screen.
+    fn put_window(&self, s: &mut Settings) {
         let set = |to: &mut bool, from: Option<bool>| *to = from.unwrap_or(*to);
         set(&mut s.letters, self.letters);
         set(&mut s.colours, self.colours);
-        if let Some(all) = &self.shortcuts {
-            put_shortcuts(&mut s.shortcuts, all);
-        }
         set(&mut s.vertical_tabs, self.vertical_tabs);
         set(&mut s.awake, self.awake);
         set(&mut s.ai_learn, self.ai_learn);
+        if let Some(all) = &self.shortcuts {
+            put_shortcuts(&mut s.shortcuts, all);
+        }
         if let Some(l) = self.language.as_ref().filter(|l| l.len() <= 3) {
             s.language = l.clone();
         }
-        if let Some(t) = &self.toolbar {
-            s.toolbar = few(t.clone());
-            s.toolbar.truncate(200);
-        }
-        if let Some(t) = &self.toolbar_off {
-            s.toolbar_off = few(t.clone());
-            s.toolbar_off.truncate(200);
-        }
-        if let Some(t) = &self.start_parts {
-            s.start_parts = few(t.clone());
-            // The number of a task means another task on another computer.
-            s.start_parts.retain(|id| !id.starts_with("task:"));
-            s.start_parts.truncate(200);
-        }
-        if let Some(t) = &self.start_off {
-            s.start_off = few(t.clone());
-            s.start_off.truncate(200);
-        }
+        // The number of a task means another task on another computer.
+        let no_task = |id: &String| !id.starts_with("task:");
+        let set =
+            |to: &mut Vec<String>, from: &Option<Vec<String>>, keep: &dyn Fn(&String) -> bool| {
+                if let Some(from) = from {
+                    *to = few(from.clone());
+                    to.retain(keep);
+                    to.truncate(200);
+                }
+            };
+        set(&mut s.toolbar, &self.toolbar, &|_| true);
+        set(&mut s.toolbar_off, &self.toolbar_off, &|_| true);
+        set(&mut s.start_parts, &self.start_parts, &no_task);
+        set(&mut s.start_off, &self.start_off, &|_| true);
         if let Some(w) = &self.watch {
             if ["preferences", "nochange", "watch"].contains(&w.as_str()) {
                 s.watch = w.clone();
             }
         }
+    }
+
+    fn put_limits(&self, s: &mut Settings) {
         // A file can make the app more careful, never less.
         s.pause = s.pause.max(self.pause.unwrap_or(0).min(300));
         s.stopswitch |= self.stopswitch.unwrap_or(false);
@@ -292,16 +306,14 @@ impl Plain {
         if let Some(n) = self.searches {
             s.searches = n.min(10);
         }
+    }
 
-        // The wikis first: the lists and tasks of the file are about them. For the bot they start without approval.
+    /// Adds the wikis that are not there yet. For the bot they start without approval.
+    fn put_wikis(&self, s: &mut Settings) {
         let here = s.host();
-        let home = self.home();
-        let own = home.iter().map(|h| {
-            let bot = false;
-            WikiChoice {
-                bot,
-                ..WikiChoice::guess(h)
-            }
+        let own = self.home().map(|h| WikiChoice {
+            bot: false,
+            ..WikiChoice::guess(&h)
         });
         let listed = self.wikis.iter().map(|w| WikiChoice {
             host: w.host.clone(),
@@ -315,6 +327,11 @@ impl Plain {
                 s.wikis.push(w);
             }
         }
+    }
+
+    /// Where to look for outdated sentences, per wiki.
+    fn put_sentences(&self, s: &mut Settings) {
+        let home = self.home();
         let tidy = |c: &SentenceChoice| SentenceChoice {
             categories: few(c.categories.clone()),
             depth: c.depth,
@@ -332,12 +349,6 @@ impl Plain {
                 words: words.clone(),
             };
             s.set_sentence_choice(&home, tidy(&choice));
-        }
-        for (host, text) in &self.agreements {
-            if known(host) && !text.trim().is_empty() {
-                s.agreements
-                    .insert(host.clone(), text.chars().take(4000).collect());
-            }
         }
     }
 }

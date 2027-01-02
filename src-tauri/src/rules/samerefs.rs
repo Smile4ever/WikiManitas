@@ -224,28 +224,55 @@ pub fn merge(t: &str, word: &str) -> String {
     let all = templates::every(t);
     let notes = notes(t, &all);
     let fixed = fixed(t, &notes, &all);
-    let mut taken: HashSet<String> = fixed.iter().map(|n| n.to_lowercase()).collect();
+    let mut merging = Merging {
+        t,
+        word,
+        taken: taken_names(&notes, &fixed),
+        notes: &notes,
+        fixed: &fixed,
+        edits: vec![],
+        renamed: HashMap::new(),
+    };
+    for set in same_content(&notes).iter().filter(|s| s.len() > 1) {
+        merging.merge_set(set);
+    }
+    merging.follow_new_names();
+    merging.result()
+}
+
+/// The group and the name of a footnote. The same name in another group is another footnote.
+type GroupAndName<'a> = (&'a str, &'a str);
+
+/// Every name that is in use, in lower case.
+fn taken_names(notes: &[Note], fixed: &HashSet<String>) -> HashSet<String> {
+    let in_notes = notes.iter().flat_map(|n| &n.tag.values);
+    fixed
+        .iter()
+        .chain(in_notes)
+        .map(|name| name.to_lowercase())
+        .collect()
+}
+
+/// The footnotes with the same content, as places in `notes`. Only those that can be merged safely.
+fn same_content(notes: &[Note]) -> Vec<Vec<usize>> {
     // What each name stands for. With two contents it is a mistake that a person has to look at.
-    let mut means: HashMap<(&str, &str), HashSet<&str>> = HashMap::new();
-    for n in &notes {
-        taken.extend(n.tag.values.iter().map(|v| v.to_lowercase()));
-        if let (Some(name), false) = (&n.tag.name, n.key.is_empty()) {
-            let is = means.entry((&n.tag.group, name)).or_default();
-            is.insert(&n.key);
+    let mut means: HashMap<GroupAndName, HashSet<&str>> = HashMap::new();
+    for n in notes.iter().filter(|n| !n.key.is_empty()) {
+        if let Some(name) = &n.tag.name {
+            let contents = means.entry((&n.tag.group, name)).or_default();
+            contents.insert(&n.key);
         }
     }
     let mut sets: Vec<Vec<usize>> = vec![];
     let mut known: HashMap<(&str, &str), usize> = HashMap::new();
     for (i, n) in notes.iter().enumerate() {
         let (group, name) = (n.tag.group.as_str(), n.tag.name.as_deref());
-        let two = name.is_some_and(|x| means.get(&(group, x)).is_some_and(|m| m.len() > 1));
+        let two_meanings =
+            name.is_some_and(|x| means.get(&(group, x)).is_some_and(|m| m.len() > 1));
         // In the list a footnote without a name is a mistake.
-        if n.tag.odd
-            || two
-            || (n.list && name.is_none())
-            || n.key.chars().count() < 15
-            || AGAIN.is_match(&n.key)
-        {
+        let nameless_in_list = n.list && name.is_none();
+        let says_little = n.key.chars().count() < 15 || AGAIN.is_match(&n.key);
+        if n.tag.odd || two_meanings || nameless_in_list || says_little {
             continue;
         }
         let at = *known.entry((group, &n.key)).or_insert(sets.len());
@@ -254,74 +281,121 @@ pub fn merge(t: &str, word: &str) -> String {
         }
         sets[at].push(i);
     }
-    let mut edits: Vec<(Range<usize>, String)> = vec![];
-    let mut renamed: HashMap<(&str, &str), String> = HashMap::new();
-    for set in sets.iter().filter(|s| s.len() > 1) {
+    sets
+}
+
+/// The work of `merge`: collects the edits first, and makes them at the end.
+struct Merging<'a> {
+    t: &'a str,
+    word: &'a str,
+    notes: &'a [Note],
+    /// Names that have to stay.
+    fixed: &'a HashSet<String>,
+    /// Names that a new footnote cannot get, in lower case.
+    taken: HashSet<String>,
+    edits: Vec<(Range<usize>, String)>,
+    /// Old names that are gone, with the name that came in their place.
+    renamed: HashMap<GroupAndName<'a>, String>,
+}
+
+impl<'a> Merging<'a> {
+    fn name_of(&self, i: usize) -> Option<&'a str> {
+        self.notes[i].tag.name.as_deref()
+    }
+
+    /// Keeps one footnote of the set whole, and makes short references of the others.
+    fn merge_set(&mut self, set: &[usize]) {
+        let (notes, fixed) = (self.notes, self.fixed);
         // The whole footnote goes where it certainly shows: in the list, or else the first in the running text.
-        let home = set.iter().find(|i| notes[**i].list);
-        let Some(&home) = home.or_else(|| set.iter().find(|i| !notes[**i].template)) else {
-            continue;
+        let in_list = set.iter().find(|i| notes[**i].list);
+        let Some(&home) = in_list.or_else(|| set.iter().find(|i| !notes[**i].template)) else {
+            return;
         };
-        let own = |i: usize| notes[i].tag.name.as_deref();
         let names: Vec<&str> = std::iter::once(home)
             .chain(set.iter().copied())
-            .filter_map(own)
+            .filter_map(|i| self.name_of(i))
             .collect();
-        let stays = own(home).filter(|n| fixed.contains(*n));
-        let chosen = stays
-            .or_else(|| names.iter().copied().find(|n| fixed.contains(*n)))
-            .or_else(|| names.iter().copied().find(|n| !EMPTY_NAME.is_match(n)))
-            .or(names.first().copied());
+        let chosen = self.best_name(home, &names);
+        let can_change =
+            |name: Option<&str>| name.is_none_or(|n| Some(n) == chosen || !fixed.contains(n));
         let others: Vec<usize> = set
             .iter()
             .copied()
-            .filter(|i| {
-                *i != home && own(*i).is_none_or(|n| Some(n) == chosen || !fixed.contains(n))
-            })
+            .filter(|i| *i != home && can_change(self.name_of(*i)))
             .collect();
         if others.is_empty() {
-            continue;
+            return;
         }
-        let name = chosen.map_or_else(|| fresh(&notes[home].key, word, &mut taken), String::from);
+        let name = chosen.map_or_else(
+            || fresh(&notes[home].key, self.word, &mut self.taken),
+            String::from,
+        );
         let group = notes[home].tag.group.as_str();
         let given = attributes(&name, group);
-        if own(home) != Some(name.as_str()) {
-            edits.push((notes[home].attributes.clone(), given.clone()));
+        if self.name_of(home) != Some(name.as_str()) {
+            self.edits
+                .push((notes[home].attributes.clone(), given.clone()));
         }
         for i in others {
-            let mut r = notes[i].range.clone();
-            // The list only has whole footnotes.
-            if notes[i].list {
-                r.start = t[..r.start].trim_end().len();
-                edits.push((r, String::new()));
-            } else {
-                edits.push((r, format!("<ref{given} />")));
+            self.shorten(i, &given);
+        }
+        for old in names {
+            if old != name && !fixed.contains(old) {
+                self.renamed.insert((group, old), name.clone());
             }
         }
-        for n in names
-            .into_iter()
-            .filter(|n| *n != name && !fixed.contains(*n))
-        {
-            renamed.insert((group, n), name.clone());
-        }
     }
-    for n in notes.iter().filter(|n| n.key.is_empty() && !n.tag.odd) {
-        let (group, Some(name)) = (n.tag.group.as_str(), n.tag.name.as_deref()) else {
-            continue;
+
+    /// The name that the merged footnote keeps: one that has to stay, or else one that says something, or else any.
+    fn best_name(&self, home: usize, names: &[&'a str]) -> Option<&'a str> {
+        let stays = |n: &&str| self.fixed.contains(*n);
+        let first = |fits: &dyn Fn(&&str) -> bool| names.iter().copied().find(|n| fits(n));
+        self.name_of(home)
+            .filter(stays)
+            .or_else(|| first(&stays))
+            .or_else(|| first(&|n| !EMPTY_NAME.is_match(n)))
+            .or(names.first().copied())
+    }
+
+    /// Replaces a whole footnote by a short reference.
+    fn shorten(&mut self, i: usize, attributes: &str) {
+        let note = &self.notes[i];
+        let mut range = note.range.clone();
+        // The list only has whole footnotes, so there it goes, with the white space in front of it.
+        let new = if note.list {
+            range.start = self.t[..range.start].trim_end().len();
+            String::new()
+        } else {
+            format!("<ref{attributes} />")
         };
-        if let Some(new) = renamed.get(&(group, name)) {
-            edits.push((
-                n.range.clone(),
-                format!("<ref{} />", attributes(new, group)),
-            ));
+        self.edits.push((range, new));
+    }
+
+    /// Short references that were there already follow a footnote that got another name.
+    fn follow_new_names(&mut self) {
+        for n in self.notes {
+            let (group, Some(name)) = (n.tag.group.as_str(), n.tag.name.as_deref()) else {
+                continue;
+            };
+            if !n.key.is_empty() || n.tag.odd {
+                continue;
+            }
+            if let Some(new) = self.renamed.get(&(group, name)) {
+                let short = format!("<ref{} />", attributes(new, group));
+                self.edits.push((n.range.clone(), short));
+            }
         }
     }
-    edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
-    let mut out = t.to_string();
-    for (r, new) in edits {
-        out.replace_range(r, &new);
+
+    fn result(mut self) -> String {
+        // From back to front, so that the places in front stay right.
+        self.edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
+        let mut out = self.t.to_string();
+        for (range, new) in self.edits {
+            out.replace_range(range, &new);
+        }
+        out
     }
-    out
 }
 fn attributes(name: &str, group: &str) -> String {
     if group.is_empty() {

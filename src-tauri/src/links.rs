@@ -1043,24 +1043,14 @@ pub async fn repair(
     local: bool,
 ) -> (String, usize, Vec<String>, Looked) {
     const MAX: usize = 60;
-    let mut every = if templates {
-        locate(text, host)
-    } else {
-        vec![]
-    };
-    if plain {
-        every.extend(locate_plain(text, host));
-    }
-    every.sort_by_key(|l| l.begin);
-    if let Some(g) = gone {
-        every.retain(|l| g.has(&l.url));
-    }
+    let mut links = links_to_check(host, text, templates, plain, gone);
     let mut notes = vec![];
-    if every.len() > MAX {
+    if links.len() > MAX {
         notes.push(format!(
             "Only the first {MAX} of {} links were checked.",
-            every.len()
+            links.len()
         ));
+        links.truncate(MAX);
     }
     let Ok(http) = reqwest::Client::builder()
         .timeout(Duration::from_secs(25))
@@ -1074,9 +1064,66 @@ pub async fn repair(
             Looked::default(),
         );
     };
+    let mut checked = check_all(&http, links, gone, local).await;
+    // From back to front, so that the places in front stay right.
+    checked.sort_by_key(|x| std::cmp::Reverse(x.link.begin));
+    let mut repairs = Repairs {
+        host,
+        text,
+        gone: gone.is_some(),
+        out: text.to_string(),
+        repaired: 0,
+        notes,
+        looked: Looked {
+            site: gone.map(|g| g.site.clone()),
+            ..Default::default()
+        },
+    };
+    for x in checked {
+        repairs.add(x);
+    }
+    (repairs.out, repairs.repaired, repairs.notes, repairs.looked)
+}
+
+fn links_to_check(
+    host: &str,
+    text: &str,
+    templates: bool,
+    plain: bool,
+    gone: Option<&Gone>,
+) -> Vec<Sourcelink> {
+    let mut links = if templates {
+        locate(text, host)
+    } else {
+        vec![]
+    };
+    if plain {
+        links.extend(locate_plain(text, host));
+    }
+    links.sort_by_key(|l| l.begin);
+    if let Some(g) = gone {
+        links.retain(|l| g.has(&l.url));
+    }
+    links
+}
+
+/// A link, and what came of looking at it.
+struct Checked {
+    link: Sourcelink,
+    found: Found,
+    /// The certificate of the site is not valid.
+    certificate: bool,
+}
+
+/// Visits the links and looks for archived versions, a few at the same time. In no particular order.
+async fn check_all(
+    http: &reqwest::Client,
+    links: Vec<Sourcelink>,
+    gone: Option<&Gone>,
+    local: bool,
+) -> Vec<Checked> {
     let slot = std::sync::Arc::new(tokio::sync::Semaphore::new(6));
-    every.truncate(MAX);
-    let visits = visit(every, &slot, gone.is_some(), local).await;
+    let visits = visit(links, &slot, gone.is_some(), local).await;
     let ends: Vec<_> = visits
         .iter()
         .filter_map(|(l, v)| Some((l.url.as_str(), v.as_ref().ok()?)))
@@ -1085,55 +1132,79 @@ pub async fn repair(
         .collect();
     let general = std::sync::Arc::new(general_pages(&ends));
     let mut tasks = tokio::task::JoinSet::new();
-    for (l, visit) in visits {
+    for (link, visit) in visits {
         let (http, slot, general) = (http.clone(), slot.clone(), general.clone());
         let gone = gone.cloned();
         tasks.spawn(async move {
             let _p = slot.acquire_owned().await;
             let certificate = visit.as_ref().is_ok_and(|c| c.certificate);
             let found = match &gone {
-                Some(g) => g.find(&http, &l).await,
-                None => check(&http, &l, visit, &general).await,
+                Some(g) => g.find(&http, &link).await,
+                None => check(&http, &link, visit, &general).await,
             };
-            (l, found, certificate)
+            Checked {
+                link,
+                found,
+                certificate,
+            }
         });
     }
     let mut ready = vec![];
     while let Some(r) = tasks.join_next().await {
         ready.extend(r.ok());
     }
-    ready.sort_by_key(|x| std::cmp::Reverse(x.0.begin));
-    let (mut out, mut n, mut looked) = (text.to_string(), 0, Looked::default());
-    looked.site = gone.map(|g| g.site.clone());
-    for (l, r, certificate) in ready {
-        if matches!(r, Found::Refused) {
-            looked.refused.push(l.url);
-            continue;
+    ready
+}
+
+/// What `repair` has so far.
+struct Repairs<'a> {
+    host: &'a str,
+    /// The page as it was.
+    text: &'a str,
+    /// Only links to one website that is gone.
+    gone: bool,
+    out: String,
+    repaired: usize,
+    notes: Vec<String>,
+    looked: Looked,
+}
+
+impl Repairs<'_> {
+    /// Repairs one link if that is possible, and notes what the user should know about it.
+    fn add(&mut self, x: Checked) {
+        let (link, url) = (&x.link, &x.link.url);
+        if matches!(x.found, Found::Refused) {
+            self.looked.refused.push(url.clone());
+            return;
         }
-        looked.checked += 1;
-        match r {
-            Found::Repaired(a, d, quiet) => {
-                out.replace_range(l.whole.clone(), &archived(&l, text, host, &a, d));
-                n += 1;
-                notes.extend(doubt(&l.url, &a, gone.is_some(), certificate, quiet));
+        self.looked.checked += 1;
+        let note = match x.found {
+            Found::Repaired(archive, date, quiet) => {
+                self.put_archive(link, &archive, date);
+                doubt(url, &archive, self.gone, x.certificate, quiet)
             }
-            Found::NoneArchive if certificate => notes.push(format!("The certificate of this site is not valid, and there is no archived version: {}", l.url)),
-            Found::NoneArchive => notes.push(format!("Dead, without an archived version: {}", l.url)),
-            Found::TooNew(year) => notes.push(format!("No archived version from {year} or before: {}", l.url)),
-            Found::NoAnswer => notes.push(format!("The Internet Archive did not respond. Try this link again later: {}", l.url)),
-            Found::ForSale => notes.push(format!("The domain is for sale. Look for an archived version from before that yourself: {}", l.url)),
             // Never published by itself: the site may be back tomorrow.
-            Found::Silent(Some((a, d))) => {
-                out.replace_range(l.whole.clone(), &archived(&l, text, host, &a, d));
-                n += 1;
-                notes.push(format!("This site does not respond; check whether the source is really gone: {}", l.url));
+            Found::Silent(Some((archive, date))) => {
+                self.put_archive(link, &archive, date);
+                Some(format!("This site does not respond; check whether the source is really gone: {url}"))
             }
-            Found::Silent(None) => notes.push(format!("Not responding, and there is no archived version: {}", l.url)),
-            Found::Works if l.whole != (l.begin..l.end) => notes.push(format!("Marked as dead, but it responds. Check it, and remove the mark if it works: {}", l.url)),
-            Found::Works | Found::Good | Found::Refused => {}
-        }
+            Found::Silent(None) => Some(format!("Not responding, and there is no archived version: {url}")),
+            Found::NoneArchive if x.certificate => Some(format!("The certificate of this site is not valid, and there is no archived version: {url}")),
+            Found::NoneArchive => Some(format!("Dead, without an archived version: {url}")),
+            Found::TooNew(year) => Some(format!("No archived version from {year} or before: {url}")),
+            Found::NoAnswer => Some(format!("The Internet Archive did not respond. Try this link again later: {url}")),
+            Found::ForSale => Some(format!("The domain is for sale. Look for an archived version from before that yourself: {url}")),
+            Found::Works if link.whole != (link.begin..link.end) => Some(format!("Marked as dead, but it responds. Check it, and remove the mark if it works: {url}")),
+            Found::Works | Found::Good | Found::Refused => None,
+        };
+        self.notes.extend(note);
     }
-    (out, n, notes, looked)
+
+    fn put_archive(&mut self, link: &Sourcelink, archive: &str, date: Date) {
+        let new = archived(link, self.text, self.host, archive, date);
+        self.out.replace_range(link.whole.clone(), &new);
+        self.repaired += 1;
+    }
 }
 
 #[cfg(test)]

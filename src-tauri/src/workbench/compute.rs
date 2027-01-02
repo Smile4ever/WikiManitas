@@ -16,6 +16,7 @@ use crate::wiki::{Page, Wiki};
 use crate::{assistant::Assistant, links, quarry, state::AppState, Res};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use tauri::State;
 
@@ -334,44 +335,21 @@ pub(super) async fn compute(
     source_row: &str,
     r: &Round<'_>,
 ) -> Res<Computed> {
-    let filled;
-    let t = if quarry::used(t) {
-        filled = quarry::task_along(t, source_row);
-        &filled
-    } else {
-        t
-    };
-    let along;
-    let t = if crate::wikidata::used(t) {
-        along = crate::wikidata::task_along(t, r.wikidata.get(&p.title));
-        &along
-    } else {
-        t
-    };
-    let over = |reason: String, u| Ok(skipped(reason, u));
-    if let Some(reason) = before(t, p, r)? {
-        return over(reason, Default::default());
+    let t = filled_in(t, p, source_row, r);
+    if let Some(reason) = before(&t, p, r)? {
+        return Ok(skipped(reason, Default::default()));
     }
-    let (classed, note);
-    let t = if crate::classes::used(t) {
-        let class = crate::classes::find(r.w, t, &p.text, r.subjects.get(&p.title)).await?;
-        (classed, note) = (crate::classes::task_along(t, &class), class.note());
-        &classed
-    } else {
-        note = None;
-        t
-    };
+    let (t, note) = with_class(t, p, r).await?;
+    let t = t.as_ref();
     let mut u = match along_program(t, &p.title, &p.text, &r.typos).await? {
         Ok(u) => u,
-        Err(reason) => return over(reason, Default::default()),
+        Err(reason) => return Ok(skipped(reason, Default::default())),
     };
     let links = repair_links(t, &mut u).await;
     let before_ai = u.actions.len();
     let mut by_ai = ByAi::default();
-    if let Some(ai) =
-        r.ai.as_ref()
-            .filter(|_| !t.ai_instruction.trim().is_empty())
-    {
+    let ai = r.ai.as_ref();
+    if let Some(ai) = ai.filter(|_| !t.ai_instruction.trim().is_empty()) {
         if u.text.len() > 120_000 {
             u.notes
                 .push("The page is too long for the AI instruction.".into());
@@ -380,48 +358,25 @@ pub(super) async fn compute(
         }
     }
     let dp = if t.dp {
-        disambig::find(
-            r.w,
-            &u.text,
-            &p.title,
-            &t.dp_only,
-            &r.choices,
-            r.ai.as_ref().filter(|_| t.dp_ai),
-        )
-        .await?
+        let ai = ai.filter(|_| t.dp_ai);
+        disambig::find(r.w, &u.text, &p.title, &t.dp_only, &r.choices, ai).await?
     } else {
         vec![]
     };
     if !dp.is_empty() {
         u.causes.push("Disambiguation pages".into());
     }
-    if u.text == p.text && dp.is_empty() {
-        let hits = rules::replace::why(t, &p.title, &p.text, &u);
-        let reason = unchanged(&by_ai.comment, &u.notes, &links, &hits);
-        return over(reason, u);
-    }
-    if let Some(reason) =
-        rules::skip::skip_result(t, &p.title, &p.text, &u)?.filter(|_| dp.is_empty())
-    {
-        return over(along_hits(reason, t, p, &u), u);
-    }
-    if t.only_minor_skip && !u.substantive && dp.is_empty() {
-        return over("Only minor or cosmetic changes".into(), u);
+    if let Some(reason) = no_proposal(t, p, &u, &by_ai.comment, &links, &dp)? {
+        return Ok(skipped(reason, u));
     }
     u.notes.extend(note);
     u.notes.extend(rules::summary::notes(&p.text, &u.text));
     u.notes.dedup();
-    let summary = rules::summary::summary(
-        t,
-        &p.title,
-        &[&u.actions[..before_ai], &by_ai.words].concat(),
-        &r.language,
-    );
-    let summary = if by_ai.edits.is_empty() {
-        summary
-    } else {
-        rules::summary::with_ai(&summary)
-    };
+    let actions = [&u.actions[..before_ai], &by_ai.words].concat();
+    let mut summary = rules::summary::summary(t, &p.title, &actions, &r.language);
+    if !by_ai.edits.is_empty() {
+        summary = rules::summary::with_ai(&summary);
+    }
     Ok(Computed {
         status: "ready",
         reason: by_ai.comment,
@@ -430,6 +385,57 @@ pub(super) async fn compute(
         dp,
         ai_edits: by_ai.edits,
     })
+}
+
+/// The task with what Quarry and Wikidata say about this page filled in.
+fn filled_in<'a>(t: &'a Task, p: &Page, source_row: &str, r: &Round<'_>) -> Cow<'a, Task> {
+    let mut t = Cow::Borrowed(t);
+    if quarry::used(&t) {
+        t = Cow::Owned(quarry::task_along(&t, source_row));
+    }
+    if crate::wikidata::used(&t) {
+        t = Cow::Owned(crate::wikidata::task_along(&t, r.wikidata.get(&p.title)));
+    }
+    t
+}
+
+/// The task with the quality class of the article filled in, and a note about that class for the user.
+async fn with_class<'a>(
+    t: Cow<'a, Task>,
+    p: &Page,
+    r: &Round<'_>,
+) -> Res<(Cow<'a, Task>, Option<String>)> {
+    if !crate::classes::used(&t) {
+        return Ok((t, None));
+    }
+    let class = crate::classes::find(r.w, &t, &p.text, r.subjects.get(&p.title)).await?;
+    let filled = crate::classes::task_along(&t, &class);
+    Ok((Cow::Owned(filled), class.note()))
+}
+
+/// Why the result is not worth a proposal. A link to a disambiguation page always is: there you still have to choose.
+fn no_proposal(
+    t: &Task,
+    p: &Page,
+    u: &rules::Outcome,
+    comment: &str,
+    links: &str,
+    dp: &[Dplink],
+) -> Res<Option<String>> {
+    if u.text == p.text && dp.is_empty() {
+        let hits = rules::replace::why(t, &p.title, &p.text, u);
+        return Ok(Some(unchanged(comment, &u.notes, links, &hits)));
+    }
+    // Also with links to choose, so that a mistake in the task is reported.
+    let reason = rules::skip::skip_result(t, &p.title, &p.text, u)?;
+    if !dp.is_empty() {
+        return Ok(None);
+    }
+    if let Some(reason) = reason {
+        return Ok(Some(along_hits(reason, t, p, u)));
+    }
+    let minor = t.only_minor_skip && !u.substantive;
+    Ok(minor.then(|| "Only minor or cosmetic changes".into()))
 }
 
 pub(super) fn save_computed(

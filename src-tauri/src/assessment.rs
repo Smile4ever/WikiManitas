@@ -1,11 +1,21 @@
 //! What is an article lacking? Measurable points without AI and, on request, points by the AI. Nothing is saved.
 use crate::{
-    assistant::Assistant, checklist::Checklist, links, progress::report, rules, scan,
-    signals::Local, state::AppState, templates, wiki::Wiki, workbench, Res,
+    assistant::Assistant,
+    checklist::Checklist,
+    db::Settings,
+    links,
+    progress::report,
+    rules, scan,
+    signals::Local,
+    state::AppState,
+    templates,
+    wiki::{Marks, Page, Wiki},
+    workbench, Res,
 };
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
 use std::sync::{atomic::Ordering::SeqCst, LazyLock};
 use tauri::{AppHandle, State};
 
@@ -394,7 +404,7 @@ pub async fn assess(
     let _busy = state.start()?;
     let settings = state.db().settings()?.for_wiki(&wiki)?;
     let local = settings.local();
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     let titles: Vec<String> = workbench::list::titles_from(&titles)
         .into_iter()
         .filter(|t| seen.insert(t.clone()))
@@ -404,80 +414,38 @@ pub async fn assess(
         return Err("Choose at least one page first.".into());
     }
     let wiki = Wiki::new(&settings.api_url, &settings.user)?;
-    let year = crate::days::year();
     let mut out = vec![];
     for (k, part) in titles.chunks(50).enumerate() {
         if state.stop.load(SeqCst) {
             break;
         }
         report(&app, "Checking articles".into(), k * 50, titles.len());
-        let p: std::collections::HashMap<String, _> = wiki.pages(part).await?.into_iter().collect();
-        let ids = wiki.wikidata_ids(part).await?;
-        // The Dutch names are built in; elsewhere the wiki itself knows best.
-        let marks = if settings.other.is_some() {
-            wiki.page_marks(part).await?
-        } else {
-            Default::default()
-        };
-        let orphans = wiki
-            .orphans(&p.values().map(|p| p.title.clone()).collect::<Vec<_>>())
-            .await
-            .unwrap_or_default();
-        for (n, t) in part.iter().enumerate() {
+        let group = Group::fetch(&wiki, &settings, part).await?;
+        for (n, title) in part.iter().enumerate() {
             if state.stop.load(SeqCst) {
                 break;
             }
-            let empty = |reason: &str| Reviewed {
-                title: t.clone(),
-                points: vec![],
-                reason: reason.into(),
+            let p = match group.article(title) {
+                Ok(p) => p,
+                Err(reason) => {
+                    out.push(Reviewed {
+                        title: title.clone(),
+                        points: vec![],
+                        reason: reason.into(),
+                    });
+                    continue;
+                }
             };
-            let Some(p) = p.get(t) else {
-                out.push(empty("Page does not exist"));
-                continue;
-            };
-            if scan::is_redirect(&p.text) {
-                out.push(empty("Redirect"));
-                continue;
-            }
-            let mark = marks.get(&p.title);
-            if templates::is_disambiguation(&p.text) || mark.is_some_and(|m| m.disambiguation) {
-                out.push(empty("Disambiguation page"));
-                continue;
-            }
-            let known = Known {
-                wikidata: ids.contains_key(t),
-                image: mark.map(|m| m.image),
-                category: mark.map(|m| m.category),
-            };
-            let mut points = measure(&p.title, &p.text, &local, year, &known);
-            if orphans.contains(&p.title) {
-                points.push(Point {
-                    kind: "addition".into(),
-                    text: "No other article links to this one.".into(),
-                    help: "incoming".into(),
-                    weight: 2,
-                    ..Default::default()
-                });
-                points.sort_by_key(|p| std::cmp::Reverse(p.weight));
-            }
+            let mut points = group.points(title, p, &local);
             if dead_links {
-                report(
-                    &app,
-                    format!("Checking links: {t}"),
-                    k * 50 + n,
-                    titles.len(),
-                );
-                let local =
-                    cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
-                let host = settings.real_host();
-                let r = tokio::select! {
-                    r = links::repair(&host, &p.text, true, true, None, local) => r,
-                    _ = async { while !state.stop.load(SeqCst) { tokio::time::sleep(std::time::Duration::from_millis(150)).await } } => break,
+                let text = format!("Checking links: {title}");
+                report(&app, text, k * 50 + n, titles.len());
+                let Some(more) = dead_link_points(&state, &settings, &p.text).await else {
+                    break;
                 };
-                points.extend(linkpoints(r.1, &r.2));
-                points.sort_by_key(|p| std::cmp::Reverse(p.weight));
+                points.extend(more);
             }
+            points.sort_by_key(|p| std::cmp::Reverse(p.weight));
             out.push(Reviewed {
                 title: p.title.clone(),
                 points,
@@ -486,10 +454,90 @@ pub async fn assess(
         }
     }
     // "gent" and "Gent" are the same page.
-    let mut there = std::collections::HashSet::new();
+    let mut there = HashSet::new();
     out.retain(|b| there.insert(b.title.clone()));
     out.sort_by_key(|b| std::cmp::Reverse(b.points.iter().map(|p| p.weight).sum::<u32>()));
     Ok(out)
+}
+
+/// What the wiki says about at most 50 pages.
+struct Group {
+    /// By the title that was asked for.
+    pages: HashMap<String, Page>,
+    wikidata: HashMap<String, String>,
+    marks: HashMap<String, Marks>,
+    /// Pages that no other article links to.
+    orphans: Vec<String>,
+}
+
+impl Group {
+    async fn fetch(wiki: &Wiki, settings: &Settings, titles: &[String]) -> Res<Self> {
+        let pages: HashMap<String, Page> = wiki.pages(titles).await?.into_iter().collect();
+        let wikidata = wiki.wikidata_ids(titles).await?;
+        // The Dutch names are built in; elsewhere the wiki itself knows best.
+        let marks = if settings.other.is_some() {
+            wiki.page_marks(titles).await?
+        } else {
+            Default::default()
+        };
+        let names: Vec<String> = pages.values().map(|p| p.title.clone()).collect();
+        let orphans = wiki.orphans(&names).await.unwrap_or_default();
+        Ok(Group {
+            pages,
+            wikidata,
+            marks,
+            orphans,
+        })
+    }
+
+    /// The page, or why it is not assessed.
+    fn article(&self, title: &str) -> Result<&Page, &'static str> {
+        let p = self.pages.get(title).ok_or("Page does not exist")?;
+        if scan::is_redirect(&p.text) {
+            return Err("Redirect");
+        }
+        let marked = self.marks.get(&p.title).is_some_and(|m| m.disambiguation);
+        if marked || templates::is_disambiguation(&p.text) {
+            return Err("Disambiguation page");
+        }
+        Ok(p)
+    }
+
+    /// What can be measured without visiting the links.
+    fn points(&self, title: &str, p: &Page, local: &Local) -> Vec<Point> {
+        let marks = self.marks.get(&p.title);
+        let known = Known {
+            wikidata: self.wikidata.contains_key(title),
+            image: marks.map(|m| m.image),
+            category: marks.map(|m| m.category),
+        };
+        let mut points = measure(&p.title, &p.text, local, crate::days::year(), &known);
+        if self.orphans.contains(&p.title) {
+            points.push(Point {
+                kind: "addition".into(),
+                text: "No other article links to this one.".into(),
+                help: "incoming".into(),
+                weight: 2,
+                ..Default::default()
+            });
+        }
+        points
+    }
+}
+
+/// Visits the links of an article. None if you pressed Stop.
+async fn dead_link_points(state: &AppState, settings: &Settings, text: &str) -> Option<Vec<Point>> {
+    let local = cfg!(debug_assertions) && std::env::var_os("WIKIMANITAS_TEST").is_some();
+    let stopped = async {
+        while !state.stop.load(SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        }
+    };
+    let host = settings.real_host();
+    tokio::select! {
+        (_, repaired, notes, _) = links::repair(&host, text, true, true, None, local) => Some(linkpoints(repaired, &notes)),
+        _ = stopped => None,
+    }
 }
 fn linkpoints(repaired: usize, notes: &[String]) -> Vec<Point> {
     let mut v = vec![];

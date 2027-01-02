@@ -244,103 +244,138 @@ pub fn footnotes_on(
     sources: &[Source],
     to: &Target,
 ) -> (String, Vec<String>) {
-    let (before, now) = (refs(old), refs(t));
-    let known = Known::from(old, question, sources);
-    let named = |n: &Option<String>| {
-        before
-            .iter()
-            .find(|r| r.content.is_some() && r.name.is_some() && r.name == *n)
+    let now = refs(t);
+    let mut check = Footnotecheck {
+        old,
+        before: refs(old),
+        known: Known::from(old, question, sources),
+        sources,
+        made_up: false,
+        foreign: 0,
     };
-    let real = |r: &Ref, c: &str| {
-        before.iter().any(|x| x.content.as_deref() == Some(c))
-            || known.about(c, named(&r.name).is_some())
-    };
-    let (mut made_up, mut foreign) = (false, 0);
     // What comes in place of each footnote; None if it stays.
-    let mut put: Vec<Option<String>> = now
-        .iter()
-        .map(|r| {
-            let c = r.content.as_deref()?;
-            if real(r, c) {
-                return None;
-            }
-            made_up = true;
-            let urls = addresses(c);
-            let was = named(&r.name).or_else(|| {
-                before.iter().find(|x| {
-                    let had = addresses(x.content.as_deref().unwrap_or(""));
-                    !had.is_disjoint(&urls)
-                })
-            });
-            Some(was.map_or(String::new(), |x| old[x.begin..x.end].to_string()))
-        })
-        .collect();
+    let mut put: Vec<Option<String>> = now.iter().map(|r| check.whole(r)).collect();
     let kept: Vec<Ref> = now
         .iter()
         .zip(&put)
-        .flat_map(|(r, p)| refs(p.as_deref().unwrap_or(&t[r.begin..r.end])))
+        .flat_map(|(r, new)| refs(new.as_deref().unwrap_or(&t[r.begin..r.end])))
         .filter(|r| r.content.is_some())
         .collect();
     let mut names: BTreeSet<String> = kept.iter().filter_map(|r| r.name.clone()).collect();
-    for (r, p) in now.iter().zip(&mut put) {
-        let Some(name) = r
-            .name
-            .as_ref()
-            .filter(|n| r.content.is_none() && !names.contains(*n))
-        else {
-            continue;
-        };
-        *p = if let Some(was) = named(&r.name) {
-            let c = was.content.as_deref().unwrap_or("");
-            let urls = addresses(c);
-            // The same footnote under another name.
-            let renamed = kept.iter().find(|x| {
-                let c2 = x.content.as_deref().unwrap_or("");
-                x.name.is_some() && (c2 == c || !urls.is_disjoint(&addresses(c2)))
-            });
-            Some(match renamed.and_then(|x| x.name.as_ref()) {
-                Some(n) => format!("<ref name=\"{n}\" />"),
-                None => {
-                    names.insert(name.clone());
-                    old[was.begin..was.end].to_string()
-                }
-            })
-        } else if before.iter().any(|x| x.name == r.name) {
-            // It led nowhere before either.
-            None
-        } else if let Some(b) = sources.iter().find(|b| number(name) == Some(b.nr)) {
-            Some(format!("⟦B{}⟧", b.nr))
-        } else {
-            foreign += 1;
-            Some(String::new())
-        };
-    }
-    let (mut u, mut at) = (String::new(), 0);
-    for (r, p) in now.iter().zip(&put) {
-        if let Some(p) = p {
-            u += &t[at..r.begin];
-            u += p;
-            at = r.end;
+    for (r, new) in now.iter().zip(&mut put) {
+        if r.content.is_none() {
+            *new = check.short(r, &kept, &mut names);
         }
     }
-    u += &t[at..];
-    let (result, unknown) = fill_in(&u, sources, to);
-    foreign += unknown;
-    let mut m = vec![];
-    if made_up {
-        m.push("The AI wrote its own footnotes; they were removed.".into());
+    let (result, unknown) = fill_in(&replaced(t, &now, &put), sources, to);
+    let mut notes = vec![];
+    if check.made_up {
+        notes.push("The AI wrote its own footnotes; they were removed.".into());
     }
+    let foreign = check.foreign + unknown;
     if foreign > 0 {
-        m.push(format!(
+        notes.push(format!(
             "{foreign} references to an unknown source were removed."
         ));
     }
-    match gone(&before, &refs(&result)) {
+    match gone(&check.before, &refs(&result)) {
         0 => {}
-        1 => m.push("A footnote has disappeared.".into()),
-        n => m.push(format!("{n} footnotes have disappeared.")),
+        1 => notes.push("A footnote has disappeared.".into()),
+        n => notes.push(format!("{n} footnotes have disappeared.")),
     }
-    (result, m)
+    (result, notes)
+}
+
+/// The work of `footnotes_on`: decides per footnote of the AI what comes in its place.
+struct Footnotecheck<'a> {
+    old: &'a str,
+    /// The footnotes in `old`.
+    before: Vec<Ref>,
+    known: Known,
+    sources: &'a [Source],
+    /// The AI wrote a footnote of its own.
+    made_up: bool,
+    /// How many short references lead to a footnote that does not exist.
+    foreign: usize,
+}
+
+impl Footnotecheck<'_> {
+    /// The whole footnote that had this name.
+    fn named(&self, name: &Option<String>) -> Option<&Ref> {
+        self.before
+            .iter()
+            .find(|r| r.content.is_some() && r.name.is_some() && r.name == *name)
+    }
+
+    /// A footnote as it was in the old text.
+    fn as_it_was(&self, r: &Ref) -> String {
+        self.old[r.begin..r.end].to_string()
+    }
+
+    /// What comes in place of a whole footnote: nothing if it was made up, the old one if the AI spoiled it. None if it stays.
+    fn whole(&mut self, r: &Ref) -> Option<String> {
+        let content = r.content.as_deref()?;
+        let unchanged = |x: &Ref| x.content.as_deref() == Some(content);
+        let was = self.named(&r.name);
+        if self.before.iter().any(unchanged) || self.known.about(content, was.is_some()) {
+            return None;
+        }
+        let urls = addresses(content);
+        let same_address = |x: &&Ref| {
+            let had = addresses(x.content.as_deref().unwrap_or(""));
+            !had.is_disjoint(&urls)
+        };
+        let was = was.or_else(|| self.before.iter().find(same_address));
+        let new = was.map_or(String::new(), |x| self.as_it_was(x));
+        self.made_up = true;
+        Some(new)
+    }
+
+    /// What comes in place of a short reference. None if it stays. `kept` are the whole footnotes that are in the text now,
+    /// and `names` their names.
+    fn short(&mut self, r: &Ref, kept: &[Ref], names: &mut BTreeSet<String>) -> Option<String> {
+        let name = r.name.as_ref().filter(|n| !names.contains(*n))?;
+        if let Some(was) = self.named(&r.name) {
+            if let Some(new_name) = name_now(was, kept) {
+                return Some(format!("<ref name=\"{new_name}\" />"));
+            }
+            names.insert(name.clone());
+            return Some(self.as_it_was(was));
+        }
+        if self.before.iter().any(|x| x.name == r.name) {
+            // It led nowhere before either.
+            return None;
+        }
+        if let Some(source) = self.sources.iter().find(|b| number(name) == Some(b.nr)) {
+            return Some(format!("⟦B{}⟧", source.nr));
+        }
+        self.foreign += 1;
+        Some(String::new())
+    }
+}
+
+/// The name under which the same footnote is in the text now.
+fn name_now<'a>(was: &Ref, kept: &'a [Ref]) -> Option<&'a String> {
+    let content = was.content.as_deref().unwrap_or("");
+    let urls = addresses(content);
+    let same = |x: &&Ref| {
+        let now = x.content.as_deref().unwrap_or("");
+        x.name.is_some() && (now == content || !urls.is_disjoint(&addresses(now)))
+    };
+    kept.iter().find(same)?.name.as_ref()
+}
+
+/// The text with each footnote replaced by what is in the same place in `put`. None keeps it.
+fn replaced(t: &str, footnotes: &[Ref], put: &[Option<String>]) -> String {
+    let (mut out, mut at) = (String::new(), 0);
+    for (r, new) in footnotes.iter().zip(put) {
+        if let Some(new) = new {
+            out += &t[at..r.begin];
+            out += new;
+            at = r.end;
+        }
+    }
+    out + &t[at..]
 }
 
 /// Puts text before the end of the article, so before the footnotes and the categories.

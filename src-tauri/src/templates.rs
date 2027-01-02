@@ -1,6 +1,8 @@
 //! Reads and changes templates and files without letting regular expressions guess at brackets.
 use crate::scan;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::ops::Range;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Param {
@@ -151,113 +153,180 @@ pub fn tight_columns(t: &str) -> String {
     spaces_in(t, true)
 }
 fn spaces_in(t: &str, tight: bool) -> String {
-    let m = scan::edit_mask(t, false);
-    let blank = |s: &str| s.len() - s.trim_start_matches([' ', '\t']).len();
-    let mut edits: Vec<(usize, usize, String)> = vec![];
-    for s in every(t) {
-        // In {{#if:}} an = is ordinary text, and {{{name|}}} is not a template.
-        // The German Wikipedia writes {{Personendaten}} without spaces.
-        if s.name.contains(['#', ':', '{'])
-            || t[..s.begin].ends_with('{')
-            || s.name.eq_ignore_ascii_case("personendaten")
-        {
+    let mask = scan::edit_mask(t, false);
+    let mut edits: Vec<Edit> = vec![];
+    for template in every(t) {
+        if keeps_its_spaces(t, &template) {
             continue;
         }
-        // Per parameter: the spaces after the |, before the = and after it, as places in the text.
-        let (mut rows, mut others) = (vec![], vec![]);
-        for p in &s.params {
-            let Some(v) = p.after_is else { continue };
-            let front = t[..p.begin - 1].trim_end_matches(|c: char| c != '\n' && c.is_whitespace());
-            let line = front.len();
-            let name = &t[p.begin..v - 1];
-            if m[p.begin - 1] || name.trim().is_empty() || name.contains('\n') {
+        let (mut own_line, mut in_a_line) = (vec![], vec![]);
+        for param in &template.params {
+            let Some(row) = row_of(t, &mask, &template, param) else {
                 continue;
-            }
-            let raw = &t[v..p.end];
-            let gap = blank(raw);
-            let text = !raw[gap..].is_empty() && !raw[gap..].starts_with(['\n', '\r']);
-            // Spaces at the end of the line, but not those inside a comment.
-            let tail = raw.trim_end().len();
-            if text && !m[p.end] && raw[tail..].contains('\n') {
-                edits.push((v + tail, v + tail + blank(&raw[tail..]), String::new()));
-            }
-            // Not at the start of a line: only the = counts.
-            let own = line > s.begin && front.ends_with('\n');
-            let row = (
-                p.begin,
-                p.begin + blank(name),
-                p.begin + name.trim_end_matches([' ', '\t']).len(),
-                v,
-                (text && gap < raw.len()).then_some(v + gap),
-                if own { t[line..v].chars().count() } else { 0 },
-            );
-            if own {
-                rows.push(row)
+            };
+            edits.extend(spaces_at_line_end(t, &mask, &row, param.end));
+            if row.column > 0 {
+                own_line.push(row);
             } else {
-                others.push(row)
+                in_a_line.push(row);
             }
         }
-        let same =
-            |f: &dyn Fn(&(usize, usize, usize, usize, Option<usize>, usize)) -> Option<String>| {
-                rows.iter()
-                    .filter_map(f)
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .len()
-                    < 2
-            };
-        let lead = same(&|r| Some(t[r.0..r.1].into()));
-        // Most = signs stand below each other, with different numbers of spaces in front: then the others join them.
-        let mut columns: Vec<usize> = rows.iter().map(|r| r.5).collect();
-        columns.sort();
-        let column = columns.get(columns.len() / 2).copied().unwrap_or(0);
-        let inside: Vec<_> = rows.iter().filter(|r| r.5 == column).collect();
-        let gaps: std::collections::BTreeSet<usize> =
-            inside.iter().map(|r| r.3 - 1 - r.2).collect();
-        let lined_up = inside.len() * 3 > rows.len() * 2 && gaps.len() > 1;
-        // From the name to the =. With another number of spaces in front, the = signs would no longer be lined up.
-        let long = |a: usize, b: usize| t[a..b].chars().count();
-        // Where the name begins on its line. The | can be indented too.
-        let begins = |r: &(usize, usize, usize, usize, Option<usize>, usize)| {
-            let space = if lead { long(r.0, r.1) } else { 1 };
-            r.5.saturating_sub(long(r.0, r.3)) + space
-        };
-        let wide = inside.iter().map(|r| {
-            begins(r)
-                + if tight {
-                    long(r.1, r.2) + 1
-                } else {
-                    long(r.1, r.3 - 1)
-                }
-        });
-        let wide = wide.max().unwrap_or(0);
-        if rows.is_empty() {
+        if own_line.is_empty() {
             continue;
         }
-        for (k, r) in rows.iter().chain(&others).enumerate() {
-            if !lead && k < rows.len() {
-                edits.push((r.0, r.1, " ".into()));
+        let layout = Layout::of(t, &own_line, tight);
+        for row in &own_line {
+            if !layout.same_indent {
+                edits.push((row.begin, row.name_begin, " ".into()));
             }
-            if !lined_up || k >= rows.len() {
-                edits.push((r.2, r.3 - 1, " ".into()));
-            } else {
-                // A name that is too long for the column stands out, with one space.
-                edits.push((
-                    r.2,
-                    r.3 - 1,
-                    " ".repeat(wide.saturating_sub(begins(r) + long(r.1, r.2)).max(1)),
-                ));
-            }
-            if let Some(e) = r.4 {
-                edits.push((r.3, e, " ".into()));
-            }
+            let spaces = " ".repeat(layout.spaces_before_is(t, row));
+            edits.push((row.name_end, row.after_is - 1, spaces));
+            edits.extend(one_space_before_value(row));
+        }
+        for row in &in_a_line {
+            edits.push((row.name_end, row.after_is - 1, " ".into()));
+            edits.extend(one_space_before_value(row));
         }
     }
+    // From back to front, so that the places in front stay right.
     edits.sort();
     let mut out = t.to_string();
-    for (b, e, w) in edits.into_iter().rev() {
-        out.replace_range(b..e, &w);
+    for (begin, end, new) in edits.into_iter().rev() {
+        out.replace_range(begin..end, &new);
     }
     out
+}
+
+/// A replacement in a text: from, to, and what comes there.
+type Edit = (usize, usize, String);
+
+/// Where the parts of `| name = value` are in the text.
+struct Row {
+    /// Right after the |.
+    begin: usize,
+    name_begin: usize,
+    name_end: usize,
+    /// Right after the =.
+    after_is: usize,
+    /// Where the value begins. None if there is no value, or if it starts on the next line.
+    value: Option<usize>,
+    /// How many characters the line has up to and including the =. 0 if the parameter has no line of its own.
+    column: usize,
+}
+
+/// In {{#if:}} an = is ordinary text, and {{{name|}}} is not a template.
+/// The German Wikipedia writes {{Personendaten}} without spaces.
+fn keeps_its_spaces(t: &str, template: &Template) -> bool {
+    template.name.contains(['#', ':', '{'])
+        || t[..template.begin].ends_with('{')
+        || template.name.eq_ignore_ascii_case("personendaten")
+}
+
+/// None for a parameter that has to stay as it is: without a name, in a comment, or with a name over several lines.
+fn row_of(t: &str, mask: &[bool], template: &Template, param: &Param) -> Option<Row> {
+    let after_is = param.after_is?;
+    let bar = param.begin - 1;
+    let name = &t[param.begin..after_is - 1];
+    if mask[bar] || name.trim().is_empty() || name.contains('\n') {
+        return None;
+    }
+    let raw = &t[after_is..param.end];
+    let gap = blanks(raw);
+    let has_value = !raw[gap..].is_empty() && !raw[gap..].starts_with(['\n', '\r']);
+    let before = t[..bar].trim_end_matches(|c: char| c != '\n' && c.is_whitespace());
+    let line = before.len();
+    let own_line = line > template.begin && before.ends_with('\n');
+    Some(Row {
+        begin: param.begin,
+        name_begin: param.begin + blanks(name),
+        name_end: param.begin + name.trim_end_matches([' ', '\t']).len(),
+        after_is,
+        value: has_value.then_some(after_is + gap),
+        column: if own_line {
+            chars(t, line, after_is)
+        } else {
+            0
+        },
+    })
+}
+
+/// How many bytes of spaces and tabs a text starts with.
+fn blanks(s: &str) -> usize {
+    s.len() - s.trim_start_matches([' ', '\t']).len()
+}
+
+fn chars(t: &str, begin: usize, end: usize) -> usize {
+    t[begin..end].chars().count()
+}
+
+/// Removes the spaces at the end of the line, but not those inside a comment.
+fn spaces_at_line_end(t: &str, mask: &[bool], row: &Row, end: usize) -> Option<Edit> {
+    row.value?;
+    let raw = &t[row.after_is..end];
+    let text_end = raw.trim_end().len();
+    let rest = &raw[text_end..];
+    let begin = row.after_is + text_end;
+    (!mask[end] && rest.contains('\n')).then(|| (begin, begin + blanks(rest), String::new()))
+}
+
+fn one_space_before_value(row: &Row) -> Option<Edit> {
+    row.value.map(|value| (row.after_is, value, " ".into()))
+}
+
+/// How the parameters with a line of their own are laid out in one template.
+struct Layout {
+    /// Every name has the same white space in front of it. If not, each gets one space.
+    same_indent: bool,
+    /// The = signs stand below each other, and have to stay that way.
+    lined_up: bool,
+    /// How many characters come in front of the = signs then.
+    width: usize,
+}
+
+impl Layout {
+    fn of(t: &str, rows: &[Row], tight: bool) -> Self {
+        let indents: BTreeSet<&str> = rows.iter().map(|r| &t[r.begin..r.name_begin]).collect();
+        let same_indent = indents.len() < 2;
+        // Most = signs stand below each other, with different numbers of spaces in front: then the others join them.
+        let mut columns: Vec<usize> = rows.iter().map(|r| r.column).collect();
+        columns.sort();
+        let column = columns.get(columns.len() / 2).copied().unwrap_or(0);
+        let inside: Vec<&Row> = rows.iter().filter(|r| r.column == column).collect();
+        let gaps: BTreeSet<usize> = inside.iter().map(|r| r.after_is - 1 - r.name_end).collect();
+        let width_of = |r: &&Row| {
+            let name = if tight {
+                chars(t, r.name_begin, r.name_end) + 1
+            } else {
+                chars(t, r.name_begin, r.after_is - 1)
+            };
+            name_column(t, r, same_indent) + name
+        };
+        Layout {
+            same_indent,
+            lined_up: inside.len() * 3 > rows.len() * 2 && gaps.len() > 1,
+            width: inside.iter().map(width_of).max().unwrap_or(0),
+        }
+    }
+
+    fn spaces_before_is(&self, t: &str, row: &Row) -> usize {
+        if !self.lined_up {
+            return 1;
+        }
+        let name_ends =
+            name_column(t, row, self.same_indent) + chars(t, row.name_begin, row.name_end);
+        // A name that is too long for the column stands out, with one space.
+        self.width.saturating_sub(name_ends).max(1)
+    }
+}
+
+/// Where the name begins on its line, once the white space in front of it is even. The | can be indented too.
+fn name_column(t: &str, row: &Row, same_indent: bool) -> usize {
+    let indent = if same_indent {
+        chars(t, row.begin, row.name_begin)
+    } else {
+        1
+    };
+    row.column.saturating_sub(chars(t, row.begin, row.after_is)) + indent
 }
 
 /// A disambiguation page: {{dp}} or one of its redirects, or the usual template on another large wiki.
@@ -407,107 +476,119 @@ fn apply_once(t: &str, a: &Action, twice: bool, first: bool) -> String {
     if a.template.trim().is_empty() {
         return out;
     }
-    // Per template also how far it and those before it reach.
-    let look = |t: &str| {
-        let mut far = 0;
-        with_name(t, &a.template)
-            .into_iter()
-            .map(|s| {
-                far = s.end.max(far);
-                (s, far)
-            })
-            .collect::<Vec<_>>()
-    };
-    let mut every = look(t);
+    let mut templates = with_reach(t, &a.template);
     let mut parse_again = false;
-    let many = every.len().min(if first { 1 } else { usize::MAX });
+    let many = templates.len().min(if first { 1 } else { usize::MAX });
     for k in (0..many).rev() {
         // From back to front, so usually a step does not shift what is still to come.
         if std::mem::take(&mut parse_again) {
-            every = look(&out);
+            templates = with_reach(&out, &a.template);
         }
-        let Some((s, _)) = every.get(k) else { continue };
+        let Some((template, _)) = templates.get(k) else {
+            continue;
+        };
         // Of a parameter that is there twice, the wiki uses the last one.
-        let mut named = s.params.iter().filter(|p| p.name == a.param.trim());
-        let p = named.next_back();
-        if twice && named.next().is_none() {
+        let mut same_name = template.params.iter().filter(|p| p.name == a.param.trim());
+        let param = same_name.next_back();
+        if twice && same_name.next().is_none() {
             continue;
         }
-        let Some(w) = from_others(&out, s, a.value.trim()) else {
+        let Some(new_value) = from_others(&out, template, a.value.trim()) else {
             continue;
         };
-        let edit: Option<(std::ops::Range<usize>, String)> = match a.action.as_str() {
-            "rename" if !w.is_empty() => {
-                let raw = &out[s.begin + 2..s.name_end];
-                Some((
-                    s.begin + 2..s.name_end,
-                    format!("{w}{}", &raw[raw.trim_end().len()..]),
-                ))
-            }
-            "subst" => {
-                let name = out[s.begin + 2..s.name_end].trim_start().to_lowercase();
-                (!name.starts_with("subst:") && !name.starts_with("safesubst:"))
-                    .then(|| (s.begin + 2..s.begin + 2, "subst:".into()))
-            }
-            "remove" => {
-                let only = (s.begin == 0 || out[..s.begin].ends_with('\n'))
-                    && out[s.end..].starts_with('\n');
-                Some((s.begin..s.end + only as usize, String::new()))
-            }
-            "param_rename" if !w.is_empty() => {
-                // If the new name already exists, renaming would hide data.
-                p.filter(|p| p.after_is.is_some() && !s.params.iter().any(|p| p.name == w))
-                    .map(|p| {
-                        let raw = &out[p.begin..p.after_is.unwrap() - 1];
-                        let heading = raw.len() - raw.trim_start().len();
-                        let (b, e) = (p.begin + heading, p.begin + raw.trim_end().len());
-                        (b..e, w)
-                    })
-            }
-            "param_dropped" => {
-                p.map(|p| {
-                    // With the last parameter, the line break before }} stays.
-                    let last = p.end == s.end - 2;
-                    let raw = &out[p.begin..p.end];
-                    let tail = if last && raw.ends_with('\n') && !out[..p.begin - 1].ends_with('\n')
-                    {
-                        "\n"
-                    } else {
-                        ""
-                    };
-                    (p.begin - 1..p.end, tail.into())
-                })
-            }
-            "param_set" | "param_fill" if !a.param.trim().is_empty() => match p {
-                Some(p) => {
-                    let b = p.after_is.unwrap_or(p.begin);
-                    let raw = &out[b..p.end];
-                    (a.action == "param_set" || raw.trim().is_empty())
-                        .then(|| (b..p.end, value(raw, &fitting(p, &w))))
-                }
-                None => {
-                    let slot = s.end - 2;
-                    let more = out[s.begin..slot].contains('\n');
-                    let inside = out[s.begin..slot].trim_end().len() + s.begin;
-                    Some((
-                        inside..slot,
-                        if more {
-                            format!("\n| {} = {w}\n", a.param.trim())
-                        } else {
-                            format!(" |{}={w}", a.param.trim())
-                        },
-                    ))
-                }
-            },
-            _ => None,
-        };
-        if let Some((r, new)) = edit {
-            parse_again =
-                k > 0 && (every[k - 1].1 > r.start || !quiet(&out, &r, &new, a.action == "remove"));
-            out.replace_range(r, &new);
+        if let Some((range, new)) = edit_for(&out, a, template, param, &new_value) {
+            let whole = a.action == "remove";
+            let overlaps = k > 0 && templates[k - 1].1 > range.start;
+            parse_again = k > 0 && (overlaps || !quiet(&out, &range, &new, whole));
+            out.replace_range(range, &new);
         }
     }
     out
+}
+
+/// The templates with this name, each with how far it and those before it reach.
+fn with_reach(t: &str, name: &str) -> Vec<(Template, usize)> {
+    let mut far = 0;
+    with_name(t, name)
+        .into_iter()
+        .map(|template| {
+            far = template.end.max(far);
+            (template, far)
+        })
+        .collect()
+}
+
+/// What one action changes in one template: where, and what comes there. None if there is nothing to do.
+fn edit_for(
+    t: &str,
+    a: &Action,
+    template: &Template,
+    param: Option<&Param>,
+    new_value: &str,
+) -> Option<(Range<usize>, String)> {
+    let name = template.begin + 2..template.name_end;
+    match a.action.as_str() {
+        "rename" if !new_value.is_empty() => {
+            let old = &t[name.clone()];
+            let space = &old[old.trim_end().len()..];
+            Some((name, format!("{new_value}{space}")))
+        }
+        "subst" => {
+            let low = t[name.clone()].trim_start().to_lowercase();
+            let already = low.starts_with("subst:") || low.starts_with("safesubst:");
+            (!already).then(|| (name.start..name.start, "subst:".into()))
+        }
+        "remove" => {
+            // A template with a line of its own takes that line along.
+            let own_line = (template.begin == 0 || t[..template.begin].ends_with('\n'))
+                && t[template.end..].starts_with('\n');
+            let end = template.end + usize::from(own_line);
+            Some((template.begin..end, String::new()))
+        }
+        "param_rename" if !new_value.is_empty() => {
+            // If the new name already exists, renaming would hide data.
+            if template.params.iter().any(|p| p.name == new_value) {
+                return None;
+            }
+            let param = param?;
+            let old = &t[param.begin..param.after_is? - 1];
+            let begin = param.begin + old.len() - old.trim_start().len();
+            let end = param.begin + old.trim_end().len();
+            Some((begin..end, new_value.into()))
+        }
+        "param_dropped" => param.map(|p| without_param(t, template, p)),
+        "param_set" | "param_fill" if !a.param.trim().is_empty() => {
+            let Some(param) = param else {
+                return Some(added_param(t, template, a.param.trim(), new_value));
+            };
+            let begin = param.after_is.unwrap_or(param.begin);
+            let old = &t[begin..param.end];
+            (a.action == "param_set" || old.trim().is_empty())
+                .then(|| (begin..param.end, value(old, &fitting(param, new_value))))
+        }
+        _ => None,
+    }
+}
+
+fn without_param(t: &str, template: &Template, param: &Param) -> (Range<usize>, String) {
+    let bar = param.begin - 1;
+    // With the last parameter, the line break before }} stays.
+    let last = param.end == template.end - 2;
+    let keep_line = last && t[param.begin..param.end].ends_with('\n') && !t[..bar].ends_with('\n');
+    let rest = if keep_line { "\n" } else { "" };
+    (bar..param.end, rest.into())
+}
+
+/// Adds a parameter at the end, on a line of its own if the template has several lines.
+fn added_param(t: &str, template: &Template, name: &str, value: &str) -> (Range<usize>, String) {
+    let closing = template.end - 2;
+    let inside = &t[template.begin..closing];
+    let new = if inside.contains('\n') {
+        format!("\n| {name} = {value}\n")
+    } else {
+        format!(" |{name}={value}")
+    };
+    (template.begin + inside.trim_end().len()..closing, new)
 }
 
 /// Around the templates of WikiProjects on a talk page.

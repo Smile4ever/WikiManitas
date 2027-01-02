@@ -148,95 +148,94 @@ pub async fn find(
     cache: &tokio::sync::Mutex<HashMap<String, Vec<Choice>>>,
     ai: Option<&Assistant>,
 ) -> Res<Vec<Dplink>> {
-    let ls = links(text);
-    let mut targets: Vec<String> = ls.iter().map(|l| l.target.clone()).collect();
-    targets.sort();
-    targets.dedup();
+    let links = links(text);
+    let targets = sorted(links.iter().map(|l| l.target.clone()).collect());
     let only: Vec<String> = only
         .iter()
         .map(|s| name_from(s))
         .filter(|s| !s.is_empty())
         .collect();
-    let mut dp = wiki.disambigpages(&targets).await?;
-    dp.retain(|_, d| only.is_empty() || only.contains(d));
-    if dp.is_empty() {
+    // From the target of a link to the disambiguation page it leads to.
+    let mut pages = wiki.disambigpages(&targets).await?;
+    pages.retain(|_, page| only.is_empty() || only.contains(page));
+    if pages.is_empty() {
         return Ok(vec![]);
     }
-    let mut c = cache.lock().await;
-    let mut needed: Vec<String> = dp
-        .values()
-        .filter(|d| !c.contains_key(*d))
-        .cloned()
-        .collect();
-    needed.sort();
-    needed.dedup();
-    for part in needed.chunks(50) {
+    let mut known = cache.lock().await;
+    let missing = pages.values().filter(|p| !known.contains_key(*p));
+    for part in sorted(missing.cloned().collect()).chunks(50) {
         for (_, p) in wiki.pages(part).await? {
-            c.insert(p.title.clone(), choices(&p.text, &p.title));
+            known.insert(p.title.clone(), choices(&p.text, &p.title));
         }
     }
-    let mut out: Vec<Dplink> = ls
+    let mut out: Vec<Dplink> = links
         .into_iter()
         .filter_map(|l| {
-            let d = dp.get(&l.target)?;
-            let k = c.get(d).cloned().unwrap_or_default();
+            let page = pages.get(&l.target)?;
             Some(Dplink {
                 context: context(text, l.begin, l.raw.len()),
                 raw: l.raw,
                 nr: l.nr,
-                target: d.clone(),
+                target: page.clone(),
                 label: l.label,
-                choices: k,
+                choices: known.get(page).cloned().unwrap_or_default(),
                 chosen: None,
                 reason: String::new(),
             })
         })
         .collect();
-    drop(c);
+    // Other pages of the task can use the cache while the AI is busy.
+    drop(known);
     if let Some(ai) = ai {
-        let list: Vec<Value> = out
-            .iter()
-            .enumerate()
-            .filter(|(_, l)| !l.choices.is_empty())
-            .take(40)
-            .map(|(i, l)| json!({"nr": i, "context": l.context, "choices": l.choices}))
-            .collect();
-        if !list.is_empty() {
-            let s = json!({"type": "string"});
-            let schema = json!({"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object",
-                "properties": {"nr": {"type": "integer"}, "title": s, "reason": s}, "required": ["nr", "title", "reason"]}}}, "required": ["answers"]});
-            let (v, _) = ai
-                .question(
-                    SYSTEM,
-                    &format!(
-                        "Choose the right titles:\n{:#}",
-                        json!({"page": title, "links": list})
-                    ),
-                    &schema,
-                )
-                .await?;
-            for a in v["answers"].as_array().into_iter().flatten() {
-                let Some(l) = a["nr"].as_u64().and_then(|n| out.get_mut(n as usize)) else {
-                    continue;
-                };
-                // Only existing choices count; an invented title is dropped.
-                if let Some(k) = l
-                    .choices
-                    .iter()
-                    .find(|k| Some(k.title.as_str()) == a["title"].as_str())
-                {
-                    l.chosen = Some(k.title.clone());
-                    l.reason = a["reason"]
-                        .as_str()
-                        .unwrap_or("")
-                        .chars()
-                        .take(200)
-                        .collect();
-                }
-            }
-        }
+        suggest(ai, title, &mut out).await?;
     }
     Ok(out)
+}
+
+fn sorted(mut titles: Vec<String>) -> Vec<String> {
+    titles.sort();
+    titles.dedup();
+    titles
+}
+
+/// Lets the AI choose a title for the first 40 links that have choices.
+async fn suggest(ai: &Assistant, title: &str, links: &mut [Dplink]) -> Res<()> {
+    let list: Vec<Value> = links
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| !l.choices.is_empty())
+        .take(40)
+        .map(|(i, l)| json!({"nr": i, "context": l.context, "choices": l.choices}))
+        .collect();
+    if list.is_empty() {
+        return Ok(());
+    }
+    let s = json!({"type": "string"});
+    let schema = json!({"type": "object", "properties": {"answers": {"type": "array", "items": {"type": "object",
+        "properties": {"nr": {"type": "integer"}, "title": s, "reason": s}, "required": ["nr", "title", "reason"]}}}, "required": ["answers"]});
+    let question = format!(
+        "Choose the right titles:\n{:#}",
+        json!({"page": title, "links": list})
+    );
+    let (v, _) = ai.question(SYSTEM, &question, &schema).await?;
+    for answer in v["answers"].as_array().into_iter().flatten() {
+        let nr = answer["nr"].as_u64();
+        let Some(link) = nr.and_then(|n| links.get_mut(n as usize)) else {
+            continue;
+        };
+        // Only existing choices count; an invented title is dropped.
+        let title = answer["title"].as_str();
+        if let Some(choice) = link
+            .choices
+            .iter()
+            .find(|c| Some(c.title.as_str()) == title)
+        {
+            link.chosen = Some(choice.title.clone());
+            let reason = answer["reason"].as_str().unwrap_or("");
+            link.reason = reason.chars().take(200).collect();
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
