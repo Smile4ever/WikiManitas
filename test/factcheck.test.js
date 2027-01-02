@@ -19,6 +19,6 @@ test('the part and the question are in the instruction', () => {
   assert.ok(F.inChat('Fact check this article: Coffee').startsWith('Fact check this article: Coffee\n'));
 });
 test('every check has a button in the editor', () => {
-  const bar = readFileSync('src/Toolbar.svelte', 'utf8');
+  const bar = readFileSync('src/EditorChat.svelte', 'utf8');
   for (const k of ['ARTICLE', 'NUMBERS', 'PEOPLE', 'QUOTES', 'ITSELF', 'OUTDATED']) assert.match(bar, new RegExp(`', ${k}\\]`));
 });

@@ -1,35 +1,32 @@
 <script>
+  // The tools above the text field of an article. Everything that changes the text goes through `write`, so that Ctrl+Z undoes it.
   import { invoke } from '@tauri-apps/api/core';
   import { flushSync, tick, untrack } from 'svelte';
-  import { aiOn, call, isKey, say, shared, withKey } from './shared.svelte.js';
-  import { ARTICLE, ITSELF, NUMBERS, OUTDATED, PEOPLE, QUOTES, selection } from './factcheck.js';
-  import { asis, language, tm } from './i18n.js';
-  import { PHONE } from './phone.js';
-  import { editVisually, visual } from './visual.svelte.js';
-  import { hostOf } from './wiki.js';
-  import { projectOf } from './sourcelanguages.js';
-  import { changedPoints, pointKey } from './pointed.js';
-  import { linksTo, searchText, taskWith } from './newtask.js';
-  import { open, tabWiki } from './tabs.svelte.js';
-  import AiChat from './AiChat.svelte';
-  import { askIn, chatOf, follow } from './chats.svelte.js';
-  import { allowed, carryOut } from './aitasks.svelte.js';
-  import { afterStep, atText, memoOf, tagged } from './summary.js';
-  import TemplateHelp from './TemplateHelp.svelte';
+  import Abroad from './Abroad.svelte';
+  import { chatOf } from './chats.svelte.js';
   import Check from './Check.svelte';
+  import ClaimCheck from './ClaimCheck.svelte';
+  import EditorChat from './EditorChat.svelte';
   import Extensions from './Extensions.svelte';
   import { offered, refresh } from './extensions.svelte.js';
-  import Signs from './Signs.svelte';
-  import Images from './Images.svelte';
+  import FindBar from './FindBar.svelte';
+  import { Finder } from './finder.svelte.js';
   import Footnote from './Footnote.svelte';
-  import ClaimCheck from './ClaimCheck.svelte';
-  import Abroad from './Abroad.svelte';
-  import WikidataPanel from './WikidataPanel.svelte';
+  import Images from './Images.svelte';
+  import { linksTo } from './newtask.js';
   import Note from './Note.svelte';
-  import TableGrid from './TableGrid.svelte';
-  import { blankTable, onOwnLine, placeFor, tableAt } from './wikitable.js';
+  import { PHONE } from './phone.js';
   import { cutAt, fits, inside, narrow, sections, typingIn } from './section.js';
-  import { placeNow } from './place.js';
+  import { aiOn, call, isKey, say, withKey } from './shared.svelte.js';
+  import Signs from './Signs.svelte';
+  import { projectOf } from './sourcelanguages.js';
+  import { afterStep, atText, memoOf, tagged } from './summary.js';
+  import TableInText from './TableInText.svelte';
+  import { tabWiki } from './tabs.svelte.js';
+  import TemplateHelp from './TemplateHelp.svelte';
+  import { visual } from './visual.svelte.js';
+  import VisualWork from './VisualWork.svelte';
+  import WikidataPanel from './WikidataPanel.svelte';
   let {
     field,
     text = $bindable(),
@@ -51,12 +48,18 @@
   } = $props();
   // The tab cannot change wikis while this screen is open.
   const wiki = tabWiki();
+  // The conversation with the AI about this page. It is in EditorChat.svelte; `assistant` is that component.
   const chat = chatOf(
     wiki,
     untrack(() => title),
   );
+  let assistant = $state();
   // Without the original text, the screen itself takes care of the summary. `steps`: what is known about it already, for a proposal of a task.
   const memo = $derived(steps ? steps : original === undefined ? null : memoOf(`${wiki}|${title}`, original));
+  /** Keeps what was done to the text for the edit summary. */
+  function remember(before, what, r) {
+    if (memo) summary = afterStep(memo, summary, before, what, r);
+  }
   $effect(() => {
     const [m, t] = [memo, text];
     if (m)
@@ -64,30 +67,8 @@
         summary = atText(m, summary, t);
       });
   });
-  // The conversation is there from the start if it fits beside the text. If you close it, that is remembered for the next pages.
-  $effect(() => {
-    if (wide && ai && aiOn()) {
-      const c = chat;
-      untrack(() => {
-        if (!c.begun) {
-          c.begun = true;
-          if (localStorage.getItem('chatopen') !== '0') c.open = true;
-        }
-      });
-    }
-  });
-  function toggleChat() {
-    chat.open = !chat.open;
-    if (wide) localStorage.setItem('chatopen', chat.open ? '1' : '0');
-  }
-  $effect(() => {
-    talking = !!(ai && aiOn() && chat.open);
-  });
-  $effect(() => {
-    const t = text;
-    if (chat.loaded) untrack(() => follow(chat, t));
-  });
   // The AI wrote another edit summary because you asked. It waits here if you were looking at something else.
+  // This comes after the effect above, which would otherwise put its own summary over it. So it cannot go to EditorChat.svelte.
   $effect(() => {
     const turn = chat.turns.findLast((t) => t.newSummary);
     if (!turn) return;
@@ -112,52 +93,7 @@
   export function addIn(updated, from = field.selectionStart, until = field.selectionEnd) {
     write(from, until, updated);
   }
-  const REFUSED = {
-    nested:
-      'There is another table in this table, so it cannot be edited as a grid. Put the cursor in the inner table to edit that one.',
-    template: 'Templates make a part of this table, so it cannot be edited safely as a grid. Edit it in the text.',
-    broken: 'The markup of this table is not right, so it cannot be edited safely as a grid. Edit it in the text.',
-  };
-  /** The table at the cursor as a grid, or a new one. It stays open while you use other tools. */
-  function openTable() {
-    if (table) {
-      if (table.steps.length) say('Put the table in the text or close it first.', true);
-      else table = null;
-      return;
-    }
-    say('');
-    const t = tableAt(text, field.selectionStart);
-    if (t?.error) {
-      say(REFUSED[t.error], true);
-      return;
-    }
-    const at = t ?? placeFor(text, field.selectionStart);
-    table = {
-      base: text,
-      from: at.from ?? at,
-      until: at.until ?? at,
-      table: t?.table ?? blankTable(),
-      steps: [],
-      fresh: !t,
-    };
-  }
-  function putTable(updated) {
-    const line = placeFor(text, field.selectionStart);
-    const at = placeNow(table.base, text, table.from, table.until) ?? (table.fresh ? [line, line] : null);
-    if (!at) {
-      say(TOO_LATE, true);
-      return;
-    }
-    if (text.slice(...at) === updated) {
-      table = null;
-      say('No change needed.');
-      return;
-    }
-    const { fresh } = table;
-    table = null;
-    write(...at, fresh ? onOwnLine(text, at[0], updated) : updated);
-    say('Applied to your text; view the difference. Ctrl+Z undoes it.');
-  }
+  let grid = $state();
   async function template() {
     if (panel === 'template') {
       panel = '';
@@ -173,38 +109,21 @@
     };
     panel = 'template';
   }
-  let searching = $state(false);
-  let find = $state('');
-  let door = $state('');
   let busy = $state('');
   /** What a tool wants you to look at. */
   let notes = $state([]);
-  let input = $state();
-  // With `regex` $1 in the replacement is what the first group found.
-  let regex = $state(false);
-  let exact = $state(false);
-  const pattern = $derived.by(() => {
-    if (!searching || !find) return null;
-    const [source, flags] = [regex ? find : find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), exact ? 'gm' : 'gim'];
-    // Strict first, for \p{L}; the other way also takes a superfluous \ such as in \-.
-    for (const f of [`${flags}u`, flags])
-      try {
-        return new RegExp(source, f);
-      } catch {
-        /* next */
-      }
-    return undefined;
-  });
-  /** Every place found: [from, long]. */
-  const hits = $derived(
-    pattern
-      ? [...text.matchAll(pattern)]
-          .filter((m) => m[0] && (!part || (m.index >= part.from && m.index + m[0].length <= part.until)))
-          .map((m) => [m.index, m[0].length])
-      : [],
-  );
   // `cut`: you edit one section, and the field shows only that. All places here are those in the whole text.
   const part = $derived(inside(cut, text));
+  const finder = new Finder(() => ({ text, part }));
+  let findbar = $state();
+  /** Opens the search bar; a word selected in the text is filled in. */
+  async function search() {
+    const chosen = typingIn(field) ? text.slice(field.selectionStart, field.selectionEnd) : '';
+    if (chosen.trim() && !chosen.includes('\n')) finder.find = chosen;
+    finder.open = true;
+    await tick();
+    findbar.focus();
+  }
   let outside = $state(false);
   $effect(() => {
     if (cut && !part)
@@ -244,124 +163,20 @@
     if (!document.execCommand(updated ? 'insertText' : 'delete', false, updated))
       text = text.slice(0, from) + updated + text.slice(until);
   }
-  function next(back = false) {
-    if (!hits.length) return;
-    select(
-      ...(back
-        ? (hits.findLast(([i]) => i < field.selectionStart) ?? hits.at(-1))
-        : (hits.find(([i]) => i >= field.selectionEnd) ?? hits[0])),
-    );
-  }
-  /** What takes the place of something found. It is searched again at its own place, so that ^, $ and groups still fit. */
-  function instead([i, n]) {
-    if (!regex) return door;
-    const one = new RegExp(pattern.source, pattern.flags.replace('g', 'y'));
-    one.lastIndex = i;
-    const m = one.exec(text);
-    return door.replace(
-      /\$(?:(\$)|(\d)|<([^>]+)>|\{([^}]+)\})/g,
-      (all, dollar, nr, name, name2) =>
-        dollar ??
-        (nr !== undefined ? (nr === '0' ? text.slice(i, i + n) : (m?.[nr] ?? '')) : (m?.groups?.[name ?? name2] ?? '')),
-    );
-  }
-  function replace() {
-    const h = hits.find(([i, n]) => i === field.selectionStart && i + n === field.selectionEnd);
-    if (h) write(h[0], h[0] + h[1], instead(h));
-    tick().then(() => next());
-  }
-  function all() {
-    const n = hits.length;
-    let [out, from] = ['', 0];
-    for (const h of hits) {
-      out += text.slice(from, h[0]) + instead(h);
-      from = h[0] + h[1];
-    }
-    write(0, text.length, out + text.slice(from));
-    say(`Replaced ${n} times.`);
-  }
-  let making = $state(false);
-  /** Makes a task with this rule, and a search for the pages. */
-  async function elsewhere() {
-    making = true;
-    const name = asis(`${find.trim()} → ${door.trim()}`).slice(0, 80);
-    const search = regex ? asis(`insource:/${find.replaceAll('/', '\\/')}/`) : searchText(find);
-    // In this bar ^ and $ stand for the start and end of a line.
-    await taskWith(
-      wiki,
-      name,
-      { find: regex && /[$^]/.test(find) ? asis(`(?m)${find}`) : find, door, regex, casesensitive: exact },
-      search,
-    );
-    making = false;
-  }
   /** Puts a proposal in the editor. Returns false if that was not possible. */
   function apply(r, before, what) {
     // Whoever typed on in the meantime keeps their text.
     if (text !== before || !field?.isConnected) return false;
-    if (memo) summary = afterStep(memo, summary, before, what, r);
+    remember(before, what, r);
     write(0, text.length, r.text);
     say('Applied to your text; view the difference. Ctrl+Z undoes it.');
     return true;
   }
-  // What you did in the visual editor of the wiki. Its window can stay open while you look at something else in the app.
+  /** What is in the visual editor of the wiki for this page, see VisualWork.svelte. */
   const mine = $derived(visual.work?.key === `${wiki}|${title}` ? visual.work : null);
-  let clash = $state(false);
-  /** You want to begin here, while the text for another page is still waiting. */
-  let waiting = $state(false);
-  // A new article can get another title in the meantime.
-  let called = untrack(() => title);
+  let visualwork = $state();
   $effect(() => {
-    const now = title;
-    untrack(() => {
-      if (original === undefined && visual.work?.key === `${wiki}|${called}`)
-        Object.assign(visual.work, { key: `${wiki}|${now}`, title: now });
-      called = now;
-    });
-  });
-  async function visually() {
-    if (visual.work) {
-      if (visual.work.text === null) invoke('visual_show');
-      if (!mine && visual.work.text === null)
-        say(`The visual editor is still open for ${visual.work.title}. Finish there first.`, true);
-      else if (!mine) waiting = true;
-      return;
-    }
-    say('');
-    try {
-      if (!(await editVisually(wiki, title, text, language, 'Back to WikiManitas')))
-        say('Nothing changed in the visual editor.');
-      else if (!field?.isConnected)
-        say(`Your text from the visual editor is ready. Open ${title} in the editor to use it.`);
-    } catch (e) {
-      say(e, true);
-    }
-  }
-  /** Puts the text from the visual editor in yours, with what you typed here in the meantime. */
-  async function takeVisual(over = false) {
-    const work = mine,
-      now = text;
-    const both =
-      over || now === work.before
-        ? work.text
-        : await invoke('visual_merge', { before: work.before, now, visual: work.text });
-    // Not while the screen is being updated, because this can show the whole page again.
-    if (cut) await tick();
-    // This runs again after the next change.
-    if (visual.work !== work || text !== now || !field?.isConnected) return;
-    if (both === null) {
-      clash = true;
-      return;
-    }
-    clash = false;
-    visual.work = null;
-    if (both !== now) apply({ text: both, summary: '', substantive: true }, now, 'visual');
-  }
-  $effect(() => {
-    if (mine && mine.text !== null && field && text !== undefined)
-      untrack(() => {
-        if (!clash) takeVisual();
-      });
+    if (mine && mine.text !== null && field && text !== undefined) untrack(() => visualwork.take());
   });
   const TOO_LATE = 'Your text changed in the meantime, so this proposal was not applied. Try again.';
   async function settle(url, works, message) {
@@ -372,8 +187,7 @@
       say(TOO_LATE, true);
       return;
     }
-    if (memo)
-      summary = afterStep(memo, summary, before, 'links', { text: r.text, substantive: true, summary: r.summary });
+    remember(before, 'links', { text: r.text, substantive: true, summary: r.summary });
     text = r.text;
     if (!memo && !summary.includes(r.summary))
       summary = [summary, r.summary]
@@ -530,8 +344,8 @@
   }
   // What the text field marks: every place found, and the mistakes.
   $effect(() => {
-    marks = hits.length
-      ? { about: text, found: hits.slice(0, 2000) }
+    marks = finder.hits.length
+      ? { about: text, found: finder.hits.slice(0, 2000) }
       : checked?.errors.length
         ? { about, mistake: checked.errors.filter(finished).map((e) => [e.at, Math.min(e.long, 200)]) }
         : undefined;
@@ -557,186 +371,6 @@
       clearTimeout(h);
     };
   });
-  const place = (e) => {
-    const i = text.indexOf(e.old);
-    return i >= 0 && text.indexOf(e.old, i + 1) < 0 ? i : -1;
-  };
-  /** Puts one edit of the AI in the text. Returns false if its place is gone or no longer unambiguous. */
-  function applyEdit(turn, e) {
-    const [before, i] = [text, place(e)];
-    if (i < 0) return false;
-    const after = before.slice(0, i) + e.updated + before.slice(i + e.old.length);
-    // The phrase for the whole answer only fits if all of it is in the text, and nothing else changed.
-    const whole = after === turn.result;
-    if (memo)
-      summary = afterStep(memo, summary, before, whole ? 'ai' : 'edit', {
-        text: after,
-        substantive: true,
-        summary: whole ? turn.summary : e.reason,
-      });
-    write(i, i + e.old.length, e.updated);
-    Object.assign(e, { state: 'applied', before, after, step: (chat.step = (chat.step ?? 0) + 1) });
-    return true;
-  }
-  /** What you decide about the edits of one answer: 'apply', 'refuse' or 'show'. */
-  function decide(turn, edits, what) {
-    if (what === 'refuse') {
-      edits.forEach((e) => (e.state = 'refused'));
-      return;
-    }
-    if (what === 'show') {
-      const i = place(edits[0]);
-      if (i < 0) say(GONE, true);
-      else select(i, edits[0].old.length);
-      return;
-    }
-    // Typing in the text scrolls to it; stay at the list, so that you can go on with the next edit.
-    const box = field.closest('.content'),
-      top = box?.scrollTop;
-    const missed = edits.filter((e) => !applyEdit(turn, e)).length;
-    if (box) box.scrollTop = top;
-    if (missed) say(edits.length > 1 ? `${missed} edits no longer fit your text and were not applied.` : GONE, true);
-    else say('Applied to your text; view the difference. Ctrl+Z undoes it.');
-    if (missed < edits.length) withList();
-  }
-  /** Text from an answer of the AI: at the cursor, or in place of what is selected. */
-  function insert(t) {
-    const [before, from, until] = [text, field.selectionStart, field.selectionEnd];
-    // You write what changed yourself; the hashtag is there already.
-    if (memo)
-      summary = afterStep(memo, summary, before, 'insert', {
-        text: before.slice(0, from) + t + before.slice(until),
-        substantive: true,
-        summary: '',
-      });
-    addIn(t, from, until);
-    say('Applied to your text; view the difference. Ctrl+Z undoes it.');
-    withList();
-  }
-  /** The ready-made fact checks: what the button says, and what the AI gets. Only the last one needs no web. */
-  const SELECTED = 'Fact check the selected text.';
-  const CHECKS = [
-    ['Fact check this article.', ARTICLE],
-    [SELECTED, ''],
-    ['Check names, dates and numbers.', NUMBERS],
-    ['Check what is said about living people.', PEOPLE],
-    ['Check the quotations at their source.', QUOTES],
-    ['Which sentences are outdated? Update them with a source.', OUTDATED],
-    ['Look for contradictions in the article.', ITSELF],
-  ];
-  const SUPPORT = 'Check whether the sources support the text.';
-  const checks = $derived(
-    !text.trim() ? [] : shared.inst?.searches === 0 ? [CHECKS.at(-1)[0]] : [...CHECKS.map((x) => x[0]), SUPPORT],
-  );
-  /** The whole instruction behind a button; anything else goes to the AI as it is. */
-  const instructionFor = (x) =>
-    (x === SELECTED
-      ? selection(text.slice(field.selectionStart, field.selectionEnd).trim())
-      : CHECKS.find((c) => c[0] === x)?.[1]) || x;
-  /** What you can ask with one click. Without searches on the web, the AI finds no sources. */
-  const examples = $derived(
-    !text.trim()
-      ? []
-      : [
-          ...(shared.inst?.searches === 0 ? [] : ['Find sources for claims without a footnote, and add them.']),
-          'Improve the language and style, without changing the facts.',
-          'Improve the introduction with what is already in the article.',
-          'What is missing from this article?',
-          ...(todo?.some((p) => !p.ready) ? ['Which points to improve are left, and where do I begin?'] : []),
-        ],
-  );
-  /** A question or instruction for the AI, together with what was said before. Its edits wait for your decision. */
-  async function ask(instruction, whole = instructionFor(instruction), points = []) {
-    if (busy || chat.busy) return;
-    if (instruction === SELECTED && !text.slice(field.selectionStart, field.selectionEnd).trim()) {
-      say('First select the text to check.', true);
-      return;
-    }
-    // The points beside the text; a proposal of a task has no such list.
-    const given = steps ? null : $state.snapshot(todo ?? []);
-    const known = warnings.length
-      ? asis(
-          `${whole}\n\nFor your information, the app shows the editor these warnings about the text:\n${warnings.map((x) => `- ${x}`).join('\n')}`,
-        )
-      : whole;
-    const was = summary ?? '',
-      tasks = allowed.on;
-    say('');
-    await askIn(
-      chat,
-      instruction,
-      (conversation) =>
-        call('single_help', {
-          wiki,
-          title,
-          text,
-          original,
-          what: 'ai',
-          instruction: known,
-          conversation,
-          chat: chat.key,
-          points: given,
-          summary: was,
-          tasks,
-        }),
-      (turn, r) => {
-        const edits = r.edits.map((e) => ({
-          ...e,
-          state: 'open',
-          point: given?.[e.point - 1] && pointKey(given[e.point - 1]),
-        }));
-        const meant = [
-          ...points,
-          ...(given ?? []).filter(
-            (p) => edits.some((e) => e.point === pointKey(p)) && !points.some((x) => pointKey(x) === pointKey(p)),
-          ),
-        ];
-        Object.assign(turn, {
-          points: meant.map(({ kind, text, quote }) => ({ kind, text, quote })),
-          result: r.text,
-          summary: r.summary,
-          edits,
-        });
-        const c = r.points;
-        if (given && c && c.done.length + c.reopen.length + c.add.length)
-          todo = changedPoints($state.snapshot(todo ?? []), given, c);
-        // Warnings about one edit are shown with that edit.
-        const own = r.edits.flatMap((e) => e.notes);
-        turn.notes = [...new Set(r.notes.filter((x) => !own.includes(x)))];
-        turn.message =
-          r.answer || r.edits.length || r.proposals.length || turn.notes.length || r.new_summary ? '' : tm(r.reason);
-        if (r.new_summary) turn.newSummary = { was, now: r.new_summary };
-        if (tasks) carryOut(wiki, turn.proposals);
-      },
-    );
-  }
-  const WIKIFY =
-    asis(`Wikify this text: turn it into good wikitext, without changing the words, facts, footnotes or their order.
-- Add links to other pages of this wiki, only where they help the reader: subjects that are needed to understand the text, such as people, places, organisations and technical terms. No links for everyday words, years or dates, nothing that is linked already, no link of the page to itself, only the first time a subject is mentioned, and none in headings, quotes, footnotes or titles of works. Take the most specific page.
-- Look up with search_pages, if you have that tool, whether a page exists and what it is called when you are not sure. Never link to a disambiguation page or to a page that does not exist. Use [[Page|words in the text]] when the title differs from the words.
-- Turn plain text, HTML and Markdown into wiki markup: headings, lists, bold for the subject the first time in the introduction, and italics for titles of works.
-- Do not add templates, categories, sources or new text.
-Give a separate edit for each sentence or heading, so that the editor can judge each one. If nothing is left to improve, say so.`);
-  // The Dutch Wikipedia writes months without a capital; people who write there often take over the English habit.
-  const MONTHS = asis(
-    '\n- Write the names of months in lower case, also in tables and dates: 24 februari 2014, not 24 Februari 2014. Only the first word of a sentence keeps its capital, and so do months in quotes, titles, names and links. In a template, only change a parameter that is a date itself, such as in an infobox. This is the one change to words that is allowed.',
-  );
-  /** Links and wiki markup, for the whole page or only for what is selected. */
-  async function wikify(whole = false) {
-    const chosen = whole
-      ? ''
-      : text.slice(field.selectionStart, field.selectionEnd).trim() || (part ? text.slice(part.from, part.until) : '');
-    let rules = WIKIFY;
-    if (hostOf(wiki) === 'nl.wikipedia.org') {
-      rules += MONTHS;
-      // The app finds these for certain, so the AI cannot overlook them.
-      const { dates } = await invoke('wikify_months', { text: chosen || text }).catch(() => ({ dates: [] }));
-      if (dates.length) rules += asis(`\n- These dates need a month in lower case: ${[...new Set(dates)].join('; ')}.`);
-    }
-    chat.open = true;
-    if (chosen) await ask('Wikify the selected text.', asis(`${rules}\n\nOnly change this part:\n"""\n${chosen}\n"""`));
-    else await ask('Wikify this page.', rules);
-  }
   /** On the Dutch Wikipedia: every month that should not have a capital, without AI. */
   async function months() {
     const before = text,
@@ -760,54 +394,13 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
         return;
       }
       const after = before.slice(0, i) + x.replace + before.slice(i + x.quote.length);
-      if (memo)
-        summary = afterStep(memo, summary, before, x.own ? 'sentence' : 'edit', {
-          text: after,
-          substantive: true,
-          summary: x.summary,
-        });
+      remember(before, x.own ? 'sentence' : 'edit', { text: after, substantive: true, summary: x.summary });
       write(i, i + x.quote.length, x.replace);
       say('Applied to your text; view the difference. Ctrl+Z undoes it.');
-    } else if (what === 'all') {
-      if (busy || chat.busy) return;
-      await ask(
-        'Propose improvements for the points you found.',
-        asis(
-          `Propose edits for the points below, that came up when this article was checked. Give at least one edit for each point that you can solve without new facts, and leave the rest of the text alone. If a point needs a source or a choice by the editor, give no edit for it and say so in comment.\n${x.map((p, i) => `${1 + (todo ?? []).findIndex((y) => pointKey(y) === pointKey(p)) || i + 1}. ${p.text} ${p.instruction}${p.quote ? ` It is about this part: "${p.quote}"` : ''}`).join('\n')}`,
-        ),
-        x,
-      );
-    } else if (what === 'ai') {
-      if (busy || chat.busy) return;
-      if (x.quote && !text.includes(x.quote)) {
-        say(GONE, true);
-        return;
-      }
-      await ask(x.quote ? asis(`${x.instruction} Only change this part: "${x.quote}"`) : x.instruction, undefined, [x]);
-    } else if (what === 'sources') {
-      if (busy || chat.busy) return;
-      if (shared.inst?.searches === 0) {
-        say('The AI may not search the web. In Settings, set the number of searches higher than zero.', true);
-        return;
-      }
-      if (x.quote && !text.includes(x.quote)) {
-        say(GONE, true);
-        return;
-      }
-      await ask(
-        x.quote
-          ? asis(
-              `Find reliable sources on the web for the paragraph that begins with "${x.quote}", and add them there as footnotes.`,
-            )
-          : asis(
-              'Find reliable sources on the web for the most important claims without a footnote, for at most five sentences, and add them there as footnotes.',
-            ),
-        undefined,
-        [x],
-      );
-    } else if (what === 'links') await question('links');
+    } else if (['all', 'ai', 'sources'].includes(what)) await assistant.solve(x, what);
+    else if (what === 'links') await question('links');
     else if (what === 'months') await months();
-    else if (what === 'wikify') await wikify(true);
+    else if (what === 'wikify') await assistant.wikify(true);
     else if (what === 'template') {
       if (panel !== 'template') await template();
     } else if (what === 'incoming') await linksTo(wiki, title);
@@ -826,29 +419,6 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
       comparing = what === 'compare';
       panel = comparing ? 'wikidata' : what;
     }
-  }
-  /** Asks the AI for a source for one sentence, in the chat beside the text. */
-  function sourceFor(claim) {
-    if (shared.inst?.searches === 0) {
-      say('The AI may not search the web. In Settings, set the number of searches higher than zero.', true);
-      return;
-    }
-    chat.open = true;
-    ask(
-      'Find a source for this sentence.',
-      asis(
-        `Find a reliable source on the web that supports this sentence, and add it there as a footnote. If no source says exactly this, propose no edit and tell what the sources do say. The sentence: "${claim.sentence}" In the wikitext it begins with: "${claim.quote}"`,
-      ),
-    );
-  }
-  /** Opens the search bar; a word selected in the text is filled in. */
-  async function search() {
-    const chosen = typingIn(field) ? text.slice(field.selectionStart, field.selectionEnd) : '';
-    if (chosen.trim() && !chosen.includes('\n')) find = chosen;
-    searching = true;
-    await tick();
-    input.focus();
-    input.select();
   }
   // Around what is selected; the same keys again take it away.
   const MARKS = { bold: ["'''", "'''"], italic: ["''", "''"], link: ['[[', ']]'] };
@@ -897,14 +467,6 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
       search();
     }
   }
-  /** Escape closes the search bar and goes back to the text. */
-  function escape(e) {
-    if (e.key !== 'Escape') return;
-    e.preventDefault();
-    e.stopPropagation();
-    searching = false;
-    field.focus();
-  }
 </script>
 
 <svelte:window onkeydown={onkey} />
@@ -930,7 +492,7 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
       <span translate="no">Ω</span>
     </button>
   </span>
-  <button aria-expanded={searching} onclick={() => (searching ? (searching = false) : search())}>
+  <button aria-expanded={finder.open} onclick={() => (finder.open ? (finder.open = false) : search())}>
     Find and replace
   </button>
   {#if headings.length > 2}<select class="jump" aria-label="Go to section" onchange={jump}>
@@ -953,7 +515,7 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
       aria-pressed={!!mine}
       disabled={!title.trim()}
       title="Opens the visual editor of the wiki with your text. You publish in the app."
-      onclick={visually}
+      onclick={() => visualwork.open()}
     >
       Visual editor
     </button>{/if}
@@ -961,7 +523,7 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
   <button
     aria-expanded={!!table}
     title="Opens the table at the cursor as a grid, or makes a new one"
-    onclick={openTable}
+    onclick={() => grid.toggle()}
   >
     Table
   </button>
@@ -1014,53 +576,14 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
   {#if ai && aiOn()}<button
       disabled={!!busy || chat.busy || !text.trim()}
       title="The AI proposes links to other pages, and wiki markup for plain text. Select a part to do only that."
-      onclick={() => wikify()}
+      onclick={() => assistant.wikify()}
     >
       Wikify
     </button>{/if}
-  {#if ai && aiOn()}<button aria-expanded={chat.open} onclick={toggleChat}>Ask AI</button>{/if}
+  {#if ai && aiOn()}<button aria-expanded={chat.open} onclick={() => assistant.toggle()}>Ask AI</button>{/if}
 </div>
-{#if searching}
-  <form
-    class="help"
-    onkeydown={escape}
-    onsubmit={(e) => {
-      e.preventDefault();
-      next();
-    }}
-  >
-    <input
-      aria-label="Search in text"
-      placeholder="Find"
-      bind:value={find}
-      bind:this={input}
-      onkeydown={(e) => {
-        if (e.key === 'Enter' && e.shiftKey) {
-          e.preventDefault();
-          next(true);
-        }
-      }}
-    />
-    <input aria-label="Replace in text with" placeholder="Replace with" bind:value={door} />
-    <button disabled={!hits.length}>Next</button>
-    <button type="button" disabled={!hits.length} onclick={replace}>Replace</button>
-    <button type="button" disabled={!hits.length} onclick={all}>Replace all</button>
-    <button
-      type="button"
-      disabled={making || !find.trim() || !pattern}
-      title="Makes a task with this rule"
-      onclick={elsewhere}
-    >
-      On other pages too
-    </button>
-    <label class="checkrow"><input type="checkbox" bind:checked={exact} /> Case sensitive</label>
-    <label class="checkrow"><input type="checkbox" bind:checked={regex} /> Regex</label>
-    {#if find && pattern === undefined}<span class="error" role="status">
-        This regular expression is not valid.
-      </span>{:else}<span class="muted">{find ? `Found: ${hits.length}` : ''}</span>{/if}
-  </form>
-{/if}
-{#if table}<TableGrid bind:grid={table} put={putTable} close={() => (table = null)} />{/if}
+{#if finder.open}<FindBar bind:this={findbar} {finder} {field} {text} {wiki} {write} {select} />{/if}
+<TableInText bind:this={grid} bind:table {field} {text} {write} late={TOO_LATE} />
 {#if panel === 'template'}
   <TemplateHelp
     {spot}
@@ -1091,7 +614,7 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
     {text}
     {title}
     show={select}
-    find={ai && aiOn() ? sourceFor : undefined}
+    find={ai && aiOn() ? assistant.sourceFor : undefined}
     close={() => (panel = '')}
   />
 {:else if panel === 'abroad'}
@@ -1159,56 +682,37 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
       Close
     </button>
   </p>{/if}
-{#if mine?.text === null}<p class="block">
-    This page is open in the visual editor. <button class="link" onclick={() => invoke('visual_show')}>
-      Show the window
-    </button>
-  </p>
-{:else if mine && clash}<p class="block caution">
-    You changed the same place here and in the visual editor. <button onclick={() => takeVisual(true)}>
-      Use the text from the visual editor
-    </button>
-    <button
-      onclick={() => {
-        visual.work = null;
-        clash = false;
-      }}
-    >
-      Keep the text here
-    </button>
-  </p>
-{:else if waiting && visual.work && !mine}<p class="block caution">
-    Your text from the visual editor is waiting. Open {visual.work.title} first.
-    <button
-      onclick={() => {
-        visual.work = null;
-        waiting = false;
-      }}
-    >
-      Discard
-    </button>
-  </p>{/if}
+<VisualWork bind:this={visualwork} {mine} {field} {text} {title} {original} {wiki} {cut} {apply} />
 {#if notes.length}<div class="block caution notes">
     <ul>
       {#each notes as n (n)}<li><Note text={n} {settle} /></li>{/each}
     </ul>
     <button onclick={() => (notes = [])}>Close</button>
   </div>{/if}
-{#if ai && aiOn() && chat.open}<AiChat
-    {chat}
-    {wiki}
-    fresh={() => {
-      chat.turns = [];
-      say('The previous conversation stays in the trash for 30 days.');
-    }}
-    disabled={!!busy || chat.busy}
-    {ask}
-    {decide}
-    {insert}
-    {examples}
-    {checks}
-    {side}
-  />{/if}
+<EditorChat
+  bind:this={assistant}
+  {chat}
+  {wiki}
+  {field}
+  {text}
+  {title}
+  {original}
+  {summary}
+  {steps}
+  {warnings}
+  {ai}
+  {wide}
+  {side}
+  {part}
+  {busy}
+  bind:todo
+  bind:talking
+  {write}
+  {select}
+  {withList}
+  {remember}
+  gone={GONE}
+/>
 
 <style>
   .help {
@@ -1218,9 +722,6 @@ Give a separate edit for each sentence or heading, so that the editor can judge 
     align-items: center;
     margin-top: 10px;
     font-size: 14px;
-  }
-  .help input:not([type='checkbox']) {
-    width: 200px;
   }
   /* One row that you can swipe, so that the text keeps its room. */
   @media (max-height: 500px) {

@@ -243,7 +243,7 @@ The interface is in `src/`, one Svelte file per screen. `App.svelte` is the wind
 The parts of the window:
 
 | File | Contents |
-| --- | --- |
+|---|---|
 | `App.svelte` | puts the parts together, and keeps what they share: where the tabs are, what is in the toolbar, the settings, and the start of the app |
 | `overlay.svelte.js` | what is open over the screens: a menu, a panel, the shortcuts, what you are dragging |
 | `TopBar.svelte`, `HeaderPanel.svelte` | the toolbar, and the panel that opens under one of its buttons |
@@ -254,6 +254,15 @@ The parts of the window:
 | `AppKeys.svelte` | the keys that work everywhere. Those of one screen are in that screen |
 | `TabKeeper.svelte`, `BackgroundWork.svelte`, `WindowTitle.svelte` | show nothing: keeping the tabs, what happens by itself (reminders, updates, scheduled tasks), and the title of the window |
 | `talkmessage.svelte.js` | a new message on your own talk page |
+
+Above the text field of an article is `Toolbar.svelte`. It keeps the edit summary and everything that changes the text, and passes those functions to its parts:
+
+| File | Contents |
+|---|---|
+| `EditorChat.svelte` | the AI beside the text: the conversation, its proposals, and the questions that are ready to ask |
+| `FindBar.svelte`, `finder.svelte.js`, `findreplace.js` | find and replace: the fields and buttons, what you look for, and the searching itself |
+| `VisualWork.svelte` | what comes back from the visual editor of the wiki |
+| `TableInText.svelte` | opens the table at the cursor as a grid, and puts it back |
 
 The backend is in `src-tauri/src/`:
 
