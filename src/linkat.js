@@ -5,14 +5,17 @@ const PAGE = /\[\[([^[\]|{}<>\n]+)(?:\|[^[\]\n]*)?(?:\]\])?/g;
 
 // Prefixes of other wikis: languages, and the short and long names of the sister projects.
 // WP:, WT: and the German BD:, WD:, HD: and P: are short names of namespaces.
-const OTHER = /^(?!(?:wp|wt|bd|wd|hd|p|h|t):)(?:[a-z]{1,3}|simple|(?:zh|be|nds|roa|map|bat|fiu|cbk)-[a-z-]+|commons|species|meta|wikt|wiktionary|wikisource|wikiquote|wikibooks|wikinews|wikiversity|wikivoyage|wikidata|wikipedia|wikimedia|phab|foundation|outreach|incubator|mediawikiwiki):/i;
+const OTHER =
+  /^(?!(?:wp|wt|bd|wd|hd|p|h|t):)(?:[a-z]{1,3}|simple|(?:zh|be|nds|roa|map|bat|fiu|cbk)-[a-z-]+|commons|species|meta|wikt|wiktionary|wikisource|wikiquote|wikibooks|wikinews|wikiversity|wikivoyage|wikidata|wikipedia|wikimedia|phab|foundation|outreach|incubator|mediawikiwiki):/i;
 
 const IMAGE = /\.(?:jpe?g|png|svg|gif|webp|tiff?|xcf)$/i;
 const FILE = /\.(?:jpe?g|png|svg|gif|webp|tiff?|xcf|djvu|pdf|og[gav]|webm|mp3|wav|flac|midi?|stl)$/i;
 /** A file name, with or without a namespace such as "Bestand:"; otherwise null. */
 export function fileIn(s) {
   const name = s.trim().replace(/^:?[^:[\]|]+:\s*/, '');
-  return FILE.test(name) && name.length < 250 && !/[#<>[\]|{}\n=/:]/.test(name) ? { title: `File:${name}`, file: name, image: IMAGE.test(name) } : null;
+  return FILE.test(name) && name.length < 250 && !/[#<>[\]|{}\n=/:]/.test(name)
+    ? { title: `File:${name}`, file: name, image: IMAGE.test(name) }
+    : null;
 }
 /** A bare file name, as in an infobox (| image = Name.jpg) or a gallery. */
 function fileAt(line, n) {
@@ -30,8 +33,10 @@ export function bare(url) {
 }
 export function linkAt(text, pos) {
   // Only the line itself: a page can be very long.
-  const begin = text.lastIndexOf('\n', pos - 1) + 1, end = text.indexOf('\n', pos);
-  const line = text.slice(begin, end < 0 ? undefined : end), n = pos - begin;
+  const begin = text.lastIndexOf('\n', pos - 1) + 1,
+    end = text.indexOf('\n', pos);
+  const line = text.slice(begin, end < 0 ? undefined : end),
+    n = pos - begin;
   const at = (m) => m.index <= n && n <= m.index + m[0].length;
   const e = [...line.matchAll(EXTERNAL)].find(at);
   if (e) return { url: e[1] ?? bare(e[0]) };
@@ -53,7 +58,10 @@ export function selectedUrl(text, under) {
 }
 
 /** The item in "Q84" or in an address of Wikidata, or an empty string. */
-export const itemIn = (s) => /^(?:https?:\/\/(?:www\.|m\.)?(?:m\.)?wikidata\.org\/(?:wiki\/|w\/index\.php\?title=)(?:Special:EntityPage\/)?)?(Q[1-9]\d*)(?:$|[?#&])/i.exec(s.trim())?.[1].toUpperCase() ?? '';
+export const itemIn = (s) =>
+  /^(?:https?:\/\/(?:www\.|m\.)?(?:m\.)?wikidata\.org\/(?:wiki\/|w\/index\.php\?title=)(?:Special:EntityPage\/)?)?(Q[1-9]\d*)(?:$|[?#&])/i
+    .exec(s.trim())?.[1]
+    .toUpperCase() ?? '';
 
 /** The link under the mouse, or at the cursor when the menu was opened with the keyboard. */
 export function linkUnder(e) {
@@ -72,7 +80,8 @@ export function linkUnder(e) {
   const block = el.closest?.('td, p, li, dd, blockquote, pre');
   if (node?.nodeType === 3 && block?.contains(node)) {
     const before = document.createRange();
-    before.setStart(block, 0); before.setEnd(node, offset);
+    before.setStart(block, 0);
+    before.setEnd(node, offset);
     const l = linkAt(block.textContent, before.toString().length);
     if (l) return l;
   }

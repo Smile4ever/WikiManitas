@@ -28,14 +28,27 @@
     next(async () => {
       waiting = false;
       if (current !== me || !room) return;
-      const r = room.getBoundingClientRect(), k = devicePixelRatio;
+      const r = room.getBoundingClientRect(),
+        k = devicePixelRatio;
       try {
-        host = (await invoke('iabot_show', { x: r.left * k, y: r.top * k, width: r.width * k, height: r.height * k, visible })) ?? host;
+        host =
+          (await invoke('iabot_show', {
+            x: r.left * k,
+            y: r.top * k,
+            width: r.width * k,
+            height: r.height * k,
+            visible,
+          })) ?? host;
         trouble = '';
-      } catch (e) { trouble = tm(String(e)); }
+      } catch (e) {
+        trouble = tm(String(e));
+      }
     });
   }
-  $effect(() => { visible; untrack(place); });
+  $effect(() => {
+    visible;
+    untrack(place);
+  });
   onMount(() => {
     const o = new ResizeObserver(place);
     o.observe(room);
@@ -61,15 +74,39 @@
     <span class="muted" dir="ltr" translate="no">{host}</span>
     <button disabled={!visible} onclick={() => call('iabot_do', { what: 'browser' })}>Open in my browser</button>
   </p>
-  {#if shared.inst.testmode}<p class="block caution">Not possible in test mode, because IABot does not take it into account.</p>{/if}
+  {#if shared.inst.testmode}<p class="block caution">
+      Not possible in test mode, because IABot does not take it into account.
+    </p>{/if}
   {#if trouble}<p class="error" role="alert">{trouble}</p>{/if}
   <div class="room" bind:this={room}></div>
 </div>
 
 <style>
-  .all { flex: 1; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--edge); }
-  p { margin: 0; padding: 6px 12px; font-size: 14px; }
-  .bar { display: flex; gap: 8px; align-items: center; }
-  .bar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .room { flex: 1; min-height: 0; }
+  .all {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--edge);
+  }
+  p {
+    margin: 0;
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+  .bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .bar span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .room {
+    flex: 1;
+    min-height: 0;
+  }
 </style>

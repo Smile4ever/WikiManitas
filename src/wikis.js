@@ -64,13 +64,29 @@ const WIKIPEDIAS = `
   xh|isiXhosa|Xhosa, xmf|მარგალური|Mingrelian, yi|ייִדיש|Yiddish, yo|Yorùbá|Yoruba, za|Vahcuengh|Zhuang, zea|Zeêuws|Zeelandic,
   zgh|ⵜⴰⵎⴰⵣⵉⵖⵜ ⵜⴰⵏⴰⵡⴰⵢⵜ|Standard Moroccan Tamazight, zh|中文|Chinese, zh-classical|文言|Literary Chinese,
   zh-min-nan|閩南語 / Bân-lâm-gí|Min Nan Chinese, zh-yue|粵語|Cantonese, zu|isiZulu|Zulu
-`.trim().split(/,\s+/).map((x) => x.split('|'));
+`
+  .trim()
+  .split(/,\s+/)
+  .map((x) => x.split('|'));
 /** Codes of Wikipedias that mean something else, or nothing, as the code of a language. */
-const REAL = { als: 'gsw', 'bat-smg': 'sgs', 'fiu-vro': 'vro', 'roa-rup': 'rup', 'zh-classical': 'lzh', 'zh-min-nan': 'nan', 'zh-yue': 'yue' };
+const REAL = {
+  als: 'gsw',
+  'bat-smg': 'sgs',
+  'fiu-vro': 'vro',
+  'roa-rup': 'rup',
+  'zh-classical': 'lzh',
+  'zh-min-nan': 'nan',
+  'zh-yue': 'yue',
+};
 /** For these the system gives the name of another language, or none. */
 const OWN = ['be-tarask', 'cbk-zam', 'fat', 'map-bms', 'sh', 'simple', 'tw'];
 /** The projects without languages, as [address, name]. */
-export const projects = [['commons.wikimedia.org', 'Wikimedia Commons'], ['species.wikimedia.org', 'Wikispecies'], ['meta.wikimedia.org', 'Meta-Wiki'], ['www.mediawiki.org', 'MediaWiki']];
+export const projects = [
+  ['commons.wikimedia.org', 'Wikimedia Commons'],
+  ['species.wikimedia.org', 'Wikispecies'],
+  ['meta.wikimedia.org', 'Meta-Wiki'],
+  ['www.mediawiki.org', 'MediaWiki'],
+];
 
 /**
  * All Wikipedias as [address, name]. A language has its own name, as on Wikipedia itself, with the name in the language of the
@@ -86,10 +102,15 @@ export function wikipedias(locale) {
     return !found || [real, ...Intl.getCanonicalLocales(real)].includes(found.toLowerCase()) ? english : found;
   };
   // Georgian has capitals, but does not begin names with them.
-  const capital = (s, l) => { if (/^\p{Script=Georgian}/u.test(s)) return s; const [first] = s; return first.toLocaleUpperCase(l) + s.slice(first.length); };
+  const capital = (s, l) => {
+    if (/^\p{Script=Georgian}/u.test(s)) return s;
+    const [first] = s;
+    return first.toLocaleUpperCase(l) + s.slice(first.length);
+  };
   const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   return WIKIPEDIAS.map(([code, native, english]) => {
-    const own = capital(native), other = capital(translated(code, english), locale);
+    const own = capital(native),
+      other = capital(translated(code, english), locale);
     return [`${code}.wikipedia.org`, plain(own).includes(plain(other)) ? own : `${own} (${other})`];
   }).sort((a, b) => a[1].localeCompare(b[1], locale));
 }

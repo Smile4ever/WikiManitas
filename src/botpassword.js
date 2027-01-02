@@ -2,10 +2,31 @@
 const PASSWORD = /(?<![0-9A-Za-z_])[0-9a-w]{32,}(?![0-9A-Za-z_])/g;
 const WHOLE = /^(.+@)?[0-9a-w]{32,}$/s;
 /** Without the signs you don't see, and with ordinary spaces. */
-const clean = (s) => s.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\u00a0\u202f]/g, ' ').replace(/\r\n?/g, '\n').normalize('NFC');
-const decode = (s) => s.replace(/<[^>]*>/g, '').replace(/&#(x?)([0-9a-f]+);/gi, (m, x, n) => { const c = parseInt(n, x ? 16 : 10); return c <= 0x10ffff ? String.fromCodePoint(c) : m; }).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+const clean = (s) =>
+  s
+    .replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+    .replace(/[\u00a0\u202f]/g, ' ')
+    .replace(/\r\n?/g, '\n')
+    .normalize('NFC');
+const decode = (s) =>
+  s
+    .replace(/<[^>]*>/g, '')
+    .replace(/&#(x?)([0-9a-f]+);/gi, (m, x, n) => {
+      const c = parseInt(n, x ? 16 : 10);
+      return c <= 0x10ffff ? String.fromCodePoint(c) : m;
+    })
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
 /** What stands behind a label such as "Username:" on the same line. */
-const value = (s) => s.split(/[:：\t|"“„«「]/).at(-1).trim();
+const value = (s) =>
+  s
+    .split(/[:：\t|"“„«「]/)
+    .at(-1)
+    .trim();
 const words = (s) => s.split(/\s+/).filter(Boolean);
 
 /** The page has the name and the password in bold, in every language. */
@@ -24,12 +45,14 @@ function nameIn(before, text) {
   }
   // One letter that is also elsewhere says nothing.
   if (loose.length > 2) return loose;
-  const line = before.split('\n').at(-1), short = value(line);
+  const line = before.split('\n').at(-1),
+    short = value(line);
   return short !== line.trim() || words(short).length < 4 ? short : words(short).at(-1);
 }
 /** The app in `after`, which begins with it, and which the page repeats in front of the password. */
 function appIn(after, repeated) {
-  for (let n = Math.min(after.length, 32); n > 0; n--) if (repeated.endsWith(after.slice(0, n))) return after.slice(0, n).trim();
+  for (let n = Math.min(after.length, 32); n > 0; n--)
+    if (repeated.endsWith(after.slice(0, n))) return after.slice(0, n).trim();
   return (/^[\w.-]+/.exec(after) ?? /^[^\s,;]+/.exec(after))?.[0].replace(/\.+$/, '') ?? '';
 }
 
@@ -40,20 +63,31 @@ function appIn(after, repeated) {
  */
 export function read(text, html = '') {
   text = clean(text ?? '').trim();
-  const found = [...text.matchAll(PASSWORD)], password = found[0]?.[0];
+  const found = [...text.matchAll(PASSWORD)],
+    password = found[0]?.[0];
   if (!password || found.some((m) => m[0] !== password)) return null;
   const marked = bold(html ?? '', password);
   if (marked) return { login: marked, password };
-  const old = text.indexOf(`@${password}`), at = [...text.matchAll(/@/g)].map((m) => m.index).find((i) => i && i !== old);
+  const old = text.indexOf(`@${password}`),
+    at = [...text.matchAll(/@/g)].map((m) => m.index).find((i) => i && i !== old);
   const repeated = old < 0 ? '' : text.slice(0, old);
   if (at !== undefined) {
-    const name = nameIn(text.slice(0, at), text), app = appIn(text.slice(at + 1), repeated);
+    const name = nameIn(text.slice(0, at), text),
+      app = appIn(text.slice(at + 1), repeated);
     if (name && app) return { login: `${name}@${app}`, password };
   }
   if (old < 0) return { login: '', password };
-  const app = value(repeated.split(/[\n\t]/).at(-1)).split(' ').at(-1);
-  const cells = repeated.split(/[\n\t]/).slice(0, -1).filter((x) => x.trim()), name = value(cells.at(-1) ?? '');
-  return app && name && words(name).length < 5 ? { login: `${name}@${app}`, password } : { login: '', password: app ? `${app}@${password}` : password };
+  const app = value(repeated.split(/[\n\t]/).at(-1))
+    .split(' ')
+    .at(-1);
+  const cells = repeated
+      .split(/[\n\t]/)
+      .slice(0, -1)
+      .filter((x) => x.trim()),
+    name = value(cells.at(-1) ?? '');
+  return app && name && words(name).length < 5
+    ? { login: `${name}@${app}`, password }
+    : { login: '', password: app ? `${app}@${password}` : password };
 }
 
 /** What cannot be right, before anything is sent: 'name' without the part of the app, 'password' when it is not one of these. */

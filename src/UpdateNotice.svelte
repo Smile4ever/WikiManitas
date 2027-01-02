@@ -19,12 +19,24 @@
     {:else if update.step === 'downloading'}Version {update.version} is being downloaded.
     {:else}Version {update.version} of WikiManitas is available.{/if}
     {#if update.tried && update.step === 'available'}Installing it did not work last time.{/if}
-    {#if update.step === 'ready' || update.step === 'available'}<button type="button" disabled={busy || shared.busy || shared.saving > 0} onclick={install}>{busy ? 'Busy' : update.step === 'ready' ? 'Restart now' : 'Install now'}</button>{/if}
-    <button class="link" type="button" onclick={() => call('open_address', { what: 'release' })}>View it on GitHub</button>
+    {#if update.step === 'ready' || update.step === 'available'}<button
+        type="button"
+        disabled={busy || shared.busy || shared.saving > 0}
+        onclick={install}
+      >
+        {busy ? 'Busy' : update.step === 'ready' ? 'Restart now' : 'Install now'}
+      </button>{/if}
+    <button class="link" type="button" onclick={() => call('open_address', { what: 'release' })}>
+      View it on GitHub
+    </button>
   </p>
 {/if}
 
 <style>
-  p { margin-bottom: 18px; }
-  button { margin-inline-start: 6px; }
+  p {
+    margin-bottom: 18px;
+  }
+  button {
+    margin-inline-start: 6px;
+  }
 </style>

@@ -13,10 +13,30 @@
   const scripts = $derived(scriptsFor(url));
   // When another extension is switched on, the frame starts again.
   const key = $derived(frameKey(scripts, url));
-  const withScripts = (element) => scripted(untrack(() => scripts), untrack(() => url), wiki, () => ({ html, title, keep: live }))(element);
+  const withScripts = (element) =>
+    scripted(
+      untrack(() => scripts),
+      untrack(() => url),
+      wiki,
+      () => ({ html, title, keep: live }),
+    )(element);
 </script>
 
 {#key key}
-  {#if key}<iframe class={look} title="Preview of {title}" sandbox="allow-scripts allow-same-origin allow-forms allow-modals" allow="clipboard-write" src={SHELL} {@attach withScripts}></iframe>
-  {:else}<iframe class={look} title="Preview of {title}" sandbox="allow-same-origin" data-wiki={wiki} {@attach followLinks} srcdoc={html}></iframe>{/if}
+  {#if key}<iframe
+      class={look}
+      title="Preview of {title}"
+      sandbox="allow-scripts allow-same-origin allow-forms allow-modals"
+      allow="clipboard-write"
+      src={SHELL}
+      {@attach withScripts}
+    ></iframe>
+  {:else}<iframe
+      class={look}
+      title="Preview of {title}"
+      sandbox="allow-same-origin"
+      data-wiki={wiki}
+      {@attach followLinks}
+      srcdoc={html}
+    ></iframe>{/if}
 {/key}

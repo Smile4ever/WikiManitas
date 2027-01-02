@@ -4,7 +4,9 @@ export const dayOf = (d) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d
 /** The day after this much time: a number of days, or 'month' for the same day of the next month, or its last day. */
 export function dayAfter(from, much) {
   const [y, m, d] = [from.getFullYear(), from.getMonth(), from.getDate()];
-  return dayOf(much === 'month' ? new Date(y, m + 1, Math.min(d, new Date(y, m + 2, 0).getDate())) : new Date(y, m, d + much));
+  return dayOf(
+    much === 'month' ? new Date(y, m + 1, Math.min(d, new Date(y, m + 2, 0).getDate())) : new Date(y, m, d + much),
+  );
 }
 /** Noon, so that the day is the same in every time zone that the text is shown in. */
 export const dateOf = (day) => new Date(`${day}T12:00:00`);

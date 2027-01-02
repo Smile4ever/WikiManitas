@@ -4,7 +4,9 @@
  */
 export function copied(set, config) {
   const same = set.protecting === config.protecting;
-  return set.rules.map((r) => (same || r.protect || r.in_template.trim() ? r : { ...r, protect: set.protecting ? 'yes' : 'no' }));
+  return set.rules.map((r) =>
+    same || r.protect || r.in_template.trim() ? r : { ...r, protect: set.protecting ? 'yes' : 'no' },
+  );
 }
 /** Whether these rules can change archive links here, and could not in the task they come from: that is one choice for the whole task. */
 export const looser = (set, config) => set.archives && !config.archives;

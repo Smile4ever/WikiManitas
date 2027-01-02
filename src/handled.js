@@ -3,7 +3,13 @@
 
 const HANDLED = 'handled';
 /** What you took away, for each wiki. */
-export const stored = () => { try { return JSON.parse(localStorage.getItem(HANDLED)) ?? {}; } catch { return {}; } };
+export const stored = () => {
+  try {
+    return JSON.parse(localStorage.getItem(HANDLED)) ?? {};
+  } catch {
+    return {};
+  }
+};
 export const store = (all) => localStorage.setItem(HANDLED, JSON.stringify(all));
 /** Is this entry still as it was, or less? */
 export const isHandled = (seen, { n = 0, mark = '' }) => !!seen && seen.mark === mark && n <= seen.n;

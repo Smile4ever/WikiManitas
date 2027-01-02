@@ -15,13 +15,26 @@ export function findIn(text) {
 }
 /** The beginning of a question to the AI about this text. */
 export function quoted(text, most = 2000) {
-  const s = text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim();
-  return `"${s.length > most ? `${s.slice(0, most).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : s}"\n\n`;
+  const s = text
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n\s*/g, '\n')
+    .trim();
+  return `"${
+    s.length > most
+      ? `${s
+          .slice(0, most)
+          .replace(/[\uD800-\uDBFF]$/, '')
+          .trimEnd()}…`
+      : s
+  }"\n\n`;
 }
 /** What a wiki is called: "Wikipedia" in every language, and otherwise the project or the address. */
 export function projectOf(host) {
   if (host === 'commons.wikimedia.org') return 'Wikimedia Commons';
   if (host === 'www.mediawiki.org') return 'MediaWiki';
-  const name = /(?:^|\.)(wikipedia|wikidata|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage|wikifunctions)\.org$/.exec(host)?.[1];
+  const name =
+    /(?:^|\.)(wikipedia|wikidata|wiktionary|wikibooks|wikinews|wikiquote|wikisource|wikiversity|wikivoyage|wikifunctions)\.org$/.exec(
+      host,
+    )?.[1];
   return name ? name[0].toUpperCase() + name.slice(1) : host;
 }

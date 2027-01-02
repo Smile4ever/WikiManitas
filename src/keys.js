@@ -16,7 +16,14 @@ export const ACTIONS = [
   { id: 'closetab', group: 'all', name: _t('Close tab'), keys: ['Ctrl+W'] },
   { id: 'reopen', group: 'all', name: _t('Reopen closed tab'), keys: ['Ctrl+Shift+T'] },
   { id: 'back', group: 'all', name: _t('Back'), keys: ['Alt+ArrowLeft'], mac: ['Ctrl+['], rtl: ['Alt+ArrowRight'] },
-  { id: 'forward', group: 'all', name: _t('Forward'), keys: ['Alt+ArrowRight'], mac: ['Ctrl+]'], rtl: ['Alt+ArrowLeft'] },
+  {
+    id: 'forward',
+    group: 'all',
+    name: _t('Forward'),
+    keys: ['Alt+ArrowRight'],
+    mac: ['Ctrl+]'],
+    rtl: ['Alt+ArrowLeft'],
+  },
   { id: 'search', group: 'all', name: _t('Search tabs, tasks, settings and pages'), keys: ['Ctrl+P', 'Ctrl+Shift+A'] },
   { id: 'save', group: 'all', name: _t('Save changes, without publishing'), keys: ['Ctrl+S'] },
   { id: 'refresh', group: 'all', name: _t('Refresh tab'), keys: ['F5', 'Ctrl+R'] },
@@ -56,15 +63,25 @@ export function keysOf(e, mac = MAC) {
   if (e.isComposing) return '';
   // With AltGr you type a character, also if the system says that this is Ctrl and Alt.
   const graph = !!e.getModifierState?.('AltGraph');
-  const ctrl = !graph && !!(e.ctrlKey || e.metaKey), alt = !graph && !!e.altKey;
-  const code = e.code ?? '', digit = /^(?:Digit|Numpad)(\d)$/.exec(code)?.[1], place = /^Key([A-Z])$/.exec(code)?.[1];
-  let key = e.key ?? '', sign = false;
+  const ctrl = !graph && !!(e.ctrlKey || e.metaKey),
+    alt = !graph && !!e.altKey;
+  const code = e.code ?? '',
+    digit = /^(?:Digit|Numpad)(\d)$/.exec(code)?.[1],
+    place = /^Key([A-Z])$/.exec(code)?.[1];
+  let key = e.key ?? '',
+    sign = false;
   if (key === ' ') key = 'Space';
   else if (!NAMED.test(key)) {
     const one = [...key].length === 1;
-    if (digit !== undefined && (one || key === 'Dead') && !graph && (ctrl || alt || !e.shiftKey || key === digit)) key = digit;
+    if (digit !== undefined && (one || key === 'Dead') && !graph && (ctrl || alt || !e.shiftKey || key === digit))
+      key = digit;
     // On a Mac, Alt makes another character of a letter.
-    else if (place && !graph && ((mac && alt) || !/^([\p{Script=Latin}\p{P}\p{S}]|Dead|Process|Unidentified)$/u.test(key))) key = place;
+    else if (
+      place &&
+      !graph &&
+      ((mac && alt) || !/^([\p{Script=Latin}\p{P}\p{S}]|Dead|Process|Unidentified)$/u.test(key))
+    )
+      key = place;
     else if (!one) return '';
     else if (/\p{L}/u.test(key)) key = key.toUpperCase();
     else sign = true;
@@ -90,7 +107,8 @@ const MOVES = /^(Arrow.*|Page(Up|Down)|Home|End|Insert|Delete|Backspace|Tab|Esca
 
 /** Why this action cannot have these keys, without looking at the other actions: a word that Keys.svelte explains, or nothing. */
 export function refused(id, keys, { mac = MAC } = {}) {
-  const a = byId[id], [before, key] = parts(keys);
+  const a = byId[id],
+    [before, key] = parts(keys);
   if (!a || !key) return 'unknown';
   // What the app comes with is always good, on every system.
   if ([a.keys, a.mac, a.rtl].some((x) => x?.includes(keys))) return '';
@@ -112,10 +130,14 @@ const together = (a, b) => [a, b].sort().join() === 'calculate,refresh';
  * Should two want the same key, such as after an update or from a file, then your own choice wins, and what publishes comes last.
  */
 export function chosen(own, env = {}) {
-  const mine = own && typeof own === 'object' ? own : {}, out = {}, used = {};
+  const mine = own && typeof own === 'object' ? own : {},
+    out = {},
+    used = {};
   const rank = (a) => (a.publishes ? 2 : 0) + (Array.isArray(mine[a.id]) ? 0 : 1);
   for (const a of [...ACTIONS].sort((x, y) => rank(x) - rank(y))) {
-    const wanted = Array.isArray(mine[a.id]) ? mine[a.id].filter((k) => typeof k === 'string' && !refused(a.id, k, env)) : usual(a, env);
+    const wanted = Array.isArray(mine[a.id])
+      ? mine[a.id].filter((k) => typeof k === 'string' && !refused(a.id, k, env))
+      : usual(a, env);
     out[a.id] = wanted.filter((k, n) => wanted.indexOf(k) === n && !used[k]?.some((id) => !together(id, a.id)));
     for (const k of out[a.id]) (used[k] ??= []).push(a.id);
   }
@@ -128,23 +150,36 @@ export function owner(own, id, keys, env) {
 }
 /** What the user chose, with these keys for an action. What is usual again is not kept. */
 export function withKeys(own, id, keys, env) {
-  const { [id]: _, ...rest } = own ?? {}, now = usual(byId[id], env);
+  const { [id]: _, ...rest } = own ?? {},
+    now = usual(byId[id], env);
   return keys.length === now.length && keys.every((k) => now.includes(k)) ? rest : { ...rest, [id]: keys };
 }
 
 /** What the browser would do itself with these keys, such as loading the window again. They stay quiet when no action has them. */
 export function quiet(e, mac = MAC) {
   const keys = keysOf(e, mac);
-  return /(^|\+)F5$|^F1$|^Ctrl\+(Shift\+)?[RWTNPS]$/.test(keys) || (mac ? /^Ctrl\+[[\]]$/ : /^Alt\+Arrow(Left|Right)$/).test(keys);
+  return (
+    /(^|\+)F5$|^F1$|^Ctrl\+(Shift\+)?[RWTNPS]$/.test(keys) ||
+    (mac ? /^Ctrl\+[[\]]$/ : /^Alt\+Arrow(Left|Right)$/).test(keys)
+  );
 }
 
 /** The screens know an action by its usual letter: this gives that letter, or for other keys their name in lower case, such as "arrowup". */
 export function usualLetter(all, e, mac = MAC) {
-  const keys = keysOf(e, mac), a = keys && ACTIONS.find((x) => x.letter && all[x.id].includes(keys));
+  const keys = keysOf(e, mac),
+    a = keys && ACTIONS.find((x) => x.letter && all[x.id].includes(keys));
   return a ? a.letter : (e.key ?? '').length > 1 ? e.key.toLowerCase() : '';
 }
 
-const SHOWN = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', PageUp: 'Page Up', PageDown: 'Page Down', Escape: 'Esc' };
+const SHOWN = {
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
+  PageUp: 'Page Up',
+  PageDown: 'Page Down',
+  Escape: 'Esc',
+};
 /** As on the keyboard: on a Mac with Cmd. */
 export function shownKeys(keys, mac = MAC) {
   const [before, key] = parts(keys);

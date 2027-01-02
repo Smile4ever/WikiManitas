@@ -13,25 +13,47 @@
   let loaded = false;
   $effect(() => {
     const h = html;
-    if (h) untrack(() => {
-      const doc = frame?.contentDocument;
-      if (!loaded || !doc?.body) { first = h; return; }
-      const next = new DOMParser().parseFromString(h, 'text/html');
-      if (doc.head.innerHTML !== next.head.innerHTML) doc.head.innerHTML = next.head.innerHTML;
-      const top = doc.scrollingElement?.scrollTop;
-      // Without this the layout of the wiki does not apply after a preview that had to do without it.
-      doc.body.className = next.body.className;
-      doc.body.innerHTML = next.body.innerHTML;
-      if (top) doc.scrollingElement.scrollTop = top;
-    });
+    if (h)
+      untrack(() => {
+        const doc = frame?.contentDocument;
+        if (!loaded || !doc?.body) {
+          first = h;
+          return;
+        }
+        const next = new DOMParser().parseFromString(h, 'text/html');
+        if (doc.head.innerHTML !== next.head.innerHTML) doc.head.innerHTML = next.head.innerHTML;
+        const top = doc.scrollingElement?.scrollTop;
+        // Without this the layout of the wiki does not apply after a preview that had to do without it.
+        doc.body.className = next.body.className;
+        doc.body.innerHTML = next.body.innerHTML;
+        if (top) doc.scrollingElement.scrollTop = top;
+      });
   });
 </script>
 
 {#if extended && html}<Preview {html} {title} look="live" live />
-{:else if first}<iframe title="Preview of {title}" sandbox="allow-same-origin" bind:this={frame} {@attach followLinks} onload={() => (loaded = true)} srcdoc={first}></iframe>
+{:else if first}<iframe
+    title="Preview of {title}"
+    sandbox="allow-same-origin"
+    bind:this={frame}
+    {@attach followLinks}
+    onload={() => (loaded = true)}
+    srcdoc={first}
+  ></iframe>
 {:else}<p class="muted">Loading preview</p>{/if}
 
 <style>
-  iframe, :global(iframe.live), p { flex: 1 1 0; min-width: 0; margin-top: 12px; }
-  iframe, :global(iframe.live) { border: 1px solid var(--edge); border-radius: 7px; background: #fff; }
+  iframe,
+  :global(iframe.live),
+  p {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 12px;
+  }
+  iframe,
+  :global(iframe.live) {
+    border: 1px solid var(--edge);
+    border-radius: 7px;
+    background: #fff;
+  }
 </style>

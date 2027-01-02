@@ -159,7 +159,8 @@ cd src-tauri
 cargo fmt
 cargo test --lib
 cargo clippy --all-targets -- -D warnings
-cd .. && npm run i18n
+cd .. && npm run format
+npm run i18n
 ```
 
 Then run the screen test of the part you changed, for example `python test/e2e.py updates`.

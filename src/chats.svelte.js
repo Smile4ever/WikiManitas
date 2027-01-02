@@ -10,9 +10,21 @@ const chats = $state({});
 const read = new Map();
 /** `name` is the title of the page, or with `own` the number of a conversation of its own, about a change in `about`. */
 export function chatOf(wiki, name, own = false, about = null) {
-  const host = hostOf(wiki), key = `${host}|${name}`;
+  const host = hostOf(wiki),
+    key = `${host}|${name}`;
   if (!chats[key]) {
-    chats[key] = { key, wiki: host, name, page: !own, about, open: false, busy: false, draft: '', turns: [], loaded: false };
+    chats[key] = {
+      key,
+      wiki: host,
+      name,
+      page: !own,
+      about,
+      open: false,
+      busy: false,
+      draft: '',
+      turns: [],
+      loaded: false,
+    };
     read.set(key, load(chats[key]));
   }
   return chats[key];
@@ -25,32 +37,55 @@ export function beginChat(wiki, draft) {
 }
 /** The conversation about the app itself, behind "AI, help me!". It goes with you to every tab, and is gone when you close the app. */
 export function helpChat() {
-  chats.help ??= { key: 'help', wiki: '', name: 'help', page: false, about: null, open: false, busy: false, draft: '', turns: [], loaded: true };
+  chats.help ??= {
+    key: 'help',
+    wiki: '',
+    name: 'help',
+    page: false,
+    about: null,
+    open: false,
+    busy: false,
+    draft: '',
+    turns: [],
+    loaded: true,
+  };
   return chats.help;
 }
 /** The points of a page that were put to the AI, and whether its edits took care of them. */
 export const pointsIn = (wiki, name) => dealtWith(chats[`${hostOf(wiki)}|${name}`]?.turns ?? []);
-const undecided = (chat) => chat.turns.reduce((n, t) => n + [...t.edits, ...t.proposals].filter((x) => x.state === 'open').length, 0);
+const undecided = (chat) =>
+  chat.turns.reduce((n, t) => n + [...t.edits, ...t.proposals].filter((x) => x.state === 'open').length, 0);
 export const hasOpen = (chat) => undecided(chat) > 0;
 async function load(chat) {
   let last = '';
   try {
     const kept = await invoke('chat_load', { key: chat.key });
-    if (kept) { chat.turns = JSON.parse(kept); last = kept; }
+    if (kept) {
+      chat.turns = JSON.parse(kept);
+      last = kept;
+    }
     // Something is still waiting for you: show it right away.
     if (hasOpen(chat)) chat.open = true;
-  } catch (e) { say(e, true); return; } // what could not be read is not overwritten
+  } catch (e) {
+    say(e, true);
+    return;
+  } // what could not be read is not overwritten
   chat.loaded = true;
   // From now on every answer and every decision is saved.
   $effect.root(() => {
     $effect(() => {
-      const turns = forKeeping(chat), open = undecided(chat);
+      const turns = forKeeping(chat),
+        open = undecided(chat);
       if (turns === last) return;
       const h = setTimeout(() => {
         last = turns;
         const { key, wiki, name, page, about } = chat;
-        const title = page ? name : about?.page ?? subject(chat.turns[0]?.question ?? '');
-        const r = turns ? invoke('chat_save', { conversation: { key, wiki, name, page, title, about: about ? JSON.stringify(about) : '', turns, open } }) : invoke('chat_delete', { key, trash: true });
+        const title = page ? name : (about?.page ?? subject(chat.turns[0]?.question ?? ''));
+        const r = turns
+          ? invoke('chat_save', {
+              conversation: { key, wiki, name, page, title, about: about ? JSON.stringify(about) : '', turns, open },
+            })
+          : invoke('chat_delete', { key, trash: true });
         r.catch((e) => say(e, true));
       }, 300);
       return () => clearTimeout(h);
@@ -60,7 +95,9 @@ async function load(chat) {
 /** The answers as text; empty if there are none. The steps for Ctrl+Z hold the whole page and only work until you close the app. */
 function forKeeping(chat) {
   const turns = chat.turns.filter((t) => !t.waiting);
-  return turns.length ? JSON.stringify(turns.map((t) => ({ ...t, edits: t.edits.map(({ before, after, step, ...e }) => e) }))) : '';
+  return turns.length
+    ? JSON.stringify(turns.map((t) => ({ ...t, edits: t.edits.map(({ before, after, step, ...e }) => e) })))
+    : '';
 }
 /** Deletes a conversation, also where it is open. It goes to the trash, unless it lives on elsewhere. */
 export async function forget(key, trash = true) {
@@ -71,7 +108,8 @@ export async function forget(key, trash = true) {
 }
 /** Takes a conversation out of the trash, also where its place is open. What was there goes into the trash. */
 export async function restore(id) {
-  const key = await invoke('chat_restore', { id }), chat = chats[key];
+  const key = await invoke('chat_restore', { id }),
+    chat = chats[key];
   if (!chat) return;
   if (chat.busy) await stopChat(chat);
   chat.turns = JSON.parse((await invoke('chat_load', { key })) ?? '[]');
@@ -79,7 +117,8 @@ export async function restore(id) {
 }
 /** A page has another title now: its conversation goes along, unless there is one under the new title. */
 export async function chatMoved(wiki, from, to) {
-  const was = chatOf(wiki, from), now = chatOf(wiki, to);
+  const was = chatOf(wiki, from),
+    now = chatOf(wiki, to);
   await Promise.all([read.get(was.key), read.get(now.key)]);
   if (!was.turns.length || was.busy || now.turns.length || !now.loaded) return;
   now.turns = $state.snapshot(was.turns);
@@ -98,11 +137,58 @@ export const stopChat = (chat) => invoke('chat_stop', { chat: chat.key });
 /** What the AI proposed next to its edits, as the screen keeps it. */
 export const proposalsOf = (r) => r.proposals.map((p) => ({ ...p, state: 'open' }));
 /** The conversation so far, in the words of the core. */
-export const said = (chat) => chat.turns.map((t) => ({
-  editor: t.question, you: t.answer, ...(t.notes?.length && { app_notes: [...t.notes] }),
-  your_edits: t.edits.map((e) => ({ old: e.old, updated: e.updated, decision: e.state === 'open' ? 'undecided' : e.state })),
-  your_proposals: t.proposals.map(({ kind, task, page, to, heading, text, instruction, name, find, replace, source, value, every, time, date, days, hours, state }) => ({ kind, task, page, new_title: to, heading, text, instruction, name, find, replace, source, value, every, time, date, days, hours, decision: state === 'open' ? 'undecided' : state })),
-}));
+export const said = (chat) =>
+  chat.turns.map((t) => ({
+    editor: t.question,
+    you: t.answer,
+    ...(t.notes?.length && { app_notes: [...t.notes] }),
+    your_edits: t.edits.map((e) => ({
+      old: e.old,
+      updated: e.updated,
+      decision: e.state === 'open' ? 'undecided' : e.state,
+    })),
+    your_proposals: t.proposals.map(
+      ({
+        kind,
+        task,
+        page,
+        to,
+        heading,
+        text,
+        instruction,
+        name,
+        find,
+        replace,
+        source,
+        value,
+        every,
+        time,
+        date,
+        days,
+        hours,
+        state,
+      }) => ({
+        kind,
+        task,
+        page,
+        new_title: to,
+        heading,
+        text,
+        instruction,
+        name,
+        find,
+        replace,
+        source,
+        value,
+        every,
+        time,
+        date,
+        days,
+        hours,
+        decision: state === 'open' ? 'undecided' : state,
+      }),
+    ),
+  }));
 /** Asks something. `send` calls the core; what comes back goes to `answered`. A question that fails goes back to the input. */
 export async function askIn(chat, question, send, answered) {
   chat.open = chat.busy = true;
@@ -110,13 +196,28 @@ export async function askIn(chat, question, send, answered) {
   // The earlier answers belong to the question, so they have to be there first.
   await read.get(chat.key);
   const conversation = said(chat);
-  chat.turns.push({ question, answer: '', message: '', edits: [], proposals: [], seen: [], notes: [], result: '', summary: '', waiting: true });
+  chat.turns.push({
+    question,
+    answer: '',
+    message: '',
+    edits: [],
+    proposals: [],
+    seen: [],
+    notes: [],
+    result: '',
+    summary: '',
+    waiting: true,
+  });
   // Through the list, so that the screen sees the changes.
   const turn = chat.turns.at(-1);
   if (chat.draft.trim() === question) chat.draft = '';
   const r = await send(conversation);
   chat.busy = turn.waiting = false;
-  if (!r) { chat.turns = chat.turns.filter((t) => t !== turn); chat.draft ||= question; return; }
+  if (!r) {
+    chat.turns = chat.turns.filter((t) => t !== turn);
+    chat.draft ||= question;
+    return;
+  }
   Object.assign(turn, { answer: r.answer, proposals: proposalsOf(r), seen: r.seen, by: r.by });
   answered(turn, r);
 }
@@ -128,5 +229,13 @@ export function follow(chat, text) {
   const redone = edits.find((e) => e.state === 'open' && e.after === text);
   if (redone) redone.state = 'applied';
   // Applied before the app was closed, but you started over since: then you can choose again.
-  for (const e of edits) if (e.state === 'applied' && e.before === undefined && e.old && text.includes(e.old) && !(e.updated && text.includes(e.updated))) e.state = 'open';
+  for (const e of edits)
+    if (
+      e.state === 'applied' &&
+      e.before === undefined &&
+      e.old &&
+      text.includes(e.old) &&
+      !(e.updated && text.includes(e.updated))
+    )
+      e.state = 'open';
 }

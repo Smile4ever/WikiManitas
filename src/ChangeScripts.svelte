@@ -18,7 +18,8 @@
   export function press(e) {
     // Holding a key down would go through the whole list.
     if (!frame || e.repeat || e.defaultPrevented || (e.key.length === 1 && !(shared.inst?.letters ?? true))) return;
-    pressed = performance.now(); done.clear();
+    pressed = performance.now();
+    done.clear();
     pressIn(frame, e);
   }
   function asked(what) {
@@ -26,7 +27,21 @@
     done.add(what);
     act(what);
   }
-  const attached = (element) => scripted(untrack(() => scripts), untrack(() => url), wiki, () => ({ html: diffPage(title, url, can), title, keep: true }), { act: asked, quiet: () => busy })(element);
+  const attached = (element) =>
+    scripted(
+      untrack(() => scripts),
+      untrack(() => url),
+      wiki,
+      () => ({ html: diffPage(title, url, can), title, keep: true }),
+      { act: asked, quiet: () => busy },
+    )(element);
 </script>
 
-{#key key}{#if key}<iframe hidden bind:this={frame} {title} sandbox="allow-scripts allow-same-origin allow-forms allow-modals" src={SHELL} {@attach attached}></iframe>{/if}{/key}
+{#key key}{#if key}<iframe
+      hidden
+      bind:this={frame}
+      {title}
+      sandbox="allow-scripts allow-same-origin allow-forms allow-modals"
+      src={SHELL}
+      {@attach attached}
+    ></iframe>{/if}{/key}

@@ -13,17 +13,21 @@ export function versions(text) {
     else if (/^## /.test(line)) out.push({ lines: [] });
     else out.at(-1)?.lines.push(line);
   }
-  return out.filter((v) => v.version).map(({ version, date, lines }) => ({ version, date, text: linked(lines.join('\n').trim()) }));
+  return out
+    .filter((v) => v.version)
+    .map(({ version, date, lines }) => ({ version, date, text: linked(lines.join('\n').trim()) }));
 }
 /** Links to files of the project, such as docs/manual/log.md#x, open on GitHub: the app has no copy of the manual to show. */
-export const linked = (text) => text.replace(/\]\((?![a-z][a-z\d+.-]*:|#|\/)(?:\.\/)?([^\s()]+)\)/gi, (_, path) => `](${REPO}${path})`);
+export const linked = (text) =>
+  text.replace(/\]\((?![a-z][a-z\d+.-]*:|#|\/)(?:\.\/)?([^\s()]+)\)/gi, (_, path) => `](${REPO}${path})`);
 
 /** Is version `a` newer than `b`? Never when one of them is not a plain version number. */
 export function newer(a, b) {
-  const [x, y] = [a, b].map((v) => /^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null);
+  const [x, y] = [a, b].map((v) => (/^\d+\.\d+\.\d+$/.test(v ?? '') ? v.split('.').map(Number) : null));
   if (!x || !y) return false;
   const n = x.findIndex((v, i) => v !== y[i]);
   return n >= 0 && x[n] > y[n];
 }
 /** The versions you did not have yet when you used `before`. Without it, only the newest. */
-export const unseen = (list, before) => (before ? list.filter((v) => newer(v.version, before)) : list.slice(0, 1)).map((v) => v.version);
+export const unseen = (list, before) =>
+  (before ? list.filter((v) => newer(v.version, before)) : list.slice(0, 1)).map((v) => v.version);

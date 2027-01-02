@@ -1,10 +1,22 @@
 // Colours for wikitext. Only an aid for the eye: whatever is not recognised stays plain text.
-const TOKEN = new RegExp([
-  /(?<c><!--[^]*?(?:-->|$)|<nowiki>[^]*?(?:<\/nowiki>|$))/,
-  /(?<open><ref\b(?:"[^"\n]*"|[^<>"\n])*(?<!\/)>)/, /(?<shut><\/ref\s*>)/, /(?<g><\/?[a-z][a-z0-9]*\b(?:"[^"\n]*"|[^<>"\n])*>)/,
-  /(?<h>^=+[^\n]*=+[ \t]*$)/, /(?<t>\{\{\{?[^|{}[\]<>\n]*)/, /(?<e>\}\}\}?)/, /(?<l>\[\[[^|[\]\n]*|\]\])/,
-  /(?<x>https?:\/\/[^\s\]|<>{}]+)/, /(?<p>\|[^|=[\]{}<>\n]*=)/, /(?<b>'{2,})/,
-].map((r) => r.source).join('|'), 'gim');
+const TOKEN = new RegExp(
+  [
+    /(?<c><!--[^]*?(?:-->|$)|<nowiki>[^]*?(?:<\/nowiki>|$))/,
+    /(?<open><ref\b(?:"[^"\n]*"|[^<>"\n])*(?<!\/)>)/,
+    /(?<shut><\/ref\s*>)/,
+    /(?<g><\/?[a-z][a-z0-9]*\b(?:"[^"\n]*"|[^<>"\n])*>)/,
+    /(?<h>^=+[^\n]*=+[ \t]*$)/,
+    /(?<t>\{\{\{?[^|{}[\]<>\n]*)/,
+    /(?<e>\}\}\}?)/,
+    /(?<l>\[\[[^|[\]\n]*|\]\])/,
+    /(?<x>https?:\/\/[^\s\]|<>{}]+)/,
+    /(?<p>\|[^|=[\]{}<>\n]*=)/,
+    /(?<b>'{2,})/,
+  ]
+    .map((r) => r.source)
+    .join('|'),
+  'gim',
+);
 const safe = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 /** HTML per line. Each line keeps exactly the same characters, so that it lies under the text field. */
@@ -26,7 +38,18 @@ export function highlight(text) {
     if (kind === 'open') note = true;
     if (kind === 't') deep++;
     if (kind === 'e') deep = Math.max(0, deep - 1);
-    put(m[0], kind === 'open' || kind === 'shut' ? 'g' : kind === 'e' ? 't' : kind === 'p' && !deep ? '' : note && kind !== 'c' ? 'r' : kind);
+    put(
+      m[0],
+      kind === 'open' || kind === 'shut'
+        ? 'g'
+        : kind === 'e'
+          ? 't'
+          : kind === 'p' && !deep
+            ? ''
+            : note && kind !== 'c'
+              ? 'r'
+              : kind,
+    );
     if (kind === 'shut') note = false;
   }
   put(text.slice(last), note ? 'r' : '');
@@ -42,7 +65,10 @@ export function fillLines(box, before, after) {
   for (let i = before.length - z - 1; i >= a; i--) box.children[i].remove();
   const place = box.children[a] ?? null;
   const fresh = document.createElement('template');
-  fresh.innerHTML = after.slice(a, after.length - z).map((l) => `<div>${l}</div>`).join('');
+  fresh.innerHTML = after
+    .slice(a, after.length - z)
+    .map((l) => `<div>${l}</div>`)
+    .join('');
   box.insertBefore(fresh.content, place);
 }
 
@@ -52,10 +78,16 @@ export function ranges(box, text, spots) {
   let [row, start, k] = [0, 0, 0];
   const rows = text.split('\n');
   const point = (at) => {
-    while (row < rows.length - 1 && at > start + rows[row].length) { start += rows[row].length + 1; row++; }
+    while (row < rows.length - 1 && at > start + rows[row].length) {
+      start += rows[row].length + 1;
+      row++;
+    }
     let [left, node] = [at - start, box.children[row]];
     const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    for (let n = walk.nextNode(); n; n = walk.nextNode()) { if (left <= n.length) return [n, left]; left -= n.length; }
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (left <= n.length) return [n, left];
+      left -= n.length;
+    }
     return [node, 0];
   };
   for (; k < spots.length; k++) {

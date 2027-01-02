@@ -92,6 +92,7 @@ The icons in `src-tauri/icons/` are made from `brand/logo.svg`: turn it into a P
 cd src-tauri && cargo fmt --check               # layout of the Rust code; without --check it is repaired
 cd src-tauri && cargo test --lib                # backend tests
 cd src-tauri && cargo clippy -- -D warnings     # Rust lints
+npm run format:check                            # layout of the code in src/; npm run format repairs it
 npm run i18n                                    # every text translated
 node --test test/*.test.js   # comparing two lines, answers of the AI, singular and plural, addresses and shortcuts for extensions, points that are dealt with, what is in the bar at the top, the form for a template, names and calls that do not exist, names of buttons in the help of the AI, names of conversations
 npm run quick && TAURI_DRIVER=tauri-driver python3 test/e2e.py

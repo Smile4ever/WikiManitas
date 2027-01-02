@@ -10,19 +10,41 @@
       seen?.disconnect();
       const doc = frame.contentDocument;
       if (!doc?.body) return;
-      const fit = () => { const h = doc.documentElement.getBoundingClientRect().height; if (h) height = Math.ceil(h) + 2; };
+      const fit = () => {
+        const h = doc.documentElement.getBoundingClientRect().height;
+        if (h) height = Math.ceil(h) + 2;
+      };
       seen = new ResizeObserver(fit);
       seen.observe(doc.body);
       fit();
-      doc.addEventListener('click', (e) => { const b = e.target.closest?.('button[data-reply]'); if (b) reply?.(Number(b.dataset.reply)); });
+      doc.addEventListener('click', (e) => {
+        const b = e.target.closest?.('button[data-reply]');
+        if (b) reply?.(Number(b.dataset.reply));
+      });
     };
     frame.addEventListener('load', loaded);
-    return () => { seen?.disconnect(); frame.removeEventListener('load', loaded); };
+    return () => {
+      seen?.disconnect();
+      frame.removeEventListener('load', loaded);
+    };
   }
 </script>
 
-<iframe {title} sandbox="allow-same-origin" style:height="{height}px" {@attach followLinks} {@attach fitted} srcdoc={previewPage(html)}></iframe>
+<iframe
+  {title}
+  sandbox="allow-same-origin"
+  style:height="{height}px"
+  {@attach followLinks}
+  {@attach fitted}
+  srcdoc={previewPage(html)}
+></iframe>
 
 <style>
-  iframe { display: block; width: 100%; border: 1px solid var(--edge); border-radius: 7px; background: #fff; }
+  iframe {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--edge);
+    border-radius: 7px;
+    background: #fff;
+  }
 </style>

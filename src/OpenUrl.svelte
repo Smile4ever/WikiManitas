@@ -7,8 +7,17 @@
   const show = (address) => call('open_web', { url: address });
 </script>
 
-{#if web}<button type="button" title={url} onclick={() => show(url)}>Open in my browser</button>{#if archive}{' '}<button type="button" title={url} onclick={() => show(`${ARCHIVE}${url}`)}>Search the Internet Archive</button>{/if}{/if}
+{#if web}<button type="button" title={url} onclick={() => show(url)}>
+    Open in my browser
+  </button>{#if archive}{' '}<button type="button" title={url} onclick={() => show(`${ARCHIVE}${url}`)}>
+      Search the Internet Archive
+    </button>{/if}{/if}
 
 <style>
-  button { padding: 1px 9px; font-size: 13px; font-weight: 400; margin-block: 2px; }
+  button {
+    padding: 1px 9px;
+    font-size: 13px;
+    font-weight: 400;
+    margin-block: 2px;
+  }
 </style>

@@ -6,7 +6,11 @@ export const visual = $state({ work: null });
 export async function editVisually(wiki, title, before, language, label) {
   visual.work = { key: `${wiki}|${title}`, title, before, text: null };
   let text = null;
-  try { text = await invoke('visual_edit', { wiki, title, text: before, language, label }); }
-  finally { if (text === null || text === before) visual.work = null; else visual.work.text = text; }
+  try {
+    text = await invoke('visual_edit', { wiki, title, text: before, language, label });
+  } finally {
+    if (text === null || text === before) visual.work = null;
+    else visual.work.text = text;
+  }
   return !!visual.work;
 }

@@ -8,7 +8,11 @@
   let words = $state(untrack(() => choice.words.join('\n')));
   let depth = $state(untrack(() => choice.depth));
   let busy = $state(false);
-  const rows = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
+  const rows = (s) =>
+    s
+      .split('\n')
+      .map((x) => x.trim())
+      .filter(Boolean);
   async function save(e) {
     e.preventDefault();
     busy = true;
@@ -17,7 +21,9 @@
       await loadInst();
       say('Settings saved.');
       await ready();
-    } catch (x) { say(x, true); }
+    } catch (x) {
+      say(x, true);
+    }
     busy = false;
   }
 </script>
@@ -30,6 +36,11 @@
 </form>
 
 <style>
-  label { display: block; margin-top: 9px; }
-  p { margin-top: 9px; }
+  label {
+    display: block;
+    margin-top: 9px;
+  }
+  p {
+    margin-top: 9px;
+  }
 </style>

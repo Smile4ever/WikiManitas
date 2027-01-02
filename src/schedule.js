@@ -19,12 +19,22 @@ export function startPlan(plan, fresh, change) {
  * those: otherwise they are protected and it would do nothing. What you chose yourself, and the rules that were there before, stay.
  */
 export function rulesOf(rules, before = []) {
-  return rules.filter((r) => r.find || r.sub?.length).map((r) => {
-    const free = r.find && !r.regex && !r.protect && !before.some((x) => x.find === r.find) && !replaceConfig(r.find, '').protecting;
-    return free ? { ...r, protect: 'no' } : r;
-  });
+  return rules
+    .filter((r) => r.find || r.sub?.length)
+    .map((r) => {
+      const free =
+        r.find &&
+        !r.regex &&
+        !r.protect &&
+        !before.some((x) => x.find === r.find) &&
+        !replaceConfig(r.find, '').protecting;
+      return free ? { ...r, protect: 'no' } : r;
+    });
 }
-export const nameOf = (rules) => { const r = rules.find((x) => x.find); return r ? `${r.find} → ${r.door}`.slice(0, 80) : ''; };
+export const nameOf = (rules) => {
+  const r = rules.find((x) => x.find);
+  return r ? `${r.find} → ${r.door}`.slice(0, 80) : '';
+};
 
 /** A source as it is shown: without "quarry:", and not longer than a line. */
 export function shownValue(plan) {

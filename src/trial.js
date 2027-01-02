@@ -6,4 +6,7 @@ export function verdict(trial, dirty = false) {
   return trial.changed + trial.wrong ? 'look' : 'good';
 }
 /** How many pages of the trial you reviewed, and how many there are. */
-export const reviewed = (t) => { const done = t.right + t.changed + t.wrong; return [done, done + t.open.length]; };
+export const reviewed = (t) => {
+  const done = t.right + t.changed + t.wrong;
+  return [done, done + t.open.length];
+};

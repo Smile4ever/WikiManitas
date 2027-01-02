@@ -7,16 +7,43 @@
   let r = $state.raw(null);
   $effect(() => {
     const args = { text: value, language, wiki };
-    if (!value.trim()) { r = null; return; }
+    if (!value.trim()) {
+      r = null;
+      return;
+    }
     let old = false;
-    const h = setTimeout(() => invoke('wd_time', args).then((x) => { if (!old) r = x; }, () => {}), 150);
-    return () => { old = true; clearTimeout(h); };
+    const h = setTimeout(
+      () =>
+        invoke('wd_time', args).then(
+          (x) => {
+            if (!old) r = x;
+          },
+          () => {},
+        ),
+      150,
+    );
+    return () => {
+      old = true;
+      clearTimeout(h);
+    };
   });
 </script>
 
 {#if r?.text}<p class="muted" role="status">This is read as: <bdi>{r.text}</bdi></p>{/if}
-{#if calendar && (r?.early || (julian && r))}<label class="checkrow"><input type="checkbox" checked={julian ?? r.julian} onchange={(e) => { julian = e.currentTarget.checked; touch(); }} /> Julian calendar</label>{/if}
+{#if calendar && (r?.early || (julian && r))}<label class="checkrow">
+    <input
+      type="checkbox"
+      checked={julian ?? r.julian}
+      onchange={(e) => {
+        julian = e.currentTarget.checked;
+        touch();
+      }}
+    /> Julian calendar
+  </label>{/if}
 
 <style>
-  p { margin: 0; font-size: 13px; }
+  p {
+    margin: 0;
+    font-size: 13px;
+  }
 </style>

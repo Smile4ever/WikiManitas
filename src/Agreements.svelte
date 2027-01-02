@@ -8,10 +8,24 @@
   function change(text) {
     const { [wiki]: _, ...rest } = i.agreements;
     // In the order of the core, so that going back to what was there is no change.
-    i.agreements = Object.fromEntries(Object.entries(text.trim() ? { ...rest, [wiki]: text } : rest).sort(([a], [b]) => (a < b ? -1 : 1)));
+    i.agreements = Object.fromEntries(
+      Object.entries(text.trim() ? { ...rest, [wiki]: text } : rest).sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
   }
 </script>
 
-<label>Wiki<select value={wiki} onchange={(e) => (chosen = e.currentTarget.value)}>{#each wikis as h (h)}<option value={h}>{asis(i.agreements[h] ? `${h} ✓` : h)}</option>{/each}</select></label>
-<label>Agreements, one per line<textarea rows="5" maxlength="4000" dir="auto" value={i.agreements[wiki] ?? ''} oninput={(e) => change(e.currentTarget.value)} placeholder="For example: Do not link the names of countries."></textarea></label>
+<label>
+  Wiki<select value={wiki} onchange={(e) => (chosen = e.currentTarget.value)}>
+    {#each wikis as h (h)}<option value={h}>{asis(i.agreements[h] ? `${h} ✓` : h)}</option>{/each}
+  </select>
+</label>
+<label>
+  Agreements, one per line<textarea
+    rows="5"
+    maxlength="4000"
+    dir="auto"
+    value={i.agreements[wiki] ?? ''}
+    oninput={(e) => change(e.currentTarget.value)}
+    placeholder="For example: Do not link the names of countries."></textarea>
+</label>
 <p class="muted">The AI gets them with every question about this wiki. It can still make mistakes, so keep checking.</p>

@@ -3,13 +3,33 @@ import { open } from './tabs.svelte.js';
 import { t as _t } from './i18n.js';
 
 /** A rule as the core knows it, with only the differences given. */
-export const rule = (r) => ({ find: '', door: '', regex: false, casesensitive: true, on: true, minor: false, once: false, problem_note: '', asif_contains: '', asif_not_contains: '', in_template: '', protect: '', repeat: 1, after: false, sub: [], ...r });
+export const rule = (r) => ({
+  find: '',
+  door: '',
+  regex: false,
+  casesensitive: true,
+  on: true,
+  minor: false,
+  once: false,
+  problem_note: '',
+  asif_contains: '',
+  asif_not_contains: '',
+  in_template: '',
+  protect: '',
+  repeat: 1,
+  after: false,
+  sub: [],
+  ...r,
+});
 
 /**
  * A task that replaces exactly this text. Addresses, links and templates are normally protected, so when it is about
  * those the protection goes off. Links to a web archive stay as they are.
  */
-export const replaceConfig = (find, door) => ({ rules: [rule({ find, door })], protecting: !/:\/\/|\bwww\.|[\w-]\.[a-z]{2,}(\/|$)|[[\]{}|<>=]/i.test(find) });
+export const replaceConfig = (find, door) => ({
+  rules: [rule({ find, door })],
+  protecting: !/:\/\/|\bwww\.|[\w-]\.[a-z]{2,}(\/|$)|[[\]{}|<>=]/i.test(find),
+});
 
 /**
  * Makes a task with one rule, and opens it with a search for the pages filled in.
@@ -30,7 +50,10 @@ export async function taskWith(wiki, name, r, search, { fill = false, ...more } 
 export const searchText = (find) => `insource:"${find.replaceAll('"', ' ').trim()}"`;
 /** A task to replace this text. An empty "Replace with" removes the text, so the rule is off until you fill that in or switch it on yourself. */
 export function replaceEverywhere(wiki, find) {
-  const { rules: [r], protecting } = replaceConfig(find, '');
+  const {
+    rules: [r],
+    protecting,
+  } = replaceConfig(find, '');
   return taskWith(wiki, `${find} → …`.slice(0, 80), { ...r, on: false }, searchText(find), { fill: true, protecting });
 }
 
@@ -41,11 +64,16 @@ const escaped = (s) => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
  */
 export function linkRule(title) {
   const name = title.replace(/ \([^()]*\)$/, '');
-  const loose = (s) => { const [a] = s; const [u, l] = [a.toUpperCase(), a.toLowerCase()]; return (u === l || u.length > 1 ? escaped(a) : `[${u}${l}]`) + escaped(s.slice(a.length)); };
+  const loose = (s) => {
+    const [a] = s;
+    const [u, l] = [a.toUpperCase(), a.toLowerCase()];
+    return (u === l || u.length > 1 ? escaped(a) : `[${u}${l}]`) + escaped(s.slice(a.length));
+  };
   return {
     find: `(?m)(?<![\\p{L}\\p{N}-])${loose(name)}(?![\\p{L}\\p{N}-])(?![^\\[\\]\\n]*\\])(?!.*==\\s*$)`,
     door: name === title ? '[[$&]]' : `[[${title.replaceAll('$', '$$$$')}|$&]]`,
-    regex: true, once: true,
+    regex: true,
+    once: true,
     asif_not_contains: `\\[\\[\\s*${loose(title)}\\s*[|\\]#]|'''${loose(name)}'''`,
   };
 }

@@ -1,5 +1,9 @@
 // The page on the web of something the AI looked at while it answered.
-const BEFORE = { user_info: 'User:', user_contributions: 'Special:Contributions/', page_links: 'Special:WhatLinksHere/' };
+const BEFORE = {
+  user_info: 'User:',
+  user_contributions: 'Special:Contributions/',
+  page_links: 'Special:WhatLinksHere/',
+};
 export function addressOf({ kind, what, wiki }) {
   if (kind === 'archive' || kind === 'read_web_page') return what;
   if (kind === 'read_manual') return `https://github.com/Smile4ever/WikiManitas/blob/main/docs/manual/${what}.md`;
